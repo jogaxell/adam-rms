@@ -215,6 +215,12 @@ $TWIG->addFilter(new \Twig\TwigFilter('moneyPositive', function ($variable) {
     if (!is_object($variable)) return ($variable > 0);
     return $variable->isPositive(); //False when 0
 }));
+// Storage (warehouse) location ids of the current business, for narrowing storage location pickers
+$TWIG->addFunction(new \Twig\TwigFunction('warehouseLocationIds', function () {
+    global $bCMS, $AUTH;
+    if (!isset($AUTH->data['instance']['instances_id'])) return [];
+    return $bCMS->warehouseLocationIds($AUTH->data['instance']['instances_id']);
+}));
 $TWIG->addFunction(new \Twig\TwigFunction('moneySymbol', function ($currency = false) {
     global $AUTH;
     $currencyCode = $currency ?: $AUTH->data['instance']['instances_config_currency'];

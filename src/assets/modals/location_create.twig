@@ -50,6 +50,12 @@
                               {% endfor %}
                           </select>
                       </div>
+                      <div class="custom-control custom-switch mt-2">
+                          <input type="hidden" name="locations_isWarehouse" value="0">
+                          <input type="checkbox" class="custom-control-input" id="newLocationIsWarehouse" name="locations_isWarehouse" value="1">
+                          <label class="custom-control-label" for="newLocationIsWarehouse">Storage location (warehouse)</label>
+                          <small class="form-text text-muted mt-0">Where assets are kept. Its sub-locations (shelves, bays) count as storage too, and storage pickers show only these.</small>
+                      </div>
                   </form>
               </div>
               <div class="modal-footer justify-content-between">

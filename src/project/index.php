@@ -29,6 +29,7 @@ if ($AUTH->instancePermissionCheck("PROJECTS:EDIT:ADDRESS")) {
     $DBLIB->where("locations.locations_deleted", 0);
     $DBLIB->where("locations.locations_archived", 0);
     $DBLIB->where("(locations_subOf IS NULL)");
+    $DBLIB->orderBy("locations.locations_isWarehouse", "ASC"); // Venues first - warehouses (with their shelves) at the end
     $DBLIB->orderBy("locations.locations_name", "ASC");
     $locations = $DBLIB->get('locations',null,["locations.*"]);
     function linkedLocations($locationId, $tier, $locationKey)

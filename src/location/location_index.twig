@@ -58,6 +58,10 @@
                     <tr>
                         <td>
                             <a {% if "PROJECTS:VIEW"|instancePermissions %}href="{{ CONFIG.ROOTURL }}/project/list.php?location={{ location.locations_id }}"{% endif %}>{{ location.locations_name }}</a>
+                            {% if location.locations_isWarehouse %}<span class="badge badge-info ml-1" title="Storage location - its sub-locations count as storage too"><i class="fas fa-warehouse mr-1"></i>Warehouse</span>{% endif %}
+                            {% if location.storedCount > 0 %}
+                                <div class="small text-muted"><a href="{{ CONFIG.ROOTURL }}/location/warehouse.php?id={{ location.locations_id }}" title="What is kept here and where it is now">{{ location.storedCount }} stored</a>{% if location.outCount > 0 %} &middot; <span class="text-warning">{{ location.outCount }} out now</span>{% endif %}</div>
+                            {% endif %}
                         </td>
                         <td>
                             {{ location.locations_notes|nl2br }}
@@ -111,6 +115,10 @@
                                     {% endfor %}
                                     &nbsp;
                                     <a {% if "PROJECTS:VIEW"|instancePermissions %}href="{{ CONFIG.ROOTURL }}/project/list.php?location={{ subLocation.locations_id }}"{% endif %}>{{ subLocation.locations_name }}</a>
+                            {% if subLocation.locations_isWarehouse %}<span class="badge badge-info ml-1" title="Storage location - its sub-locations count as storage too"><i class="fas fa-warehouse mr-1"></i>Warehouse</span>{% endif %}
+                            {% if subLocation.storedCount > 0 %}
+                                <div class="small text-muted"><a href="{{ CONFIG.ROOTURL }}/location/warehouse.php?id={{ subLocation.locations_id }}" title="What is kept here and where it is now">{{ subLocation.storedCount }} stored</a>{% if subLocation.outCount > 0 %} &middot; <span class="text-warning">{{ subLocation.outCount }} out now</span>{% endif %}</div>
+                            {% endif %}
                                 </td>
                                 <td>
                                     {{ subLocation.locations_notes|nl2br }}
@@ -216,6 +224,14 @@
                                         {% endif %}
                                     {% endfor %}
                                 </select>
+                            </div>
+                            <div class="custom-control custom-switch mt-2">
+                                <input type="hidden" name="locations_isWarehouse" value="0">
+                                <input type="checkbox" class="custom-control-input" id="editLocationIsWarehouse{{ location.locations_id }}" name="locations_isWarehouse" value="1" {{ location.locations_isWarehouse ? 'checked' }}>
+                                <label class="custom-control-label" for="editLocationIsWarehouse{{ location.locations_id }}">Storage location (warehouse)</label>
+                                <small class="form-text text-muted mt-0">
+                                    {% if not location.locations_isWarehouse and location.locations_id in warehouseIds %}Already counts as storage, as it's inside a warehouse.{% else %}Where assets are kept. Its sub-locations (shelves, bays) count as storage too, and storage pickers show only these.{% endif %}
+                                </small>
                             </div>
 
                     </div>
