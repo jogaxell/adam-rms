@@ -5,6 +5,17 @@ if (!$GLOBALS['AUTH']->login) {
     if ($CONFIG['DEV']) finish(false,["message"=>"AUTH FAIL - " . $GLOBALS['AUTH']->debug]);
     else finish(false,["code" => "AUTH", "message"=>"AUTH FAIL"]);
 }
+// Cross-site request forgery: every endpoint also accepts GET, so a link or form on another website could
+// make a logged-in browser change things. A request signed in with the browser session cookie must come from
+// a page of this server (#868). App logins send a JWT instead and are not affected. The exceptions are
+// endpoints another site legitimately sends the browser to.
+if (!isset($_POST['jwt']) and apiRequestIsCrossSite()) {
+    $apiPath = substr(realpath($_SERVER['SCRIPT_FILENAME']), strlen(__DIR__) + 1);
+    if (!preg_match('#^(account/oauth-link/(google|microsoft)\.php|instances/billing/postSubscribeDelay\.php|file/avatarGen\.php)$#', str_replace("\\", "/", $apiPath))) {
+        http_response_code(403);
+        finish(false, ["code" => "CROSS-SITE", "message" => "This request came from another website, so it was blocked. Please use " . $CONFIG['PROJECT_NAME'] . " directly."]);
+    }
+}
 if (!$CONFIG['DEV']) {
     Sentry\configureScope(function (Sentry\State\Scope $scope): void {
         $scope->setUser(['username' => $GLOBALS['AUTH']->data['users_username'],"id"=> $GLOBALS['AUTH']->data['users_userid']]);

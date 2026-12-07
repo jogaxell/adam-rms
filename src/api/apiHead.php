@@ -3,9 +3,7 @@ header('Content-type: application/json');
 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
 header("Cache-Control: post-check=0, pre-check=0", false);
 header("Pragma: no-cache");
-header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With");
+// CORS headers are set once the config (ROOTURL) is loaded, below - no more "Allow-Origin: *" (#870)
 //Copy the payload over to get&post to maintain compatibility between the app and the frontend
 $dataPayload = json_decode(file_get_contents('php://input'));
 $dataPayload = (array) $dataPayload;
@@ -33,6 +31,57 @@ if (isset($_POST['formData']) and is_array($_POST['formData'])) {
 
 require_once __DIR__ . '/../common/head.php';
 require_once __DIR__ . '/notifications/main.php';
+
+/**
+ * The origin (scheme://host[:port]) of a URL, or null
+ */
+function apiUrlOrigin($url) {
+    $parts = parse_url((string) $url);
+    if (!$parts or !isset($parts['scheme'], $parts['host'])) return null;
+    return strtolower($parts['scheme'] . "://" . $parts['host'] . (isset($parts['port']) ? ":" . $parts['port'] : ""));
+}
+/**
+ * Origins allowed to call the API from a browser page on another address: the server's own ROOTURL,
+ * plus any listed (comma separated) in the CORS_ALLOWED_ORIGINS environment variable.
+ */
+function apiAllowedOrigins() {
+    global $CONFIG;
+    $origins = [apiUrlOrigin($CONFIG['ROOTURL'] ?? '')];
+    foreach (explode(",", (string) getenv('CORS_ALLOWED_ORIGINS')) as $origin) {
+        $origin = apiUrlOrigin(trim($origin));
+        if ($origin) $origins[] = $origin;
+    }
+    return array_values(array_filter(array_unique($origins)));
+}
+/**
+ * Whether this request was made by a page on another site (or another subdomain): the browser says so in
+ * Sec-Fetch-Site, and older browsers in Origin. A request with neither (an app, curl, an old browser
+ * navigating) is not treated as cross-site.
+ */
+function apiRequestIsCrossSite() {
+    if (isset($_SERVER['HTTP_SEC_FETCH_SITE'])) {
+        return !in_array(strtolower($_SERVER['HTTP_SEC_FETCH_SITE']), ["same-origin", "none"]);
+    }
+    if (isset($_SERVER['HTTP_ORIGIN']) and $_SERVER['HTTP_ORIGIN'] !== "null") {
+        $origin = apiUrlOrigin($_SERVER['HTTP_ORIGIN']);
+        $ownOrigins = apiAllowedOrigins();
+        $scheme = (!empty($_SERVER['HTTPS']) and $_SERVER['HTTPS'] !== 'off') ? "https" : "http";
+        if (isset($_SERVER['HTTP_HOST'])) $ownOrigins[] = strtolower($scheme . "://" . $_SERVER['HTTP_HOST']);
+        return !in_array($origin, $ownOrigins);
+    }
+    return false;
+}
+
+if (isset($_SERVER['HTTP_ORIGIN']) and in_array(apiUrlOrigin($_SERVER['HTTP_ORIGIN']), apiAllowedOrigins())) {
+    header("Access-Control-Allow-Origin: " . apiUrlOrigin($_SERVER['HTTP_ORIGIN']));
+    header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
+    header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With");
+}
+header("Vary: Origin", false);
+if (($_SERVER['REQUEST_METHOD'] ?? '') === "OPTIONS") {
+    http_response_code(204);
+    exit;
+}
 //To prevent errors showing on the json output
 if (getenv('DEV_MODE') == "true") {
     error_reporting(E_ERROR | E_PARSE);
