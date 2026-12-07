@@ -54,6 +54,28 @@ $DBLIB->where("assets.instances_id",$AUTH->data['instance']["instances_id"]);
 $result = $DBLIB->update("assets", array_intersect_key($array, array_flip(['assets_linkedTo', 'assetTypes_id', 'assets_notes', 'assets_tag', 'asset_definableFields_1', 'asset_definableFields_2', 'asset_definableFields_3', 'asset_definableFields_4', 'asset_definableFields_5', 'asset_definableFields_6', 'asset_definableFields_7', 'asset_definableFields_8', 'asset_definableFields_9', 'asset_definableFields_10', 'assets_value', 'assets_dayRate', 'assets_weekRate', 'assets_mass', 'assets_storageLocation'])));
 if (!$result) finish(false, ["code" => "UPDATE-FAIL", "message"=> "Could not update asset"]);
 else {
+    if (isset($array['assets_tag']) and $array['assets_tag'] != $asset['assets_tag']) {
+        // A barcode generated from the old tag still scans (stickers already on the kit keep working),
+        // but a new one carrying the new tag is added for each such barcode type, so labels printed
+        // from now on show the new tag (#926)
+        $DBLIB->where("assets_id", $array['assets_id']);
+        $DBLIB->where("assetsBarcodes_deleted", 0);
+        $DBLIB->where("assetsBarcodes_value", $asset['assets_tag']);
+        $oldTagBarcodeTypes = array_unique(array_column($DBLIB->get("assetsBarcodes", null, ["assetsBarcodes_type"]), "assetsBarcodes_type"));
+        foreach ($oldTagBarcodeTypes as $barcodeType) {
+            $DBLIB->where("assetsBarcodes_value", $array['assets_tag']);
+            $DBLIB->where("assetsBarcodes_type", $barcodeType);
+            $DBLIB->where("assetsBarcodes_deleted", 0);
+            if ($DBLIB->getValue("assetsBarcodes", "count(*)") > 0) continue; // Already in use, so the print falls back to a fresh one
+            $DBLIB->insert("assetsBarcodes", [
+                "assetsBarcodes_value" => $array['assets_tag'],
+                "assetsBarcodes_type" => $barcodeType,
+                "assets_id" => $array['assets_id'],
+                "users_userid" => $AUTH->data['users_userid'],
+                "assetsBarcodes_added" => date("Y-m-d H:i:s")
+            ]);
+        }
+    }
     $DBLIB->where("assets_id",$array['assets_id']);
     $DBLIB->where("assetsAssignments_deleted",0);
     $DBLIB->join("projects","assetsAssignments.projects_id=projects.projects_id","LEFT");
