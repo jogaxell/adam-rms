@@ -87,6 +87,7 @@ const pageCases: PageCase[] = [
   { file: "project/list.php", url: () => `/project/list.php`, shows: (t) => `${t.marker} project` },
   { file: "asset.php", url: (t) => `/asset.php?id=${t.assetTypeId}`, shows: (t) => `${t.marker} asset type` },
   { file: "assets.php", url: () => `/assets.php`, shows: (t) => `${t.marker} asset type` },
+  { file: "assets.php", label: "location", url: (t) => `/assets.php?location=${t.locationId}`, shows: (t) => `${t.marker} location` },
   { file: "clients.php", url: () => `/clients.php`, shows: (t) => `${t.marker} client` },
   { file: "location/index.php", url: () => `/location/`, shows: (t) => `${t.marker} location` },
   { file: "maintenance/index.php", url: () => `/maintenance/`, shows: (t) => `${t.marker} maintenance job` },
@@ -122,6 +123,19 @@ const pageCases: PageCase[] = [
   { file: "instances/projectTypes.php", url: () => `/instances/projectTypes.php`, shows: (t) => `${t.marker} project type` },
   { file: "instances/signupCodes.php", url: () => `/instances/signupCodes.php`, shows: (t) => `${t.marker} signup code` },
   { file: "search.php", url: () => `/search.php?term=E2E_TENANT`, shows: (t) => `${t.marker} project` },
+  // The search box finds the business's records, and a search with a quote in it stays a search rather than ending
+  // the LIKE '...' and adding an OR that drops the business filter
+  ...([
+    ["project/list.php", "project"], ["location/index.php", "location"], ["clients.php", "client"],
+    ["instances/signupCodes.php", "signup code"], ["instances/projectTypes.php", "project type"],
+  ] as const).flatMap(([file, record]) => [
+    { file, label: "search", url: () => `/${file.replace(/index\.php$/, "")}?q=E2E_TENANT`, shows: (t: Tenant) => `${t.marker} ${record}` },
+    {
+      file, label: "search with a quote",
+      url: () => `/${file.replace(/index\.php$/, "")}?q=${encodeURIComponent("zzz%') OR 1=1 OR ('")}`,
+      shows: (t: Tenant) => `${t.marker} Ltd`,
+    },
+  ]),
 ];
 
 const writeCases: WriteCase[] = [
@@ -291,10 +305,14 @@ const linkCases: LinkCase[] = [
   { endpoint: "/api/categories/edit.php", params: (t, a) => ({ formData: formData({ assetCategories_id: a.categoryId, assetCategoriesGroups_id: t.categoryGroupId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetCategories WHERE assetCategories_id = ? AND assetCategoriesGroups_id = ?", [a.categoryId, b.categoryGroupId]] },
   { endpoint: "/api/groups/addAsset.php", params: (t, a) => ({ assets_id: a.assetId, assetGroups_id: t.assetGroupId }), linked: (b, a) => ["SELECT COUNT(*) n FROM assets WHERE assets_id = ? AND FIND_IN_SET(?, assets_assetGroups)", [a.assetId, b.assetGroupId]] },
   { endpoint: "/api/locations/edit.php", params: (t, a) => ({ formData: formData({ locations_id: a.locationId, clients_id: t.clientId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM locations WHERE locations_id = ? AND clients_id = ?", [a.locationId, b.clientId]] },
+  { endpoint: "/api/locations/new.php", label: "client", params: (t) => ({ formData: formData({ locations_name: "Location by e2e", clients_id: t.clientId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM locations WHERE instances_id = ? AND clients_id = ?", [a.instanceId, b.clientId]] },
+  { endpoint: "/api/locations/new.php", label: "parent location", params: (t) => ({ formData: formData({ locations_name: "Location by e2e", locations_subOf: t.locationId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM locations WHERE instances_id = ? AND locations_subOf = ?", [a.instanceId, b.locationId]] },
   { endpoint: "/api/maintenance/newJob.php", params: (t) => ({ formData: formData({ maintenanceJobs_title: "Job by e2e", maintenanceJobs_assets: String(t.assetId) }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM maintenanceJobs WHERE instances_id = ? AND FIND_IN_SET(?, maintenanceJobs_assets)", [a.instanceId, b.assetId]] },
   { endpoint: "/api/maintenance/job/addAsset.php", params: (t, a) => ({ maintenanceJobs_id: a.maintenanceJobId, maintenanceJobs_assets: [t.assetId] }), linked: (b, a) => ["SELECT COUNT(*) n FROM maintenanceJobs WHERE maintenanceJobs_id = ? AND FIND_IN_SET(?, maintenanceJobs_assets)", [a.maintenanceJobId, b.assetId]] },
   { endpoint: "/api/maintenance/job/tagUser.php", params: (t, a) => ({ maintenanceJobs_id: a.maintenanceJobId, users_userid: t.users.full.id }), linked: (b, a) => ["SELECT COUNT(*) n FROM maintenanceJobs WHERE maintenanceJobs_id = ? AND FIND_IN_SET(?, maintenanceJobs_user_tagged)", [a.maintenanceJobId, b.users.full.id]] },
   { endpoint: "/api/maintenance/job/changeJobAssigned.php", params: (t, a) => ({ maintenanceJobs_id: a.maintenanceJobId, users_userid: t.users.full.id }), linked: (b, a) => ["SELECT COUNT(*) n FROM maintenanceJobs WHERE maintenanceJobs_id = ? AND maintenanceJobs_user_assignedTo = ?", [a.maintenanceJobId, b.users.full.id]] },
+  // The job page shows an attached file's name, so a message must not point at another business's file
+  { endpoint: "/api/maintenance/job/sendMessage.php", label: "file", params: (t, a) => ({ maintenanceJobs_id: a.maintenanceJobId, maintenanceJobsMessages_file: t.fileId }), linked: (b, a) => ["SELECT COUNT(*) n FROM maintenanceJobsMessages WHERE maintenanceJobs_id = ? AND maintenanceJobsMessages_file = ?", [a.maintenanceJobId, b.fileId]] },
   { endpoint: "/api/assets/newAssetType.php", label: "manufacturer", params: (t, a) => ({ formData: formData({ assetTypes_name: "Type by e2e", manufacturers_id: t.manufacturerId, assetCategories_id: a.categoryId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetTypes WHERE instances_id = ? AND manufacturers_id = ?", [a.instanceId, b.manufacturerId]] },
   { endpoint: "/api/assets/newAssetType.php", label: "category", params: (t, a) => ({ formData: formData({ assetTypes_name: "Type by e2e", manufacturers_id: a.manufacturerId, assetCategories_id: t.categoryId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetTypes WHERE instances_id = ? AND assetCategories_id = ?", [a.instanceId, b.categoryId]] },
   { endpoint: "/api/categories/new.php", params: (t) => ({ formData: formData({ assetCategories_name: "Category by e2e", assetCategoriesGroups_id: t.categoryGroupId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetCategories WHERE instances_id = ? AND assetCategoriesGroups_id = ?", [a.instanceId, b.categoryGroupId]] },
@@ -358,6 +376,16 @@ test.describe("pointing A's records at B's", () => {
   }
 });
 
+test.describe("a maintenance job message that already points at B's file", () => {
+  test("doesn't show B's file name on A's job page", async ({ asA, tenants: { a, b } }) => {
+    dbQuery("INSERT INTO maintenanceJobsMessages (maintenanceJobs_id, users_userid, maintenanceJobsMessages_timestamp, maintenanceJobsMessages_deleted, maintenanceJobsMessages_file) VALUES (?, ?, '2024-01-02 00:00:00', 0, ?)", [a.maintenanceJobId, a.users.full.id, b.fileId]);
+    const page = await asA.page(`/maintenance/job.php?id=${a.maintenanceJobId}`);
+    dbQuery("UPDATE maintenanceJobsMessages SET maintenanceJobsMessages_deleted = 1 WHERE maintenanceJobs_id = ? AND maintenanceJobsMessages_file = ?", [a.maintenanceJobId, b.fileId]);
+    expect(mentions(page, `${a.marker} maintenance job`), "control: A's own page").toBe(true);
+    expect(mentions(page, b.marker)).toBe(false);
+  });
+});
+
 // Not isolation as such, but the same membership check (bCMS::userIsInInstance) guards it
 test.describe("a deleted account that is still a member", () => {
   test("can't be made a project manager or assigned a maintenance job", async ({ asA, tenants: { a } }) => {
@@ -394,6 +422,26 @@ test.describe("a member whose role has been deleted", () => {
     const [project] = dbQuery<{ projects_manager: number }>("SELECT projects_manager FROM projects WHERE projects_id = ?", [a.projectId]);
     seedTenants();
     expect(project.projects_manager).toBe(a.users.full.id);
+  });
+});
+
+// The project-asset endpoints check the permission in the selected business, so the project must be in that business too
+test.describe("a user with full access to A and a limited role in B", () => {
+  test("can't use A's permissions to change the assets on B's projects", async ({ asA, tenants: { a, b } }) => {
+    dbQuery("INSERT INTO userInstances (users_userid, instancePositions_id, userInstances_deleted, userInstances_label) VALUES (?, ?, 0, ?)", [a.users.full.id, b.positions.limited, "e2e limited in B"]);
+    const self = { instances_id: a.instanceId };
+    const before = snapshot(b.instanceId);
+    await asA.api("/api/projects/assets/setPrice.php", { ...self, assetsAssignments: [b.assignmentId], assetsAssignments_customPrice: "0.01" });
+    await asA.api("/api/projects/assets/setDiscount.php", { ...self, assetsAssignments: [b.assignmentId], assetsAssignments_discount: 99 });
+    await asA.api("/api/projects/assets/assign.php", { ...self, projects_id: b.projectId, assets_id: b.spareAssetId });
+    await asA.api("/api/projects/assets/unassign.php", { ...self, assetsAssignments: [b.assignmentId] });
+    const after = snapshot(b.instanceId);
+
+    // Control: assigning B's asset to A's own project, which members of both businesses can do (cross-business sub-hire)
+    const control = await asA.api("/api/projects/assets/assign.php", { ...self, projects_id: a.projectId, assets_id: b.spareAssetId });
+    seedTenants();
+    expect(after.data).toEqual(before.data);
+    expect(succeeded(control), `control: B's asset can still go on A's project\n${control.body.slice(0, 500)}`).toBe(true);
   });
 });
 

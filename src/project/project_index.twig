@@ -1522,6 +1522,7 @@
                 bootbox.prompt({
                     title: "Note Title",
                     inputType: 'text',
+                    maxlength: 200,
                     callback: function (result) {
                         if (result) {
                             ajaxcall("projects/newNote.php", {

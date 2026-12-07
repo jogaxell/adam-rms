@@ -41,6 +41,18 @@ if (isset($array['assets_storageLocation']) and $array['assets_storageLocation']
     if (!$DBLIB->getValue("locations", "count(*)")) finish(false, ["code" => "PARAM-ERROR", "message" => "Could not find that storage location"]);
 } else unset($array['assets_storageLocation']);
 
+// Only keep the IDs of groups the user can see in this business
+$groupIds = isset($array['assets_assetGroups']) ? array_values(array_filter(explode(",", (string) $array['assets_assetGroups']), 'ctype_digit')) : [];
+if (count($groupIds) > 0) {
+    $DBLIB->where("(users_userid IS NULL OR users_userid = '" . $AUTH->data['users_userid'] . "')");
+    $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->where("assetGroups_deleted", 0);
+    $DBLIB->where("assetGroups_id", $groupIds, "IN");
+    $groupIds = array_column($DBLIB->get("assetGroups", null, ["assetGroups_id"]), "assetGroups_id");
+}
+$array['assets_assetGroups'] = count($groupIds) > 0 ? implode(",", $groupIds) : null;
+
+
 function checkDuplicate($value, $type)
 {
     global $DBLIB;

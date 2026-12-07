@@ -3,7 +3,7 @@ import { cacheCdn } from "../cdn";
 import { TEST_USER } from "../env";
 import { login } from "../fixtures";
 import { businessPages, placeholders, serverPages } from "../pages";
-import { dbQuery, expect, test, type Tenant } from "../tenants";
+import { dbQuery, expect, formData, succeeded, test, type Tenant } from "../tenants";
 
 /**
  * Stored cross-site scripting: anything a user types into a name, note or comment is shown to other users,
@@ -109,4 +109,110 @@ test.describe("record names and notes containing script", () => {
       expect(await scriptsRunOpening(page, url)).toEqual([]);
     });
   }
+});
+
+/**
+ * The server audit log prints auditLog_actionData straight into the page. Callers store plain text
+ * (a renamed file, a note with line breaks) and JSON objects (a module edit). Both have to stay
+ * readable, and neither may run as markup in a server administrator's browser.
+ */
+test.describe("server audit log action data", () => {
+  test.beforeEach(async ({ page }) => {
+    await cacheCdn(page.context());
+    await page.addInitScript(() => {
+      const w = window as unknown as { __xssRan: number[]; __xss: (n: number) => void };
+      w.__xssRan = [];
+      w.__xss = (n) => w.__xssRan.push(n);
+    });
+  });
+
+  test("is shown as text, including JSON and line breaks", async ({ page }) => {
+    const marker = `e2eauditxss${Date.now()}`;
+    const hostile = `<img src=x onerror=__xss(1)></pre><script>__xss(1)</script>`;
+    const plain = `Set the name to file's ${hostile}\nkept on its own line ${marker}`;
+    const recorded = {
+      modules_name: hostile,
+      note: `first line\nsecond line & "quotes" ${marker}`,
+      path: "notes/file",
+    };
+    const insert = "INSERT INTO auditLog (auditLog_actionType, auditLog_actionTable, auditLog_actionData, auditLog_timestamp, auditLog_deleted) VALUES (?, ?, ?, NOW(), 0)";
+    dbQuery(insert, ["RENAME-FILE", "s3files", plain]);
+    dbQuery(insert, ["EDIT", "modules", JSON.stringify(recorded)]);
+
+    try {
+      await login(page, TEST_USER.email, TEST_USER.password);
+      await page.goto(`/server/auditLog.php?q=${marker}`, { waitUntil: "load" });
+
+      const ran: number[] = await page.evaluate(() => (window as unknown as { __xssRan: number[] }).__xssRan);
+      expect(ran).toEqual([]);
+      await expect(page.locator("img[src='x']")).toHaveCount(0);
+      await expect(page.locator("script", { hasText: "__xss" })).toHaveCount(0);
+      await expect(page.locator("td pre")).toHaveCount(2);
+
+      const html = await page.locator("table").innerHTML();
+      expect(html).toContain("&lt;img src=x onerror=__xss(1)&gt;");
+      expect(html).not.toContain("<img");
+      expect(html).not.toContain("<script>");
+
+      const blocks = (await page.locator("td pre").allTextContents()).map((text) => text.trim());
+      expect(blocks).toContain(plain);
+      const jsonBlock = blocks.find((text) => text.startsWith("{"));
+      expect(jsonBlock, "JSON action data is still readable").toBeDefined();
+      expect(JSON.parse(jsonBlock!)).toEqual(recorded);
+    } finally {
+      dbQuery("DELETE FROM auditLog WHERE auditLog_actionData LIKE ?", [`%${marker}%`]);
+    }
+  });
+});
+
+/**
+ * Training steps hold HTML and are printed unescaped, so every way of writing one has to purify it. Editing a
+ * step does; creating a module (whose introduction step quotes its learning objectives, and is shown to every
+ * learner) and adding a step have to as well.
+ */
+test.describe("training steps created through the API", () => {
+  test.beforeEach(async ({ page }) => {
+    await cacheCdn(page.context());
+    await page.addInitScript(() => {
+      const w = window as unknown as { __xssRan: number[]; __xss: (n: number) => void };
+      w.__xssRan = [];
+      w.__xss = (n) => w.__xssRan.push(n);
+    });
+  });
+
+  test("don't run script in the learner or editor view", async ({ page, asA, tenants: { a, password } }) => {
+    const name = `e2e training xss ${Date.now()}`;
+    const created = await asA.api("/api/modules/new.php", {
+      formData: formData({ modules_name: name, modules_learningObjectives: "Read the safety notes\n<img src=x onerror=__xss(1)><script>__xss(1)</script>", modules_show: 1, modules_type: 1 }),
+    });
+    expect(succeeded(created), created.body.slice(0, 500)).toBe(true);
+    const [module] = dbQuery<{ id: number }>("SELECT modules_id id FROM modules WHERE modules_name = ? AND instances_id = ?", [name, a.instanceId]);
+
+    try {
+      const step = await asA.api("/api/modules/steps/new.php", {
+        formData: formData({ modules_id: module.id, modulesSteps_name: "Custom HTML by e2e", modulesSteps_type: 2, modulesSteps_order: 1, modulesSteps_content: "<p>Kept</p><img src=x onerror=__xss(2)><script>__xss(2)</script>" }),
+      });
+      expect(succeeded(step), step.body.slice(0, 500)).toBe(true);
+
+      await login(page, a.users.full.email, password);
+      for (const url of [`/training/module.php?id=${module.id}`, `/training/module.php?id=${module.id}&steps`]) {
+        await page.goto(url, { waitUntil: "load" });
+        await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+        const ran: number[] = await page.evaluate(() => (window as unknown as { __xssRan: number[] }).__xssRan);
+        expect(ran, url).toEqual([]);
+      }
+
+      const steps = dbQuery<{ content: string }>("SELECT modulesSteps_content content FROM modulesSteps WHERE modules_id = ? ORDER BY modulesSteps_order", [module.id]);
+      expect(steps).toHaveLength(2);
+      for (const { content } of steps) {
+        expect(content).not.toContain("<script");
+        expect(content).not.toContain("<img src=x onerror");
+      }
+      expect(steps[0].content, "the learning objectives are still shown, as text").toContain("Read the safety notes<br />&lt;img src=x");
+      expect(steps[1].content, "safe markup is kept").toContain("<p>Kept</p>");
+    } finally {
+      dbQuery("DELETE FROM modulesSteps WHERE modules_id = ?", [module.id]);
+      dbQuery("DELETE FROM modules WHERE modules_id = ?", [module.id]);
+    }
+  });
 });

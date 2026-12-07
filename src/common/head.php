@@ -90,6 +90,8 @@ date_default_timezone_set($CONFIG['TIMEZONE']);
 // Include the bCMS class, which contains useful functions 
 require_once __DIR__ . '/libs/bCMS/bCMS.php';
 $GLOBALS['bCMS'] = new bCMS;
+require_once __DIR__ . '/libs/FileStorage/FileStorage.php';
+$CONFIG['FILES_STORAGE_DRIVER'] = FileStorage::configured()->name(); //So every check of it (in Twig and the upload endpoints) agrees with the driver actually used
 
 if (getenv('DEV_MODE') != "true" and $CONFIG['ERRORS_PROVIDERS_SENTRY'] and strlen($CONFIG['ERRORS_PROVIDERS_SENTRY']) > 0) {
     Sentry\init([
@@ -394,9 +396,6 @@ $CSP = [
     ],
     "frame-ancestors" => [
         ["value" => "'self'", "comment" => ""]
-    ],
-    "report-uri" => [
-        ["value" => "https://o83272.ingest.sentry.io/api/5204912/security/?sentry_key=3937ab95cc404dfa95b0e0cb91db5fc6", "comment" => "Report to sentry"]
     ]
 ];
 if (!empty($CONFIG['ANALYTICS_CLARITY_PROJECT_ID'])) {

@@ -6,13 +6,21 @@ Instructions for AI coding agents (Claude Code, GitHub Copilot, etc.) working in
 
 AdamRMS is an advanced Rental Management System for Theatre, AV & Broadcast. It provides comprehensive asset management, project tracking, client management, and billing capabilities for rental businesses in the entertainment industry.
 
-## Project Status: Maintenance Mode
+## Branches: Open Source and Hosted
 
-This codebase is in maintenance mode while a rewrite is developed. Changes here should be:
+AdamRMS is open source (AGPLv3). The `main` branch is AdamRMS Open Source, which anyone can self-host; work here by default, and keep it free of anything that only a hosted service needs.
 
-- **Bug fixes, security fixes and small quality-of-life improvements only.** Larger feature requests belong in the rewrite — say so rather than implementing them here.
-- **Minimal and surgical.** Don't refactor, reformat or "improve" code that isn't part of the fix. Match the surrounding style.
-- **Tested.** Every bug fix should come with an e2e test that fails before the fix and passes after it (see Testing below).
+The `dash.adam-rms.com` branch is the version that ran the hosted service at dash.adam-rms.com, kept while its customers move to the new version of AdamRMS. It carries hosted-only code (such as the handshake for migrating businesses to the new version). Don't add hosted-only features, secrets or deploy hooks to `main`.
+
+## Project Status: Community Maintained
+
+This repository is AdamRMS Open Source: the self-hosted edition, maintained by its community. The hosted AdamRMS service now runs on a new version at adam-rms.com, which is a separate product built on different code. Nothing here is waiting on it, and features don't belong there instead: bug fixes, features and documentation for people who self-host are all welcome here.
+
+Changes should be:
+
+- **For self-hosters.** Prefer what makes AdamRMS easier to install, run and upgrade on someone's own server. Don't add anything that only makes sense for a paid, multi-tenant hosted service.
+- **Surgical.** Don't refactor, reformat or "improve" code that isn't part of the change. Match the surrounding style.
+- **Tested.** Every bug fix should come with an e2e test that fails before the fix and passes after it, and every new feature with tests for what it does (see Testing below).
 - **One issue or one module per PR**, so each change is easy to review.
 
 Take extra care with, and call out in the PR description, any change that touches authentication, billing/Stripe, instance scoping (multi-tenancy) or database migrations.
@@ -321,7 +329,7 @@ finish(true, null, ["data" => $results, "pagination" => ["page" => $page, "total
 
 ### File Uploads
 
-Files are stored in AWS S3
+Files are stored by a storage driver (`src/common/libs/FileStorage/FileStorage.php`): an S3-compatible bucket, or a folder on the server ("Local"), chosen by the `FILES_STORAGE_DRIVER` config value. Each `s3files` row records its driver in `s3files_storage`. Read files with `FileStorage::forFile($file)`, store new ones with `FileStorage::configured()`, and give browsers links from `$bCMS->s3URL()`, which checks the user may see the file. `bin/file-storage.php` moves files between drivers. The e2e tests use the Local driver, as no S3 is configured there
 
 ### Database Migrations
 

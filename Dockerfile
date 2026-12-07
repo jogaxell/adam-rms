@@ -33,8 +33,8 @@ RUN --mount=type=bind,source=composer.json,target=composer.json \
 FROM php:8.3-apache AS final
 
 LABEL org.opencontainers.image.source=https://github.com/adam-rms/adam-rms
-LABEL org.opencontainers.image.documentation=https://adam-rms.com/self-hosting
-LABEL org.opencontainers.image.url=https://adam-rms.com
+LABEL org.opencontainers.image.documentation=https://open-source.adam-rms.com/self-hosting
+LABEL org.opencontainers.image.url=https://open-source.adam-rms.com
 LABEL org.opencontainers.image.vendor="Bithell Studios Ltd."
 LABEL org.opencontainers.image.description="AdamRMS is a free, open source advanced Rental Management System for Theatre, AV & Broadcast. This image is a PHP Apache2 docker container, which exposes AdamRMS on port 80."
 LABEL org.opencontainers.image.licenses=AGPL-3.0
@@ -75,6 +75,13 @@ RUN chmod +x /var/www/html/migrate.sh
 RUN mkdir -p /var/lib/adamrms-sessions \
     && chown www-data:www-data /var/lib/adamrms-sessions \
     && chmod 700 /var/lib/adamrms-sessions
+
+# Command line tools, such as bin/file-storage.php
+COPY ./bin /var/www/html/bin
+
+# Where the Local file storage driver keeps uploaded files by default. Mount a volume here so they outlive the container.
+RUN mkdir -p /var/www/html/storage && chown www-data:www-data /var/www/html/storage
+VOLUME /var/www/html/storage
 
 # Switch to the base image non-privileged user that the app will run under.
 USER www-data
