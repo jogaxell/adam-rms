@@ -109,6 +109,7 @@ for ($i = 1; $i < count($csv); $i++) {
     }
     $DBLIB->where("assetTypes_name", $row[0]);
     $DBLIB->where("(assetTypes.instances_id = ? or assetTypes.instances_id IS NULL)", [$instances_id]);
+    $DBLIB->where("assetTypes.assetTypes_deleted", 0); // A deleted type of the same name is not reused - a new one is made
     $assetType = $DBLIB->getOne("assetTypes", ["assetTypes.assetTypes_id"]);
 
     if(!$assetType){

@@ -33,6 +33,7 @@ if (!$asset) finish(false, ["code" => "NOT-FOUND", "message"=> "Asset not found"
 if (isset($array['assetTypes_id'])) { //Shared asset types, or this business's own
     $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?)", [$AUTH->data['instance']['instances_id']]);
     $DBLIB->where("assetTypes_id", $array['assetTypes_id']);
+    $DBLIB->where("assetTypes_deleted", 0);
     if (!$DBLIB->getOne("assetTypes", ["assetTypes_id"])) finish(false, ["code" => "PARAM-ERROR", "message"=> "Asset type not found"]);
 }
 if (isset($array['assets_linkedTo'])) {

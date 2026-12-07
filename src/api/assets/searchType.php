@@ -16,6 +16,7 @@ if (isset($_POST['other_instances_id'])) {
     $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = '" . $AUTH->data['instance']['instances_id'] . "')");
 }
 
+$DBLIB->where("assetTypes.assetTypes_deleted", 0);
 if (isset($_POST['manufacturer'])) $DBLIB->where("assetTypes.manufacturers_id", $_POST['manufacturer']);
 
 $DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");

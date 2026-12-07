@@ -13,6 +13,7 @@ $array['assets_inserted'] = date('Y-m-d H:i:s');
 
 $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = '" . $AUTH->data['instance']['instances_id'] . "')");
 $DBLIB->where("assetTypes_id", $array['assetTypes_id']);
+$DBLIB->where("assetTypes.assetTypes_deleted", 0);
 $asset = $DBLIB->getone("assetTypes");
 if (!$asset) finish(false, ["code" => "LIST-ASSETTYPES-FAIL", "message" => "Could not find asset type"]);
 
