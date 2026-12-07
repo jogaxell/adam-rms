@@ -14,23 +14,23 @@
                         Locations
                     {% endif %}
                 </h3>
-                <div class="card-tools pull-right">
-                    <form class="input-group input-group-sm" method="GET">
-                        <div class="input-group-prepend">
-                            {% if showArchived %}
-                                <a href="?" type="button" class="btn btn-default">Show Locations</a>
-                            {% else %}
-                                <a href="?archive" type="button" class="btn btn-default">Show Archived Locations</a>
-                            {% endif %}
+                <div class="card-tools listTools">
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View</button>
+                        <div class="dropdown-menu dropdown-menu-right">
+                            <a class="dropdown-item{{ not showArchived ? ' active' }}" href="?">Current locations</a>
+                            <a class="dropdown-item{{ showArchived ? ' active' }}" href="?archive">Archived locations</a>
                         </div>
-                        <input type="text" name="q" class="form-control" placeholder="Search" value="{{ search }}" />
+                    </div>
+                    <form class="input-group input-group-sm listSearch" method="GET">
+                        <input type="text" name="q" class="form-control" placeholder="Search locations" aria-label="Search locations" value="{{ search }}" />
                         <div class="input-group-append">
-                            <button type="submit" class="btn btn-default"><i class="fa fa-search"></i></button>
-                            {% if "LOCATIONS:CREATE"|instancePermissions %}
-                                <button type="button" class="btn btn-default" data-toggle="modal" data-target="#createLocationModal"><i class="fa fa-plus"></i></button>
-                            {% endif %}
+                            <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
                         </div>
                     </form>
+                    {% if "LOCATIONS:CREATE"|instancePermissions %}
+                        <button type="button" class="btn btn-primary btn-sm text-nowrap" data-toggle="modal" data-target="#createLocationModal"><i class="fas fa-plus mr-1"></i>New location</button>
+                    {% endif %}
                 </div>
             </div>
             <div class="card-body table-responsive p-0">
@@ -57,7 +57,7 @@
                     {% for location in locations %}
                     <tr>
                         <td>
-                            <a {% if "PROJECTS:VIEW"|instancePermissions %}href="{{ CONFIG.ROOTURL }}/project/list.php?location={{ location.locations_id }}"{% endif %}>{{ location.locations_name }}</a>
+                            {% if "LOCATIONS:EDIT"|instancePermissions %}<a href="#" data-toggle="modal" data-target="#editModal{{ location.locations_id }}" title="Edit this location">{{ location.locations_name }}</a>{% else %}{{ location.locations_name }}{% endif %}
                             {% if location.locations_isWarehouse %}<span class="badge badge-info ml-1" title="Storage location - its sub-locations count as storage too"><i class="fas fa-warehouse mr-1"></i>Warehouse</span>{% endif %}
                             {% if location.storedCount > 0 %}
                                 <div class="small text-muted"><a href="{{ CONFIG.ROOTURL }}/location/warehouse.php?id={{ location.locations_id }}" title="What is kept here and where it is now">{{ location.storedCount }} stored</a>{% if location.outCount > 0 %} &middot; <span class="text-warning">{{ location.outCount }} out now</span>{% endif %}</div>
@@ -89,6 +89,7 @@
                                     <a href="{{ CONFIG.ROOTURL }}/location/barcode.php?location={{ location.locations_id }}" type="button" class="btn btn-outline-secondary btn-sm" title="Barcodes"><i class="fas fa-barcode"></i></a>
                                 {% endif %}
                                 <a href="{{ CONFIG.ROOTURL }}/assets.php?location={{ location.locations_id }}" type="button" class="btn btn-outline-secondary btn-sm" title="Assets stored here"><i class="fas fa-boxes"></i></a>
+                                {% if "PROJECTS:VIEW"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/project/list.php?location={{ location.locations_id }}" type="button" class="btn btn-outline-secondary btn-sm" title="Projects at this location"><i class="fas fa-list"></i></a>{% endif %}
                                 <a href="{{ CONFIG.ROOTURL }}/instances/calendar.php?location={{ location.locations_id }}" type="button" class="btn btn-outline-secondary btn-sm" title="Calendar"><i class="far fa-calendar-alt" style="display:inline;"></i></a>
                                 {% endif %}
                                 {% if "LOCATIONS:EDIT"|instancePermissions %}
@@ -114,7 +115,7 @@
                                         {% endif %}
                                     {% endfor %}
                                     &nbsp;
-                                    <a {% if "PROJECTS:VIEW"|instancePermissions %}href="{{ CONFIG.ROOTURL }}/project/list.php?location={{ subLocation.locations_id }}"{% endif %}>{{ subLocation.locations_name }}</a>
+                                    {% if "LOCATIONS:EDIT"|instancePermissions %}<a href="#" data-toggle="modal" data-target="#editModal{{ subLocation.locations_id }}" title="Edit this location">{{ subLocation.locations_name }}</a>{% else %}{{ subLocation.locations_name }}{% endif %}
                             {% if subLocation.locations_isWarehouse %}<span class="badge badge-info ml-1" title="Storage location - its sub-locations count as storage too"><i class="fas fa-warehouse mr-1"></i>Warehouse</span>{% endif %}
                             {% if subLocation.storedCount > 0 %}
                                 <div class="small text-muted"><a href="{{ CONFIG.ROOTURL }}/location/warehouse.php?id={{ subLocation.locations_id }}" title="What is kept here and where it is now">{{ subLocation.storedCount }} stored</a>{% if subLocation.outCount > 0 %} &middot; <span class="text-warning">{{ subLocation.outCount }} out now</span>{% endif %}</div>
@@ -147,7 +148,8 @@
                                         {% if not(subLocation.locations_archived) %}
                                             <a href="{{ CONFIG.ROOTURL }}/assets.php?location={{ subLocation.locations_id }}" type="button" class="btn btn-outline-secondary btn-sm" title="Assets stored here"><i class="fas fa-boxes"></i></a>
                                         {% endif %}
-                                        <a href="{{ CONFIG.ROOTURL }}/instances/calendar.php?location={{ subLocation.locations_id }}" type="button" class="btn btn-outline-secondary btn-sm" title="Calendar"><i class="far fa-calendar-alt" style="display:inline;"></i></a>
+                                        {% if "PROJECTS:VIEW"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/project/list.php?location={{ subLocation.locations_id }}" type="button" class="btn btn-outline-secondary btn-sm" title="Projects at this location"><i class="fas fa-list"></i></a>{% endif %}
+                                <a href="{{ CONFIG.ROOTURL }}/instances/calendar.php?location={{ subLocation.locations_id }}" type="button" class="btn btn-outline-secondary btn-sm" title="Calendar"><i class="far fa-calendar-alt" style="display:inline;"></i></a>
                                         {% if "LOCATIONS:EDIT"|instancePermissions %}
                                             <button type="button" class="btn btn-outline-secondary btn-sm" title="Edit" data-toggle="modal" data-target="#editModal{{ subLocation.locations_id }}"><i class="fas fa-edit"></i></button>
                                             {% if showArchived != true %}
@@ -163,6 +165,11 @@
                                 </td>
                             </tr>
                         {% endfor %}
+                    {% else %}
+                        <tr><td colspan="99" class="listEmpty">
+                            <i class="fas fa-map-marker-alt fa-2x"></i>
+                            {% if search %}No locations match "{{ search }}". <a href="?">Show all locations</a>{% elseif showArchived %}No archived locations.{% else %}No locations yet. Add your venues and warehouses here{% if "LOCATIONS:CREATE"|instancePermissions %} with <a href="#" data-toggle="modal" data-target="#createLocationModal">New location</a>{% endif %}.{% endif %}
+                        </td></tr>
                     {% endfor %}
                     </tbody>
                 </table>

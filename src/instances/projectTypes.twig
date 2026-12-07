@@ -29,17 +29,15 @@
                 <h3 class="card-title">
                     Project Types
                 </h3>
-                <div class="card-tools pull-right">
-                    <form class="input-group input-group-sm" method="GET">
-                        <input type="text" name="q" class="form-control" placeholder="Search" value="{{ search }}" />
-                        <div class="input-group-append">
-                            <button type="submit" class="btn btn-default"><i class="fa fa-search"></i></button>
-                            {% if "PROJECTS:PROJECT_TYPES:CREATE"|instancePermissions %}
-                                <button type="button" class="btn btn-default" id="addType"><i class="fa fa-plus"></i></button>
-                            {% endif %}
-                        </div>
-                    </form>
-                </div>
+                <div class="card-tools listTools">
+<form class="input-group input-group-sm listSearch" method="GET">
+    <input type="text" name="q" class="form-control" placeholder="Search project types" aria-label="Search project types" value="{{ search }}" />
+    <div class="input-group-append">
+        <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
+    </div>
+</form>
+{% if "PROJECTS:PROJECT_TYPES:CREATE"|instancePermissions %}<button type="button" class="btn btn-primary btn-sm text-nowrap" id="addType"><i class="fas fa-plus mr-1"></i>New project type</button>{% endif %}
+</div>
             </div>
             <div class="card-body table-responsive p-0">
                 <table class="table table-bordered">
@@ -68,16 +66,18 @@
                                   </td>
                               {% endfor %}
                               <td>
-                                 <div class="btn-group">
+                                 <div class="btn-group row-actions">
                                      {% if "PROJECTS:PROJECT_TYPES:EDIT"|instancePermissions %}
-                                        <button type="button" class="btn btn-default btn-sm editButton" data-typeid="{{ type.projectsTypes_id }}" data-value="{{type.projectsTypes_name}}"><i class="fas fa-edit"></i></button>
+                                        <button title="Edit" type="button" class="btn btn-outline-secondary btn-sm editButton" data-typeid="{{ type.projectsTypes_id }}" data-value="{{type.projectsTypes_name}}"><i class="fas fa-edit"></i></button>
                                      {% endif %}
                                      {% if "PROJECTS:PROJECT_TYPES:DELETE"|instancePermissions and type.count < 1 %}
-                                         <button type="button" class="btn btn-danger btn-sm deleteButton" data-typeid="{{ type.projectsTypes_id }}"><i class="fas fa-trash"></i></button>
+                                         <button title="Delete" type="button" class="btn btn-outline-danger btn-sm deleteButton" data-typeid="{{ type.projectsTypes_id }}"><i class="fas fa-trash"></i></button>
                                      {% endif %}
                                  </div>
                               </td>
                           </tr>
+                    {% else %}
+                        <tr><td colspan="99" class="listEmpty"><i class="fas fa-shapes fa-2x"></i>{% if search %}No project types match "{{ search }}". <a href="?">Show all project types</a>{% else %}No project types yet.{% endif %}</td></tr>
                     {% endfor %}
                 </table>
             </div>

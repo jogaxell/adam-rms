@@ -8,20 +8,17 @@
                 <h3 class="card-title">
                     Modules
                 </h3>
-                <div class="card-tools pull-right">
-                    <div class="btn-group">
-<a href="{{ CONFIG.LINKS_USERGUIDEURL }}training/" target="_blank" type="button" class="btn btn-info btn-sm">Help</a>
-
-                        {% if drafts %}
-                            <a type="button" class="btn btn-default btn-sm" href="?">Published Modules</a>
-                        {% elseif "TRAINING:VIEW:DRAFT_MODULES"|instancePermissions %}
-                            <a type="button" class="btn btn-default btn-sm" href="?drafts">Draft Modules</a>
-                        {% endif %}
-                        {% if "TRAINING:CREATE"|instancePermissions %}
-                            <button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-target="#editModuleModal"><i class="fa fa-plus"></i></button>
-                        {% endif %}
-                    </div>
-                </div>
+                <div class="card-tools listTools">
+<a href="{{ CONFIG.LINKS_USERGUIDEURL }}training/" target="_blank" class="btn btn-tool">Help</a>
+{% if "TRAINING:VIEW:DRAFT_MODULES"|instancePermissions %}<div class="dropdown">
+    <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View</button>
+    <div class="dropdown-menu dropdown-menu-right">
+<a class="dropdown-item{{ not drafts ? ' active' }}" href="?">Published modules</a>
+<a class="dropdown-item{{ drafts ? ' active' }}" href="?drafts">Draft modules</a>
+    </div>
+</div>{% endif %}
+{% if "TRAINING:CREATE"|instancePermissions %}<button type="button" class="btn btn-primary btn-sm text-nowrap" data-toggle="modal" data-target="#editModuleModal"><i class="fas fa-plus mr-1"></i>New module</button>{% endif %}
+</div>
             </div>
         </div>
         <div class="row d-flex align-items-stretch">
@@ -128,6 +125,8 @@
                     </div>
                 </div>
             </div>
+        {% else %}
+            <div class="col-12"><div class="card"><div class="card-body listEmpty"><i class="fas fa-graduation-cap fa-2x"></i>{% if drafts %}No draft modules.{% else %}No training modules yet.{% if "TRAINING:CREATE"|instancePermissions %} Create one with <a href="#" data-toggle="modal" data-target="#editModuleModal">New module</a>.{% endif %}{% endif %}</div></div></div>
         {% endfor %}
         </div>
     </div>

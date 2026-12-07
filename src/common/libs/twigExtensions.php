@@ -46,6 +46,17 @@ $TWIG->addFilter(new \Twig\TwigFilter('modifyGet', function ($array) {
     global $bCMS;
     return http_build_query(($bCMS->modifyGet($array)));
 }));
+// The current query string with one flag switched on or off (and back to the first page), for View menus.
+// Unlike modifyGet it leaves $_GET alone, so a menu can offer several of these.
+$TWIG->addFunction(new \Twig\TwigFunction('toggleGet', function ($key, $state = null) {
+    // $state: null switches the flag, true turns it on, false turns it off
+    $query = $_GET;
+    $on = $state === null ? !array_key_exists($key, $query) : (bool) $state;
+    if ($on) $query[$key] = '';
+    else unset($query[$key]);
+    unset($query['page']);
+    return http_build_query($query);
+}));
 $TWIG->addFilter(new \Twig\TwigFilter('randomString', function ($characters) {
     global $bCMS;
     return $bCMS->randomString($characters);

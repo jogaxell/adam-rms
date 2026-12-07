@@ -9,31 +9,29 @@
             {% if LOCATION['locations_archived'] %}
             <span class="badge badge-warning ml-2">Location Archived</span>
             {% endif %}
-            <div class="card-tools">
-                <form class="input-group input-group-sm"  method="GET">
-                    <div class="input-group-prepend">
-                        <select class="custom-select custom-select-sm" id="projectsSort" title="Sort projects" aria-label="Sort projects">
-                            {% for key, option in PROJECTSSORT.options %}
-                            <option value="{{ option.query }}"{% if key == PROJECTSSORT.current %} selected{% endif %}>{{ option.label }}{% if key == PROJECTSSORT.business %} (business default){% endif %}</option>
-                            {% endfor %}
-                        </select>
+            <div class="card-tools listTools">
+                <div class="dropdown">
+                    <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View</button>
+                    <div class="dropdown-menu dropdown-menu-right">
+                        <h6 class="dropdown-header">Sort by</h6>
+                        {% for key, option in PROJECTSSORT.options %}
+                            <a class="dropdown-item{{ key == PROJECTSSORT.current ? ' active' }}" href="?{{ option.query }}">{{ option.label }}{% if key == PROJECTSSORT.business %} <span class="small text-muted">(business default)</span>{% endif %}</a>
+                        {% endfor %}
                     </div>
+                </div>
+                <form class="input-group input-group-sm listSearch" method="GET">
                     {% if PROJECTSSORT.current != PROJECTSSORT.business %}<input type="hidden" name="sort" value="{{ PROJECTSSORT.current }}" />{% endif %}
-                    <input type="text" name="q" class="form-control" placeholder="Search" value="{{ search }}" />
+                    <input type="text" name="q" class="form-control" placeholder="Search projects" aria-label="Search projects" value="{{ search }}" />
                     <div class="input-group-append">
-                        <button type="submit" class="btn btn-default"><i class="fa fa-search" title="Search"></i></button>
-                        {% if "PROJECTS:CREATE"|instancePermissions %}<a type="button" class="btn btn-default" href="{{ CONFIG.ROOTURL }}/project/new.php" title="Add new project"><i class="fa fa-plus"></i></a>{% endif %}
+                        <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
                     </div>
                 </form>
-                <script>
-                    $("#projectsSort").on("change", function () {
-                        window.location.search = "?" + $(this).val();
-                    });
-                </script>
+                {% if "PROJECTS:CREATE"|instancePermissions %}<a class="btn btn-primary btn-sm text-nowrap" href="{{ CONFIG.ROOTURL }}/project/new.php"><i class="fas fa-plus mr-1"></i>New project</a>{% endif %}
             </div>
         </div>
+        {% set anyClient = PROJECTSLIST|filter(p => p.clients_id or (p.subProjects ?: [])|filter(sp => sp.clients_id)|length > 0)|length > 0 %}
         <div class="card-body p-0">
-            <table class="table table-striped projects">
+            <table class="table table-striped projects projectListTable">
                 <thead>
                 <tr>
                     <th style="width: 1%">
@@ -45,9 +43,11 @@
                     <th style="width: 10%">
                         Type
                     </th>
+                    {% if anyClient %}
                     <th style="width: 24%">
                         Client
                     </th>
+                    {% endif %}
                     <th style="width: 6rem;">
                         Manager
                     </th>
@@ -68,12 +68,12 @@
                     {% if archive == false and project.projects_archived == 1 %}
                         {% set archive = true %}
                         <tr class="table-active">
-                            <td colspan="8">
+                            <td colspan="99">
                                 <b>Archived Projects</b>
                             </td>
                         </tr>
                     {% endif %}
-                    <tr>
+                    <tr class="projectListRow" data-href="{{ CONFIG.ROOTURL }}/project/?id={{ project.projects_id }}">
                         <td>
                             <a href="{{ CONFIG.ROOTURL }}/project/?id={{ project.projects_id }}">#{{ project.projects_id }}</a>
                         </td>
@@ -81,21 +81,18 @@
                             <a href="{{ CONFIG.ROOTURL }}/project/?id={{ project.projects_id }}">
                                 {{ project.projects_name }}
                             </a>
-                            <br/>
-                            <small>
-                                {{project.projects_dates_use_start|date("d M Y h:ia")}} - {{project.projects_dates_use_end|date("d M Y h:ia")}}
-                            </small>
+                            <div class="projectListDates">{% if project.projects_dates_use_start %}<i class="far fa-calendar-alt mr-1"></i>{{ project.projects_dates_use_start|date("D j M Y, H:i") }} &ndash; {{ project.projects_dates_use_end|date("D j M Y, H:i") }}{% else %}<span class="text-muted">No dates yet</span>{% endif %}</div>
                         </td>
                         <td>
                             {{ project.projectsTypes_name }}
                         </td>
-                        <td>
+                        {% if anyClient %}<td>
                             {% if project.projectsTypes_config_client == 1 %}
                             <a href="?client={{ project.clients_id }}">
                                 {{ project.clients_name }}
                             </a>
                             {% endif %}
-                        </td>
+                        </td>{% endif %}
                         <td>
                             <ul class="list-inline">
                                 <li class="list-inline-item">
@@ -125,7 +122,7 @@
                     {% if project.subProjects %}
                         <tr>
                         {% for subProject in project.subProjects  %}
-                            <tr>
+                            <tr class="projectListRow" data-href="{{ CONFIG.ROOTURL }}/project/?id={{ subProject.projects_id }}">
                                 <td>
                                     ↳<a href="{{ CONFIG.ROOTURL }}/project/?id={{ subProject.projects_id }}">#{{ subProject.projects_id }}</a>
                                 </td>
@@ -133,23 +130,20 @@
                                     <a href="{{ CONFIG.ROOTURL }}/project/?id={{ subProject.projects_id }}">
                                         {{ subProject.projects_name }}
                                     </a>
-                                    <br/>
-                                    <small>
-                                        {{subProject.projects_dates_use_start|date("d M Y h:ia")}} - {{subProject.projects_dates_use_end|date("d M Y h:ia")}}
-                                    </small>
+                                    <div class="projectListDates">{% if subProject.projects_dates_use_start %}<i class="far fa-calendar-alt mr-1"></i>{{ subProject.projects_dates_use_start|date("D j M Y, H:i") }} &ndash; {{ subProject.projects_dates_use_end|date("D j M Y, H:i") }}{% else %}<span class="text-muted">No dates yet</span>{% endif %}</div>
                                 </td>
                                 <td>
                                     {{ subProject.projectsTypes_name }}
                                     <br>
                                     (Subproject)
                                 </td>
-                                <td>
+                                {% if anyClient %}<td>
                                     {% if subProject.projectsTypes_config_client == 1 %}
                                         <a href="?client={{ subProject.clients_id }}">
                                             {{ subProject.clients_name }}
                                         </a>
                                     {% endif %}
-                                </td>
+                                </td>{% endif %}
                                 <td>
                                     <ul class="list-inline">
                                         <li class="list-inline-item">
@@ -179,6 +173,11 @@
                         {% endfor %}
                         </tr>
                     {% endif %}
+                {% else %}
+                    <tr><td colspan="99" class="text-center text-muted py-4">
+                        <i class="fas fa-folder-open fa-2x mb-2 d-block"></i>
+                        {% if search %}No projects match "{{ search }}". <a href="?">Show all projects</a>{% else %}No projects yet.{% if "PROJECTS:CREATE"|instancePermissions %} <a href="{{ CONFIG.ROOTURL }}/project/new.php">Create the first one</a>.{% endif %}{% endif %}
+                    </td></tr>
                 {% endfor %}
                 </tbody>
             </table>
@@ -207,4 +206,16 @@
             {% endif %}
         </div>
     </div>
+    <style>
+        .projectListRow { cursor: pointer; }
+        .projectListDates { font-size: .85rem; opacity: .8; margin-top: .15rem; white-space: nowrap; }
+    </style>
+    <script>
+        // The whole row opens the project; links inside it (client, manager) keep their own target
+        $(".projectListRow").on("click", function (event) {
+            if ($(event.target).closest("a, button, input, select").length || window.getSelection().toString()) return;
+            if (event.ctrlKey || event.metaKey) window.open($(this).data("href"), "_blank");
+            else window.location.href = $(this).data("href");
+        });
+    </script>
 {% endblock %}

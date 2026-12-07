@@ -13,34 +13,28 @@
                             Clients
                         {% endif %}
                     </h3>
-                    <div class="card-tools pull-right">
-                        <form class="input-group input-group-sm" method="GET">
-                            <div class="input-group-prepend">
-                                {% if includeFuture %}
-                                    <a href="?" type="button" class="btn btn-default">Hide future projects</a>
-                                {% else %}
-                                    <a href="?future" type="button" class="btn btn-default">Include future projects</a>
-                                {% endif %}
-                                {% if includeReleased %}
-                                    <a href="?" type="button" class="btn btn-default">Hide projects where assets are released</a>
-                                {% else %}
-                                    <a href="?released" type="button" class="btn btn-default">Include projects where assets are released</a>
-                                {% endif %}
-                                {% if showArchived %}
-                                    <a href="?" type="button" class="btn btn-default">Show active Clients</a>
-                                {% else %}
-                                    <a href="?archive" type="button" class="btn btn-default">Show archived Clients</a>
-                                {% endif %}
+                    <div class="card-tools listTools">
+                        <div class="dropdown">
+                            <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View{% if includeFuture or includeReleased or showArchived %} <span class="badge badge-warning">{{ [includeFuture, includeReleased, showArchived]|filter(v => v)|length }}</span>{% endif %}</button>
+                            <div class="dropdown-menu dropdown-menu-right">
+                                <h6 class="dropdown-header">Clients</h6>
+                                <a class="dropdown-item{{ not showArchived ? ' active' }}" href="?{{ toggleGet('archive', false) }}">Active clients</a>
+                                <a class="dropdown-item{{ showArchived ? ' active' }}" href="?{{ toggleGet('archive', true) }}">Archived clients</a>
+                                <div class="dropdown-divider"></div>
+                                <h6 class="dropdown-header">Totals include</h6>
+                                <a class="dropdown-item" href="?{{ toggleGet('future') }}"><i class="fas fa-check mr-2 {{ includeFuture ? '' : 'invisible' }}"></i>Future projects</a>
+                                <a class="dropdown-item" href="?{{ toggleGet('released') }}"><i class="fas fa-check mr-2 {{ includeReleased ? '' : 'invisible' }}"></i>Projects whose assets are released</a>
                             </div>
-                            <input type="text" name="q" class="form-control" placeholder="Search" value="{{ search }}" />
+                        </div>
+                        <form class="input-group input-group-sm listSearch" method="GET">
+                            <input type="text" name="q" class="form-control" placeholder="Search clients" aria-label="Search clients" value="{{ search }}" />
                             <div class="input-group-append">
-                                <button type="submit" class="btn btn-default"><i class="fa fa-search"></i></button>
-                                {% if "CLIENTS:CREATE"|instancePermissions %}
-                                <button type="button" class="btn btn-default" id="newClientButton"><i class="fa fa-plus"></i></button>
-                                {% endif %}
+                                <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
                             </div>
-
                         </form>
+                        {% if "CLIENTS:CREATE"|instancePermissions %}
+                            <button type="button" class="btn btn-primary btn-sm text-nowrap" id="newClientButton"><i class="fas fa-plus mr-1"></i>New client</button>
+                        {% endif %}
                     </div>
                 </div>
                 <div class="card-body table-responsive p-0">
@@ -83,12 +77,12 @@
                                     <td>{% if client['totalOutstanding']|moneyPositive %}{{ client['totalOutstanding']|money(USERDATA.instance['instances_config_currency']) }}{% endif %}</td>
                                     {% if "CLIENTS:EDIT"|instancePermissions %}
                                     <td>
-                                        <div class="btn-group">
-                                            <button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-target="#clientModal{{ client.clients_id }}"><i class="fas fa-edit"></i></button>
+                                        <div class="btn-group row-actions">
+                                            <button title="Edit" type="button" class="btn btn-outline-secondary btn-sm" data-toggle="modal" data-target="#clientModal{{ client.clients_id }}"><i class="fas fa-edit"></i></button>
                                             {% if not(showArchived) %}
-                                                <button type="button" class="btn btn-warning btn-sm archiveButton" data-id="{{ client.clients_id }}"><i class="fas fa-archive"></i></button>
+                                                <button title="Archive" type="button" class="btn btn-outline-warning btn-sm archiveButton" data-id="{{ client.clients_id }}"><i class="fas fa-archive"></i></button>
                                             {% else %}
-                                                <button type="button" class="btn btn-success btn-sm unarchiveButton" data-id="{{ client.clients_id }}"><i class="fas fa-archive"></i></button>
+                                                <button title="Restore from archive" type="button" class="btn btn-outline-success btn-sm unarchiveButton" data-id="{{ client.clients_id }}"><i class="fas fa-archive"></i></button>
                                             {% endif %}
                                         </div>
                                         <div class="modal fade" id="clientModal{{ client.clients_id }}">
@@ -151,7 +145,10 @@
                             </tbody>
                         </table>
                     {% else %}
-                        <center><p style="margin: 10px;"><i>No results</i><br/><a href="?">Remove any filters</a></p></center>
+                        <div class="listEmpty">
+                            <i class="fas fa-address-book fa-2x"></i>
+                            {% if search %}No clients match "{{ search }}". <a href="?">Show all clients</a>{% elseif showArchived %}No archived clients. <a href="?">Show active clients</a>{% else %}No clients yet.{% if "CLIENTS:CREATE"|instancePermissions %} Add one with <a href="#" onclick="$('#newClientButton').click(); return false;">New client</a>, or create one while making a project.{% endif %}{% endif %}
+                        </div>
                     {% endif %}
                 </div>
                 <div class="overlay" id="loadingoverlay">

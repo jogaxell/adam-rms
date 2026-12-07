@@ -89,12 +89,12 @@
                                   <input type="checkbox" data-codeid="{{ code.signupCodes_id }}" {{ (code.signupCodes_valid == 1 ? 'checked' : '') }} {% if "BUSINESS:USER_SIGNUP_CODES:EDIT"|instancePermissions %}{% else %}disabled{% endif %}>
                               </td>
                               <td>
-                                 <div class="btn-group">
+                                 <div class="btn-group row-actions">
                                      {% if "BUSINESS:USER_SIGNUP_CODES:EDIT"|instancePermissions %}
-                                        <button type="button" class="btn btn-default btn-sm editButton" data-codeid="{{ code.signupCodes_id }}" data-role="{{ code.signupCodes_role }}" data-notes="{{ code.signupCodes_notes }}" data-value="{{code.signupCodes_name}}"><i class="fas fa-edit"></i></button>
+                                        <button title="Edit" type="button" class="btn btn-outline-secondary btn-sm editButton" data-codeid="{{ code.signupCodes_id }}" data-role="{{ code.signupCodes_role }}" data-notes="{{ code.signupCodes_notes }}" data-value="{{code.signupCodes_name}}"><i class="fas fa-edit"></i></button>
                                      {% endif %}
                                      {% if "BUSINESS:USER_SIGNUP_CODES:DELETE"|instancePermissions and code.count < 1 %}
-                                         <button type="button" class="btn btn-danger btn-sm deleteButton" data-codeid="{{ code.signupCodes_id }}"><i class="fas fa-trash"></i></button>
+                                         <button title="Delete" type="button" class="btn btn-outline-danger btn-sm deleteButton" data-codeid="{{ code.signupCodes_id }}"><i class="fas fa-trash"></i></button>
                                      {% endif %}
                                  </div>
                               </td>

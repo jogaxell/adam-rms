@@ -15,13 +15,9 @@
                     <h3 class="card-title">
                         Advertised Crew Role Vacancies
                     </h3>
-                    <div class="card-tools pull-right">
-                        <form class="input-group input-group-sm" method="GET">
-                            <div class="input-group-append">
-                                <button type="button" class="btn btn-default" data-toggle="modal" data-target="#editModalNEW"><i class="fa fa-plus"></i></button>
-                            </div>
-                        </form>
-                    </div>
+                    <div class="card-tools listTools">
+<button type="button" class="btn btn-primary btn-sm text-nowrap" data-toggle="modal" data-target="#editModalNEW"><i class="fas fa-plus mr-1"></i>Advertise a role</button>
+</div>
                 </div>
                 <div class="card-body table-responsive p-0">
                     <table class="table table-striped">
@@ -79,13 +75,15 @@
                                         {% if role.applications > 0 %}
                                             <a class="btn btn-success btn-sm{% if role.canViewApplications != true %} disabled" href="#" title="You do not have permission to view applications"{% else %}" href="applications.php?id={{ role.projectsVacantRoles_id }}"{% endif %}>Applications</a>
                                         {% endif %}
-                                        <button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-target="#editModal{{ role.projectsVacantRoles_id }}"><i class="fas fa-edit"></i></button>
+                                        <button title="Edit" type="button" class="btn btn-outline-secondary btn-sm" data-toggle="modal" data-target="#editModal{{ role.projectsVacantRoles_id }}"><i class="fas fa-edit"></i></button>
                                         {% if role.applications < 1 %}
-                                        <button type="button" class="btn btn-danger btn-sm deleteButton" data-id="{{ role.projectsVacantRoles_id }}"><i class="fas fa-trash"></i></button>
+                                        <button title="Delete" type="button" class="btn btn-outline-danger btn-sm deleteButton" data-id="{{ role.projectsVacantRoles_id }}"><i class="fas fa-trash"></i></button>
                                         {% endif %}
                                     </div>
                                 </td>
                             </tr>
+                        {% else %}
+                            <tr><td colspan="99" class="listEmpty"><i class="fas fa-user-plus fa-2x"></i>No crew roles are advertised at the moment.</td></tr>
                         {% endfor %}
                         </tbody>
                     </table>

@@ -35,6 +35,7 @@
                         {% if "ASSETS:ASSET_TYPES:EDIT"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/assetTypes.php" class="btn btn-tool" title="List and tidy up asset types">Asset types</a>{% endif %}
                         <a href="{{ CONFIG.ROOTURL }}/api/assets/export.php?xlsx" class="btn btn-tool" title="Excel Export"><i class="fas fa-file-excel"></i></a>
                         <a href="{{ CONFIG.ROOTURL }}/api/assets/export.php?csv" class="btn btn-tool" title="CSV Export"><i class="fas fa-file-csv"></i></a>
+                        {% if "ASSETS:CREATE"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/newAsset.php" class="btn btn-primary btn-sm text-nowrap ml-1"><i class="fas fa-plus mr-1"></i>New asset</a>{% endif %}
                         <button type="button" class="btn btn-tool" data-card-widget="collapse"><i class="fas fa-minus"></i></button>
                     </div>
                 </div>

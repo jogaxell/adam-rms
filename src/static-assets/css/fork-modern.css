@@ -77,3 +77,32 @@
 
 /* Row actions (e.g. the locations list): a calm outlined group instead of a row of solid colours */
 .row-actions .btn { padding: .2rem .45rem; }
+
+/* List page headers: View menu, search and a labelled "+ New ..." button, always in that order on the right */
+.card-tools.listTools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .4rem;
+}
+.listTools .listSearch { width: 15rem; max-width: 100%; }
+.listTools .dropdown-item.active .fa-check, .listTools .dropdown-item .fa-check { width: 1em; }
+@media (max-width: 575.98px) {
+    .card-header:has(.listTools) { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
+    .card-tools.listTools { float: none; justify-content: flex-start; width: 100%; }
+}
+
+/* Empty lists explain themselves */
+.listEmpty { text-align: center; opacity: .75; padding: 1.5rem 1rem !important; }
+.listEmpty .fa-2x { display: block; margin: 0 auto .5rem; opacity: .6; }
+
+/* Dashboard number tiles */
+.dashboardTiles { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
+.dashboardTiles > .statTile { flex: 1 1 14rem; margin-bottom: 0; }
+.statTileIcon { flex: 0 0 auto; width: 2.75rem; height: 2.75rem; border-radius: .6rem; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; margin-right: .85rem; }
+.statTileText:hover { text-decoration: none; }
+.statTileText:hover .statTileValue { text-decoration: underline; }
+.statTileLabel { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; opacity: .7; }
+.statTileValue { display: block; font-size: 1.35rem; font-weight: 600; line-height: 1.25; }
+.statTileSub { display: block; font-size: .8rem; opacity: .7; }

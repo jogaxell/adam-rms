@@ -15,19 +15,18 @@
                     <h3 class="card-title">
                         {{ (includeArchived ? "Archived")}} CMS Pages
                     </h3>
-                    <div class="card-tools pull-right">
-<a href="{{ CONFIG.LINKS_USERGUIDEURL }}cms/cms-pages" target="_blank" type="button" class="btn btn-info btn-sm">Help</a>
-
-                        {% if "CMS:CMS_PAGES:EDIT:CUSTOM_DASHBOARDS"|instancePermissions %}
-                            <a href="customDashboards.php" type="button" class="btn btn-secondary btn-sm">Custom Dashboards</a>
-                        {% endif %}
-                        {% if includeArchived %}
-                            <a href="?" type="button" class="btn btn-default btn-sm">View Published Pages</a>
-                        {% else %}
-                            <a href="?archive=1" type="button" class="btn btn-default  btn-sm">View Archived Pages</a>
-                        {% endif %}
-                        <button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-target="#editModalNEW"><i class="fa fa-plus"></i></button>
-                    </div>
+                    <div class="card-tools listTools">
+<a href="{{ CONFIG.LINKS_USERGUIDEURL }}cms/cms-pages" target="_blank" class="btn btn-tool">Help</a>
+{% if "CMS:CMS_PAGES:EDIT:CUSTOM_DASHBOARDS"|instancePermissions %}<a href="customDashboards.php" class="btn btn-outline-secondary btn-sm"><i class="fas fa-th-large mr-1"></i>Custom dashboards</a>{% endif %}
+<div class="dropdown">
+    <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View</button>
+    <div class="dropdown-menu dropdown-menu-right">
+<a class="dropdown-item{{ not includeArchived ? ' active' }}" href="?">Published pages</a>
+<a class="dropdown-item{{ includeArchived ? ' active' }}" href="?archive=1">Archived pages</a>
+    </div>
+</div>
+<button type="button" class="btn btn-primary btn-sm text-nowrap" data-toggle="modal" data-target="#editModalNEW"><i class="fas fa-plus mr-1"></i>New page</button>
+</div>
                 </div>
                 <div class="card-body table-responsive p-0">
                     <table class="table table-bordered"  id="pageListSortable">
@@ -88,15 +87,15 @@
                                     {{ page.views|number_format }}
                                 </td>
                                 <td style="width:70px;">
-                                    <div class="btn-group">
-                                        <a type="button" class="btn btn-default btn-sm" title="Viewing Stats" href="{{ CONFIG.ROOTURL }}/cms/stats.php?p={{ page.cmsPages_id }}"><i class="far fa-chart-bar"></i></a>
+                                    <div class="btn-group row-actions">
+                                        <a type="button" class="btn btn-outline-secondary btn-sm" title="Viewing Stats" href="{{ CONFIG.ROOTURL }}/cms/stats.php?p={{ page.cmsPages_id }}"><i class="far fa-chart-bar"></i></a>
                                         {% if "CMS:CMS_PAGES:EDIT"|instancePermissions %}
-                                            <a href="{{ CONFIG.ROOTURL }}/cms/edit.php?p={{ page.cmsPages_id }}" type="button" class="btn btn-default btn-sm"><i class="fas fa-edit"></i></a>
-                                            <button type="button" class="btn btn-secondary btn-sm" data-toggle="modal" data-target="#editModal{{ page.cmsPages_id }}"><i class="fas fa-cog"></i></button>
+                                            <a title="Edit" href="{{ CONFIG.ROOTURL }}/cms/edit.php?p={{ page.cmsPages_id }}" type="button" class="btn btn-outline-secondary btn-sm"><i class="fas fa-edit"></i></a>
+                                            <button title="Edit" type="button" class="btn btn-outline-secondary btn-sm" data-toggle="modal" data-target="#editModal{{ page.cmsPages_id }}"><i class="fas fa-cog"></i></button>
                                             {% if page.cmsPages_archived == 0 %}
-                                            <button type="button" class="btn btn-danger btn-sm archiveButton" title="Archive"  data-id="{{ page.cmsPages_id }}"><i class="fas fa-archive"></i></button>
+                                            <button type="button" class="btn btn-outline-danger btn-sm archiveButton" title="Archive"  data-id="{{ page.cmsPages_id }}"><i class="fas fa-archive"></i></button>
                                             {% else %}
-                                                <button type="button" class="btn btn-success btn-sm unArchiveButton" title="Remove from Archive" data-id="{{ page.cmsPages_id }}"><i class="fas fa-archive"></i></button>
+                                                <button type="button" class="btn btn-outline-success btn-sm unArchiveButton" title="Remove from Archive" data-id="{{ page.cmsPages_id }}"><i class="fas fa-archive"></i></button>
                                             {% endif %}
                                         {% endif %}
                                     </div>
@@ -141,15 +140,15 @@
                                         {{ page.views|number_format }}
                                     </td>
                                     <td style="width:70px;">
-                                        <div class="btn-group">
-                                            <a type="button" class="btn btn-default btn-sm" title="Viewing Stats" href="{{ CONFIG.ROOTURL }}/cms/stats.php?p={{ page.cmsPages_id }}"><i class="far fa-chart-bar"></i></a>
+                                        <div class="btn-group row-actions">
+                                            <a type="button" class="btn btn-outline-secondary btn-sm" title="Viewing Stats" href="{{ CONFIG.ROOTURL }}/cms/stats.php?p={{ page.cmsPages_id }}"><i class="far fa-chart-bar"></i></a>
                                             {% if "CMS:CMS_PAGES:EDIT"|instancePermissions %}
                                                 <a href="{{ CONFIG.ROOTURL }}/cms/edit.php?p={{ page.cmsPages_id }}" type="button" class="d-none d-sm-block btn btn-default btn-sm"><i class="fas fa-edit"></i></a>
-                                                <button type="button" class="btn btn-secondary btn-sm" data-toggle="modal" data-target="#editModal{{ page.cmsPages_id }}"><i class="fas fa-cog"></i></button>
+                                                <button title="Edit" type="button" class="btn btn-outline-secondary btn-sm" data-toggle="modal" data-target="#editModal{{ page.cmsPages_id }}"><i class="fas fa-cog"></i></button>
                                                 {% if page.cmsPages_archived == 0 %}
-                                                    <button type="button" class="btn btn-danger btn-sm archiveButton" title="Archive"  data-id="{{ page.cmsPages_id }}"><i class="fas fa-archive"></i></button>
+                                                    <button type="button" class="btn btn-outline-danger btn-sm archiveButton" title="Archive"  data-id="{{ page.cmsPages_id }}"><i class="fas fa-archive"></i></button>
                                                 {% else %}
-                                                    <button type="button" class="btn btn-success btn-sm unArchiveButton" title="Remove from Archive" data-id="{{ page.cmsPages_id }}"><i class="fas fa-archive"></i></button>
+                                                    <button type="button" class="btn btn-outline-success btn-sm unArchiveButton" title="Remove from Archive" data-id="{{ page.cmsPages_id }}"><i class="fas fa-archive"></i></button>
                                                 {% endif %}
                                             {% endif %}
                                         </div>
@@ -157,6 +156,8 @@
                                 </tr>
                             {% endfor %}
                             </tbody>
+                        {% else %}
+                            <tr><td colspan="99" class="listEmpty"><i class="fas fa-file-alt fa-2x"></i>{% if includeArchived %}No archived pages. <a href="?">Show published pages</a>{% else %}No pages yet. Pages hold notes, guides and links for your team; add one with <a href="#" data-toggle="modal" data-target="#editModalNEW">New page</a>.{% endif %}</td></tr>
                         {% endfor %}
                     </table>
                 </div>

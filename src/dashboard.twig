@@ -2,9 +2,19 @@
 
 {% block content %}
 
+    {% set widgets = WIDGETS.getAllDashboard() %}
+    {# Number widgets as one row of compact tiles, the larger ones (graphs, lists) below (fork) #}
+    {% set tileWidgets = ['inventoryTotal', 'userCount', 'maintenanceOutstanding', 'storageUsage'] %}
+    {% if widgets|filter(w => w in tileWidgets)|length > 0 %}
+    <div class="dashboardTiles">
+        {% for widget in widgets|filter(w => w in tileWidgets) %}
+            {% embed 'assets/widgets/' ~ widget ~ '.twig' %}
+            {% endembed %}
+        {% endfor %}
+    </div>
+    {% endif %}
     <div class="card-columns">
-        {% set widgets = WIDGETS.getAllDashboard() %}
-        {% for widget in widgets %}
+        {% for widget in widgets|filter(w => w not in tileWidgets) %}
             {% embed 'assets/widgets/' ~ widget ~ '.twig' %}
             {% endembed %}
         {% endfor %}

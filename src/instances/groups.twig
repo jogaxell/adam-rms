@@ -12,22 +12,17 @@
                 <h3 class="card-title">
                     Groups
                 </h3>
-                <div class="card-tools pull-right">
-                    <form class="input-group input-group-sm" method="GET">
-<a href="{{ CONFIG.LINKS_USERGUIDEURL }}assets/asset-groups" target="_blank" type="button" class="btn btn-info btn-sm">Help</a>
-
-                        <div class="input-group-prepend">
-                            <a href="{{ CONFIG.ROOTURL }}/user.php" type="button" class="btn btn-default">Notification Settings</a>
-                        </div>
-                        <input type="text" name="q" class="form-control" placeholder="Search" value="{{ search }}" />
-                        <div class="input-group-append">
-                            <button type="submit" class="btn btn-default"><i class="fa fa-search"></i></button>
-                            {% if "ASSETS:ASSET_GROUPS:CREATE"|instancePermissions %}
-                                <button type="button" class="btn btn-default" data-toggle="modal" data-target="#newModal"><i class="fa fa-plus"></i></button>
-                            {% endif %}
-                        </div>
-                    </form>
-                </div>
+                <div class="card-tools listTools">
+<a href="{{ CONFIG.LINKS_USERGUIDEURL }}assets/asset-groups" target="_blank" class="btn btn-tool">Help</a>
+<a href="{{ CONFIG.ROOTURL }}/user.php" class="btn btn-outline-secondary btn-sm" title="Choose which groups notify you"><i class="far fa-bell mr-1"></i>Notifications</a>
+<form class="input-group input-group-sm listSearch" method="GET">
+    <input type="text" name="q" class="form-control" placeholder="Search groups" aria-label="Search groups" value="{{ search }}" />
+    <div class="input-group-append">
+        <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
+    </div>
+</form>
+{% if "ASSETS:ASSET_GROUPS:CREATE"|instancePermissions %}<button type="button" class="btn btn-primary btn-sm text-nowrap" data-toggle="modal" data-target="#newModal"><i class="fas fa-plus mr-1"></i>New group</button>{% endif %}
+</div>
             </div>
             <div class="card-body table-responsive p-0">
                 <table class="table table-striped">
@@ -51,8 +46,8 @@
                             </select>
                         </td>
                         <td style="width:70px;">
-                            <div class="btn-group">
-                                <a type="button" title="View assets" class="btn btn-default btn-sm" href="{{CONFIG.ROOTURL}}/assets.php?group%5B%5D={{ group.assetGroups_id }}&showlinked=1&showarchived=1"><i class="nav-icon fas fa-warehouse"></i></a>
+                            <div class="btn-group row-actions">
+                                <a type="button" title="View assets" class="btn btn-outline-secondary btn-sm" href="{{CONFIG.ROOTURL}}/assets.php?group%5B%5D={{ group.assetGroups_id }}&showlinked=1&showarchived=1"><i class="nav-icon fas fa-warehouse"></i></a>
                                 <button type="button" title="{% if group.assetGroups_id in watching %}Stop watching{% else %}Watch{% endif %} this group" class="btn btn-primary btn-sm watchButton" data-id="{{ group.assetGroups_id }}">
                                     {% if group.assetGroups_id in watching %}
                                         <i class="fas fa-eye-slash"></i>
@@ -61,10 +56,10 @@
                                    {% endif %}
                                 </button>
                                 {% if "ASSETS:ASSET_GROUPS:EDIT"|instancePermissions %}
-                                    <button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-target="#editModal{{ group.assetGroups_id }}"><i class="fas fa-edit"></i></button>
+                                    <button title="Edit" type="button" class="btn btn-outline-secondary btn-sm" data-toggle="modal" data-target="#editModal{{ group.assetGroups_id }}"><i class="fas fa-edit"></i></button>
                                 {% endif %}
                                 {% if "ASSETS:ASSET_GROUPS:DELETE:ASSETS_WITHIN_GROUP"|instancePermissions %}
-                                    <button type="button" class="btn btn-danger btn-sm deleteButton" data-id="{{ group.assetGroups_id }}"><i class="fas fa-trash"></i></button>
+                                    <button title="Delete" type="button" class="btn btn-outline-danger btn-sm deleteButton" data-id="{{ group.assetGroups_id }}"><i class="fas fa-trash"></i></button>
                                 {% endif %}
                             </div>
                         </td>
@@ -108,6 +103,8 @@
                                 </div>
                             </div>
                         </div>
+                    {% else %}
+                        <tr><td colspan="99" class="listEmpty"><i class="fas fa-layer-group fa-2x"></i>{% if search %}No groups match "{{ search }}". <a href="?">Show all groups</a>{% else %}No asset groups yet. Groups collect assets you often book or check together{% if "ASSETS:ASSET_GROUPS:CREATE"|instancePermissions %}: start one with <a href="#" data-toggle="modal" data-target="#newModal">New group</a>{% endif %}.{% endif %}</td></tr>
                     {% endfor %}
                     </tbody>
                 </table>

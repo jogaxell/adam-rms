@@ -1,0 +1,24 @@
+{# A compact number tile for the dashboard (fork): icon, big value, label and an optional line below, the whole tile
+   linking to the page behind the number. Keeps the widget's add/remove button and statsWidget class.
+   Pass: name, title, value, label, icon, colour (a bootstrap colour), href, and optionally sub and progress (0-100). #}
+<div class="card statsWidget statTile" data-widgetname="{{ name }}">
+    <div class="card-body p-3">
+        <div class="d-flex align-items-start">
+            <a href="{{ href }}" class="statTileIcon bg-{{ colour }}" aria-hidden="true" tabindex="-1"><i class="{{ icon }}"></i></a>
+            <a href="{{ href }}" class="flex-grow-1 text-reset statTileText" title="{{ title }}">
+                <span class="statTileLabel">{{ title }}</span>
+                <span class="statTileValue">{{ value }}</span>
+                {% if label %}<span class="statTileSub">{{ label }}</span>{% endif %}
+                {% if sub %}<span class="statTileSub">{{ sub }}</span>{% endif %}
+            </a>
+            {% if WIDGETS.checkUser(name) %}
+                <button type="button" class="btn btn-tool removeWidgetButton p-0 ml-1" data-widgetname="{{ name }}" title="Remove from dashboard"><i class="fas fa-times"></i></button>
+            {% else %}
+                <button type="button" class="btn btn-tool addWidgetButton p-0 ml-1" data-widgetname="{{ name }}" title="Add to dashboard"><i class="fas fa-plus"></i></button>
+            {% endif %}
+        </div>
+        {% if progress is defined and progress is not null %}
+            <div class="progress mt-2" style="height: .3rem;"><div class="progress-bar bg-{{ colour }}" style="width: {{ progress }}%"></div></div>
+        {% endif %}
+    </div>
+</div>

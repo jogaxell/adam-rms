@@ -37,11 +37,9 @@
                 <h3 class="card-title">
                     Project Statuses
                 </h3>
-                <div class="card-tools pull-right">
-                    {% if "PROJECTS:PROJECT_STATUSES:CREATE"|instancePermissions %}
-                        <button type="button" class="btn btn-tool" data-toggle="modal" data-target="#newModal"><i class="fa fa-plus"></i></button>
-                    {% endif %}
-                </div>
+                <div class="card-tools listTools">
+{% if "PROJECTS:PROJECT_STATUSES:CREATE"|instancePermissions %}<button type="button" class="btn btn-primary btn-sm text-nowrap" data-toggle="modal" data-target="#newModal"><i class="fas fa-plus mr-1"></i>New status</button>{% endif %}
+</div>
             </div>
             <div class="card-body table-responsive p-0">
                 <table class="table table-bordered">
@@ -85,12 +83,12 @@
                                 {% endif %}
                             </td>
                             <td style="width:70px;">
-                                <div class="btn-group">
+                                <div class="btn-group row-actions">
                                     {% if "PROJECTS:PROJECT_STATUSES:EDIT"|instancePermissions and status.projectsStatuses_deleted != true %}
-                                        <button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-target="#editModal{{ status.projectsStatuses_id }}"><i class="fas fa-edit"></i></button>
+                                        <button title="Edit" type="button" class="btn btn-outline-secondary btn-sm" data-toggle="modal" data-target="#editModal{{ status.projectsStatuses_id }}"><i class="fas fa-edit"></i></button>
                                     {% endif %}
                                     {% if "PROJECTS:PROJECT_STATUSES:DELETE"|instancePermissions and status.projectsStatuses_deleted != true %}
-                                        <button type="button" class="btn btn-danger btn-sm deleteButton" data-id="{{ status.projectsStatuses_id }}"><i class="fas fa-trash"></i></button>
+                                        <button title="Delete" type="button" class="btn btn-outline-danger btn-sm deleteButton" data-id="{{ status.projectsStatuses_id }}"><i class="fas fa-trash"></i></button>
                                     {% endif %}
                                  </div>
                                  {% if status.projectsStatuses_deleted %}
@@ -171,6 +169,8 @@
                                 </div>
                             </div>
                         </div>
+                    {% else %}
+                        <tr><td colspan="99" class="listEmpty"><i class="fas fa-flag fa-2x"></i>No project statuses yet.{% if "PROJECTS:PROJECT_STATUSES:CREATE"|instancePermissions %} Add the stages your jobs go through with <a href="#" data-toggle="modal" data-target="#newModal">New status</a>.{% endif %}</td></tr>
                     {% endfor %}
                 </table>
             </div>
