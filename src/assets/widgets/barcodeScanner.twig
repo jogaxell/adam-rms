@@ -239,10 +239,17 @@
         var scanningActive = false;
         var lastCameraScan = {value: null, time: 0};
 
+        // When the camera can't be used the button stays clickable and explains why, instead of
+        // silently greying out (#798) - a tooltip on a disabled button is invisible on a phone
+        var cameraUnavailableReason = null;
         function disableCamera(reason) {
-            $camera.prop("disabled", true).attr("title", reason);
+            cameraUnavailableReason = reason;
+            $camera.attr("title", "Camera not available - click for details").addClass("text-muted").find("i").attr("class", "fas fa-video-slash");
         }
-        if (codeReader.canEnumerateDevices) {
+        var insecureContext = (window.isSecureContext === false);
+        if (insecureContext) {
+            disableCamera("The camera only works when " + {{ CONFIG.PROJECT_NAME|default('AdamRMS')|json_encode|raw }} + " is opened over a secure (https://) address. This page was opened over http://, so the browser blocks the camera.<br/><br/>You can still scan with a USB or Bluetooth scanner, or type the code. To use the camera, ask your administrator to set up HTTPS for this server.");
+        } else if (codeReader.canEnumerateDevices) {
             codeReader.listVideoInputDevices().then(function(videoInputDevices) {
                 if (videoInputDevices.length < 1) {
                     disableCamera("No camera found on this device");
@@ -296,7 +303,13 @@
             }).catch(function(err) {
                 console.error(err);
                 stopCamera();
-                bootbox.alert("Sorry - the camera could not be started: " + err);
+                if (err && err.name === "NotAllowedError") {
+                    bootbox.alert("The browser was not allowed to use the camera. Allow camera access for this site in your browser's settings (usually the icon next to the address), then try again.");
+                } else if (err && (err.name === "NotReadableError" || err.name === "TrackStartError")) {
+                    bootbox.alert("The camera is in use by another app or browser tab. Close it there and try again.");
+                } else {
+                    bootbox.alert("Sorry - the camera could not be started: " + $("<div>").text(String(err)).html());
+                }
             });
         }
         function stopCamera() {
@@ -312,6 +325,10 @@
             $camera.removeClass("btn-secondary active").addClass("btn-outline-secondary");
         }
         $camera.on("click", function() {
+            if (cameraUnavailableReason) {
+                bootbox.alert({title: "Camera not available", message: cameraUnavailableReason});
+                return;
+            }
             if (scanningActive) stopCamera();
             else startCamera();
             scheduleRefocus(true, 50);
