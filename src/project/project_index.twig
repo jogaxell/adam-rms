@@ -324,9 +324,8 @@
                                                                     <a class="dropdown-item" id="followParent">Follow Parent Status</a>
                                                                 {% endif %}
                                                             {% endif %}
-                                                            {% if project.projects_parent_project_id == null or project.subProjects == null %}
-                                                                <div class="dropdown-divider"></div>
-                                                            {% endif %}
+                                                            <a class="dropdown-item" id="duplicateProject" href="#" data-toggle="modal" data-target="#duplicateProjectModal">Duplicate Project&hellip;</a>
+                                                            <div class="dropdown-divider"></div>
                                                         {% endif %}
                                                         {% if "PROJECTS:EDIT:NAME"|instancePermissions %}
                                                             <a class="dropdown-item" id="editProjectName" href="#">Edit Name</a>
@@ -443,6 +442,57 @@
     </div>
     {% embed 'assets/modals/location_create.twig' %}{% endembed %}
     {% if "PROJECTS:PROJECT_PAYMENTS:CREATE"|instancePermissions %}
+    {% if "PROJECTS:CREATE"|instancePermissions %}
+    {% set duplicateFrom = project.projects_dates_deliver_start ?: project.projects_dates_use_start %}
+    <div class="modal fade" id="duplicateProjectModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h4 class="modal-title">Duplicate {{ project.projects_name }}</h4>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="duplicateProjectName">Name of the copy</label>
+                        <input type="text" class="form-control" id="duplicateProjectName" value="{{ project.projects_name }}">
+                    </div>
+                    {% if duplicateFrom %}
+                    <div class="form-group">
+                        <label for="duplicateProjectStart">New start</label>
+                        <input type="datetime-local" class="form-control" id="duplicateProjectStart" value="{{ duplicateFrom|date('Y-m-d\\TH:i') }}">
+                        <small class="form-text text-muted">Every date (delivery and event) moves by the same amount. Starts on {{ duplicateFrom|date('D j M Y H:i') }} now.</small>
+                    </div>
+                    {% endif %}
+                    <label class="mb-1">Copy</label>
+                    <div class="custom-control custom-checkbox">
+                        <input type="checkbox" class="custom-control-input" id="duplicateProjectAssets" checked>
+                        <label class="custom-control-label" for="duplicateProjectAssets">Kit list <span class="text-muted">&ndash; anything not free on the new dates is listed afterwards</span></label>
+                    </div>
+                    <div class="custom-control custom-checkbox">
+                        <input type="checkbox" class="custom-control-input" id="duplicateProjectCrew" checked onchange="$('#duplicateProjectCrewPeople').prop('disabled', !this.checked)">
+                        <label class="custom-control-label" for="duplicateProjectCrew">Crew roles</label>
+                    </div>
+                    <div class="custom-control custom-checkbox ml-4">
+                        <input type="checkbox" class="custom-control-input" id="duplicateProjectCrewPeople">
+                        <label class="custom-control-label" for="duplicateProjectCrewPeople">&hellip;with the same people in them</label>
+                    </div>
+                    {% if "PROJECTS:PROJECT_PAYMENTS:CREATE"|instancePermissions %}
+                    <div class="custom-control custom-checkbox">
+                        <input type="checkbox" class="custom-control-input" id="duplicateProjectPayments" checked>
+                        <label class="custom-control-label" for="duplicateProjectPayments">Sales items, hires and staff costs <span class="text-muted">&ndash; not payments received</span></label>
+                    </div>
+                    {% endif %}
+                    <p class="text-muted small mt-2 mb-0">Client, venue, description, notes and discounts are always copied. The copy starts with the first project status.</p>
+                    <p class="mt-2 mb-0" id="duplicateProjectStatus" role="status"></p>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="duplicateProjectGo">Duplicate</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
     <div class="modal fade" id="newPaymentModal">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -1687,6 +1737,53 @@
             });
             {% endif %}
             {% if "PROJECTS:CREATE"|instancePermissions %}
+            // Duplicate project (#949): the server copies details, crew and sales lines; the kit is then booked here
+            // through the normal booking endpoint, so whatever isn't free on the new dates is reported, not double-booked
+            $("#duplicateProjectGo").click(function () {
+                var $button = $(this);
+                var $status = $("#duplicateProjectStatus");
+                $button.prop("disabled", true);
+                $status.removeClass("text-danger").text("Creating the copy…");
+                ajaxcall("projects/clone.php", {
+                    "projects_id": {{ project.projects_id }},
+                    "projects_name": $("#duplicateProjectName").val(),
+                    "newStart": $("#duplicateProjectStart").val(),
+                    "copyAssets": $("#duplicateProjectAssets").is(":checked") ? 1 : 0,
+                    "copyCrew": $("#duplicateProjectCrew").is(":checked") ? 1 : 0,
+                    "copyCrewPeople": $("#duplicateProjectCrewPeople").is(":checked") ? 1 : 0,
+                    "copyPayments": $("#duplicateProjectPayments").is(":checked") ? 1 : 0
+                }, function (data) {
+                    var newId = data.response.projects_id;
+                    var kit = data.response.assets;
+                    var quantities = data.response.quantities;
+                    var notBooked = [];
+                    var newUrl = "{{ CONFIG.ROOTURL }}/project/?id=" + newId;
+                    function finish() {
+                        if (notBooked.length === 0) {
+                            window.location.href = newUrl;
+                            return;
+                        }
+                        $status.addClass("text-danger").html("The copy was created, but some kit is not free on the new dates and was not booked:<br>" + notBooked.map(function (line) { return $("<div>").text(line).html(); }).join("<br>"));
+                        $button.text("Open the new project").prop("disabled", false).off("click").on("click", function () { window.location.href = newUrl; });
+                    }
+                    function bookQuantities(index) {
+                        if (index >= quantities.length) return finish();
+                        $status.text("Booking kit… (" + (index + 1) + "/" + quantities.length + " quantity types)");
+                        $.post("{{ CONFIG.ROOTURL }}/api/projects/assets/assign.php", {"projects_id": newId, "assetTypes_id": quantities[index].assetTypes_id, "quantity": quantities[index].quantity}, function (result) {
+                            if (!result.result) notBooked.push(quantities[index].quantity + "× type " + quantities[index].assetTypes_id + ": " + (result.error && result.error.message ? result.error.message : "could not be booked"));
+                            else if (result.response.assigned < quantities[index].quantity) notBooked.push((quantities[index].quantity - result.response.assigned) + " of " + quantities[index].quantity + " booked-by-quantity items (type " + quantities[index].assetTypes_id + ")");
+                        }, "json").always(function () { bookQuantities(index + 1); });
+                    }
+                    if (kit.length === 0) return bookQuantities(0);
+                    $status.text("Booking " + kit.length + " asset" + (kit.length === 1 ? "" : "s") + "…");
+                    $.post("{{ CONFIG.ROOTURL }}/api/projects/assets/assign.php", {"projects_id": newId, "assets_id": kit}, function (result) {
+                        if (!result.result) notBooked.push(result.error && result.error.message ? result.error.message : "The kit list could not be booked");
+                        else (result.response.failed || []).forEach(function (failed) {
+                            notBooked.push((failed.assets_tag || ("Asset " + failed.assets_id)) + (failed.assetTypes_name ? " (" + failed.assetTypes_name + ")" : "") + (failed.reason ? ": " + failed.reason : ""));
+                        });
+                    }, "json").always(function () { bookQuantities(0); });
+                });
+            });
             $("#newSubProject").click(function () {
                 bootbox.prompt({
                     title: "Select Sub-Project Type",

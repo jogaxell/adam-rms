@@ -135,7 +135,7 @@ foreach ($assetsToProcess as $asset) {
     if ($assignment or $flagsBlocks['COUNT']['BLOCK']>0) { //Can't assign anything with a block on it
         //It's got a clash so we can't assign it
         if (isset($_POST['assets_id']) and $_POST['assets_id'] == $asset['assets_id']) finish(false,["message"=>"Asset wanted not available"]); //Fail because the one we were supposed to assign hasn't worked
-        $assetsFailed[] = ["assets_id" => $asset['assets_id']];
+        $assetsFailed[] = ["assets_id" => $asset['assets_id'], "assets_tag" => $bCMS->aTag($asset['assets_tag']), "assetTypes_name" => $asset['assetTypes_name'], "reason" => ($flagsBlocks['COUNT']['BLOCK'] > 0 ? "blocked by maintenance" : "booked on another project")];
     } else {
         $insertData = [
             "projects_id" => $project['projects_id'],
