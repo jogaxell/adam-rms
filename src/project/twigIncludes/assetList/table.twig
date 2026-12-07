@@ -17,6 +17,21 @@
     <tbody>
         {% block tableBody %}{% endblock %}
     </tbody>
+    {% set listSum = ASSETLISTSUMMARY.byInstance[instanceid] ?? null %}
+    {% if listSum %}
+    <tfoot class="assetListTotals">
+    <tr>
+        <td colspan="6" class="text-right">
+            <b>Total</b> <span class="text-muted small ml-1">{{ listSum.count }} asset{{ listSum.count != 1 ? 's' }} of {{ listSum.types }} type{{ listSum.types != 1 ? 's' }}</span>
+        </td>
+        <td class="text-nowrap"><b>{{ listSum.mass > 0 ? listSum.mass|mass }}</b></td>
+        {% if project.projectsTypes_config_finance == 1 %}
+        <td class="text-nowrap"><b>{{ listSum.price|money }}</b></td>
+        <td class="text-nowrap"><b>{{ listSum.discountPrice|money }}</b></td>
+        {% endif %}
+    </tr>
+    </tfoot>
+    {% endif %}
 </table>
 <style>
     .categoryFilter {
@@ -24,6 +39,12 @@
     }
     .dark-mode .categoryFilter {
         background-color: #31373c;
+    }
+    .assetListTotals td {
+        border-top: 2px solid rgba(0, 0, 0, .2);
+    }
+    .dark-mode .assetListTotals td {
+        border-top-color: rgba(255, 255, 255, .25);
     }
     .table td {
         vertical-align: top;

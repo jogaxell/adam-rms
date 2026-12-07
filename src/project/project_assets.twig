@@ -81,15 +81,96 @@
     <div class="card-body p-0">
         <div class="tab-content" id="asset-list-tabs-tabContent">
             <div class="tab-pane fade show active p-3" id="asset-list-tabs-home" role="tabpanel" aria-labelledby="asset-list-tabs-home-tab">
-                <p style="font-style: italic;">To view assets assigned to this project, select a business above</p>
-                <p>{{ (FINANCIALS.assetsAssigned|length + FINANCIALS.assetsAssignedSUB|length) }} Asset{{ (FINANCIALS.assetsAssigned|length + FINANCIALS.assetsAssignedSUB|length) != 1 ? 's' }} assigned to {{ project.projects_name }} ({{FINANCIALS.mass|mass }})</p>
-                {% if project.projectsTypes_config_finance == 1 %}
-                    <p>Project duration set as {% if not USERDATA.instance.instances_hideWeekRates or FINANCIALS['priceMaths']["weeks"] > 0 %}{{ FINANCIALS['priceMaths']["weeks"] }} week{{ FINANCIALS['priceMaths']["weeks"] != 1 ? 's' : '' }} and {% endif %}{% if FINANCIALS['priceMaths']["dayRateMultiplier"] is defined %}{{ FINANCIALS['priceMaths']["durationDays"] }} day{{ FINANCIALS['priceMaths']["durationDays"] != 1 ? 's' }} (charged as {{ FINANCIALS['priceMaths']["dayRateMultiplier"] }} day rate{{ FINANCIALS['priceMaths']["dayRateMultiplier"] != 1 ? 's' }}){% else %}{{ FINANCIALS['priceMaths']["days"] }} day{{ FINANCIALS['priceMaths']["days"] != 1 ? 's' : ''}}{% endif %} for asset pricing purposes.
+                {% set sum = ASSETLISTSUMMARY.total %}
+                {% set finance = project.projectsTypes_config_finance == 1 %}
+                {% if sum.count == 0 %}
+                    <p class="text-muted mb-0"><i class="fas fa-box-open mr-1"></i>No assets on this project yet.
+                        {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/assets.php?project={{ project.projects_id }}">Add assets</a>{% endif %}</p>
+                {% else %}
+                <div class="assetTotalTiles d-flex flex-wrap mb-3">
+                    <div class="assetTotalTile"><div class="assetTotalValue">{{ sum.count }}</div><div class="assetTotalLabel">asset{{ sum.count != 1 ? 's' }} &middot; {{ sum.types }} type{{ sum.types != 1 ? 's' }}</div></div>
+                    <div class="assetTotalTile"><div class="assetTotalValue">{{ sum.mass|mass }}</div><div class="assetTotalLabel">mass</div></div>
+                    <div class="assetTotalTile"><div class="assetTotalValue">{{ sum.value|money }}</div><div class="assetTotalLabel">replacement value</div></div>
+                    {% if finance %}
+                    <div class="assetTotalTile"><div class="assetTotalValue">{{ sum.price|money }}</div><div class="assetTotalLabel">price</div></div>
+                    <div class="assetTotalTile"><div class="assetTotalValue text-primary">{{ sum.discountPrice|money }}</div><div class="assetTotalLabel">after discounts</div></div>
+                    {% endif %}
+                </div>
+
+                {# Where the kit is in the job: how many assets in each status #}
+                {% set statusColours = ['bg-secondary', 'bg-info', 'bg-primary', 'bg-warning', 'bg-success', 'bg-teal', 'bg-indigo', 'bg-orange', 'bg-pink', 'bg-olive'] %}
+                <div class="mb-1 small text-muted">Status</div>
+                <div class="progress mb-1" style="height: 1.1rem;">
+                    {% for status in sum.statuses %}
+                        <div class="progress-bar {{ statusColours[loop.index0 % statusColours|length] }}" style="width: {{ (status.count / sum.count * 100)|round(2) }}%" title="{{ status.name }}: {{ status.count }}">{{ status.count / sum.count >= 0.08 ? status.count }}</div>
+                    {% endfor %}
+                </div>
+                <div class="d-flex flex-wrap small mb-3">
+                    {% for status in sum.statuses %}
+                        <span class="mr-3 text-nowrap"><i class="fas fa-square mr-1 {{ statusColours[loop.index0 % statusColours|length]|replace({'bg-': 'text-'}) }}"></i>{{ status.name }} <b>{{ status.count }}</b></span>
+                    {% endfor %}
+                </div>
+
+                <table class="table table-sm table-hover mb-2 assetTotalsTable">
+                    <thead>
+                    <tr>
+                        <th>{{ ASSETLISTSUMMARY.lists|length > 1 ? 'Business / category' : 'Category' }}</th>
+                        <th class="text-right">Assets</th>
+                        <th class="text-right">Mass</th>
+                        <th class="text-right">Value</th>
+                        {% if finance %}<th class="text-right">Price</th><th class="text-right">Discounted</th>{% endif %}
+                    </tr>
+                    </thead>
+                    {% for list in ASSETLISTSUMMARY.lists %}
+                    <tbody>
+                        {% if ASSETLISTSUMMARY.lists|length > 1 %}
+                        <tr class="assetTotalsBusiness">
+                            <th><a href="#" class="assetTotalsOpenTab" data-tab="{{ list.tab }}" title="Open this business's list">{{ list.instance.instances_name }} <i class="fas fa-arrow-right small ml-1"></i></a></th>
+                            <th class="text-right">{{ list.summary.count }}</th>
+                            <th class="text-right text-nowrap">{{ list.summary.mass|mass }}</th>
+                            <th class="text-right text-nowrap">{{ list.summary.value|money }}</th>
+                            {% if finance %}<th class="text-right text-nowrap">{{ list.summary.price|money }}</th><th class="text-right text-nowrap">{{ list.summary.discountPrice|money }}</th>{% endif %}
+                        </tr>
+                        {% endif %}
+                        {% for category in list.summary.categories %}
+                        <tr>
+                            <td class="{{ ASSETLISTSUMMARY.lists|length > 1 ? 'pl-4' }}"><i class="{{ category.icon }} text-muted mr-2" style="width: 1.2em;"></i>{% if ASSETLISTSUMMARY.lists|length == 1 %}<a href="#" class="assetTotalsOpenTab text-reset" data-tab="{{ list.tab }}">{{ category.name }}</a>{% else %}{{ category.name }}{% endif %}</td>
+                            <td class="text-right">{{ category.count }}</td>
+                            <td class="text-right text-nowrap">{{ category.mass > 0 ? category.mass|mass }}</td>
+                            <td class="text-right text-nowrap">{{ category.value|money }}</td>
+                            {% if finance %}<td class="text-right text-nowrap">{{ category.price|money }}</td><td class="text-right text-nowrap">{{ category.discountPrice|money }}</td>{% endif %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    {% endfor %}
+                    <tfoot class="assetListTotals">
+                    <tr>
+                        <th>Total</th>
+                        <th class="text-right">{{ sum.count }}</th>
+                        <th class="text-right text-nowrap">{{ sum.mass|mass }}</th>
+                        <th class="text-right text-nowrap">{{ sum.value|money }}</th>
+                        {% if finance %}<th class="text-right text-nowrap">{{ sum.price|money }}</th><th class="text-right text-nowrap text-primary">{{ sum.discountPrice|money }}</th>{% endif %}
+                    </tr>
+                    </tfoot>
+                </table>
+                {% endif %}
+                {% if finance %}
+                    <p class="small text-muted mb-0">Priced as {% if not USERDATA.instance.instances_hideWeekRates or FINANCIALS['priceMaths']["weeks"] > 0 %}{{ FINANCIALS['priceMaths']["weeks"] }} week{{ FINANCIALS['priceMaths']["weeks"] != 1 ? 's' : '' }} and {% endif %}{% if FINANCIALS['priceMaths']["dayRateMultiplier"] is defined %}{{ FINANCIALS['priceMaths']["durationDays"] }} day{{ FINANCIALS['priceMaths']["durationDays"] != 1 ? 's' }} (charged as {{ FINANCIALS['priceMaths']["dayRateMultiplier"] }} day rate{{ FINANCIALS['priceMaths']["dayRateMultiplier"] != 1 ? 's' }}){% else %}{{ FINANCIALS['priceMaths']["days"] }} day{{ FINANCIALS['priceMaths']["days"] != 1 ? 's' : ''}}{% endif %}.
                     {% if "PROJECTS:EDIT:DATES"|instancePermissions %}
                     <a href="{{ CONFIG.ROOTURL }}/project/?id={{ project.projects_id }}">Change project duration</a>.
                     {% endif %}
                     </p>
                 {% endif %}
+                <style>
+                    .assetTotalTiles { gap: .75rem; }
+                    .assetTotalTile { border: 1px solid rgba(0, 0, 0, .1); border-radius: .5rem; padding: .6rem .9rem; min-width: 9rem; }
+                    .dark-mode .assetTotalTile { border-color: rgba(255, 255, 255, .15); }
+                    .assetTotalValue { font-size: 1.35rem; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+                    .assetTotalLabel { font-size: .8rem; opacity: .7; }
+                    .assetTotalsBusiness th { border-top-width: 2px; }
+                    .assetListTotals th, .assetListTotals td { border-top: 2px solid rgba(0, 0, 0, .2); }
+                    .dark-mode .assetListTotals th, .dark-mode .assetListTotals td { border-top-color: rgba(255, 255, 255, .25); }
+                </style>
             </div>
             <div class="tab-pane fade" id="asset-list-tabs-thisinstance" role="tabpanel" aria-labelledby="asset-list-tabs-profile-tab">
                 {% embed 'project/twigIncludes/assetList/table.twig' with {"instanceid": USERDATA.instance.instances_id} %}
@@ -99,11 +180,7 @@
                             {% if type['assets'][0].assetCategories_name != currentCategory %}
                                 {% set currentCategory = type['assets'][0].assetCategories_name %}
                                 {% set currentCategoryID = type['assets'][0].assetCategories_id %}
-                                <tr class="showHideFilter assetListCategoryRow" data-categoryid="{{ currentCategoryID }}" data-filter="categoryFilter{{ currentCategoryID }}" data-filterclose="categoryFilterClose{{ currentCategoryID }}">
-                                    <td colspan="999">
-                                        <i class="{{ type['assets'][0].assetCategories_fontAwesome }}" style="margin-right:10px;"></i>{{ type['assets'][0].assetCategories_name }}
-                                    </td>
-                                </tr>
+                                {% include 'project/twigIncludes/assetList/categoryRow.twig' with {"instanceid": USERDATA.instance.instances_id, "categoryid": currentCategoryID, "name": type['assets'][0].assetCategories_name, "icon": type['assets'][0].assetCategories_fontAwesome} %}
                             {% endif %}
                             {% embed 'project/twigIncludes/assetList/tableItem.twig' with {"type": type,"all": FINANCIALS.assetsAssigned, "categoryid":currentCategoryID,"instanceid": USERDATA.instance.instances_id} %}{% endembed %}
                         {% endfor %}
@@ -119,11 +196,7 @@
                                 {% if type['assets'][0].assetCategories_name != currentCategory %}
                                     {% set currentCategory = type['assets'][0].assetCategories_name %}
                                     {% set currentCategoryID = type['assets'][0].assetCategories_id %}
-                                    <tr class="showHideFilter assetListCategoryRow" data-categoryid="{{ currentCategoryID }}" data-filter="categoryFilter{{ currentCategoryID }}" data-filterclose="categoryFilterClose{{ currentCategoryID }}">
-                                        <td colspan="999">
-                                            <i class="{{ type['assets'][0].assetCategories_fontAwesome }}" style="margin-right:10px;"></i>{{ type['assets'][0].assetCategories_name }}
-                                        </td>
-                                    </tr>
+                                    {% include 'project/twigIncludes/assetList/categoryRow.twig' with {"instanceid": instance['instance'].instances_id, "categoryid": currentCategoryID, "name": type['assets'][0].assetCategories_name, "icon": type['assets'][0].assetCategories_fontAwesome} %}
                                 {% endif %}
                                 {% embed 'project/twigIncludes/assetList/tableItem.twig' with {"type": type,"all": instance, "categoryid":currentCategoryID,"instanceid": instance['instance'].instances_id} %}{% endembed %}
                             {% endfor %}
@@ -135,6 +208,23 @@
     </div>
 </div>
 
+<script>
+    // Total tab (fork): its rows open a business's list, and the last tab used on this project is opened again
+    $(function () {
+        var assetTabKey = "adamrms.projectAssetTab.{{ project.projects_id }}";
+        $(document).on("click", ".assetTotalsOpenTab", function (event) {
+            event.preventDefault();
+            $("#" + $(this).data("tab")).tab("show");
+        });
+        $('#asset-list-tabs-tab a[data-toggle="pill"]').on("shown.bs.tab", function () {
+            try { localStorage.setItem(assetTabKey, this.id); } catch (e) {}
+        });
+        try {
+            var savedTab = localStorage.getItem(assetTabKey);
+            if (savedTab && $("#" + savedTab).length) $("#" + savedTab).tab("show");
+        } catch (e) {}
+    });
+</script>
 <script>
     $(document).ready(function () {
         const Toast = Swal.mixin({

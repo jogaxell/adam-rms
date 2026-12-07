@@ -4,6 +4,49 @@ if (!$AUTH->instancePermissionCheck("PROJECTS:VIEW") or !isset($_GET['id'])) die
 $PAGEDATA['USE_TWIG_404'] = true;
 require_once __DIR__ . '/../api/projects/data.php'; //Where most of the data comes from
 
+/*
+ * Asset list summary (fork): per business, per category and per status - how many assets, their mass, price,
+ * discounted price and value - for the Total tab and the subtotal rows of each business's list.
+ * Built here rather than in api/projects/data.php so the API's response stays as it is.
+ */
+function projectAssetListSummary($types, $currency)
+{
+    $zero = new Money\Money(0, new Money\Currency($currency));
+    $blank = ["count" => 0, "mass" => 0.0, "price" => $zero, "discountPrice" => $zero, "value" => $zero];
+    $summary = $blank + ["types" => 0, "categories" => [], "statuses" => []];
+    foreach ($types as $type) {
+        $summary['types']++;
+        foreach ($type['assets'] as $asset) {
+            $mass = (float) ($asset['assets_mass'] ?? $asset['assetTypes_mass'] ?? 0);
+            $value = new Money\Money((int) ($asset['assets_value'] ?? $asset['assetTypes_value'] ?? 0), new Money\Currency($currency));
+            $categoryId = $asset['assetCategories_id'];
+            if (!isset($summary['categories'][$categoryId])) $summary['categories'][$categoryId] = $blank + ["name" => $asset['assetCategories_name'], "icon" => $asset['assetCategories_fontAwesome']];
+            $statusKey = $asset['assetsAssignmentsStatus_id'] ?: 0;
+            if (!isset($summary['statuses'][$statusKey])) $summary['statuses'][$statusKey] = ["name" => $asset['assetsAssignmentsStatus_name'] ?: "No status", "order" => $statusKey ? (int) $asset['assetsAssignmentsStatus_order'] : -1, "count" => 0];
+            $summary['statuses'][$statusKey]['count']++;
+            foreach ([&$summary, &$summary['categories'][$categoryId]] as &$bucket) {
+                $bucket['count']++;
+                $bucket['mass'] += $mass;
+                $bucket['value'] = $bucket['value']->add($value);
+                if (isset($asset['price'])) $bucket['price'] = $bucket['price']->add($asset['price']);
+                if (isset($asset['discountPrice'])) $bucket['discountPrice'] = $bucket['discountPrice']->add($asset['discountPrice']);
+            }
+            unset($bucket);
+        }
+    }
+    uasort($summary['statuses'], fn($a, $b) => $a['order'] <=> $b['order']);
+    return $summary;
+}
+$assetListCurrency = $AUTH->data['instance']['instances_config_currency'];
+$PAGEDATA['ASSETLISTSUMMARY'] = ["lists" => [], "total" => null];
+if (count($PAGEDATA['FINANCIALS']['assetsAssigned']) > 0) $PAGEDATA['ASSETLISTSUMMARY']['lists'][] = ["instance" => ["instances_id" => $AUTH->data['instance']['instances_id'], "instances_name" => $AUTH->data['instance']['instances_name']], "tab" => "asset-list-tab-thisinstance", "summary" => projectAssetListSummary($PAGEDATA['FINANCIALS']['assetsAssigned'], $assetListCurrency)];
+foreach ($PAGEDATA['FINANCIALS']['assetsAssignedSUB'] as $subInstance) $PAGEDATA['ASSETLISTSUMMARY']['lists'][] = ["instance" => $subInstance['instance'], "tab" => "asset-list-tab-instance" . $subInstance['instance']['instances_id'], "summary" => projectAssetListSummary($subInstance['assets'], $assetListCurrency)];
+$allTypes = $PAGEDATA['FINANCIALS']['assetsAssigned'];
+foreach ($PAGEDATA['FINANCIALS']['assetsAssignedSUB'] as $subInstance) foreach ($subInstance['assets'] as $type) $allTypes[] = $type;
+$PAGEDATA['ASSETLISTSUMMARY']['total'] = projectAssetListSummary($allTypes, $assetListCurrency);
+foreach ($PAGEDATA['ASSETLISTSUMMARY']['lists'] as $list) $PAGEDATA['ASSETLISTSUMMARY']['byInstance'][$list['instance']['instances_id']] = $list['summary'];
+unset($allTypes);
+
 //AuditLog
 $DBLIB->where("auditLog.auditLog_deleted", 0);
 $DBLIB->where("auditLog.projects_id", $PAGEDATA['project']['projects_id']);

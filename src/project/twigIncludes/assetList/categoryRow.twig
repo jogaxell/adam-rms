@@ -1,0 +1,13 @@
+{# A category heading in a business's asset list, with the sums for that category (fork) #}
+{% set categorySum = ASSETLISTSUMMARY.byInstance[instanceid].categories[categoryid] ?? null %}
+<tr class="showHideFilter assetListCategoryRow" data-categoryid="{{ categoryid }}" data-filter="categoryFilter{{ categoryid }}" data-filterclose="categoryFilterClose{{ categoryid }}">
+    <td colspan="6">
+        <i class="{{ icon }}" style="margin-right:10px;"></i><b>{{ name }}</b>
+        {% if categorySum %}<span class="text-muted small ml-1" title="Assets in this category">{{ categorySum.count }}</span>{% endif %}
+    </td>
+    <td class="text-nowrap font-weight-bold">{{ categorySum and categorySum.mass > 0 ? categorySum.mass|mass }}</td>
+    {% if project.projectsTypes_config_finance == 1 %}
+        <td class="text-nowrap font-weight-bold">{{ categorySum ? categorySum.price|money }}</td>
+        <td class="text-nowrap font-weight-bold">{{ categorySum ? categorySum.discountPrice|money }}</td>
+    {% endif %}
+</tr>
