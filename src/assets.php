@@ -120,7 +120,7 @@ function hydrateAssetRow($tag, $instanceId, $dateStart, $dateEnd, $projectId) {
 
 $DBLIB->where("instances_id",$SEARCH['INSTANCE_ID']);
 $DBLIB->where("instances_deleted",0);
-$SEARCH['INSTANCE'] = $DBLIB->getone("instances",['instances_id','instances_config_currency']);
+$SEARCH['INSTANCE'] = $DBLIB->getone("instances",['instances_id','instances_config_currency','instances_hideWeekRates']);
 if (!$SEARCH['INSTANCE']) die($TWIG->render('404.twig', $PAGEDATA));
 
 //Evaluate dates or project
