@@ -53,16 +53,17 @@
 
         <table style="vertical-align:top;">
             <tr>
-                {% if GET.lengthMode == 1 and asset['asset_definableFields_1'] != null and asset['asset_definableFields_1'] matches '/^\\d+$/' %}
+                {% if GET.lengthMode == 1 and asset['asset_definableFields_1'] != null and asset['asset_definableFields_1'] matches '/^\\d+([.,]\\d+)?$/' %}
+                {% set cableLength = asset['asset_definableFields_1']|replace({',': '.'}) %}
                 <td style="
-                        background-color:{{ USERDATA.instance['instances_cableColours']|cableColourParse(asset['asset_definableFields_1'],false) }};
-                        color:{{ USERDATA.instance['instances_cableColours']|cableColourParse(asset['asset_definableFields_1'],true) }};
+                        background-color:{{ USERDATA.instance['instances_cableColours']|cableColourParse(cableLength,false) }};
+                        color:{{ USERDATA.instance['instances_cableColours']|cableColourParse(cableLength,true) }};
                         padding:5px; writing-mode: vertical-rl;">
-                    {% if asset['asset_definableFields_1'] < 1 %}
+                    {% if cableLength < 2 %}
                         {% set loopCount = 5 %}
-                    {% elseif asset['asset_definableFields_1'] < 10 %}
+                    {% elseif cableLength < 10 %}
                         {% set loopCount = 7 %}
-                    {% elseif asset['asset_definableFields_1'] < 100 %}
+                    {% elseif cableLength < 100 %}
                         {% set loopCount = 6 %}
                     {% else %}
                         {% set loopCount = 4 %}
@@ -96,7 +97,7 @@
                         </tr>
                         <tr>
                             <td colspan="{{ colcount }}">
-                                <img src="{{ CONFIG.ROOTURL }}/api/assets/barcodes/?barcode={{ asset.barcode.assetsBarcodes_value }}&size=140&width=2&type={{ asset.barcode.assetsBarcodes_type }}" alt="Barcode" style="margin-left: 25%;width:100px;">
+                                <img src="{{ CONFIG.ROOTURL }}/api/assets/barcodes/?barcode={{ asset.barcode.assetsBarcodes_value }}&size=140&width=2&type={{ asset.barcode.assetsBarcodes_type }}" alt="Barcode" style="margin-left: 10%;width:100px;">
                             </td>
                         </tr>
                     </table>
