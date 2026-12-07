@@ -104,7 +104,7 @@
                                 {% endif %}
                                 <li class="nav-item"><a class="nav-link" href="#file-view" data-toggle="tab"><i class="fas fa-file-alt"></i> {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and project.projectsTypes_config_files == 1 %}Files, {% endif %}{% if project.projectsTypes_config_notes == 1 %}Notes, {% endif %} Invoices & Quotes</a></li>
                                 {% if "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 %}
-                                    <li class="nav-item"><a class="nav-link" href="#payments-view" data-toggle="tab"><i class="fas fa-pound-sign"></i> Finance</a></li>
+                                    <li class="nav-item"><a class="nav-link" href="#payments-view" data-toggle="tab"><i class="fas fa-coins"></i> Finance</a></li>
                                 {% endif %}
                                 {% if "PROJECTS:PROJECT_CREW:VIEW"|instancePermissions and project.projectsTypes_config_crew == 1 %}
                                     <li class="nav-item"><a class="nav-link" href="#crew-view" data-toggle="tab"><i class="fas fa-users"></i> Crew</a></li>
@@ -129,6 +129,50 @@
                                                 {% if project.projectsTypes_config_assets == 1 and project.projects_dates_deliver_start and project.projects_archived != 1 and "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_ALL_BUSINESS_ASSETS"|instancePermissions %}
                                                     <button type="button" class="btn btn-tool" title="Add all assets to Project" id="addAllAssetsToProject"><i class="fas fa-dolly"></i></button>
                                                 {% endif %}
+                                                {# Project actions (fork): moved up from an unlabelled caret at the bottom of this card #}
+                                                <div class="btn-group">
+                                                    <button type="button" class="btn btn-tool dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" id="projectActionsButton"><i class="fas fa-ellipsis-h mr-1"></i>Actions</button>
+                                                    <div class="dropdown-menu dropdown-menu-right" role="menu" aria-labelledby="projectActionsButton">
+                                                        {% if "PROJECTS:CREATE"|instancePermissions %}
+                                                            {% if project.subProjects == null %}
+                                                                <a class="dropdown-item" id="assignParentProject">Assign Parent Project</a>
+                                                            {% endif %}
+                                                            {% if project.projects_parent_project_id == null %}
+                                                                {% if canCreateSubProjects %}
+                                                                    <a class="dropdown-item" id="newSubProject">New Sub-Project</a>
+                                                                {% endif %}
+                                                            {% else %}
+                                                                {% if project.projects_status_follow_parent %}
+                                                                    <a class="dropdown-item" id="stopFollowParent">Stop Following Parent Status</a>
+                                                                {% else %}
+                                                                    <a class="dropdown-item" id="followParent">Follow Parent Status</a>
+                                                                {% endif %}
+                                                            {% endif %}
+                                                            <a class="dropdown-item" id="duplicateProject" href="#" data-toggle="modal" data-target="#duplicateProjectModal">Duplicate Project&hellip;</a>
+                                                            <div class="dropdown-divider"></div>
+                                                        {% endif %}
+                                                        {% if "PROJECTS:EDIT:NAME"|instancePermissions %}
+                                                            <a class="dropdown-item" id="editProjectName" href="#">Edit Name</a>
+                                                        {% endif %}
+                                                        {% if "PROJECTS:EDIT:DESCRIPTION_AND_SUB_PROJECTS"|instancePermissions %}
+                                                            <a class="dropdown-item" id="editProjectDescription" href="#">Edit Description</a>
+                                                        {% endif %}
+                                                        {% if "PROJECTS:EDIT:NAME"|instancePermissions or "PROJECTS:EDIT:DESCRIPTION_AND_SUB_PROJECTS"|instancePermissions%}
+                                                            <div class="dropdown-divider"></div>
+                                                        {% endif %}
+                                                        {% if "PROJECTS:EDIT:PROJECT_TYPE"|instancePermissions and potentialProjectTypes|length > 1 %}
+                                                            <a class="dropdown-item" id="editProjectType" href="#">Change Project Type</a>
+                                                        {% endif %}
+                                                        {% if "PROJECTS:ARCHIVE"|instancePermissions %}
+                                                            {% if project.projects_archived == 1 %}
+                                                                <a class="dropdown-item" id="archiveProject" href="#">Remove from Archive</a>
+                                                            {% else %}
+                                                                <a class="dropdown-item" id="archiveProject" href="#">Archive</a>
+                                                            {% endif %}
+                                                        {% endif %}
+                                                        {% if "PROJECTS:DELETE"|instancePermissions %}<a class="dropdown-item" id="deleteProject" href="#">Delete</a>{% endif %}
+                                                    </div>
+                                                </div>
                                             </div>
                                         </div>
                                         <div class="card-body">
@@ -146,7 +190,10 @@
                                                             This project has been moved to archive
                                                         </div>
                                                     {% endif %}
-                                                    <h3 class="text-primary">{{project.projects_name}}</h3>
+                                                    <h3 class="text-primary{{ "PROJECTS:EDIT:NAME"|instancePermissions ? ' projectNameEditable' }}" {% if "PROJECTS:EDIT:NAME"|instancePermissions %}title="Click to rename" role="button" tabindex="0"{% endif %}>{{project.projects_name}}</h3>
+                                                    {% if not project.projects_description and "PROJECTS:EDIT:DESCRIPTION_AND_SUB_PROJECTS"|instancePermissions %}
+                                                        <p><a href="#" class="small text-muted projectAddDescription"><i class="fas fa-plus mr-1"></i>Add a description</a></p>
+                                                    {% endif %}
                                                     {% if project.projects_description %}
                                                         <p class="text-muted">{{ project.projects_description|nl2br }}</p>
                                                         <hr/>
@@ -308,54 +355,87 @@
                                                 {% if "PROJECTS:EDIT:STATUS"|instancePermissions and not( project.projects_parent_project_id and project.projects_status_follow_parent) %}
                                                     <button type="button" class="btn btn-secondary" id="editProjectStatus">Change Status</button>
                                                 {% endif %}
-                                                <button type="button" class="btn btn-default dropdown-toggle dropdown-icon" data-toggle="dropdown">
-                                                    <span class="sr-only">Toggle Dropdown</span>
-                                                    <div class="dropdown-menu" role="menu">
-                                                        {% if "PROJECTS:CREATE"|instancePermissions %}
-                                                            {% if project.subProjects == null %}
-                                                                <a class="dropdown-item" id="assignParentProject">Assign Parent Project</a>
-                                                            {% endif %}
-                                                            {% if project.projects_parent_project_id == null %}
-                                                                {% if canCreateSubProjects %}
-                                                                    <a class="dropdown-item" id="newSubProject">New Sub-Project</a>
-                                                                {% endif %}
-                                                            {% else %}
-                                                                {% if project.projects_status_follow_parent %}
-                                                                    <a class="dropdown-item" id="stopFollowParent">Stop Following Parent Status</a>
-                                                                {% else %}
-                                                                    <a class="dropdown-item" id="followParent">Follow Parent Status</a>
-                                                                {% endif %}
-                                                            {% endif %}
-                                                            <a class="dropdown-item" id="duplicateProject" href="#" data-toggle="modal" data-target="#duplicateProjectModal">Duplicate Project&hellip;</a>
-                                                            <div class="dropdown-divider"></div>
-                                                        {% endif %}
-                                                        {% if "PROJECTS:EDIT:NAME"|instancePermissions %}
-                                                            <a class="dropdown-item" id="editProjectName" href="#">Edit Name</a>
-                                                        {% endif %}
-                                                        {% if "PROJECTS:EDIT:DESCRIPTION_AND_SUB_PROJECTS"|instancePermissions %}
-                                                            <a class="dropdown-item" id="editProjectDescription" href="#">Edit Description</a>
-                                                        {% endif %}
-                                                        {% if "PROJECTS:EDIT:NAME"|instancePermissions or "PROJECTS:EDIT:DESCRIPTION_AND_SUB_PROJECTS"|instancePermissions%}
-                                                            <div class="dropdown-divider"></div>
-                                                        {% endif %}
-                                                        {% if "PROJECTS:EDIT:PROJECT_TYPE"|instancePermissions and potentialProjectTypes|length > 1 %}
-                                                            <a class="dropdown-item" id="editProjectType" href="#">Change Project Type</a>
-                                                        {% endif %}
-                                                        {% if "PROJECTS:ARCHIVE"|instancePermissions %}
-                                                            {% if project.projects_archived == 1 %}
-                                                                <a class="dropdown-item" id="archiveProject" href="#">Remove from Archive</a>
-                                                            {% else %}
-                                                                <a class="dropdown-item" id="archiveProject" href="#">Archive</a>
-                                                            {% endif %}
-                                                        {% endif %}
-                                                        {% if "PROJECTS:DELETE"|instancePermissions %}<a class="dropdown-item" id="deleteProject" href="#">Delete</a>{% endif %}
-                                                    </div>
-                                                </button>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="col-lg-8 hidden-md-down">
+                                    {% set glanceAssets = project.projectsTypes_config_assets == 1 and ASSETLISTSUMMARY.total.count > 0 %}
+                                    {% set glanceMoney = "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 %}
+                                    {% set glanceCrew = "PROJECTS:PROJECT_CREW:VIEW"|instancePermissions and project.projectsTypes_config_crew == 1 %}
+                                    {% set glanceStart = project.projects_dates_deliver_start ?: project.projects_dates_use_start %}
+                                    {% set glanceEnd = project.projects_dates_deliver_end ?: project.projects_dates_use_end %}
+                                    <div class="card projectGlance">
+                                        <div class="card-header"><h3 class="card-title">At a glance</h3></div>
+                                        <div class="card-body">
+                                            <div class="row">
+                                                <div class="col-sm-6 col-xl-3 mb-2">
+                                                    <div class="projectGlanceLabel"><i class="far fa-calendar-alt mr-1"></i>When</div>
+                                                    {% if glanceStart %}
+                                                        {% set daysToStart = ((glanceStart|date('U') - "now"|date('U')) / 86400)|round(0, 'ceil') %}
+                                                        <div class="projectGlanceValue">{% if glanceEnd and glanceEnd|date('U') < "now"|date('U') %}Finished{% elseif daysToStart <= 0 %}Out now{% elseif daysToStart == 1 %}Tomorrow{% else %}In {{ daysToStart }} days{% endif %}</div>
+                                                        <div class="small text-muted">{{ glanceStart|date('D j M') }}{{ glanceEnd ? ' – ' ~ glanceEnd|date('D j M Y') }}</div>
+                                                    {% else %}
+                                                        <div class="projectGlanceValue text-muted">No dates yet</div>
+                                                    {% endif %}
+                                                </div>
+                                                {% if project.projectsTypes_config_assets == 1 %}
+                                                <div class="col-sm-6 col-xl-3 mb-2">
+                                                    <div class="projectGlanceLabel"><i class="fas fa-boxes mr-1"></i>Kit</div>
+                                                    {% if glanceAssets %}
+                                                        <div class="projectGlanceValue"><a href="#assets-view" class="projectGlanceTab text-reset">{{ ASSETLISTSUMMARY.total.count }} asset{{ ASSETLISTSUMMARY.total.count != 1 ? 's' }}</a></div>
+                                                        <div class="small text-muted">{{ ASSETLISTSUMMARY.total.mass|mass }}</div>
+                                                        <div class="progress mt-1" style="height: .35rem;" title="{% for status in ASSETLISTSUMMARY.total.statuses %}{{ status.name }}: {{ status.count }}{{ not loop.last ? ', ' }}{% endfor %}">
+                                                            {% set glanceColours = ['bg-secondary', 'bg-info', 'bg-primary', 'bg-warning', 'bg-success', 'bg-teal', 'bg-indigo', 'bg-orange', 'bg-pink', 'bg-olive'] %}
+                                                            {% for status in ASSETLISTSUMMARY.total.statuses %}<div class="progress-bar {{ glanceColours[loop.index0 % glanceColours|length] }}" style="width: {{ (status.count / ASSETLISTSUMMARY.total.count * 100)|round(2) }}%"></div>{% endfor %}
+                                                        </div>
+                                                    {% else %}
+                                                        <div class="projectGlanceValue text-muted">None yet</div>
+                                                        {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}<a class="small" href="{{ CONFIG.ROOTURL }}/assets.php?project={{ project.projects_id }}&project_referer={{ project.projects_id }}">Add assets</a>{% endif %}
+                                                    {% endif %}
+                                                </div>
+                                                {% endif %}
+                                                {% if glanceMoney %}
+                                                <div class="col-sm-6 col-xl-3 mb-2">
+                                                    <div class="projectGlanceLabel"><i class="fas fa-coins mr-1"></i>Outstanding</div>
+                                                    <div class="projectGlanceValue"><a href="#payments-view" class="projectGlanceTab text-reset">{{ FINANCIALS.payments.total|money }}</a></div>
+                                                    {% if not FINANCIALS.payments.received.total.isZero %}<div class="small text-muted">{{ FINANCIALS.payments.received.total|money }} received</div>{% endif %}
+                                                </div>
+                                                {% endif %}
+                                                {% if glanceCrew %}
+                                                {% set crewOpen = project.crewAssignments|filter(c => not c.users_userid and not c.crewAssignments_personName)|length %}
+                                                <div class="col-sm-6 col-xl-3 mb-2">
+                                                    <div class="projectGlanceLabel"><i class="fas fa-users mr-1"></i>Crew</div>
+                                                    <div class="projectGlanceValue"><a href="#crew-view" class="projectGlanceTab text-reset">{{ project.crewAssignments|length }} role{{ project.crewAssignments|length != 1 ? 's' }}</a></div>
+                                                    {% if crewOpen > 0 %}<div class="small text-warning">{{ crewOpen }} still to fill</div>{% elseif project.crewAssignments|length > 0 %}<div class="small text-success">All filled</div>{% endif %}
+                                                </div>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                        <style>
+                                            .projectGlanceLabel { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
+                                            .projectGlanceValue { font-size: 1.25rem; font-weight: 600; line-height: 1.3; }
+                                            .projectNameEditable { cursor: pointer; }
+                                            .projectNameEditable:hover { text-decoration: underline dotted; }
+                                        </style>
+                                        <script>
+                                            $(function () {
+                                                // At a glance: its figures open their tab; the name and "Add a description" open the editors
+                                                $(".projectGlanceTab").on("click", function (event) {
+                                                    event.preventDefault();
+                                                    $('.nav-link[href="' + $(this).attr("href") + '"]').tab("show");
+                                                });
+                                                $(".projectNameEditable").on("click keydown", function (event) {
+                                                    if (event.type === "keydown" && event.key !== "Enter") return;
+                                                    $("#editProjectName").trigger("click");
+                                                });
+                                                $(".projectAddDescription").on("click", function (event) {
+                                                    event.preventDefault();
+                                                    $("#editProjectDescription").trigger("click");
+                                                });
+                                            });
+                                        </script>
+                                    </div>
                                     {% if project.auditLog|length > 0 %}
                                         <div class="card">
                                             <div class="card-header">

@@ -68,7 +68,7 @@
 							Payments Received to Date
 						</td>
 						<td style="width: 15%;text-align: right;">
-							&#8209;{{ FINANCIALS.payments.received.total|money }}
+							{{ FINANCIALS.payments.received.total.isZero ? '' : '‑' }}{{ FINANCIALS.payments.received.total|money }}
 						</td>
 					</tr>
 					<tr>
