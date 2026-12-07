@@ -1,0 +1,79 @@
+/*
+ * A light refresh of the AdminLTE look (fork): softer cards, clearer headings and table headers, calmer buttons.
+ * Only spacing, radius, shadow and type change - no colours that would fight the dark mode or the business's theme.
+ */
+
+/* Cards: rounder, a soft shadow instead of a hard edge, a clearer title */
+.card {
+    border-radius: .6rem;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 2px 8px rgba(0, 0, 0, .05);
+}
+.card > .card-header {
+    border-top-left-radius: .6rem;
+    border-top-right-radius: .6rem;
+    border-bottom-color: rgba(0, 0, 0, .06);
+    padding-top: .85rem;
+    padding-bottom: .85rem;
+}
+.card > .card-footer:last-child {
+    border-bottom-left-radius: .6rem;
+    border-bottom-right-radius: .6rem;
+}
+.card-title {
+    font-weight: 600;
+    font-size: 1.05rem;
+}
+.card-outline { border-top-width: 3px; }
+
+/* Header tools: the same height and feel everywhere, so actions read as one row */
+.card-tools .btn-tool {
+    border-radius: .4rem;
+    padding: .25rem .5rem;
+}
+.card-tools .btn-tool:hover { background-color: rgba(0, 0, 0, .05); }
+.dark-mode .card-tools .btn-tool:hover { background-color: rgba(255, 255, 255, .08); }
+
+/* Tables: quiet small-caps headers, comfortable rows, a hover to follow the line */
+.table thead th {
+    font-size: .75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    opacity: .75;
+    border-top: 0;
+    border-bottom-width: 1px;
+    white-space: nowrap;
+}
+.table td { vertical-align: middle; }
+.table tbody tr { transition: background-color .12s ease-in-out; }
+.table-striped tbody tr:hover,
+.table-hover tbody tr:hover { background-color: rgba(0, 123, 255, .05); }
+
+/* Form controls and buttons: slightly rounder, with a visible focus ring for keyboard users */
+.form-control, .custom-select, .input-group-text, .btn {
+    border-radius: .4rem;
+}
+.input-group > .form-control:not(:first-child), .input-group > .custom-select:not(:first-child),
+.input-group > .input-group-append > .btn, .input-group > .input-group-append > .input-group-text {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+.input-group > .form-control:not(:last-child), .input-group > .custom-select:not(:last-child),
+.input-group > .input-group-prepend > .btn, .input-group > .input-group-prepend > .input-group-text {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+.btn:focus-visible, .form-control:focus, .custom-select:focus {
+    box-shadow: 0 0 0 .2rem rgba(0, 123, 255, .25);
+}
+.btn-group > .btn:not(:first-child) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.btn-group > .btn:not(:last-child):not(.dropdown-toggle) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+
+/* Badges and modals */
+.badge { border-radius: .35rem; font-weight: 600; }
+.modal-content { border-radius: .7rem; border: 0; box-shadow: 0 10px 40px rgba(0, 0, 0, .2); }
+.modal-header { border-bottom-color: rgba(0, 0, 0, .06); }
+.modal-footer { border-top-color: rgba(0, 0, 0, .06); }
+
+/* Row actions (e.g. the locations list): a calm outlined group instead of a row of solid colours */
+.row-actions .btn { padding: .2rem .45rem; }
