@@ -338,6 +338,13 @@ foreach ($assets as $asset) {
         }
         if ($thisWhere) $DBLIB->where($thisWhere . ")",$thisValues);
     }
+    // A keyword that only matched this type through asset tags (a scanned or typed tag) narrows the type's
+    // list to those assets, so its count, its list and "add all" are about what was searched for (#1074).
+    // A keyword matching the type itself (name, description, manufacturer, category) lists all of them.
+    $typeText = implode("\n", [$asset['assetTypes_name'], $asset['assetTypes_description'], $asset['manufacturers_name'], $asset['assetCategories_name'], $asset['assetCategoriesGroups_name']]);
+    foreach ($keywordTerms as $term) {
+        if (mb_stripos($typeText, $term, 0, 'UTF-8') === false) $DBLIB->where("assets.assets_tag LIKE ?", ['%' . $term . '%']);
+    }
     $DBLIB->orderBy("assets.assets_tag", "ASC");
     $assetTags = $DBLIB->get("assets", null, ["assets_id", "assets_notes", "assets_tag", "asset_definableFields_1", "asset_definableFields_2", "asset_definableFields_3", "asset_definableFields_4", "asset_definableFields_5", "asset_definableFields_6", "asset_definableFields_7", "asset_definableFields_8", "asset_definableFields_9", "asset_definableFields_10", "assets_dayRate", "assets_weekRate", "assets_value", "assets_mass", "assets_endDate", "assets_storageLocation"]);
     if (!$assetTags) continue;

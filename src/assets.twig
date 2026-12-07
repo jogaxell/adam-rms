@@ -970,7 +970,15 @@ $(document).ready(function () {
     $(document).on('click', '#assetSearchResults .addToBasketAssetTypeButton', function () {
         var assetTypeId = $(this).data("assettypeid");
         var project = resultsProject();
-        ajaxcall("projects/assets/assign.php", {"assetTypes_id":assetTypeId,"projects_id":project.id}, function (data) {
+        // Only the assets of this type that the search found - not every asset of the type (#1074, #940)
+        // (the rows of this button's own table; a row whose add button is hidden is already on the project)
+        var assetIds = [];
+        $(this).closest("table").find(".addToBasketAssetButton[data-assettypeid=" + assetTypeId + "]").each(function() {
+            var assetId = $(this).data("assetid");
+            if (this.style.display !== "none" && assetIds.indexOf(assetId) === -1) assetIds.push(assetId);
+        });
+        if (assetIds.length === 0) return;
+        ajaxcall("projects/assets/assign.php", {"assets_id": assetIds, "projects_id": project.id}, function (data) {
             if (stillShowing(project)) {
                 var failedIds = (data.response && data.response.failed ? data.response.failed : []).map(function(f) { return f.assets_id; });
                 $(".addToBasketAssetButton[data-assettypeid=" + assetTypeId + "]").each(function() {
