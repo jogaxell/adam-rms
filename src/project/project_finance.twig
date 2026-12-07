@@ -188,6 +188,9 @@
 											<button title="Edit" class="btn btn-sm btn-default editPaymentButton" data-paymentid="{{ payment.payments_id }}" data-type="{{ payment.payments_type }}" data-quantity="{{ payment.payments_quantity }}" data-supplier="{{ payment.payments_supplier }}" data-amount="{{ payment.payments_amount|moneyDecimal }}" data-comment="{{ payment.payments_comment }}">
 												<i class="fa fa-pen"></i>
 											</button>
+											<button title="Duplicate - add a copy you can change before saving" class="btn btn-sm btn-default duplicatePaymentButton" data-paymentid="{{ payment.payments_id }}" data-type="{{ payment.payments_type }}" data-quantity="{{ payment.payments_quantity }}" data-supplier="{{ payment.payments_supplier }}" data-amount="{{ payment.payments_amount|moneyDecimal }}" data-comment="{{ payment.payments_comment }}">
+												<i class="fa fa-clone"></i>
+											</button>
 										{% endif %}
 										{% if "PROJECTS:PROJECT_PAYMENTS:DELETE"|instancePermissions %}
 											<button title="Delete" class="btn btn-sm btn-danger deletePaymentButton" data-paymentid="{{ payment.payments_id }}">
@@ -245,6 +248,9 @@
 											<button title="Edit" class="btn btn-sm btn-default editPaymentButton" data-paymentid="{{ payment.payments_id }}" data-type="{{ payment.payments_type }}" data-quantity="{{ payment.payments_quantity }}" data-supplier="{{ payment.payments_supplier }}" data-amount="{{ payment.payments_amount|moneyDecimal }}" data-comment="{{ payment.payments_comment }}">
 												<i class="fa fa-pen"></i>
 											</button>
+											<button title="Duplicate - add a copy you can change before saving" class="btn btn-sm btn-default duplicatePaymentButton" data-paymentid="{{ payment.payments_id }}" data-type="{{ payment.payments_type }}" data-quantity="{{ payment.payments_quantity }}" data-supplier="{{ payment.payments_supplier }}" data-amount="{{ payment.payments_amount|moneyDecimal }}" data-comment="{{ payment.payments_comment }}">
+												<i class="fa fa-clone"></i>
+											</button>
 										{% endif %}
 										{% if "PROJECTS:PROJECT_PAYMENTS:DELETE"|instancePermissions %}
 											<button title="Delete" class="btn btn-sm btn-danger deletePaymentButton" data-paymentid="{{ payment.payments_id }}">
@@ -292,6 +298,9 @@
 										{% if "PROJECTS:PROJECT_PAYMENTS:CREATE"|instancePermissions %}
 											<button title="Edit" class="btn btn-sm btn-default editPaymentButton" data-paymentid="{{ payment.payments_id }}" data-type="{{ payment.payments_type }}" data-quantity="{{ payment.payments_quantity }}" data-supplier="{{ payment.payments_supplier }}" data-amount="{{ payment.payments_amount|moneyDecimal }}" data-comment="{{ payment.payments_comment }}">
 												<i class="fa fa-pen"></i>
+											</button>
+											<button title="Duplicate - add a copy you can change before saving" class="btn btn-sm btn-default duplicatePaymentButton" data-paymentid="{{ payment.payments_id }}" data-type="{{ payment.payments_type }}" data-quantity="{{ payment.payments_quantity }}" data-supplier="{{ payment.payments_supplier }}" data-amount="{{ payment.payments_amount|moneyDecimal }}" data-comment="{{ payment.payments_comment }}">
+												<i class="fa fa-clone"></i>
 											</button>
 										{% endif %}
 										{% if "PROJECTS:PROJECT_PAYMENTS:DELETE"|instancePermissions %}

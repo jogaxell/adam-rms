@@ -1415,6 +1415,20 @@
                         break;
                 }
             });
+            // Duplicate: the same form as Edit, filled with the item's values but saved as a new item
+            $(".duplicatePaymentButton").click(function () {
+                var type = parseInt($(this).attr("data-type"));
+                $("#newPaymentModal-form-id").val("");
+                $("#newPaymentModal-form-type").val(type);
+                $("#newPaymentModal-form-quantity").val($(this).attr("data-quantity"));
+                $("#newPaymentModal-form-supplier").val($(this).attr("data-supplier"));
+                $("#newPaymentModal-form-comment").val($(this).attr("data-comment"));
+                $("#newPaymentModal-form-amount").val($(this).attr("data-amount"));
+                $(".newPaymentModal-paymentOnly").hide();
+                $(".newPaymentModal-nonPaymentOnly").show();
+                $("#newPaymentModal-title").text({2: "Duplicate Sales Item", 3: "Duplicate Additional Hire Cost", 4: "Duplicate Staff cost"}[type] || "Duplicate");
+                $("#newPaymentModal").modal('show');
+            });
             $(".editPaymentButton").click(function () {
                 var type = parseInt($(this).attr("data-type"));
                 $("#newPaymentModal-form-id").val($(this).attr("data-paymentid"));
