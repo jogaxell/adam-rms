@@ -81,6 +81,11 @@ if (isset($_POST['assetGroups_id'])) {
     if (!$group) finish(false,["message"=>"Group not found"]);
 
     $DBLIB->where("FIND_IN_SET(" . $group['assetGroups_id'] . ", assets.assets_assetGroups)");
+} elseif (isset($_POST['assets_id']) and is_array($_POST['assets_id'])) {
+    // A list of assets, e.g. "add all" of a type booking only the assets the search found (#1074)
+    $assetIdList = array_values(array_unique(array_filter(array_map('intval', $_POST['assets_id']), function ($id) { return $id > 0; })));
+    if (count($assetIdList) < 1 or count($assetIdList) > 1000) finish(false, ["message" => "Please choose between 1 and 1000 assets"]);
+    $DBLIB->where("assets.assets_id", $assetIdList, "IN");
 } elseif (isset($_POST['assets_id'])) $DBLIB->where("assets_id", $_POST['assets_id']);
 elseif (isset($_POST['assetTypes_id'])) $DBLIB->where("assets.assetTypes_id", $_POST['assetTypes_id']);
 elseif ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_ALL_BUSINESS_ASSETS")) {
@@ -130,7 +135,7 @@ foreach ($assetsToProcess as $asset) {
     if ($assignment or $flagsBlocks['COUNT']['BLOCK']>0) { //Can't assign anything with a block on it
         //It's got a clash so we can't assign it
         if (isset($_POST['assets_id']) and $_POST['assets_id'] == $asset['assets_id']) finish(false,["message"=>"Asset wanted not available"]); //Fail because the one we were supposed to assign hasn't worked
-        $assetsFailed[] = ["assets_id" => $asset['assets_id']];
+        $assetsFailed[] = ["assets_id" => $asset['assets_id'], "assets_tag" => $bCMS->aTag($asset['assets_tag']), "assetTypes_name" => $asset['assetTypes_name'], "reason" => ($flagsBlocks['COUNT']['BLOCK'] > 0 ? "blocked by maintenance" : "booked on another project")];
     } else {
         $insertData = [
             "projects_id" => $project['projects_id'],
