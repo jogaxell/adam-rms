@@ -68,6 +68,20 @@ foreach ($locations as $index => $location) {
 }
 
 
+// Storage: which locations are warehouses (or inside one), and per location how many assets are stored there -
+// counting its sub-locations - and how many of those are out on a project right now
+$PAGEDATA['warehouseIds'] = $bCMS->warehouseLocationIds($AUTH->data['instance']['instances_id']);
+$storageCounts = $bCMS->locationStorageCounts($AUTH->data['instance']['instances_id']);
+$addStorageCounts = function (&$location) use ($storageCounts) {
+    $location['storedCount'] = $storageCounts[$location['locations_id']]['stored'] ?? 0;
+    $location['outCount'] = $storageCounts[$location['locations_id']]['out'] ?? 0;
+};
+foreach ($PAGEDATA['locations'] as &$location) {
+    $addStorageCounts($location);
+    foreach ($location['linkedToThis'] as &$subLocation) $addStorageCounts($subLocation);
+    unset($subLocation);
+}
+unset($location);
 
 $DBLIB->where("clients.clients_deleted", 0);
 $DBLIB->where("clients.clients_archived", 0);

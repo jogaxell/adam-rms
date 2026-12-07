@@ -222,6 +222,7 @@
             margin-bottom: 5px;
         }
     </style>
+    {% include 'assets/widgets/warehouseLocationPicker.twig' %}
     <script>
         counter = 1;
         $(document).ready(function () {
@@ -241,6 +242,7 @@
                     return $('<span></span>').css("padding-left", (tier * 1.25) + "em").text("↳ " + input.text);
                 }
             });
+            limitToWarehouseLocations($("#storageLocation"));
             $("#manufacturer").select2({
                 theme: "bootstrap4",
                 width: '100%'

@@ -1,0 +1,28 @@
+{# Storage location pickers list only warehouses and their shelves, with a link to show every location.
+   Include once per page, then call limitToWarehouseLocations($select[, getLocationId]). Does nothing while no
+   location is marked as a warehouse, so businesses that don't use the feature see no change. #}
+<script>
+    window.warehouseLocationIds = {{ warehouseLocationIds()|json_encode|raw }};
+    function limitToWarehouseLocations($select, getLocationId) {
+        if (!$select.length || !window.warehouseLocationIds.length || $select.data("warehouseLimited")) return;
+        getLocationId = getLocationId || function (option) { return parseInt(option.value, 10); };
+        var fullList = $select.html();
+        var hidden = $select.find("option").filter(function () {
+            var id = getLocationId(this);
+            return id && !isNaN(id) && window.warehouseLocationIds.indexOf(id) === -1 && !this.selected;
+        });
+        if (!hidden.length) return;
+        hidden.remove();
+        $select.find("optgroup").filter(function () { return $(this).children().length === 0; }).remove();
+        $select.data("warehouseLimited", true);
+        var $after = $select.closest(".input-group").length ? $select.closest(".input-group") : ($select.next(".select2").length ? $select.next(".select2") : $select);
+        var $note = $('<div class="small text-muted mt-1 warehouseLocationNote"><i class="fas fa-warehouse mr-1"></i>Showing storage locations only &middot; </div>');
+        $('<a href="#">show all locations</a>').appendTo($note).on("click", function (event) {
+            event.preventDefault();
+            var value = $select.val();
+            $select.html(fullList).val(value).trigger("change");
+            $note.remove();
+        });
+        $after.after($note);
+    }
+</script>

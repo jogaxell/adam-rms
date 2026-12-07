@@ -456,6 +456,81 @@ class bCMS
     $DBLIB->where("(userInstances.userInstances_archived IS NULL OR userInstances.userInstances_archived >= '" . date('Y-m-d H:i:s') . "')");
     return $DBLIB->getValue("userInstances", "COUNT(*)") > 0;
   }
+  /**
+   * Ids of the business's storage locations: those marked as a warehouse and everything below them (shelves, bays),
+   * which inherit it. Not archived or deleted. Cached for the request.
+   */
+  function warehouseLocationIds($instanceid)
+  {
+    global $DBLIB;
+    static $cache = [];
+    if (isset($cache[$instanceid])) return $cache[$instanceid];
+    $DBLIB->where("instances_id", $instanceid);
+    $DBLIB->where("locations_deleted", 0);
+    $DBLIB->where("locations_archived", 0);
+    $children = [];
+    $warehouses = [];
+    foreach ($DBLIB->get("locations", null, ["locations_id", "locations_subOf", "locations_isWarehouse"]) as $location) {
+      $children[$location['locations_subOf'] ?? 0][] = (int) $location['locations_id'];
+      if ($location['locations_isWarehouse'] == 1) $warehouses[] = (int) $location['locations_id'];
+    }
+    $ids = [];
+    $queue = $warehouses;
+    while ($queue) {
+      $id = array_shift($queue);
+      if (isset($ids[$id])) continue; // Guards against a loop in the tree
+      $ids[$id] = true;
+      foreach ($children[$id] ?? [] as $child) $queue[] = $child;
+    }
+    return $cache[$instanceid] = array_keys($ids);
+  }
+  /**
+   * Per location id: ['stored' => assets whose storage location is it or one of its sub-locations,
+   * 'out' => how many of those are on a project right now (between its delivery dates, assets not released)]
+   */
+  function locationStorageCounts($instanceid)
+  {
+    global $DBLIB;
+    $now = date("Y-m-d H:i:s");
+    $DBLIB->where("instances_id", $instanceid);
+    $DBLIB->where("locations_deleted", 0);
+    $parentOf = [];
+    foreach ($DBLIB->get("locations", null, ["locations_id", "locations_subOf"]) as $location) $parentOf[(int) $location['locations_id']] = $location['locations_subOf'] ? (int) $location['locations_subOf'] : null;
+
+    $DBLIB->where("assets.instances_id", $instanceid);
+    $DBLIB->where("assets.assets_deleted", 0);
+    $DBLIB->where("(assets.assets_endDate IS NULL OR assets.assets_endDate >= ?)", [$now]);
+    $DBLIB->where("assets.assets_storageLocation", null, "IS NOT");
+    $DBLIB->groupBy("assets.assets_storageLocation");
+    $direct = [];
+    foreach ($DBLIB->get("assets", null, ["assets.assets_storageLocation", "COUNT(*) AS storedTotal"]) as $row) $direct[(int) $row['assets_storageLocation']]['stored'] = (int) $row['storedTotal'];
+
+    $DBLIB->join("assetsAssignments", "assetsAssignments.assets_id=assets.assets_id", "INNER");
+    $DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "INNER");
+    $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
+    $DBLIB->where("assets.instances_id", $instanceid);
+    $DBLIB->where("assets.assets_deleted", 0);
+    $DBLIB->where("assets.assets_storageLocation", null, "IS NOT");
+    $DBLIB->where("assetsAssignments.assetsAssignments_deleted", 0);
+    $DBLIB->where("projects.projects_deleted", 0);
+    $DBLIB->where("projectsStatuses.projectsStatuses_assetsReleased", 0);
+    $DBLIB->where("projects.projects_dates_deliver_start", $now, "<=");
+    $DBLIB->where("projects.projects_dates_deliver_end", $now, ">=");
+    $DBLIB->groupBy("assets.assets_storageLocation");
+    foreach ($DBLIB->get("assets", null, ["assets.assets_storageLocation", "COUNT(DISTINCT assets.assets_id) AS outNow"]) as $row) $direct[(int) $row['assets_storageLocation']]['out'] = (int) $row['outNow'];
+
+    // Add each location's numbers to itself and every location above it
+    $totals = [];
+    foreach ($direct as $locationId => $counts) {
+      $seen = [];
+      for ($id = $locationId; $id !== null and array_key_exists($id, $parentOf) and !isset($seen[$id]); $id = $parentOf[$id]) {
+        $seen[$id] = true;
+        $totals[$id]['stored'] = ($totals[$id]['stored'] ?? 0) + ($counts['stored'] ?? 0);
+        $totals[$id]['out'] = ($totals[$id]['out'] ?? 0) + ($counts['out'] ?? 0);
+      }
+    }
+    return $totals;
+  }
   function instanceHasProjectCapacity($instanceid)
   {
     global $DBLIB;

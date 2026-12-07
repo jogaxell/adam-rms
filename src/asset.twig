@@ -13,6 +13,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick.min.js" integrity="sha512-XtmMtDEcNz2j7ekrtHvOVR4iwwaD6o/FUJe6+Zq+HgcCsk3kj4uSQQR8weQ2QVj1o0Pk6PwYLohm206ZzNfubg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 {% endblock %}
 {% block content %}
+{% include 'assets/widgets/warehouseLocationPicker.twig' %}
     <div class="row">
         <div class="col-md-3">
             {% if assets|length == 1 %}
@@ -2228,6 +2229,7 @@
                         return $result;
                     }
                 });
+                limitToWarehouseLocations($('#editAssetStoredLocation'));
                 {% endif %}
             });
         </script>

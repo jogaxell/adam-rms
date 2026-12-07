@@ -269,7 +269,7 @@
                                 {% if barcodeDispatchLocations|length > 0 %}
                                 <optgroup label="Location">
                                     {% for location in barcodeDispatchLocations %}
-                                    <option value="barcode:{{ location.locationsBarcodes_id }}" data-name="{{ location.locations_name }}">{{ location.label }}</option>
+                                    <option value="barcode:{{ location.locationsBarcodes_id }}" data-name="{{ location.locations_name }}" data-locationid="{{ location.locations_id }}">{{ location.label }}</option>
                                     {% endfor %}
                                 </optgroup>
                                 {% endif %}
@@ -463,6 +463,7 @@
     </div>
 </div>
 {% endif %}
+{% include 'assets/widgets/warehouseLocationPicker.twig' %}
 <script>
     const Toast = Swal.mixin({
         toast: true,
@@ -836,6 +837,7 @@
 
         // ── Barcode Dispatch settings ─────────────────────────────────────────
         barcodeDispatchRestoreSettings();
+        limitToWarehouseLocations($("#barcodeDispatchLocation"), function (option) { return parseInt($(option).data("locationid"), 10); });
         $(".assetStatusSelectorBarcodeDispatch, #barcodeDispatchLocation").on("change", function () {
             barcodeDispatchSaveSettings();
             barcodeDispatchUpdateHint();
