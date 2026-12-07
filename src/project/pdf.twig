@@ -532,38 +532,121 @@
             if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showDone);
             else showDone();
         }
-        try {
-            var pdf = pdfMake.createPdf(docDefinition);
-            {% if GET['draft'] or CONFIG.FILES_ENABLED != "Enabled" or USERDATA.instance.instances_storageEnabled != 1 %}
-            downloadPdf(pdf, "{{ project['projects_name']|escape("js") }} - Draft {{ GET['fileType'] }}.pdf");
-            {% else %}
+        // Stores this PDF as the project's next version (v{{ fileNumber }}), then downloads it
+        function uploadPdf(pdf, onStored) {
             pdf.getBlob((blob) => {
                 var formData = new FormData();
                 formData.append("file", blob, {type: "application/pdf"});
-                formData.append("type","{{ GET['type'] }}");
+                formData.append("type","{{ GET['type']|escape("js") }}");
                 formData.append("fileNumber", "{{ fileNumber|escape("js") }}");
                 formData.append("id", "{{ project['projects_id'] }}");
                 var oReq = new XMLHttpRequest();
                 oReq.open("POST", "{{CONFIG.ROOTURL}}/api/s3files/uploadProjectInvoice.php", true);
                 oReq.onload = function (oEvent) {
                     var response = JSON.parse(oReq.responseText);
-                    console.log(response)
                     if (response.error && response.error.code && response.error.code == "AUTH") {
                         //They need to login again - token probably expired
                         location.reload();
                     } else if (response.error && response.error.code) {
                         alert(response.error.message);
+                        if (onStored) onStored(false);
                     } else if (response.result && response.response && response.response.url) {
+                        if (onStored) onStored(true);
                         downloadPdf(pdf, "{{ project['projects_name']|escape("js") }} - {{ GET['fileType'] }} v{{ fileNumber|escape("js") }}.pdf");
                     } else {
                         alert("Error loading PDF");
+                        if (onStored) onStored(false);
                     }
                 };
                 oReq.onerror = function(error) {
-                    alert("Error creating invoice");
+                    alert("Error creating {{ GET['fileType']|lower }}");
+                    if (onStored) onStored(false);
                 }
                 oReq.send(formData);
             });
+        }
+        {% set canStore = CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 %}
+        try {
+            var pdf = pdfMake.createPdf(docDefinition);
+            {% if GET['preview'] and not GET['draft'] %}
+            // Preview (fork): show the document exactly as it will be stored; nothing is saved until "Create" is pressed
+            document.addEventListener("DOMContentLoaded", function () {
+                document.getElementById("pdfStatus").style.display = "none";
+                document.getElementById("previewBar").style.display = "flex";
+                pdf.getBlob(function (blob) {
+                    var url = URL.createObjectURL(blob);
+                    var frame = document.getElementById("previewFrame");
+                    frame.src = url;
+                    frame.style.display = "block";
+                    document.getElementById("previewOpen").onclick = function () { window.open(url, "_blank"); };
+                });
+                var editPanel = document.getElementById("previewEdit");
+                var editToggle = document.getElementById("previewEditToggle");
+                if (window.matchMedia("(max-width: 700px)").matches) { editPanel.classList.remove("open"); editToggle.setAttribute("aria-expanded", "false"); }
+                editToggle.onclick = function () {
+                    var open = editPanel.classList.toggle("open");
+                    editToggle.setAttribute("aria-expanded", open ? "true" : "false");
+                };
+                // Changed something but not updated yet? Then the preview isn't what would be created - hold Create until it is
+                var createLabel = document.getElementById("previewCreate").textContent;
+                function markChanged() {
+                    var createButton = document.getElementById("previewCreate");
+                    if (createButton.textContent === "Saved") return;
+                    createButton.disabled = true;
+                    createButton.textContent = "Update the preview first";
+                    document.getElementById("previewUpdate").classList.add("pending");
+                }
+                editPanel.addEventListener("change", markChanged);
+                editPanel.addEventListener("input", markChanged);
+                // Update preview: save changed notes to the project first, then rebuild the document with the chosen options
+                editPanel.addEventListener("submit", function (event) {
+                    var notes = document.getElementById("previewNotes");
+                    if (!notes || notes.value === notes.dataset.original) return;
+                    event.preventDefault();
+                    var updateButton = document.getElementById("previewUpdate");
+                    updateButton.disabled = true;
+                    updateButton.textContent = "Saving notes...";
+                    var formData = new FormData();
+                    formData.append("projects_id", "{{ project.projects_id }}");
+                    formData.append("{{ PREVIEWNOTES.field }}", notes.value);
+                    fetch("{{ CONFIG.ROOTURL }}/api/{{ PREVIEWNOTES.api }}", {method: "POST", body: formData, credentials: "same-origin"})
+                        .then(function (response) { return response.json(); })
+                        .then(function (response) {
+                            if (!response.result) throw new Error((response.error && response.error.message) || "The notes could not be saved");
+                            notes.dataset.original = notes.value;
+                            editPanel.submit();
+                        })
+                        .catch(function (error) {
+                            alert(error.message);
+                            updateButton.disabled = false;
+                            updateButton.textContent = "Update preview";
+                        });
+                });
+                var createButton = document.getElementById("previewCreate");
+                createButton.onclick = function () {
+                    {% if canStore %}
+                    createButton.disabled = true;
+                    createButton.textContent = "Saving...";
+                    uploadPdf(pdf, function (stored) {
+                        if (stored) {
+                            document.getElementById("previewNote").textContent = "Saved to the project's files as {{ GET['fileType'] }} v{{ fileNumber|escape("js") }}.";
+                            document.getElementById("previewBar").classList.add("saved");
+                            createButton.textContent = "Saved";
+                            document.getElementById("previewCancel").textContent = "Close";
+                        } else {
+                            createButton.disabled = false;
+                            createButton.textContent = "Create {{ GET['fileType'] }} v{{ fileNumber|escape("js") }}";
+                        }
+                    });
+                    {% else %}
+                    pdf.download("{{ project['projects_name']|escape("js") }} - {{ GET['fileType'] }}.pdf");
+                    {% endif %}
+                };
+            });
+            {% elseif GET['draft'] or not canStore %}
+            downloadPdf(pdf, "{{ project['projects_name']|escape("js") }} - Draft {{ GET['fileType'] }}.pdf");
+            {% else %}
+            uploadPdf(pdf);
             {% endif %}
         } catch(err) {
             alert(err.message);
@@ -583,6 +666,68 @@
         };
         Pace.start();
     </script>
+    <style>
+        body { margin: 0; font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; background: #525659; }
+        #previewBar { display: none; position: sticky; top: 0; z-index: 2; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .7rem 1rem; background: #fff8e1; border-bottom: 3px solid #ffc107; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+        #previewBar.saved { background: #e8f5e9; border-bottom-color: #28a745; }
+        #previewBar strong { font-size: 1.05rem; }
+        #previewNote { flex: 1 1 16rem; font-size: .9rem; color: #555; }
+        #previewBar button { font: inherit; font-size: .9rem; padding: .45rem .9rem; border-radius: .4rem; border: 1px solid #aaa; background: #fff; cursor: pointer; }
+        #previewBar button.primary { background: #28a745; border-color: #28a745; color: #fff; font-weight: 600; }
+        #previewBar button:disabled { opacity: .7; cursor: default; }
+        #previewBody { display: flex; height: calc(100vh - 3.6rem); }
+        #previewFrame { display: none; flex: 1 1 auto; min-width: 0; height: 100%; border: 0; }
+        #previewEdit { display: none; flex: 0 0 19rem; overflow-y: auto; background: #fff; color: #222; padding: 1rem; font-size: .9rem; border-right: 1px solid #ccc; }
+        #previewEdit.open { display: block; }
+        #previewEdit h2 { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: #666; margin: 1rem 0 .4rem; }
+        #previewEdit h2:first-child { margin-top: 0; }
+        #previewEdit label { display: flex; gap: .45rem; align-items: flex-start; margin: .2rem 0; cursor: pointer; }
+        #previewEdit label.disabled { opacity: .5; cursor: default; }
+        #previewEdit textarea { width: 100%; box-sizing: border-box; min-height: 7rem; font: inherit; padding: .4rem; border: 1px solid #bbb; border-radius: .3rem; }
+        #previewEdit .hint { font-size: .8rem; color: #666; margin: .3rem 0 0; }
+        #previewEdit .actions { position: sticky; bottom: -1rem; background: #fff; padding: .8rem 0 1rem; margin-top: 1rem; border-top: 1px solid #ddd; }
+        #previewEdit .actions button { width: 100%; font: inherit; padding: .5rem; border-radius: .4rem; border: 1px solid #007bff; background: #007bff; color: #fff; font-weight: 600; cursor: pointer; }
+        #previewEdit a { color: #007bff; }
+        @media (max-width: 700px) { #previewBody { flex-direction: column; height: auto; } #previewEdit { flex-basis: auto; border-right: 0; } #previewFrame { height: 80vh; } }
+        #pdfStatus, #pdfActions { color: #fff; }
+    </style>
+    <div id="previewBar" role="region" aria-label="Preview">
+        <strong>Preview: {{ GET['fileType'] }}{% if canStore %} v{{ fileNumber }}{% endif %}</strong>
+        <span id="previewNote">{% if canStore %}Not saved yet. Check it, then create it to store it in the project's files. Want to change something? Cancel, change the project or the options, and preview again.{% else %}File storage is off for this business, so the document is only downloaded, not stored.{% endif %}</span>
+        <button type="button" id="previewEditToggle" aria-controls="previewEdit" aria-expanded="true" title="Show or hide what you can change">Edit</button>
+        <button type="button" id="previewOpen" title="Open the preview in its own tab">Open full screen</button>
+        <button type="button" id="previewCancel" onclick="window.close()">Cancel</button>
+        <button type="button" id="previewCreate" class="primary">{% if canStore %}Create {{ GET['fileType'] }} v{{ fileNumber }}{% else %}Download PDF{% endif %}</button>
+    </div>
+    <div id="previewBody">
+    {% if GET['preview'] and not GET['draft'] %}
+    <form id="previewEdit" class="open" method="GET" action="{{ CONFIG.ROOTURL }}/project/projectInvoice.php">
+        <input type="hidden" name="pdf" value="true">
+        <input type="hidden" name="type" value="{{ GET['type'] }}">
+        <input type="hidden" name="id" value="{{ project.projects_id }}">
+        <input type="hidden" name="preview" value="true">
+        {% if PREVIEWNOTES.field == "projects_deliveryNotes" or PREVIEWOPTIONS|filter(o => o.key == "invoiceNotes")|length > 0 %}
+        <h2>{{ PREVIEWNOTES.label }}</h2>
+        {% set notesValue = PREVIEWNOTES.field == "projects_deliveryNotes" ? project.projects_deliveryNotes : project.projects_invoiceNotes %}
+        {% if PREVIEWNOTES.canEdit %}
+            <textarea id="previewNotes" aria-label="{{ PREVIEWNOTES.label }}" data-original="{{ notesValue }}">{{ notesValue }}</textarea>
+            <p class="hint">Saved to the project when you update the preview, so later documents use them too.</p>
+        {% else %}
+            <p class="hint">{{ notesValue ? notesValue|nl2br : 'None.' }}<br/>You can't change these.</p>
+        {% endif %}
+        {% endif %}
+        <h2>Show in the document</h2>
+        {% for option in PREVIEWOPTIONS %}
+            {% if option.finance and loop.index0 > 0 and not PREVIEWOPTIONS[loop.index0 - 1].finance %}<h2>Money</h2>{% endif %}
+            <label class="{{ option.disabled ? 'disabled' }}"><input type="checkbox" name="{{ option.key }}" {{ option.checked ? 'checked' }} {{ option.disabled ? 'disabled' }}> {{ option.label }}</label>
+        {% endfor %}
+        <h2>Prices, items and dates</h2>
+        <p class="hint" style="margin-top:0;">Change them on the project, then update the preview here. <a href="{{ CONFIG.ROOTURL }}/project/?id={{ project.projects_id }}" target="_blank">Open the project in a new tab</a></p>
+        <div class="actions"><button type="submit" id="previewUpdate">Update preview</button></div>
+    </form>
+    {% endif %}
+    <iframe id="previewFrame" title="{{ GET['fileType'] }} preview"></iframe>
+    </div>
     <div style="font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; padding: 2rem;">
         <p id="pdfStatus">Generating PDF, please wait...</p>
         <p id="pdfActions" style="display: none;">
