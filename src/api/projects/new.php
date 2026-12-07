@@ -26,6 +26,23 @@ if (!$bCMS->userIsInInstance($_POST['projects_manager'], $AUTH->data['instance']
     if (isset($parentProject) and $parentProject['projects_manager'] == $_POST['projects_manager']) $_POST['projects_manager'] = $AUTH->data['users_userid'];
     else finish(false, ["code" => "PARAM-ERROR", "message" => "Project manager not found"]);
 }
+// Optional client and venue, e.g. created on the spot from the New Project form (#715)
+$clientId = null;
+if (isset($_POST['clients_id']) and $_POST['clients_id'] !== "" and $AUTH->instancePermissionCheck("PROJECTS:EDIT:CLIENT")) {
+    $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->where("clients_deleted", 0);
+    $DBLIB->where("clients_id", $_POST['clients_id']);
+    $clientId = $DBLIB->getValue("clients", "clients_id");
+    if (!$clientId) finish(false, ["code" => "PARAM-ERROR", "message" => "Client not found"]);
+}
+$locationId = null;
+if (isset($_POST['locations_id']) and $_POST['locations_id'] !== "" and $AUTH->instancePermissionCheck("PROJECTS:EDIT:ADDRESS")) {
+    $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->where("locations_deleted", 0);
+    $DBLIB->where("locations_id", $_POST['locations_id']);
+    $locationId = $DBLIB->getValue("locations", "locations_id");
+    if (!$locationId) finish(false, ["code" => "PARAM-ERROR", "message" => "Venue not found"]);
+}
 $hasProjectDates = isset($_POST['projects_dates_use_start']) and isset($_POST['projects_dates_use_end']);
 
 $project = $DBLIB->insert("projects", [
@@ -36,6 +53,8 @@ $project = $DBLIB->insert("projects", [
     "projects_manager" => $_POST['projects_manager'],
     "projectsTypes_id" => $_POST['projectsType_id'],
     "projectsStatuses_id" => $projectsStatus,
+    "clients_id" => $clientId,
+    "locations_id" => $locationId,
     "projects_parent_project_id" => ($_POST['projects_parent_project_id'] ?? null),
     "projects_dates_use_start" => $hasProjectDates ? date("Y-m-d H:i:s", strtotime($_POST['projects_dates_use_start'])) : null,
     "projects_dates_use_end" => $hasProjectDates ? date("Y-m-d H:i:s", strtotime($_POST['projects_dates_use_end'])) : null

@@ -34,7 +34,7 @@ $locationBarcodeData = [
 $locationBarcode = $DBLIB->insert("locationsBarcodes", $locationBarcodeData);
 
 $bCMS->auditLog("INSERT", "locations", json_encode($array), $AUTH->data['users_userid']);
-finish(true);
+finish(true, null, ["locations_id" => $location]);
 
 /** @OA\Post(
  *     path="/locations/new.php", 

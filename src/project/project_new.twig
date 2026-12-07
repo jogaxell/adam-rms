@@ -51,6 +51,30 @@
                             {% endfor %}
                         </select>
                     </div>
+                    {% if clients is defined %}
+                    <div class="form-group">
+                        <label for="client">Client</label>
+                        <select class="form-control" id="client" aria-describedby="clientHelp">
+                            <option value="">No client yet</option>
+                            {% for client in clients %}
+                                <option value="{{ client.clients_id }}">{{ client.clients_name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if "CLIENTS:CREATE"|instancePermissions %}<small id="clientHelp" class="form-text text-muted">Not in the list? Type the name to add a new client.</small>{% endif %}
+                    </div>
+                    {% endif %}
+                    {% if locations is defined %}
+                    <div class="form-group">
+                        <label for="venue">Venue</label>
+                        <select class="form-control" id="venue" aria-describedby="venueHelp">
+                            <option value="">No venue yet</option>
+                            {% for location in locations %}
+                                <option value="{{ location.locations_id }}">{{ location.parentLocation_name ? location.parentLocation_name ~ ' › ' }}{{ location.locations_name }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if "LOCATIONS:CREATE"|instancePermissions %}<small id="venueHelp" class="form-text text-muted">Not in the list? Type the name to add a new venue - its address can be filled in later under Locations.</small>{% endif %}
+                    </div>
+                    {% endif %}
                     <div class="form-group">
                         <label>Project Dates</label>
                         <div class="input-group">
@@ -104,6 +128,49 @@
                 theme: "bootstrap4",
                 width: '100%'
             });
+            // Client and venue: pick one, or type a new name to create it right here (#715)
+            function inlineCreateSelect($select, canCreate, label, create) {
+                $select.select2({
+                    theme: "bootstrap4",
+                    width: '100%',
+                    tags: canCreate,
+                    createTag: function (params) {
+                        var term = $.trim(params.term);
+                        if (term === '') return null;
+                        return {id: 'new:' + term, text: '＋ Create ' + label + ' "' + term + '"', newName: term};
+                    }
+                });
+                $select.on('select2:select', function (e) {
+                    if (!e.params.data.newName) return;
+                    var name = e.params.data.newName;
+                    $select.prop('disabled', true);
+                    create(name, function (id) {
+                        $select.find('option[value="' + $.escapeSelector('new:' + name) + '"]').remove();
+                        $select.append(new Option(name, id, true, true)).prop('disabled', false).trigger('change');
+                    }, function () {
+                        $select.find('option[value="' + $.escapeSelector('new:' + name) + '"]').remove();
+                        $select.val('').prop('disabled', false).trigger('change');
+                    });
+                });
+            }
+            {% if clients is defined %}
+            inlineCreateSelect($('#client'), {{ "CLIENTS:CREATE"|instancePermissions ? 'true' : 'false' }}, 'client', function (name, done, failed) {
+                $.post("{{ CONFIG.ROOTURL }}/api/clients/new.php", {"clients_name": name}, function (result) {
+                    if (result.result) done(result.response.clients_id);
+                    else { failed(); bootbox.alert(result.error && result.error.message ? result.error.message : "Could not add the client"); }
+                }, "json").fail(function () { failed(); bootbox.alert("Could not add the client"); });
+            });
+            {% endif %}
+            {% if locations is defined %}
+            inlineCreateSelect($('#venue'), {{ "LOCATIONS:CREATE"|instancePermissions ? 'true' : 'false' }}, 'venue', function (name, done, failed) {
+                var formData = [{"name": "locations_name", "value": name}];
+                if ($('#client').val() && !String($('#client').val()).startsWith('new:')) formData.push({"name": "clients_id", "value": $('#client').val()});
+                $.post("{{ CONFIG.ROOTURL }}/api/locations/new.php", {"formData": formData}, function (result) {
+                    if (result.result && result.response && result.response.locations_id) done(result.response.locations_id);
+                    else { failed(); bootbox.alert(result.error && result.error.message ? result.error.message : "Could not add the venue"); }
+                }, "json").fail(function () { failed(); bootbox.alert("Could not add the venue"); });
+            });
+            {% endif %}
              $('#datePickerInput').daterangepicker({
                 timePicker: true,
                 timePickerIncrement: 15,
@@ -135,6 +202,8 @@
                     "projects_manager": $('#manager').val(),
                 }
 
+                if ($('#client').length && $('#client').val()) data['clients_id'] = $('#client').val();
+                if ($('#venue').length && $('#venue').val()) data['locations_id'] = $('#venue').val();
                 if (startDate) data['projects_dates_use_start'] = startDate
                 if (endDate) data['projects_dates_use_end'] = endDate
                 if ($('#parent').val() !== '-1')
