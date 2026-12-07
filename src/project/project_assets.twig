@@ -54,6 +54,22 @@
                         <button type="button" class="btn btn-tool" title="Remove assets" id="setAssetAssignmentDelete">
                             <i class="fas fa-trash"></i></button>
                     {% endif %}
+                    <div class="btn-group">
+                        <button type="button" class="btn btn-tool dropdown-toggle" data-toggle="dropdown" title="Show only assets with some statuses" id="assetStatusFilterButton">
+                            <i class="fas fa-filter"></i> Status <span class="badge badge-warning" id="assetStatusFilterBadge" style="display:none;"></span>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-right p-2" id="assetStatusFilterMenu" style="min-width: 14rem;">
+                            <h6 class="dropdown-header px-1">Show assets that are</h6>
+                            {% for status in [{"assetsAssignmentsStatus_id": 0, "assetsAssignmentsStatus_name": "No status"}]|merge(assetsAssignmentsStatus) %}
+                                <div class="custom-control custom-checkbox px-4">
+                                    <input type="checkbox" class="custom-control-input assetStatusFilterOption" id="assetStatusFilter{{ status.assetsAssignmentsStatus_id }}" value="{{ status.assetsAssignmentsStatus_id }}" checked>
+                                    <label class="custom-control-label" for="assetStatusFilter{{ status.assetsAssignmentsStatus_id }}">{{ status.assetsAssignmentsStatus_name }}</label>
+                                </div>
+                            {% endfor %}
+                            <div class="dropdown-divider"></div>
+                            <button type="button" class="btn btn-sm btn-link" id="assetStatusFilterAll">Show all</button>
+                        </div>
+                    </div>
                     <button type="button" class="btn btn-tool" title="Expand All" id="expandAll">
                         <i class="fas fa-angle-down"></i> Expand</button>
 <a type="button" class="btn btn-tool" href="{{ CONFIG.LINKS_USERGUIDEURL }}projects/assets" target="_blank">Help</a>
@@ -83,7 +99,7 @@
                             {% if type['assets'][0].assetCategories_name != currentCategory %}
                                 {% set currentCategory = type['assets'][0].assetCategories_name %}
                                 {% set currentCategoryID = type['assets'][0].assetCategories_id %}
-                                <tr class="showHideFilter" data-filter="categoryFilter{{ currentCategoryID }}" data-filterclose="categoryFilterClose{{ currentCategoryID }}">
+                                <tr class="showHideFilter assetListCategoryRow" data-categoryid="{{ currentCategoryID }}" data-filter="categoryFilter{{ currentCategoryID }}" data-filterclose="categoryFilterClose{{ currentCategoryID }}">
                                     <td colspan="999">
                                         <i class="{{ type['assets'][0].assetCategories_fontAwesome }}" style="margin-right:10px;"></i>{{ type['assets'][0].assetCategories_name }}
                                     </td>
@@ -103,7 +119,7 @@
                                 {% if type['assets'][0].assetCategories_name != currentCategory %}
                                     {% set currentCategory = type['assets'][0].assetCategories_name %}
                                     {% set currentCategoryID = type['assets'][0].assetCategories_id %}
-                                    <tr class="showHideFilter" data-filter="categoryFilter{{ currentCategoryID }}" data-filterclose="categoryFilterClose{{ currentCategoryID }}">
+                                    <tr class="showHideFilter assetListCategoryRow" data-categoryid="{{ currentCategoryID }}" data-filter="categoryFilter{{ currentCategoryID }}" data-filterclose="categoryFilterClose{{ currentCategoryID }}">
                                         <td colspan="999">
                                             <i class="{{ type['assets'][0].assetCategories_fontAwesome }}" style="margin-right:10px;"></i>{{ type['assets'][0].assetCategories_name }}
                                         </td>
@@ -134,15 +150,17 @@
             });
             return selected;
         }
+        // Rows hidden by the status filter are never selected by "all" or a type's checkbox, so bulk actions only touch what is shown
+        function notFilteredOut() { return !$(this).closest("tr").hasClass("d-none"); }
         $(".assetAssignmentCheckboxAll[data-instanceid]").click(function () {
             var instance = $(this).data("instanceid");
-            $(".assetAssignmentCheckbox[data-instanceid=" + instance + "]").prop('checked', $(this).prop('checked'));
-            $(".assetAssignmentCheckboxType[data-instanceid=" + instance + "]").prop('checked', $(this).prop('checked'));
+            $(".assetAssignmentCheckbox[data-instanceid=" + instance + "]").prop('checked', false).filter(notFilteredOut).prop('checked', $(this).prop('checked'));
+            $(".assetAssignmentCheckboxType[data-instanceid=" + instance + "]").prop('checked', false).filter(notFilteredOut).prop('checked', $(this).prop('checked'));
         });
         $(".assetAssignmentCheckboxType[data-typeid][data-instanceid]").click(function () {
             var type = $(this).data("typeid");
             var instance = $(this).data("instanceid");
-            $(".assetAssignmentCheckbox[data-typeid=" + type + "][data-instanceid=" + instance + "]").prop('checked', $(this).prop('checked'));
+            $(".assetAssignmentCheckbox[data-typeid=" + type + "][data-instanceid=" + instance + "]").prop('checked', false).filter(notFilteredOut).prop('checked', $(this).prop('checked'));
         });
         $(".assetAssignmentCheckbox[data-typeid][data-instanceid]").click(function () {
             var type = $(this).data("typeid");
@@ -175,6 +193,52 @@
         });
         $(".categoryFilter").hide();
         $(".typeFilter").hide();
+
+        // Status filter (#793): untick statuses to hide those assets, e.g. everything already packed. While it is on,
+        // the list is expanded to the matching assets and empty type/category headings are hidden. Remembered per project.
+        var statusFilterKey = "adamrms.projectAssetStatusFilter.{{ project.projects_id }}";
+        $("#assetStatusFilterMenu").on("click", function (e) { e.stopPropagation(); }); // Keep the menu open while ticking
+        function applyStatusFilter() {
+            var hidden = $(".assetStatusFilterOption:not(:checked)").map(function () { return String(this.value); }).get();
+            try {
+                if (hidden.length) localStorage.setItem(statusFilterKey, JSON.stringify(hidden));
+                else localStorage.removeItem(statusFilterKey);
+            } catch (e) {}
+            $("#assetStatusFilterBadge").text(hidden.length ? $(".assetStatusFilterOption:checked").length + "/" + $(".assetStatusFilterOption").length : "").toggle(hidden.length > 0);
+            $("#assetStatusFilterButton").toggleClass("text-warning", hidden.length > 0);
+            $(".assetAssignmentCheckbox, .assetAssignmentCheckboxType, .assetAssignmentCheckboxAll").prop("checked", false); // A selection made before filtering could include rows that get hidden
+            var $rows = $(".assetListAssetRow, .assetListTypeRow, .assetListCategoryRow");
+            if (!hidden.length) {
+                $rows.removeClass("d-none");
+                $(".categoryFilter").hide();
+                $(".typeFilter").hide();
+                return;
+            }
+            $(".assetListAssetRow").each(function () {
+                $(this).toggleClass("d-none", hidden.indexOf(String($(this).data("statusid"))) !== -1).show();
+            });
+            $("tbody, table").has(".assetListAssetRow").each(function () {
+                var $table = $(this);
+                $table.find(".assetListTypeRow").each(function () {
+                    var anyShown = $table.find(".assetListAssetRow[data-typeid=" + $(this).data("typeid") + "]:not(.d-none)").length > 0;
+                    $(this).toggleClass("d-none", !anyShown).show();
+                });
+                $table.find(".assetListCategoryRow").each(function () {
+                    var anyShown = $table.find(".assetListAssetRow[data-categoryid=" + $(this).data("categoryid") + "]:not(.d-none)").length > 0;
+                    $(this).toggleClass("d-none", !anyShown);
+                });
+            });
+        }
+        try {
+            var savedHidden = JSON.parse(localStorage.getItem(statusFilterKey) || "[]");
+            $(".assetStatusFilterOption").each(function () { if (savedHidden.indexOf(String(this.value)) !== -1) this.checked = false; });
+        } catch (e) {}
+        $(".assetStatusFilterOption").on("change", applyStatusFilter);
+        $("#assetStatusFilterAll").on("click", function () {
+            $(".assetStatusFilterOption").prop("checked", true);
+            applyStatusFilter();
+        });
+        if ($(".assetStatusFilterOption:not(:checked)").length) applyStatusFilter();
 
         {% if "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT"|instancePermissions %}
         $("#setAssetAssignmentComment").click(function () {
