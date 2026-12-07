@@ -506,13 +506,32 @@
             },
             compress: true,
         };
+        // Safari cancels a download of in-page (blob) data when the tab that started it closes, which
+        // shows as a "WebKitBlobResource" error in its downloads list (#822). So Safari keeps the tab
+        // open, with buttons to download again or open the PDF; other browsers close it as before.
+        function downloadPdf(pdf, fileName) {
+            var ua = navigator.userAgent;
+            var isSafari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Edg|OPR|Android/.test(ua);
+            pdf.download(fileName, function() {
+                if (!isSafari) {
+                    // Firefox takes a bit longer to do file actions, so delay closing this tab a little
+                    setTimeout(() => {window.close()}, 100);
+                }
+            });
+            function showDone() {
+                document.getElementById("pdfStatus").textContent = "Your PDF has been downloaded.";
+                var actions = document.getElementById("pdfActions");
+                actions.style.display = "block";
+                document.getElementById("pdfDownloadAgain").onclick = function () { pdf.download(fileName); };
+                document.getElementById("pdfOpen").onclick = function () { pdf.open({}, window); };
+            }
+            if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showDone);
+            else showDone();
+        }
         try {
             var pdf = pdfMake.createPdf(docDefinition);
             {% if GET['draft'] or CONFIG.FILES_ENABLED != "Enabled" or USERDATA.instance.instances_storageEnabled != 1 %}
-            pdf.download("{{ project['projects_name']|escape("js") }} - Draft {{ GET['fileType'] }}.pdf", function() {
-                // Firefox takes a bit longer to do file actions, so delay closing this tab a little
-                setTimeout(() => {window.close()}, 100)
-            });
+            downloadPdf(pdf, "{{ project['projects_name']|escape("js") }} - Draft {{ GET['fileType'] }}.pdf");
             {% else %}
             pdf.getBlob((blob) => {
                 var formData = new FormData();
@@ -531,10 +550,7 @@
                     } else if (response.error && response.error.code) {
                         alert(response.error.message);
                     } else if (response.result && response.response && response.response.url) {
-                        pdf.download("{{ project['projects_name']|escape("js") }} - {{ GET['fileType'] }} v{{ fileNumber|escape("js") }}.pdf", function() {
-                            // Firefox takes a bit longer to do file actions, so delay closing this tab a little
-                            setTimeout(() => {window.close()}, 100)
-                        });
+                        downloadPdf(pdf, "{{ project['projects_name']|escape("js") }} - {{ GET['fileType'] }} v{{ fileNumber|escape("js") }}.pdf");
                     } else {
                         alert("Error loading PDF");
                     }
@@ -563,6 +579,13 @@
         };
         Pace.start();
     </script>
-    Generating PDF, please wait...
+    <div style="font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; padding: 2rem;">
+        <p id="pdfStatus">Generating PDF, please wait...</p>
+        <p id="pdfActions" style="display: none;">
+            <button type="button" id="pdfDownloadAgain">Download again</button>
+            <button type="button" id="pdfOpen">Open PDF</button>
+            <button type="button" onclick="window.close()">Close</button>
+        </p>
+    </div>
 </body>
 </html>
