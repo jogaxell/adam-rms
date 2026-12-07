@@ -1,0 +1,86 @@
+{% extends "assets/template.twig" %}
+
+{% block content %}
+    <div class="row">
+        <div class="col-lg-12">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Asset Types</h3>
+                    <div class="card-tools">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Which types to show">
+                            <a href="{{ CONFIG.ROOTURL }}/assetTypes.php" class="btn btn-default {{ not showUnusedOnly ? 'active' }}">All ({{ types|length }})</a>
+                            <a href="{{ CONFIG.ROOTURL }}/assetTypes.php?unused=1" class="btn btn-default {{ showUnusedOnly ? 'active' }}">Unused ({{ unusedCount }})</a>
+                        </div>
+                        <a href="{{ CONFIG.ROOTURL }}/assets.php" class="btn btn-tool" title="Back to the asset search"><i class="fas fa-search"></i> Assets</a>
+                    </div>
+                </div>
+                <div class="card-body p-0 table-responsive">
+                    <p class="text-muted px-3 pt-3 mb-2">
+                        Types with no assets clutter the <i>New Asset</i> picker. A type can be deleted once no business has any assets of it; past projects keep showing its name.
+                    </p>
+                    <table class="table table-hover table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th>Type</th>
+                                <th>Manufacturer</th>
+                                <th>Category</th>
+                                <th class="text-right">Assets</th>
+                                <th style="width: 1%;"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for type in types %}
+                            {% if not showUnusedOnly or type.assetCountAllBusinesses == 0 %}
+                            <tr id="assetTypeRow{{ type.assetTypes_id }}">
+                                <td>
+                                    {% if type.assetCount > 0 %}
+                                        <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ type.assetTypes_id }}">{{ type.assetTypes_name }}</a>
+                                    {% else %}
+                                        {{ type.assetTypes_name }}
+                                    {% endif %}
+                                    {% if type.typeInstances_id is null %}<span class="badge badge-light" title="A shared type that every business on this server can use">Shared</span>{% endif %}
+                                </td>
+                                <td>{{ type.manufacturers_name }}</td>
+                                <td>{% if type.assetCategories_fontAwesome %}<i class="{{ type.assetCategories_fontAwesome }} text-muted mr-1"></i>{% endif %}{{ type.assetCategories_name }}</td>
+                                <td class="text-right">
+                                    {% if type.assetCount > 0 %}{{ type.assetCount }}{% else %}<span class="text-muted">none</span>{% endif %}
+                                </td>
+                                <td class="text-nowrap">
+                                    {% if type.typeInstances_id == USERDATA.instance.instances_id and type.assetCountAllBusinesses == 0 %}
+                                        <button type="button" class="btn btn-sm btn-outline-danger deleteAssetTypeButton" data-assettypeid="{{ type.assetTypes_id }}" data-name="{{ type.assetTypes_name }}" title="Delete this type"><i class="fas fa-trash"></i></button>
+                                    {% elseif type.assetCountAllBusinesses > 0 %}
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled title="Delete or move its assets first"><i class="fas fa-trash"></i></button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endif %}
+                        {% else %}
+                            <tr><td colspan="5" class="text-muted p-3">No asset types yet.</td></tr>
+                        {% endfor %}
+                        {% if showUnusedOnly and unusedCount == 0 %}
+                            <tr><td colspan="5" class="text-muted p-3"><i class="fas fa-check text-success mr-1"></i>Every asset type has assets - nothing to tidy up.</td></tr>
+                        {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        $(document).on("click", ".deleteAssetTypeButton", function () {
+            var $button = $(this);
+            var id = $button.data("assettypeid");
+            bootbox.confirm({
+                title: "Delete asset type",
+                message: "Delete <b>" + $("<div>").text($button.data("name")).html() + "</b>? It will no longer be offered when adding assets.",
+                buttons: {confirm: {label: "Delete", className: "btn-danger"}, cancel: {label: "Cancel"}},
+                callback: function (result) {
+                    if (!result) return;
+                    ajaxcall("assets/deleteAssetType.php", {"assetTypes_id": id}, function () {
+                        $("#assetTypeRow" + id).fadeOut(200, function () { $(this).remove(); });
+                    });
+                }
+            });
+        });
+    </script>
+{% endblock %}
