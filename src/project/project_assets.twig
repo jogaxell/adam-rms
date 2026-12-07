@@ -114,7 +114,7 @@
                 <table class="table table-sm table-hover mb-2 assetTotalsTable">
                     <thead>
                     <tr>
-                        <th>{{ ASSETLISTSUMMARY.lists|length > 1 ? 'Business / category' : 'Category' }}</th>
+                        <th>{{ ASSETLISTSUMMARY.lists|length > 1 ? 'Business / category' : 'Category' }} <a href="#" class="ml-2 font-weight-normal text-lowercase assetTotalsToggleAll" style="letter-spacing: 0;">show all types</a></th>
                         <th class="text-right">Assets</th>
                         <th class="text-right">Mass</th>
                         <th class="text-right">Value</th>
@@ -133,13 +133,23 @@
                         </tr>
                         {% endif %}
                         {% for category in list.summary.categories %}
-                        <tr>
-                            <td class="{{ ASSETLISTSUMMARY.lists|length > 1 ? 'pl-4' }}"><i class="{{ category.icon }} text-muted mr-2" style="width: 1.2em;"></i>{% if ASSETLISTSUMMARY.lists|length == 1 %}<a href="#" class="assetTotalsOpenTab text-reset" data-tab="{{ list.tab }}">{{ category.name }}</a>{% else %}{{ category.name }}{% endif %}</td>
+                        {% set categoryKey = list.instance.instances_id ~ '-' ~ loop.index %}
+                        <tr class="assetTotalsCategory" data-key="{{ categoryKey }}" role="button" tabindex="0" aria-expanded="false" title="Show the asset types">
+                            <td class="{{ ASSETLISTSUMMARY.lists|length > 1 ? 'pl-4' }}"><i class="fas fa-chevron-right fa-fw small text-muted mr-1 assetTotalsChevron"></i><i class="{{ category.icon }} text-muted mr-2" style="width: 1.2em;"></i>{{ category.name }}</td>
                             <td class="text-right">{{ category.count }}</td>
                             <td class="text-right text-nowrap">{{ category.mass > 0 ? category.mass|mass }}</td>
                             <td class="text-right text-nowrap">{{ category.value|money }}</td>
                             {% if finance %}<td class="text-right text-nowrap">{{ category.price|money }}</td><td class="text-right text-nowrap">{{ category.discountPrice|money }}</td>{% endif %}
                         </tr>
+                        {% for assetType in category.types %}
+                        <tr class="assetTotalsType d-none" data-key="{{ categoryKey }}">
+                            <td class="{{ ASSETLISTSUMMARY.lists|length > 1 ? 'assetTotalsTypeIndentDeep' : 'assetTotalsTypeIndent' }}"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ assetType.assetTypes_id }}" target="_blank" class="text-reset">{{ assetType.name }}</a></td>
+                            <td class="text-right">{{ assetType.count }}</td>
+                            <td class="text-right text-nowrap">{{ assetType.mass > 0 ? assetType.mass|mass }}</td>
+                            <td class="text-right text-nowrap">{{ assetType.value|money }}</td>
+                            {% if finance %}<td class="text-right text-nowrap">{{ assetType.price|money }}</td><td class="text-right text-nowrap">{{ assetType.discountPrice|money }}</td>{% endif %}
+                        </tr>
+                        {% endfor %}
                         {% endfor %}
                     </tbody>
                     {% endfor %}
@@ -168,6 +178,12 @@
                     .assetTotalValue { font-size: 1.35rem; font-weight: 600; line-height: 1.2; white-space: nowrap; }
                     .assetTotalLabel { font-size: .8rem; opacity: .7; }
                     .assetTotalsBusiness th { border-top-width: 2px; }
+                    .assetTotalsCategory { cursor: pointer; }
+                    .assetTotalsChevron { transition: transform .15s ease-in-out; }
+                    .assetTotalsCategory[aria-expanded="true"] .assetTotalsChevron { transform: rotate(90deg); }
+                    .assetTotalsType td { font-size: .875rem; border-top-style: dashed; }
+                    .assetTotalsTypeIndent { padding-left: 3.2rem !important; }
+                    .assetTotalsTypeIndentDeep { padding-left: 4.4rem !important; }
                     .assetListTotals th, .assetListTotals td { border-top: 2px solid rgba(0, 0, 0, .2); }
                     .dark-mode .assetListTotals th, .dark-mode .assetListTotals td { border-top-color: rgba(255, 255, 255, .25); }
                 </style>
@@ -212,6 +228,22 @@
     // Total tab (fork): its rows open a business's list, and the last tab used on this project is opened again
     $(function () {
         var assetTabKey = "adamrms.projectAssetTab.{{ project.projects_id }}";
+        // Categories open to show their asset types (sums only, no single assets)
+        function setAssetTotalsCategory($row, open) {
+            $row.attr("aria-expanded", open ? "true" : "false");
+            $('.assetTotalsType[data-key="' + $row.data("key") + '"]').toggleClass("d-none", !open);
+        }
+        $(document).on("click keydown", ".assetTotalsCategory", function (event) {
+            if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            setAssetTotalsCategory($(this), $(this).attr("aria-expanded") !== "true");
+        });
+        $(document).on("click", ".assetTotalsToggleAll", function (event) {
+            event.preventDefault();
+            var open = $(this).text() === "show all types";
+            $(".assetTotalsCategory").each(function () { setAssetTotalsCategory($(this), open); });
+            $(this).text(open ? "hide types" : "show all types");
+        });
         $(document).on("click", ".assetTotalsOpenTab", function (event) {
             event.preventDefault();
             $("#" + $(this).data("tab")).tab("show");

@@ -20,11 +20,13 @@ function projectAssetListSummary($types, $currency)
             $mass = (float) ($asset['assets_mass'] ?? $asset['assetTypes_mass'] ?? 0);
             $value = new Money\Money((int) ($asset['assets_value'] ?? $asset['assetTypes_value'] ?? 0), new Money\Currency($currency));
             $categoryId = $asset['assetCategories_id'];
-            if (!isset($summary['categories'][$categoryId])) $summary['categories'][$categoryId] = $blank + ["name" => $asset['assetCategories_name'], "icon" => $asset['assetCategories_fontAwesome']];
+            if (!isset($summary['categories'][$categoryId])) $summary['categories'][$categoryId] = $blank + ["name" => $asset['assetCategories_name'], "icon" => $asset['assetCategories_fontAwesome'], "types" => []];
+            $typeId = $asset['assetTypes_id'];
+            if (!isset($summary['categories'][$categoryId]['types'][$typeId])) $summary['categories'][$categoryId]['types'][$typeId] = $blank + ["assetTypes_id" => $typeId, "name" => ($asset['manufacturers_id'] != 1 ? $asset['manufacturers_name'] . " - " : "") . $asset['assetTypes_name']];
             $statusKey = $asset['assetsAssignmentsStatus_id'] ?: 0;
             if (!isset($summary['statuses'][$statusKey])) $summary['statuses'][$statusKey] = ["name" => $asset['assetsAssignmentsStatus_name'] ?: "No status", "order" => $statusKey ? (int) $asset['assetsAssignmentsStatus_order'] : -1, "count" => 0];
             $summary['statuses'][$statusKey]['count']++;
-            foreach ([&$summary, &$summary['categories'][$categoryId]] as &$bucket) {
+            foreach ([&$summary, &$summary['categories'][$categoryId], &$summary['categories'][$categoryId]['types'][$typeId]] as &$bucket) {
                 $bucket['count']++;
                 $bucket['mass'] += $mass;
                 $bucket['value'] = $bucket['value']->add($value);
