@@ -64,17 +64,18 @@ $TWIG->addFilter(new \Twig\TwigFilter('jsonDecode', function ($raw) {
 $TWIG->addFilter(new \Twig\TwigFilter('cableColourParse', function ($raw,$length = 1,$text = false) {
     if ($raw == null) return "";
     $data = json_decode($raw,true);
-    if (isset($data[$length])) return $data[$length][($text ? "text":"background")];
-    else {
-        $closest = null;
-        foreach ($data as $key=>$item) {
-            if ($closest === null || abs($length - $closest) > abs($key - $length)) {
-                $closest = $key;
-            }
+    if (!is_array($data) or count($data) == 0) return ($text ? "white":"black");
+    $length = (float) str_replace(",", ".", (string) $length); // "1,5", "1.5" and "1.50" are the same cable
+    $closest = null;
+    $closestDistance = null;
+    foreach ($data as $key=>$item) {
+        $distance = abs((float) str_replace(",", ".", (string) $key) - $length);
+        if ($closestDistance === null || $distance < $closestDistance) {
+            $closest = $key;
+            $closestDistance = $distance;
         }
-        if ($closest != null) return $data[$closest][($text ? "text":"background")];
-        else return ($text ? "white":"black");
     }
+    return $data[$closest][($text ? "text":"background")]; // Exact length if there is one, otherwise the nearest
 }));
 $TWIG->addFilter(new \Twig\TwigFilter('fontAwesomeFile', function ($extension) {
     switch (strtolower($extension)) {
