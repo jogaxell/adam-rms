@@ -143,7 +143,7 @@
                         </tr>
                         {% for assetType in category.types %}
                         <tr class="assetTotalsType d-none" data-key="{{ categoryKey }}">
-                            <td class="{{ ASSETLISTSUMMARY.lists|length > 1 ? 'assetTotalsTypeIndentDeep' : 'assetTotalsTypeIndent' }}"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ assetType.assetTypes_id }}" target="_blank" class="text-reset">{{ assetType.name }}</a></td>
+                            <td class="{{ ASSETLISTSUMMARY.lists|length > 1 ? 'assetTotalsTypeIndentDeep' : 'assetTotalsTypeIndent' }}">{{ assetType.name }}</td>
                             <td class="text-right">{{ assetType.count }}</td>
                             <td class="text-right text-nowrap">{{ assetType.mass > 0 ? assetType.mass|mass }}</td>
                             <td class="text-right text-nowrap">{{ assetType.value|money }}</td>
