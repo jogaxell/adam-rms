@@ -956,6 +956,17 @@
         $(document).ready(function () {
             // The business's default ticks per document (Business Settings > Invoices > Document Defaults)
             var documentDefaults = {{ DOCUMENTDEFAULTS|json_encode|raw }};
+            // Fetch the PDF library (about 2 MB) in the background as soon as the dialog opens, so the preview doesn't wait for it
+            $('#pdfGenerateModal').one('show.bs.modal', function () {
+                ["https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/pdfmake.min.js", "https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/vfs_fonts.min.js"].forEach(function (href) {
+                    var link = document.createElement("link");
+                    link.rel = "prefetch";
+                    link.as = "script";
+                    link.crossOrigin = "anonymous";
+                    link.href = href;
+                    document.head.appendChild(link);
+                });
+            });
             $('#pdfGenerateModal').on('show.bs.modal', function (e) {
                 var type = "invoice";
                 if ($(e.relatedTarget).data('delivery-note')) {

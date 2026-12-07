@@ -513,6 +513,8 @@
         // Safari cancels a download of in-page (blob) data when the tab that started it closes, which
         // shows as a "WebKitBlobResource" error in its downloads list (#822). So Safari keeps the tab
         // open, with buttons to download again or open the PDF; other browsers close it as before.
+        // The loading indicator (Pace) is started by hand below; stop it once the document is ready, or it spins forever
+        function stopLoader() { if (window.Pace) Pace.stop(); }
         function downloadPdf(pdf, fileName) {
             var ua = navigator.userAgent;
             var isSafari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|Edg|OPR|Android/.test(ua);
@@ -523,6 +525,7 @@
                 }
             });
             function showDone() {
+                stopLoader();
                 document.getElementById("pdfStatus").textContent = "Your PDF has been downloaded.";
                 var actions = document.getElementById("pdfActions");
                 actions.style.display = "block";
@@ -576,8 +579,10 @@
                 pdf.getBlob(function (blob) {
                     var url = URL.createObjectURL(blob);
                     var frame = document.getElementById("previewFrame");
+                    frame.addEventListener("load", stopLoader);
                     frame.src = url;
                     frame.style.display = "block";
+                    setTimeout(stopLoader, 1500); // some browsers don't report the PDF viewer's load
                     document.getElementById("previewOpen").onclick = function () { window.open(url, "_blank"); };
                 });
                 var editPanel = document.getElementById("previewEdit");
