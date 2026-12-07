@@ -87,25 +87,27 @@
 <script>
 $(document).ready(function() {
 	$("#loading").hide();
+	// Saves in the background and leaves the page where it is (#485); a failed save puts the tick back
 	$(':checkbox').change(function() {
-		$("#loading").show();
-		if($(this).is(":checked")) {
-			var get = "addpermission=" + $(this).data("permissionid");
-		} else {
-			var get = "removepermission=" + $(this).data("permissionid");
+		let checkbox = $(this);
+		let data = {"position": checkbox.data("positionid")};
+		data[checkbox.is(":checked") ? "addpermission" : "removepermission"] = checkbox.data("permissionid");
+		checkbox.prop("disabled", true);
+		function notSaved() {
+			checkbox.prop("checked", !checkbox.is(":checked"));
+			bootbox.alert("Sorry - that permission could not be changed. Please try again.");
 		}
 		$.ajax({
-			url: "{{CONFIG.ROOTURL}}/api/permissions/permissionsEditor.php?" + get + "&position=" + $(this).data("positionid"),
-			cache : false,
+			url: "{{CONFIG.ROOTURL}}/api/permissions/permissionsEditor.php",
+			method: "POST",
+			data: data,
+			cache: false,
 			success: function(result){
-				if (result == '1') {
-					$("#loading").hide();
-                    location.reload();
-				} else {
-					bootbox.alert(result + "Sorry - Operation could not be completed! Please try again!", function() {
-						location.reload();
-					});
-				}
+				if (result != '1') notSaved();
+			},
+			error: notSaved,
+			complete: function(){
+				checkbox.prop("disabled", false);
 			}
 		});
 	});

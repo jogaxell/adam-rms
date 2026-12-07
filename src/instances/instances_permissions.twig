@@ -106,28 +106,30 @@
 <script>
 $(document).ready(function() {
 
+	// Saves in the background and leaves the page where it is (#485); a failed save puts the tick back
 	function updatePermission(checkbox){
-		let permissionid = $(checkbox).data("permissionid");
-		$("#loading").show();
-		if($(checkbox).is(":checked")) {
-			var get = "addpermission=" + permissionid;
-		} else {
-			var get = "removepermission=" + permissionid;
-		}
+		let data = {"position": $(checkbox).data("positionid")};
+		data[$(checkbox).is(":checked") ? "addpermission" : "removepermission"] = $(checkbox).data("permissionid");
+		$(checkbox).prop("disabled", true);
 		$.ajax({
-			url: "{{CONFIG.ROOTURL}}/api/permissions/instancePermissionsEditor.php?" + get + "&position=" + $(checkbox).data("positionid"),
-			cache : false,
+			url: "{{CONFIG.ROOTURL}}/api/permissions/instancePermissionsEditor.php",
+			method: "POST",
+			data: data,
+			cache: false,
 			success: function(result){
-				if (result == '1') {
-					$("#loading").hide();
-                    location.reload();
-				} else {
-					bootbox.alert(result + "Sorry - Operation could not be completed! Please try again!", function() {
-						location.reload();
-					});
-				}
+				if (result != '1') permissionNotSaved(checkbox);
+			},
+			error: function(){
+				permissionNotSaved(checkbox);
+			},
+			complete: function(){
+				$(checkbox).prop("disabled", false);
 			}
 		});
+	}
+	function permissionNotSaved(checkbox){
+		$(checkbox).prop("checked", !$(checkbox).is(":checked"));
+		bootbox.alert("Sorry - that permission could not be changed. Please try again.");
 	}
 
 	$("#loading").hide();
@@ -152,7 +154,7 @@ $(document).ready(function() {
 					if (result){
 						updatePermission(checkbox);
 					} else {
-						location.reload();
+						checkbox.prop("checked", false);
 					}
 				}
 			})
