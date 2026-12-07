@@ -37,6 +37,7 @@ if ($AUTH->instancePermissionCheck("PROJECTS:EDIT:ADDRESS")) {
     $DBLIB->where("locations.instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->where("locations.locations_deleted", 0);
     $DBLIB->where("locations.locations_archived", 0);
+    $DBLIB->orderBy("locations.locations_isWarehouse", "ASC"); // Venues first, warehouses last
     $DBLIB->orderBy("locations.locations_name", "ASC");
     $PAGEDATA['locations'] = $DBLIB->get("locations", null, ["locations.locations_id", "locations.locations_name", "parentLocation.locations_name AS parentLocation_name"]);
 }
