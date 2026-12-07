@@ -347,7 +347,16 @@
                                                 <span class="fa-li"><i class="fas fa-money-bill-wave"></i></span> {{ asset.assetTypes_value|money(SEARCH.INSTANCE['instances_config_currency']) }}<br/>
                                                 {{ asset.assetTypes_dayRate|money(SEARCH.INSTANCE['instances_config_currency']) }}/day<br/>{{ asset.assetTypes_weekRate|money(SEARCH.INSTANCE['instances_config_currency']) }}/week
                                             </li>
-                                            <li class="small" title="Number owned"><span class="fa-li"><i class="fas fa-boxes"></i></span> {{asset.count}}</li>
+                                            {# Free for the project's (or the chosen) dates out of the number owned, not just the number owned (#817) #}
+                                            {% if searchResults.PROJECT.DATESTART and searchResults.PROJECT.DATEEND and not asset.assetTypes_quantityBooking %}
+                                                {% set freeClass = asset.countAvailable == 0 ? 'text-danger' : (asset.countAvailable < asset.count ? 'text-warning' : 'text-success') %}
+                                                <li class="small" title="Free for {{ searchResults.PROJECT.ID ? 'the project' : 'these' }} dates, out of the number owned{{ searchResults.PROJECT.ID ? ' - assets already on this project count as taken' }}">
+                                                    <span class="fa-li"><i class="fas fa-boxes"></i></span>
+                                                    <b class="{{ freeClass }}">{{ asset.countAvailable }}</b> of {{ asset.count }} free{% if searchResults.PROJECT.ID and asset.countOnProject > 0 %} &middot; {{ asset.countOnProject }} on this project{% endif %}
+                                                </li>
+                                            {% else %}
+                                                <li class="small" title="Number owned{{ asset.countBlocked > 0 ? ' - some are blocked by maintenance' }}"><span class="fa-li"><i class="fas fa-boxes"></i></span> {{asset.count}} owned{% if asset.countBlocked > 0 %} &middot; <span class="text-danger">{{ asset.countBlocked }} blocked</span>{% endif %}</li>
+                                            {% endif %}
                                         {% endif %}
                                         {% if asset.assetTypes_quantityBooking %}
                                             <li class="small" title="Projects book a number of these - the assets are chosen when they are scanned"><span class="fa-li"><i class="fas fa-layer-group"></i></span> Booked by quantity</li>
