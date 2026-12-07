@@ -1,5 +1,5 @@
 {% if type['assets']|length > 1 %}{# If there's just one item then just display it on its own #}
-<tr class="categoryFilter categoryFilter{{ categoryid }} showHideFilter" data-filter="typeFilter{{ type['assets'][0].assetTypes_id }}">
+<tr class="categoryFilter categoryFilter{{ categoryid }} showHideFilter assetListTypeRow" data-filter="typeFilter{{ type['assets'][0].assetTypes_id }}" data-typeid="{{ type['assets'][0].assetTypes_id }}">
     <td><input type="checkbox" class="assetAssignmentCheckboxType" data-instanceid="{{ instanceid }}"  data-typeid="{{ type['assets'][0].assetTypes_id }}" /></td>
     <td colspan="4">{{ type['assets']|length }}x <b>{{ type['assets'][0].manufacturers_id != 1 ? type['assets'][0].manufacturers_name ~ " - " : "" }}{{ type['assets'][0].assetTypes_name }}</b>
         {% if type['totals']['quantityBooking'] is defined and type['totals']['quantityBooking'] %}
@@ -23,7 +23,7 @@
 </tr>
 {% endif %}
 {% for assetAssignment in type['assets'] %}
-<tr id="assetRow{{ assetAssignment.assetsAssignments_id }}" class="{% if type['assets']|length > 1 %}typeFilter typeFilter{{ type['assets'][0].assetTypes_id }} categoryFilterClose{{ categoryid }}{% else %}categoryFilter categoryFilter{{ categoryid }}{% endif %}">
+<tr id="assetRow{{ assetAssignment.assetsAssignments_id }}" data-statusid="{{ assetAssignment.assetsAssignmentsStatus_id ?: 0 }}" data-typeid="{{ type['assets'][0].assetTypes_id }}" data-categoryid="{{ categoryid }}" class="assetListAssetRow {% if type['assets']|length > 1 %}typeFilter typeFilter{{ type['assets'][0].assetTypes_id }} categoryFilterClose{{ categoryid }}{% else %}categoryFilter categoryFilter{{ categoryid }}{% endif %}">
     <td>
         <input type="checkbox" class="assetAssignmentCheckbox" data-typeid="{{ type['assets'][0].assetTypes_id }}" data-instanceid="{{ instanceid }}" data-assetassignmentid="{{ assetAssignment.assetsAssignments_id }}" />
     </td>
