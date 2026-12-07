@@ -81,6 +81,11 @@ if (isset($_POST['assetGroups_id'])) {
     if (!$group) finish(false,["message"=>"Group not found"]);
 
     $DBLIB->where("FIND_IN_SET(" . $group['assetGroups_id'] . ", assets.assets_assetGroups)");
+} elseif (isset($_POST['assets_id']) and is_array($_POST['assets_id'])) {
+    // A list of assets, e.g. "add all" of a type booking only the assets the search found (#1074)
+    $assetIdList = array_values(array_unique(array_filter(array_map('intval', $_POST['assets_id']), function ($id) { return $id > 0; })));
+    if (count($assetIdList) < 1 or count($assetIdList) > 1000) finish(false, ["message" => "Please choose between 1 and 1000 assets"]);
+    $DBLIB->where("assets.assets_id", $assetIdList, "IN");
 } elseif (isset($_POST['assets_id'])) $DBLIB->where("assets_id", $_POST['assets_id']);
 elseif (isset($_POST['assetTypes_id'])) $DBLIB->where("assets.assetTypes_id", $_POST['assetTypes_id']);
 elseif ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_ALL_BUSINESS_ASSETS")) {
