@@ -56,7 +56,15 @@ foreach ($ids as $id) {
         $DBLIB->where("assetsBarcodes.assetsBarcodes_type", isset($_GET['barcodeType']) ? $_GET['barcodeType'] : "CODE_128");
         $DBLIB->where("assetsBarcodes.assetsBarcodes_deleted", 0);
         $DBLIB->where("assetsBarcodes.assets_id", $asset['assets_id']);
-        $asset['barcode'] = $DBLIB->getone("assetsBarcodes");
+        $barcodes = $DBLIB->get("assetsBarcodes");
+        // The barcode carrying the asset's current tag wins, so a label never shows an old tag (#926); otherwise the newest one
+        $asset['barcode'] = $barcodes[0] ?? null;
+        foreach ($barcodes as $barcode) {
+            if ((string) $barcode['assetsBarcodes_value'] === (string) $asset['assets_tag']) {
+                $asset['barcode'] = $barcode;
+                break;
+            }
+        }
         if (!$asset['barcode']) {
             $assetBarcodeData = [
                 "assetsBarcodes_value" => $asset['assets_tag'],
