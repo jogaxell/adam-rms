@@ -156,7 +156,7 @@
                         {{ flag.maintenanceJobs_faultDescription }}
                     </div>
                 {% endfor %}
-                {% if assets[0]['linkedToThis'] %}
+                {% if assets[0]['linkedToThis'] or assets[0]['linkedTypes'] %}
                     <div class="card">
                         <div class="card-header">
                             <h3 class="card-title">Assets linked to this asset</h3>
@@ -186,11 +186,38 @@
                                     </td>
                                 </tr>
                                 {% endfor %}
+                                {% for linkedType in assets[0]['linkedTypes'] %}
+                                <tr>
+                                    <td class="text-nowrap"><b>{{ linkedType.assetsLinkedTypes_quantity }}×</b></td>
+                                    <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ linkedType.assetTypes_id }}">{{ linkedType.assetTypes_name }}</a> <span class="badge badge-light" title="Booked by quantity: any {{ linkedType.assetTypes_name }} can go with it, whichever is scanned">any of the type</span></td>
+                                </tr>
+                                {% endfor %}
                                 </tbody>
                             </table>
                         </div>
                     </div>
                 {% endif %}
+            {% endif %}
+            {% if assets|length == 1 and assets[0]['typeLinkedTo'] %}
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">{{ asset.assetTypes_name }} is linked to</h3>
+                    </div>
+                    <div class="card-body p-0">
+                        <table class="table table-sm mb-0">
+                            <tbody>
+                            {% for parent in assets[0]['typeLinkedTo'] %}
+                                <tr>
+                                    <td class="text-nowrap"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ parent.assetTypes_id }}&instance={{ ASSET_INSTANCE.instances_id }}&asset={{ parent.assets_id }}">{{ parent.assets_tag|aTag }}</a></td>
+                                    <td>{{ parent.assetTypes_name }}</td>
+                                    <td class="text-right text-nowrap">{{ parent.assetsLinkedTypes_quantity }}×</td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="card-footer small text-muted">Booked by quantity, so the type is linked rather than single assets: these come with that many of any {{ asset.assetTypes_name }}, whichever are scanned.</div>
+                </div>
             {% endif %}
             {% if assets|length == 1 and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
             <div class="card card-secondary card-outline">
@@ -318,24 +345,86 @@
                                                 <button class="btn btn-default float-right" id="saveAssetSettingsButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
                                             </div>
                                             <div class="tab-pane" style="padding: 1.25rem" id="linked">
-                                                <div class="callout">
-                                                    Linking this asset to another means that whenever that asset is added to a project this asset is also added. For example, you might link an assets power supply to the asset
-                                                </div>
-                                                {% if USERDATA.instance.instances_config_linkedDefaultDiscount > 0 %}
-                                                    <div class="callout callout-danger">
-                                                        When linked assets are added to a project they are discounted by {{ USERDATA.instance.instances_config_linkedDefaultDiscount }}% by default
+                                                {% if asset.assetTypes_quantityBooking %}
+                                                    <div class="callout callout-info">
+                                                        <b>{{ asset.assetTypes_name }}</b> is booked by quantity, so it's the <i>type</i> that is linked, not {{ assets[0].assets_tag|aTag }} itself:
+                                                        choose an asset and how many come with it. Whenever that asset is added to a project, that many {{ asset.assetTypes_name }} are booked with it, and whichever are scanned go out.
                                                     </div>
-                                                {% endif %}
-                                                <select class="form-control select2bs4 assetSelect2" id="assetLinkChange">
-                                                    {% if assets[0]['assets_linkedTo'] %}
-                                                        <option value="{{ assets[0]['assets_linkedTo'] }}" selected>{{ assets[0]['link']['assets_tag']|aTag }} ({{ assets[0]['link']['assetTypes_name'] }})</option>
+                                                    {% if USERDATA.instance.instances_config_linkedDefaultDiscount > 0 %}
+                                                        <p class="text-muted small">Linked assets added to a project are discounted by {{ USERDATA.instance.instances_config_linkedDefaultDiscount }}% by default.</p>
                                                     {% endif %}
-                                                </select>
-                                                <button class="btn btn-default float-right" id="saveAssetLinkChangeButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
-                                                {% if assets[0]['assets_linkedTo'] %}
-                                                    <button class="btn btn-warning float-right" id="removeAssetLinkChangeButton" style="margin-top:10px;margin-bottom:10px;">Remove Link</button>
-                                                {% endif %}
+                                                    <table class="table table-sm" id="typeLinkList">
+                                                        <tbody>
+                                                        {% for parent in assets[0]['typeLinkedTo'] %}
+                                                            <tr>
+                                                                <td class="align-middle"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ parent.assetTypes_id }}&asset={{ parent.assets_id }}">{{ parent.assets_tag|aTag }}</a> <span class="text-muted">{{ parent.assetTypes_name }}</span></td>
+                                                                <td style="width: 7rem;"><input type="number" class="form-control form-control-sm typeLinkQuantity" min="1" max="100" value="{{ parent.assetsLinkedTypes_quantity }}" data-assetid="{{ parent.assets_id }}" data-typeid="{{ asset.assetTypes_id }}" aria-label="How many"></td>
+                                                                <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm typeLinkRemove" data-assetid="{{ parent.assets_id }}" data-typeid="{{ asset.assetTypes_id }}" title="Remove the link"><i class="fas fa-times"></i></button></td>
+                                                            </tr>
+                                                        {% else %}
+                                                            <tr><td class="text-muted">Not linked to any asset yet.</td></tr>
+                                                        {% endfor %}
+                                                        </tbody>
+                                                    </table>
+                                                    <label for="typeLinkParent">Link to</label>
+                                                    <div class="d-flex" style="gap: .5rem;">
+                                                        <div class="flex-grow-1" style="min-width: 0;"><select class="form-control" id="typeLinkParent"></select></div>
+                                                        <input type="number" class="form-control" id="typeLinkParentQuantity" min="1" max="100" value="1" style="width: 5.5rem;" aria-label="How many">
+                                                        <button class="btn btn-primary text-nowrap" id="typeLinkParentAdd"><i class="fas fa-link mr-1"></i>Link</button>
+                                                    </div>
+                                                {% else %}
+                                                    <h6>Link {{ assets[0].assets_tag|aTag }} to another asset</h6>
+                                                    <div class="callout">
+                                                        Linking this asset to another means that whenever that asset is added to a project this asset is also added. For example, you might link an asset's power supply to the asset.
+                                                    </div>
+                                                    {% if USERDATA.instance.instances_config_linkedDefaultDiscount > 0 %}
+                                                        <div class="callout callout-danger">
+                                                            When linked assets are added to a project they are discounted by {{ USERDATA.instance.instances_config_linkedDefaultDiscount }}% by default
+                                                        </div>
+                                                    {% endif %}
+                                                    <select class="form-control select2bs4 assetSelect2" id="assetLinkChange">
+                                                        {% if assets[0]['assets_linkedTo'] %}
+                                                            <option value="{{ assets[0]['assets_linkedTo'] }}" selected>{{ assets[0]['link']['assets_tag']|aTag }} ({{ assets[0]['link']['assetTypes_name'] }})</option>
+                                                        {% endif %}
+                                                    </select>
+                                                    <div class="clearfix">
+                                                        <button class="btn btn-default float-right" id="saveAssetLinkChangeButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
+                                                        {% if assets[0]['assets_linkedTo'] %}
+                                                            <button class="btn btn-warning float-right mr-2" id="removeAssetLinkChangeButton" style="margin-top:10px;margin-bottom:10px;">Remove Link</button>
+                                                        {% endif %}
+                                                    </div>
 
+                                                    <h6 class="mt-3">Comes with (booked by quantity)</h6>
+                                                    <p class="text-muted small mb-2">For kit booked by quantity, like cables: say how many come with {{ assets[0].assets_tag|aTag }}. Any of the type can go with it, whichever is scanned.</p>
+                                                    <table class="table table-sm" id="typeLinkList">
+                                                        <tbody>
+                                                        {% for linkedType in assets[0]['linkedTypes'] %}
+                                                            <tr>
+                                                                <td class="align-middle"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ linkedType.assetTypes_id }}">{{ linkedType.assetTypes_name }}</a></td>
+                                                                <td style="width: 7rem;"><input type="number" class="form-control form-control-sm typeLinkQuantity" min="1" max="100" value="{{ linkedType.assetsLinkedTypes_quantity }}" data-assetid="{{ assets[0].assets_id }}" data-typeid="{{ linkedType.assetTypes_id }}" aria-label="How many"></td>
+                                                                <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm typeLinkRemove" data-assetid="{{ assets[0].assets_id }}" data-typeid="{{ linkedType.assetTypes_id }}" title="Remove"><i class="fas fa-times"></i></button></td>
+                                                            </tr>
+                                                        {% endfor %}
+                                                        </tbody>
+                                                    </table>
+                                                    {% set linkedTypeIds = assets[0]['linkedTypes']|map(t => t.assetTypes_id) %}
+                                                    {% set unlinkedQuantityTypes = quantityTypes|filter(t => t.assetTypes_id not in linkedTypeIds) %}
+                                                    {% if unlinkedQuantityTypes|length > 0 %}
+                                                        <div class="d-flex" style="gap: .5rem;">
+                                                            <div class="flex-grow-1" style="min-width: 0;">
+                                                                <select class="form-control" id="typeLinkType" aria-label="Type booked by quantity">
+                                                                    {% for type in unlinkedQuantityTypes %}
+                                                                        <option value="{{ type.assetTypes_id }}">{{ type.assetTypes_name }}{{ type.manufacturers_name and type.manufacturers_id != 1 ? ' (' ~ type.manufacturers_name ~ ')' }}</option>
+                                                                    {% endfor %}
+                                                                </select>
+                                                            </div>
+                                                            <input type="number" class="form-control" id="typeLinkTypeQuantity" min="1" max="100" value="1" style="width: 5.5rem;" aria-label="How many">
+                                                            <button class="btn btn-primary text-nowrap" id="typeLinkTypeAdd"><i class="fas fa-plus mr-1"></i>Add</button>
+                                                        </div>
+                                                    {% elseif quantityTypes|length == 0 %}
+                                                        <p class="text-muted small">No asset types are booked by quantity yet. Tick <i>Book by quantity</i> on a type (e.g. cables) to use this.</p>
+                                                    {% endif %}
+                                                {% endif %}
                                             </div>
                                             <div class="tab-pane" style="padding: 1.25rem" id="groups">
                                                 <select class="form-control" id="assetGroups" multiple>
@@ -1786,6 +1875,54 @@
                     ajaxcall("assets/editAsset.php", {formData}, function (data) {
                         location.reload();
                     }, false);
+                });
+
+                // Links to a type booked by quantity ("comes with 2x XLR 5m")
+                function setTypeLink(assetId, typeId, quantity, reload) {
+                    ajaxcall("assets/linkType.php", {"assets_id": assetId, "assetTypes_id": typeId, "quantity": quantity}, function () {
+                        if (reload) location.reload();
+                        else Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, type: 'success', title: 'Saved'});
+                    }, false);
+                }
+                $("#typeLinkList").on("change", ".typeLinkQuantity", function () {
+                    var quantity = parseInt($(this).val(), 10);
+                    if (quantity >= 1 && quantity <= 100) setTypeLink($(this).data("assetid"), $(this).data("typeid"), quantity, false);
+                });
+                $("#typeLinkList").on("click", ".typeLinkRemove", function () {
+                    setTypeLink($(this).data("assetid"), $(this).data("typeid"), 0, true);
+                });
+                $("#typeLinkTypeAdd").on("click", function () {
+                    var quantity = parseInt($("#typeLinkTypeQuantity").val(), 10);
+                    if (!(quantity >= 1 && quantity <= 100)) return;
+                    setTypeLink("{{ assets[0]['assets_id'] }}", $("#typeLinkType").val(), quantity, true);
+                });
+                $("#typeLinkParent").select2({
+                    theme: "bootstrap4",
+                    minimumInputLength: 1,
+                    width: '100%',
+                    placeholder: "Search for the asset it comes with",
+                    ajax: {
+                        url: "{{ CONFIG.ROOTURL }}/api/assets/searchAssets.php",
+                        dataType: "json",
+                        type: "POST",
+                        data: function (params) {
+                            return {term: params.term};
+                        },
+                        processResults: function (data) {
+                            if (data && data.result && data.response) {
+                                return {
+                                    results: $.map(data.response, function (item) {
+                                        if (item.assetTypes_id != '{{ asset.assetTypes_id }}') return {text: item['tag'] + " | " + item.assetTypes_name, id: item['assets_id']};
+                                    })
+                                };
+                            } else return {results: []};
+                        }
+                    }
+                });
+                $("#typeLinkParentAdd").on("click", function () {
+                    var quantity = parseInt($("#typeLinkParentQuantity").val(), 10);
+                    if (!$("#typeLinkParent").val() || !(quantity >= 1 && quantity <= 100)) return;
+                    setTypeLink($("#typeLinkParent").val(), "{{ asset.assetTypes_id }}", quantity, true);
                 });
                 {% endif %}
 

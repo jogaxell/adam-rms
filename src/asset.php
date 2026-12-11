@@ -124,6 +124,32 @@ if (count($PAGEDATA['assets']) == 1) {
     linkedAssets($PAGEDATA['assets'][0]['assets_id'], 0);
     unset($assetsLinked);
 
+    // By-quantity types this asset comes with ("2x XLR 5m"), and - for an asset of such a type - the assets its type comes with
+    require_once __DIR__ . '/common/libs/bCMS/quantityBooking.php';
+    $PAGEDATA['assets'][0]['linkedTypes'] = quantityLinkedTypes($PAGEDATA['assets'][0]['assets_id']);
+    $PAGEDATA['assets'][0]['typeLinkedTo'] = [];
+    if ($PAGEDATA['asset']['assetTypes_quantityBooking'] == 1) {
+        $DBLIB->where("assetsLinkedTypes.assetTypes_id", $PAGEDATA['asset']['assetTypes_id']);
+        $DBLIB->where("assetsLinkedTypes.instances_id", $PAGEDATA['ASSET_INSTANCE']['instances_id']);
+        $DBLIB->where("assetsLinkedTypes.assetsLinkedTypes_deleted", 0);
+        $DBLIB->join("assets", "assets.assets_id=assetsLinkedTypes.assets_id", "INNER");
+        $DBLIB->join("assetTypes", "assetTypes.assetTypes_id=assets.assetTypes_id", "LEFT");
+        $DBLIB->where("assets.assets_deleted", 0);
+        $DBLIB->orderBy("assets.assets_tag", "ASC");
+        $PAGEDATA['assets'][0]['typeLinkedTo'] = $DBLIB->get("assetsLinkedTypes", null, ["assetsLinkedTypes.assetsLinkedTypes_quantity", "assets.assets_id", "assets.assets_tag", "assets.assetTypes_id", "assetTypes.assetTypes_name"]);
+    }
+    // The by-quantity types an asset can be linked to, for the "Comes with" picker
+    $PAGEDATA['quantityTypes'] = [];
+    if ($AUTH->instancePermissionCheck("ASSETS:EDIT") and $PAGEDATA['asset']['assetTypes_quantityBooking'] != 1) {
+        $DBLIB->where("assetTypes.assetTypes_quantityBooking", 1);
+        $DBLIB->where("assetTypes.assetTypes_deleted", 0);
+        $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?)", [$AUTH->data['instance']['instances_id']]);
+        $DBLIB->where("EXISTS (SELECT 1 FROM assets WHERE assets.assetTypes_id = assetTypes.assetTypes_id AND assets.assets_deleted = 0 AND assets.instances_id = ?)", [$AUTH->data['instance']['instances_id']]);
+        $DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
+        $DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
+        $PAGEDATA['quantityTypes'] = $DBLIB->get("assetTypes", null, ["assetTypes.assetTypes_id", "assetTypes.assetTypes_name", "manufacturers.manufacturers_name", "manufacturers.manufacturers_id"]);
+    }
+
     //Groups
     $groupIds = array_values(array_filter(explode(",", (string) $PAGEDATA['assets'][0]['assets_assetGroups']), 'ctype_digit'));
     if (count($groupIds) > 0) {

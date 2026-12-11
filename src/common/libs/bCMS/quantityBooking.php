@@ -92,6 +92,95 @@ function quantityFreeAssets($assetTypesId, $project, $limit = null, $preferStora
 }
 
 /**
+ * Books up to $quantity assets of a by-quantity type on a project as unbound placeholders, re-arranging other jobs'
+ * unpicked reservations when there aren't enough free for the whole time. Runs in its own transaction.
+ * The finance changes are added to $financeCacher only once the bookings are committed; the caller saves it.
+ * @param array $assetType assetTypes_id, assetTypes_name, assetTypes_dayRate, assetTypes_weekRate, assetTypes_mass, assetTypes_value
+ * @param array $project projects_id, projects_name, projects_dates_deliver_start/_end, projects_defaultDiscount
+ * @param int $quantity
+ * @param array $priceMaths projectFinance::durationMaths() of the project
+ * @param projectFinanceCacher $financeCacher
+ * @param int|null $linkedTo The assignment these come with (a type linked to a booked asset), or null
+ * @param float|null $discount Discount in %, or null for the project's default
+ * @return array ["assigned" => how many were booked, "rearranged" => [[projects_id, projects_name], ...], "error" => null or a message]
+ */
+function quantityBookType($assetType, $project, $quantity, $priceMaths, $financeCacher, $linkedTo = null, $discount = null)
+{
+    global $DBLIB, $AUTH, $bCMS;
+    if ($discount === null) $discount = $project['projects_defaultDiscount'];
+    $currency = new \Money\Currency($AUTH->data['instance']['instances_config_currency']);
+
+    $DBLIB->startTransaction();
+    quantityLockType($assetType['assetTypes_id']);
+    $mainStorageLocation = quantityMainStorageLocation($assetType['assetTypes_id']);
+    $freeAssets = quantityFreeAssets($assetType['assetTypes_id'], $project, $quantity, $mainStorageLocation);
+    $rearranged = [];
+    if (count($freeAssets) < $quantity) {
+        //Not enough free for the whole time: re-arrange other jobs' unpicked reservations to make room (FR10), for as many as fit
+        for ($wanted = $quantity; $wanted > count($freeAssets); $wanted--) {
+            $plan = quantityPlan($assetType['assetTypes_id'], $project, $wanted, null, $mainStorageLocation);
+            if (!$plan) continue;
+            $rearranged = quantityApplyPlan($plan, $project);
+            if ($rearranged === false) {
+                $DBLIB->rollback();
+                return ["assigned" => 0, "rearranged" => [], "error" => "Could not re-arrange the other bookings"];
+            }
+            $freeAssets = $plan['new'];
+            break;
+        }
+    }
+    if (count($freeAssets) < 1) {
+        $DBLIB->rollback();
+        return ["assigned" => 0, "rearranged" => [], "error" => "No " . $assetType['assetTypes_name'] . " is free for the project's dates"];
+    }
+    $inserted = [];
+    foreach ($freeAssets as $asset) {
+        $insert = $DBLIB->insert("assetsAssignments", [
+            "projects_id" => $project['projects_id'],
+            "assets_id" => $asset['assets_id'],
+            "assetsAssignments_bound" => 0,
+            "assetsAssignments_deleted" => 0,
+            "assetsAssignments_timestamp" => date('Y-m-d H:i:s'),
+            "assetsAssignments_linkedTo" => $linkedTo,
+            "assetsAssignments_discount" => $discount
+        ]);
+        if (!$insert) {
+            $DBLIB->rollback();
+            return ["assigned" => 0, "rearranged" => [], "error" => "Cannot insert assignment"];
+        }
+        $inserted[$insert] = $asset;
+    }
+    $DBLIB->commit();
+
+    foreach ($inserted as $assignmentId => $asset) {
+        $financeCacher->adjust('projectsFinanceCache_mass', ($asset['assets_mass'] !== null ? $asset['assets_mass'] : $assetType['assetTypes_mass']));
+        $financeCacher->adjust('projectsFinanceCache_value', new \Money\Money(($asset['assets_value'] !== null ? $asset['assets_value'] : $assetType['assetTypes_value']), $currency));
+        $price = new \Money\Money(null, $currency);
+        $price = $price->add((new \Money\Money(($asset['assets_dayRate'] !== null ? $asset['assets_dayRate'] : $assetType['assetTypes_dayRate']), $currency))->multiply($priceMaths['days']));
+        $price = $price->add((new \Money\Money(($asset['assets_weekRate'] !== null ? $asset['assets_weekRate'] : $assetType['assetTypes_weekRate']), $currency))->multiply($priceMaths['weeks']));
+        $financeCacher->adjust('projectsFinanceCache_equipmentSubTotal', $price, false);
+        if ($discount > 0) $financeCacher->adjust('projectsFinanceCache_equiptmentDiscounts', $price->subtract($price->multiply(1 - ($discount / 100))));
+        $bCMS->auditLog("ASSIGN-ASSET", "assetsAssignments", $assignmentId, $AUTH->data['users_userid'], null, $project['projects_id']);
+    }
+    return ["assigned" => count($inserted), "rearranged" => $rearranged, "error" => null];
+}
+
+/**
+ * The by-quantity types linked to an asset ("comes with 2x XLR 5m"), with what quantityBookType() needs of the type.
+ * @param int $assetsId
+ * @return array
+ */
+function quantityLinkedTypes($assetsId)
+{
+    global $DBLIB;
+    $DBLIB->where("assetsLinkedTypes.assets_id", $assetsId);
+    $DBLIB->where("assetsLinkedTypes.assetsLinkedTypes_deleted", 0);
+    $DBLIB->where("assetTypes.assetTypes_quantityBooking", 1);
+    $DBLIB->join("assetTypes", "assetsLinkedTypes.assetTypes_id=assetTypes.assetTypes_id", "INNER");
+    return $DBLIB->get("assetsLinkedTypes", null, ["assetsLinkedTypes.assetsLinkedTypes_id", "assetsLinkedTypes.assetsLinkedTypes_quantity", "assetTypes.assetTypes_id", "assetTypes.assetTypes_name", "assetTypes.assetTypes_dayRate", "assetTypes.assetTypes_weekRate", "assetTypes.assetTypes_mass", "assetTypes.assetTypes_value"]);
+}
+
+/**
  * The storage location most assets of a type are kept in, so new bookings take their placeholders from one tray.
  * @return int|null A locations_id, or null if none of them has one
  */

@@ -47,6 +47,29 @@ $DBLIB->where("assetTypes_id",$array['assetTypes_id']);
 $result = $DBLIB->update("assetTypes", array_intersect_key( $array, array_flip( ['assetTypes_name','assetCategories_id','assetTypes_productLink','manufacturers_id','assetTypes_description','assetTypes_definableFields','assetTypes_mass','assetTypes_inserted',"assetTypes_dayRate","assetTypes_weekRate","assetTypes_value","assetTypes_quantityBooking"] ) ));
 if (!$result) finish(false, ["code" => "UPDATE-FAIL", "message"=> "Could not update asset type"]);
 else {
+    if (isset($array['assetTypes_quantityBooking']) and $array['assetTypes_quantityBooking'] == 1) {
+        // Now booked by quantity: assets linked to another asset become a link of the type ("comes with N of these")
+        $DBLIB->where("assets.assetTypes_id", $array['assetTypes_id']);
+        $DBLIB->where("assets.assets_linkedTo", NULL, 'IS NOT');
+        $DBLIB->where("assets.assets_deleted", 0);
+        $DBLIB->join("assets AS parentAssets", "parentAssets.assets_id=assets.assets_linkedTo", "INNER");
+        $DBLIB->where("parentAssets.assets_deleted", 0);
+        $DBLIB->groupBy("assets.assets_linkedTo");
+        $DBLIB->groupBy("parentAssets.instances_id");
+        foreach ($DBLIB->get("assets", null, ["assets.assets_linkedTo", "parentAssets.instances_id", "COUNT(*) AS linkedCount"]) as $link) {
+            $DBLIB->where("assets_id", $link['assets_linkedTo']);
+            $DBLIB->where("assetTypes_id", $array['assetTypes_id']);
+            $DBLIB->where("assetsLinkedTypes_deleted", 0);
+            $existingLink = $DBLIB->getOne("assetsLinkedTypes", ["assetsLinkedTypes_id", "assetsLinkedTypes_quantity"]);
+            if ($existingLink) {
+                $DBLIB->where("assetsLinkedTypes_id", $existingLink['assetsLinkedTypes_id']);
+                $DBLIB->update("assetsLinkedTypes", ["assetsLinkedTypes_quantity" => $existingLink['assetsLinkedTypes_quantity'] + $link['linkedCount']]);
+            } else $DBLIB->insert("assetsLinkedTypes", ["instances_id" => $link['instances_id'], "assets_id" => $link['assets_linkedTo'], "assetTypes_id" => $array['assetTypes_id'], "assetsLinkedTypes_quantity" => $link['linkedCount']]);
+        }
+        $DBLIB->where("assetTypes_id", $array['assetTypes_id']);
+        $DBLIB->where("assets_linkedTo", NULL, 'IS NOT');
+        $DBLIB->update("assets", ["assets_linkedTo" => NULL]);
+    }
     $bCMS->auditLog("EDIT-ASSET-TYPE", "assetTypes", json_encode($array), $AUTH->data['users_userid'],null, $array['assetTypes_id']);
 
     $DBLIB->where("assets.assetTypes_id", $array['assetTypes_id']);

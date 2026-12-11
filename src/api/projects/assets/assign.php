@@ -31,45 +31,10 @@ if (isset($_POST['assetTypes_id']) and isset($_POST['quantity'])) {
     if (!$assetType) finish(false, ["message" => "Asset type not found"]);
     if ($assetType['assetTypes_quantityBooking'] != 1) finish(false, ["message" => "This asset type is not booked by quantity"]);
 
-    $DBLIB->startTransaction(); //Rolled back by MysqliDb's shutdown handler if anything below finishes early
-    quantityLockType($assetType['assetTypes_id']);
-    $mainStorageLocation = quantityMainStorageLocation($assetType['assetTypes_id']);
-    $freeAssets = quantityFreeAssets($assetType['assetTypes_id'], $project, $quantity, $mainStorageLocation);
-    $rearranged = [];
-    if (count($freeAssets) < $quantity) {
-        //Not enough free for the whole time: re-arrange other jobs' unpicked reservations to make room (FR10), for as many as fit
-        for ($wanted = $quantity; $wanted > count($freeAssets); $wanted--) {
-            $plan = quantityPlan($assetType['assetTypes_id'], $project, $wanted, null, $mainStorageLocation);
-            if (!$plan) continue;
-            $rearranged = quantityApplyPlan($plan, $project);
-            if ($rearranged === false) finish(false, ["message" => "Could not re-arrange the other bookings"]);
-            $freeAssets = $plan['new'];
-            break;
-        }
-    }
-    if (count($freeAssets) < 1) finish(false, ["message" => "No " . $assetType['assetTypes_name'] . " is free for the project's dates"]);
-    foreach ($freeAssets as $asset) {
-        $insert = $DBLIB->insert("assetsAssignments", [
-            "projects_id" => $project['projects_id'],
-            "assets_id" => $asset['assets_id'],
-            "assetsAssignments_bound" => 0,
-            "assetsAssignments_deleted" => 0,
-            "assetsAssignments_timestamp" => date('Y-m-d H:i:s'),
-            "assetsAssignments_discount" => $project['projects_defaultDiscount']
-        ]);
-        if (!$insert) finish(false, ["message" => "Cannot insert assignment"]);
-        $projectFinanceCacher->adjust('projectsFinanceCache_mass', ($asset['assets_mass'] !== null ? $asset['assets_mass'] : $assetType['assetTypes_mass']));
-        $projectFinanceCacher->adjust('projectsFinanceCache_value', new Money(($asset['assets_value'] !== null ? $asset['assets_value'] : $assetType['assetTypes_value']), new Currency($AUTH->data['instance']['instances_config_currency'])));
-        $price = new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']));
-        $price = $price->add((new Money(($asset['assets_dayRate'] !== null ? $asset['assets_dayRate'] : $assetType['assetTypes_dayRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($priceMaths['days']));
-        $price = $price->add((new Money(($asset['assets_weekRate'] !== null ? $asset['assets_weekRate'] : $assetType['assetTypes_weekRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($priceMaths['weeks']));
-        $projectFinanceCacher->adjust('projectsFinanceCache_equipmentSubTotal', $price, false);
-        if ($project['projects_defaultDiscount'] > 0) $projectFinanceCacher->adjust('projectsFinanceCache_equiptmentDiscounts', $price->subtract($price->multiply(1 - ($project['projects_defaultDiscount'] / 100))));
-        $bCMS->auditLog("ASSIGN-ASSET", "assetsAssignments", $insert, $AUTH->data['users_userid'], null, $project['projects_id']);
-    }
+    $booked = quantityBookType($assetType, $project, $quantity, $priceMaths, $projectFinanceCacher);
+    if ($booked['error'] !== null) finish(false, ["message" => $booked['error']]);
     if (!$projectFinanceCacher->save()) finish(false, ["message" => "Finance Cacher Save failed"]);
-    $DBLIB->commit();
-    finish(true, null, ["failed" => [], "assigned" => count($freeAssets), "requested" => $quantity, "rearranged" => $rearranged]);
+    finish(true, null, ["failed" => [], "assigned" => $booked['assigned'], "requested" => $quantity, "rearranged" => $booked['rearranged']]);
 }
 
 if (isset($_POST['assetGroups_id'])) {
@@ -113,6 +78,7 @@ function linkedAssets($assetId,$linkCount) {
         linkedAssets($asset['assets_id'],(count($assetsToProcess)-1));
     }
 }
+require_once __DIR__ . '/../../../common/libs/bCMS/quantityBooking.php';
 $assetsToProcess = [];
 $assetsLinked = [];
 foreach ($assetIDs as $asset) {
@@ -160,6 +126,14 @@ foreach ($assetsToProcess as $asset) {
             if ($insertData['assetsAssignments_discount'] > 0) $projectFinanceCacher->adjust('projectsFinanceCache_equiptmentDiscounts', $price->subtract($price->multiply(1 - ($insertData['assetsAssignments_discount'] / 100))));
 
             $asset['insertedid'] = $insert;
+
+            // By-quantity types linked to this asset ("comes with 2x XLR 5m") are booked with it as unpicked placeholders
+            foreach (quantityLinkedTypes($asset['assets_id']) as $linkedType) {
+                $booked = quantityBookType($linkedType, $project, (int)$linkedType['assetsLinkedTypes_quantity'], $priceMaths, $projectFinanceCacher, $insert, $AUTH->data['instance']['instances_config_linkedDefaultDiscount']);
+                if ($booked['assigned'] < $linkedType['assetsLinkedTypes_quantity']) {
+                    $assetsFailed[] = ["assets_id" => null, "assets_tag" => ($linkedType['assetsLinkedTypes_quantity'] - $booked['assigned']) . "×", "assetTypes_name" => $linkedType['assetTypes_name'], "reason" => "not free to come with " . $bCMS->aTag($asset['assets_tag'])];
+                }
+            }
 
             $usersNotified = []; //If user follows multiple groups which this asset is in they'll be notified multiple times otherwise
             foreach (explode(",",$asset['assets_assetGroups']) as $group) {
