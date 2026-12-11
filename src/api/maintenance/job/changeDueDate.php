@@ -6,16 +6,19 @@ if (!$AUTH->instancePermissionCheck("MAINTENANCE_JOBS:EDIT:JOB_DUE_DATE") or !is
 $DBLIB->where("maintenanceJobs.instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
 $DBLIB->where("maintenanceJobs_id", $_POST['maintenanceJobs_id']);
-$update = $DBLIB->update("maintenanceJobs", ["maintenanceJobs_timestamp_due" => date ("Y-m-d H:i:s", strtotime($_POST['maintenanceJobs_timestamp_due']))]);
+// An empty date removes the due date
+$due = (isset($_POST['maintenanceJobs_timestamp_due']) and trim($_POST['maintenanceJobs_timestamp_due']) !== '') ? strtotime($_POST['maintenanceJobs_timestamp_due']) : null;
+if ($due === false) finish(false, ["code" => "PARAM-ERROR", "message" => "That date couldn't be read"]);
+$update = $DBLIB->update("maintenanceJobs", ["maintenanceJobs_timestamp_due" => ($due === null ? null : date("Y-m-d H:i:s", $due))]);
 if (!$update) finish(false);
 
-$bCMS->auditLog("CHANGE-DUE-DATE", "maintenanceJobs", "Set the due date to ". date ("D jS M Y h:i:sa", strtotime($_POST['maintenanceJobs_timestamp_due'])), $AUTH->data['users_userid'],null, null, $_POST['maintenanceJobs_id']);
+$bCMS->auditLog("CHANGE-DUE-DATE", "maintenanceJobs", ($due === null ? "Removed the due date" : "Set the due date to " . date("D jS M Y H:i", $due)), $AUTH->data['users_userid'],null, null, $_POST['maintenanceJobs_id']);
 finish(true);
 
 /** @OA\Post(
  *     path="/maintenance/job/changeDueDate.php", 
  *     summary="Change Due Date", 
- *     description="Change the due date of a maintenance job  
+ *     description="Change the due date of a maintenance job (an empty maintenanceJobs_timestamp_due removes it)  
 Requires Instance Permission MAINTENANCE_JOBS:EDIT:JOB_DUE_DATE
 ", 
  *     operationId="changeDueDate", 

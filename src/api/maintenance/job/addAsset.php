@@ -10,20 +10,26 @@ $job = $DBLIB->getOne("maintenanceJobs", ["maintenanceJobs_assets", "maintenance
 if (!$job) die("404");
 if ($job["maintenanceJobs_assets"] != "") $job["maintenanceJobs_assets"] = explode(",", $job["maintenanceJobs_assets"]);
 else $job["maintenanceJobs_assets"] = [];
+if (!isset($_POST['maintenanceJobs_assets']) or !is_array($_POST['maintenanceJobs_assets'])) finish(false, ["code" => "PARAM-ERROR", "message"=> "No assets chosen"]);
+$addedTags = [];
 foreach ($_POST['maintenanceJobs_assets'] as $asset) {
     $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']); //Only this business's assets can be added
     $DBLIB->where("assets_deleted", 0);
     $DBLIB->where("assets_id", $asset);
-    if (!$DBLIB->getOne("assets", ["assets_id"])) finish(false, ["code" => "PARAM-ERROR", "message"=> "Asset not found"]);
-    array_push($job["maintenanceJobs_assets"], intval($asset));
+    $found = $DBLIB->getOne("assets", ["assets_id", "assets_tag"]);
+    if (!$found) finish(false, ["code" => "PARAM-ERROR", "message"=> "Asset not found"]);
+    if (in_array($found['assets_id'], $job["maintenanceJobs_assets"])) continue; //Already on the job
+    array_push($job["maintenanceJobs_assets"], intval($found['assets_id']));
+    $addedTags[] = $bCMS->aTag($found['assets_tag']);
 }
+if (count($addedTags) < 1) finish(true); //Nothing new to add
 $job["maintenanceJobs_assets"] = implode(",", $job["maintenanceJobs_assets"]);
 
 $DBLIB->where("maintenanceJobs_id", $job['maintenanceJobs_id']);
 $update = $DBLIB->update("maintenanceJobs", ["maintenanceJobs_assets" => $job["maintenanceJobs_assets"]]);
 if (!$update) finish(false);
 
-$bCMS->auditLog("ADD-ASSETS", "maintenanceJobs", $job["maintenanceJobs_assets"], $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
+$bCMS->auditLog("ADD-ASSETS", "maintenanceJobs", "Added " . implode(", ", $addedTags), $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
 
 finish(true);
 

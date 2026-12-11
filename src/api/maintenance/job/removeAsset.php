@@ -19,7 +19,10 @@ $DBLIB->where("maintenanceJobs_id", $job['maintenanceJobs_id']);
 $update = $DBLIB->update("maintenanceJobs", ["maintenanceJobs_assets" => $job["maintenanceJobs_assets"]]);
 if (!$update) finish(false);
 
-$bCMS->auditLog("REMOVE-ASSET", "maintenanceJobs", $_POST['assets_id'], $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
+$DBLIB->where("assets_id", $_POST['assets_id']);
+$DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+$removedAsset = $DBLIB->getOne("assets", ["assets_tag"]);
+$bCMS->auditLog("REMOVE-ASSET", "maintenanceJobs", "Removed " . ($removedAsset ? $bCMS->aTag($removedAsset['assets_tag']) : "asset #" . intval($_POST['assets_id'])), $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
 finish(true);
 
 /** @OA\Post(

@@ -1,97 +1,185 @@
 {% extends "assets/template.twig" %}
 {% block htmlIncludes %}
-
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.24.0/moment.min.js" integrity="sha256-4iQZ6BVL4qNKlQ27TExEhBN1HFPvAvAMbFavKKosSWQ=" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-daterangepicker/3.0.5/daterangepicker.min.css" integrity="sha256-VVbO1uqtov1mU6f9qu/q+MfDmrqTfoba0rAE07szS20=" crossorigin="anonymous" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-daterangepicker/3.0.5/daterangepicker.min.js" integrity="sha256-zI6VVO07NPmVW11q3RQE42YbRmJIkkunrcQ9LEYxJsQ=" crossorigin="anonymous"></script>
+    <style>
+        #job-form .switchHelp { font-size: .8rem; opacity: .7; margin: -.1rem 0 .6rem 2.25rem; }
+    </style>
 {% endblock %}
 {% block content %}
-    <div class="row">
-        <div class="col-12 col-md-12 col-lg-4 offset-lg-4">
-            <form id="job-form">
-                <div class="card">
-                    <div class="card-header">
-                        <h3 class="card-title">New Job</h3>
-                        <div class="card-tools pull-right">
-<a href="{{ CONFIG.LINKS_USERGUIDEURL }}assets/maintenance" target="_blank" type="button" class="btn btn-info btn-sm">Help</a>
-
-                        </div>
+<div class="row">
+    <div class="col-12 col-xl-10 offset-xl-1">
+        <form id="job-form" autocomplete="off">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Report a fault</h3>
+                    <div class="card-tools">
+                        <a href="{{ CONFIG.LINKS_USERGUIDEURL }}assets/maintenance" target="_blank" class="btn btn-tool" title="Help"><i class="far fa-question-circle"></i></a>
                     </div>
-                    <div class="card-body">
-                        <p class="text-sm">Title
-                            <input type="text" class="form-control" required name="maintenanceJobs_title" />
-                        </p>
-                        <input type="hidden" name="maintenanceJobs_user_creator" value="{{ USERDATA.users_userid }}"/>
-                        <p class="text-sm">Fault Description
-                            <textarea class="form-control" required name="maintenanceJobs_faultDescription"></textarea>
-                        </p>
-                        <p class="text-sm">Assets
-                            <select class="form-control" required multiple="multiple" id="addAssetModal-assets" placeholder="Enter asset tags here"></select>
-                        </p>
-                        <div class="input-group">
-                            <div class="input-group-prepend">
-                                                                <span class="input-group-text">
-                                                                  Priority
-                                                                </span>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-12 col-lg-7">
+                            <div class="form-group">
+                                <label for="addAssetModal-assets">Which assets?</label>
+                                <select class="form-control" required multiple="multiple" id="addAssetModal-assets">
+                                    {% for asset in presetAssets %}
+                                        <option value="{{ asset.assets_id }}" selected>{{ asset.assets_tag|aTag }} | {{ asset.assetTypes_name }}{{ asset.manufacturers_name ? ' (' ~ asset.manufacturers_name ~ ')' }}</option>
+                                    {% endfor %}
+                                </select>
+                                <small class="form-text text-muted">Search by tag or type name, or scan a barcode into the box.</small>
                             </div>
-                            <select class="form-control" name="maintenanceJobs_priority">
-                                {% for type in MAINTENANCEJOBPRIORITIES %}
-                                    <option value="{{ type.id }}" {% if type.default %}selected{% endif %}>{{ type.text }}</option>
-                                {% endfor %}
-                            </select>
+                            <div class="form-group">
+                                <label for="jobTitleInput">Short title</label>
+                                <input type="text" class="form-control" required name="maintenanceJobs_title" id="jobTitleInput" placeholder="e.g. Fader 3 crackles" maxlength="500" />
+                            </div>
+                            <div class="form-group mb-lg-0">
+                                <label for="jobDescriptionInput">What's wrong?</label>
+                                <textarea class="form-control" rows="6" required name="maintenanceJobs_faultDescription" id="jobDescriptionInput" placeholder="What happened, when it happens, and anything already tried"></textarea>
+                            </div>
                         </div>
-                    </div>
-                    <div class="card-footer">
-                        <div class="btn-group float-right">
-                            <button type="submit" class="btn btn-default">Create</button>
+                        <div class="col-12 col-lg-5">
+                            <div class="form-group">
+                                <label for="jobPriorityInput">Priority</label>
+                                <select class="form-control" name="maintenanceJobs_priority" id="jobPriorityInput">
+                                    {% for type in MAINTENANCEJOBPRIORITIES %}
+                                        <option value="{{ type.id }}" {% if type.default %}selected{% endif %}>{{ type.text }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            {% if "MAINTENANCE_JOBS:EDIT:USER_ASSIGNED_TO_JOB"|instancePermissions %}
+                                <div class="form-group">
+                                    <label for="jobAssignedInput">Assign to</label>
+                                    <select class="form-control" name="maintenanceJobs_user_assignedTo" id="jobAssignedInput">
+                                        <option value="0" selected>Nobody yet</option>
+                                        {% for user in potentialManagers %}
+                                            <option value="{{ user.users_userid }}">{{ user.users_name1 ~ " " ~ user.users_name2 }}{{ user.users_userid == USERDATA.users_userid ? ' (me)' }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            {% endif %}
+                            {% if "MAINTENANCE_JOBS:EDIT:JOB_DUE_DATE"|instancePermissions %}
+                                <div class="form-group">
+                                    <label for="jobDueInput">Due <small class="text-muted">(optional)</small></label>
+                                    <div class="input-group">
+                                        <div class="input-group-prepend"><span class="input-group-text"><i class="far fa-clock"></i></span></div>
+                                        <input type="text" class="form-control" id="jobDueInput" placeholder="No due date" readonly style="background: inherit;">
+                                        <div class="input-group-append"><button type="button" class="btn btn-default" id="jobDueClear" title="Remove the due date" style="display:none"><i class="fas fa-times"></i></button></div>
+                                    </div>
+                                </div>
+                            {% endif %}
+                            {% if "MAINTENANCE_JOBS:EDIT:ASSET_FLAGS"|instancePermissions or "MAINTENANCE_JOBS:EDIT:ASSET_BLOCKS"|instancePermissions %}
+                                <div class="form-group">
+                                    {% if "MAINTENANCE_JOBS:EDIT:ASSET_FLAGS"|instancePermissions %}
+                                        <div class="custom-control custom-switch">
+                                            <input type="checkbox" class="custom-control-input" id="jobFlagInput" name="maintenanceJobs_flagAssets" value="1">
+                                            <label class="custom-control-label" for="jobFlagInput">Flag the assets</label>
+                                        </div>
+                                        <div class="switchHelp">They show a warning, but can still be booked.</div>
+                                    {% endif %}
+                                    {% if "MAINTENANCE_JOBS:EDIT:ASSET_BLOCKS"|instancePermissions %}
+                                        <div class="custom-control custom-switch">
+                                            <input type="checkbox" class="custom-control-input" id="jobBlockInput" name="maintenanceJobs_blockAssets" value="1">
+                                            <label class="custom-control-label" for="jobBlockInput">Block the assets</label>
+                                        </div>
+                                        <div class="switchHelp">They can't be added to projects until the job is closed or the block lifted.</div>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
+                            <div class="custom-control custom-checkbox">
+                                <input type="checkbox" class="custom-control-input" id="jobWatchInput" checked>
+                                <label class="custom-control-label" for="jobWatchInput">Notify me of updates to this job</label>
+                            </div>
                         </div>
                     </div>
                 </div>
-            </form>
-        </div>
+                <div class="card-footer d-flex justify-content-between">
+                    <a href="{{ CONFIG.ROOTURL }}/maintenance/" class="btn btn-default">Cancel</a>
+                    <button type="submit" class="btn btn-primary" id="jobCreateButton"><i class="fas fa-plus mr-1"></i>Create job</button>
+                </div>
+            </div>
+        </form>
     </div>
-    <script>
-        $(document).ready(function() {
-            $("#job-form").on("submit", function(e){
-                e.preventDefault();
-                var formData = $(this).serializeArray();
-                var assets = $("#addAssetModal-assets").select2("val");
-                formData.push({"name": "maintenanceJobs_assets", "value":assets.join(',')});
-                ajaxcall("maintenance/newJob.php", {formData}, function (data) {
-                    window.location.href = "{{ CONFIG.ROOTURL }}/maintenance/job.php?id=" + data.response['maintenanceJobs_id'];
-                });
-            });
-            $("#addAssetModal-assets").select2({
-                tags: false,
-                multiple: true,
-                theme: "bootstrap4",
-                minimumInputLength: 0,
-                width: '100%',
-                minimumResultsForSearch: 1,
-                placeholder: "Enter asset numbers to search for assets",
-                ajax: {
-                    url: "{{ CONFIG.ROOTURL }}/api/maintenance/searchAsset.php",
-                    dataType: "json",
-                    type: "POST",
-                    data: function (params) {
-                        var queryParameters = {
-                            term: params.term
-                        }
-                        return queryParameters;
-                    },
-                    processResults: function (data) {
-                        if (data && data.result && data.response) {
-                            return {
-                                results: $.map(data.response, function (item) {
-                                    return {
-                                        text: aTag(item.assets_tag) + " | " + item.assetTypes_name + " (" + item.manufacturers_name + ")",
-                                        id: item.assets_id
-                                    }
-                                })
-                            };
-                        } else return {
-                            results: []
-                        };
-                    }
-                }
-            });
+</div>
+<script>
+    $(document).ready(function () {
+        var dueDate = null;
+        {% if "MAINTENANCE_JOBS:EDIT:JOB_DUE_DATE"|instancePermissions %}
+        $('#jobDueInput').daterangepicker({
+            singleDatePicker: true,
+            timePicker: true,
+            timePicker24Hour: true,
+            timePickerIncrement: 15,
+            autoUpdateInput: false,
+            minDate: moment().startOf('day'),
+            startDate: moment().add(1, 'week').hour(9).minute(0),
+            locale: {format: 'ddd D MMM YYYY, HH:mm', firstDay: 1}
         });
-    </script>
+        $('#jobDueInput').on('apply.daterangepicker', function (ev, picker) {
+            dueDate = picker.startDate;
+            $(this).val(dueDate.format('ddd D MMM YYYY, HH:mm'));
+            $("#jobDueClear").show();
+        });
+        $("#jobDueClear").click(function () {
+            dueDate = null;
+            $('#jobDueInput').val("");
+            $(this).hide();
+        });
+        {% endif %}
+        {% if "MAINTENANCE_JOBS:EDIT:USER_ASSIGNED_TO_JOB"|instancePermissions %}
+        $("#jobAssignedInput").select2({theme: "bootstrap4", width: '100%'});
+        {% endif %}
+
+        $("#job-form").on("submit", function (e) {
+            e.preventDefault();
+            var assets = $("#addAssetModal-assets").val() || [];
+            if (assets.length < 1) {
+                bootbox.alert("Choose at least one asset the fault is about.");
+                return;
+            }
+            var formData = $(this).serializeArray();
+            formData.push({"name": "maintenanceJobs_user_creator", "value": "{{ USERDATA.users_userid }}"});
+            formData.push({"name": "maintenanceJobs_assets", "value": assets.join(',')});
+            if (dueDate) formData.push({"name": "maintenanceJobs_timestamp_due", "value": dueDate.format('YYYY-MM-DD HH:mm:ss')});
+            var data = {formData: formData};
+            if ($("#jobWatchInput").is(":checked")) data.maintenanceJobs_user_tagged = ["{{ USERDATA.users_userid }}"];
+            $("#jobCreateButton").prop("disabled", true);
+            ajaxcall("maintenance/newJob.php", data, function (result) {
+                window.location.href = "{{ CONFIG.ROOTURL }}/maintenance/job.php?id=" + result.response['maintenanceJobs_id'];
+            }, false);
+            setTimeout(function () { $("#jobCreateButton").prop("disabled", false); }, 3000);
+        });
+        $("#addAssetModal-assets").select2({
+            tags: false,
+            multiple: true,
+            theme: "bootstrap4",
+            minimumInputLength: 0,
+            width: '100%',
+            placeholder: "Search for assets",
+            ajax: {
+                url: "{{ CONFIG.ROOTURL }}/api/maintenance/searchAsset.php",
+                dataType: "json",
+                type: "POST",
+                delay: 200,
+                data: function (params) {
+                    return {term: params.term};
+                },
+                processResults: function (data) {
+                    if (data && data.result && data.response) {
+                        return {
+                            results: $.map(data.response, function (item) {
+                                return {
+                                    text: aTag(item.assets_tag) + " | " + item.assetTypes_name + (item.manufacturers_name ? " (" + item.manufacturers_name + ")" : ""),
+                                    id: item.assets_id
+                                }
+                            })
+                        };
+                    } else return {results: []};
+                }
+            }
+        });
+        {% if presetAssets|length > 0 %}$("#jobTitleInput").focus();{% endif %}
+    });
+</script>
 {% endblock %}

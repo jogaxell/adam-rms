@@ -16,8 +16,8 @@ $update = $DBLIB->update("maintenanceJobs", ["maintenanceJobs_blockAssets" => $_
 if (!$update) finish(false);
 
 if ($_POST['maintenanceJobs_blockAssets'] == 1) {
-    $bCMS->auditLog("BLOCK-ASSETS", "maintenanceJobs", "Set the project to block assets", $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
-} else $bCMS->auditLog("UNBLOCK-ASSETS", "maintenanceJobs", "Remove the asset block from the job", $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
+    $bCMS->auditLog("BLOCK-ASSETS", "maintenanceJobs", "Blocked the assets from being added to projects", $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
+} else $bCMS->auditLog("UNBLOCK-ASSETS", "maintenanceJobs", "Lifted the block on the assets", $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
 
 
 finish(true);

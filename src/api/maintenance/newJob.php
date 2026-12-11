@@ -33,14 +33,31 @@ foreach ($array["maintenanceJobs_user_tagged"] as $user) {
 $array['maintenanceJobs_user_tagged'] = implode(",", $array['maintenanceJobs_user_taggedFINAL']);
 if (!$array['maintenanceJobs_user_creator']) $array['maintenanceJobs_user_creator'] =  $AUTH->data['users_userid'];
 elseif (!$bCMS->userIsInInstance($array['maintenanceJobs_user_creator'], $AUTH->data['instance']['instances_id'])) finish(false, ["code" => "PARAM-ERROR", "message"=> "Creator not found"]);
-if ($array['maintenanceJobs_user_assignedTo'] and !$bCMS->userIsInInstance($array['maintenanceJobs_user_assignedTo'], $AUTH->data['instance']['instances_id'])) finish(false, ["code" => "PARAM-ERROR", "message"=> "Assigned user not found"]);
-$result = $DBLIB->insert("maintenanceJobs", array_intersect_key( $array, array_flip( ['maintenanceJobs_assets','maintenanceJobs_title','maintenanceJobs_timestamp_added','maintenanceJobs_user_creator','maintenanceJobs_user_assignedTo','maintenanceJobs_faultDescription','maintenanceJobs_priority',"instances_id","maintenanceJobs_user_tagged"] ) ));
+if (!empty($array['maintenanceJobs_user_assignedTo']) and !$bCMS->userIsInInstance($array['maintenanceJobs_user_assignedTo'], $AUTH->data['instance']['instances_id'])) finish(false, ["code" => "PARAM-ERROR", "message"=> "Assigned user not found"]);
+// Optional: a due date, and flagging/blocking the assets straight away (each needs its own permission)
+if (isset($array['maintenanceJobs_timestamp_due']) and trim((string)$array['maintenanceJobs_timestamp_due']) !== '') {
+    $due = strtotime($array['maintenanceJobs_timestamp_due']);
+    if ($due === false) finish(false, ["code" => "PARAM-ERROR", "message"=> "The due date couldn't be read"]);
+    if (!$AUTH->instancePermissionCheck("MAINTENANCE_JOBS:EDIT:JOB_DUE_DATE")) finish(false, ["code" => "AUTH-ERROR", "message"=> "You can't set a due date"]);
+    $array['maintenanceJobs_timestamp_due'] = date("Y-m-d H:i:s", $due);
+} else unset($array['maintenanceJobs_timestamp_due']);
+foreach (["maintenanceJobs_flagAssets" => "MAINTENANCE_JOBS:EDIT:ASSET_FLAGS", "maintenanceJobs_blockAssets" => "MAINTENANCE_JOBS:EDIT:ASSET_BLOCKS"] as $field => $permission) {
+    if (isset($array[$field]) and $array[$field] == 1) {
+        if (!$AUTH->instancePermissionCheck($permission)) finish(false, ["code" => "AUTH-ERROR", "message"=> "You can't flag or block assets"]);
+        $array[$field] = 1;
+    } else unset($array[$field]);
+}
+if (isset($array['maintenanceJobs_user_assignedTo']) and $array['maintenanceJobs_user_assignedTo'] == 0) unset($array['maintenanceJobs_user_assignedTo']);
+$result = $DBLIB->insert("maintenanceJobs", array_intersect_key( $array, array_flip( ['maintenanceJobs_assets','maintenanceJobs_title','maintenanceJobs_timestamp_added','maintenanceJobs_timestamp_due','maintenanceJobs_user_creator','maintenanceJobs_user_assignedTo','maintenanceJobs_faultDescription','maintenanceJobs_priority',"instances_id","maintenanceJobs_user_tagged","maintenanceJobs_flagAssets","maintenanceJobs_blockAssets"] ) ));
 if (!$result) finish(false, ["code" => "INSERT-FAIL", "message"=> "Could not insert job" . $DBLIB->getlasterror()]);
 else {
     $bCMS->auditLog("INSERT", "maintenanceJobs", null, $AUTH->data['users_userid'],null, null,$result);
     $bCMS->auditLog("CHANGE-TITLE", "maintenanceJobs", "Set the title to ". $array['maintenanceJobs_title'], $AUTH->data['users_userid'],null, null,$result);
 
     $array['maintenanceJobs_id'] = $result;
+    if (!empty($array['maintenanceJobs_user_assignedTo']) and $array['maintenanceJobs_user_assignedTo'] != $AUTH->data['users_userid']) {
+        notify(15, $array['maintenanceJobs_user_assignedTo'], $AUTH->data['instance']['instances_id'], $AUTH->data['users_name1'] . " " . $AUTH->data['users_name2'] . " assigned you to a Maintenance Job", false, "api/maintenance/job/changeJobAssigned-EmailTemplate.twig", ["users_name1" => $AUTH->data['users_name1'], "users_name2"=> $AUTH->data['users_name2'], "maintenanceJobs_id" => $result]);
+    }
     $array['tagged'] = [];
     if ($array['maintenanceJobs_user_tagged'] != "") {
         $DBLIB->where("(users.users_userid IN (" . $array['maintenanceJobs_user_tagged'] . "))");

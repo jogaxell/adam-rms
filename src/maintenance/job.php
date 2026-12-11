@@ -2,8 +2,37 @@
 require_once __DIR__ . '/../common/headSecure.php';
 
 if (!$AUTH->instancePermissionCheck("MAINTENANCE_JOBS:VIEW")) die($TWIG->render('404.twig', $PAGEDATA));
-elseif (!isset($_GET['id'])) {
+
+// The business's current members, for the "Assigned to" pickers
+function maintenanceJobPotentialAssignees()
+{
+    global $DBLIB, $AUTH;
+    $DBLIB->orderBy("users.users_name1", "ASC");
+    $DBLIB->orderBy("users.users_name2", "ASC");
+    $DBLIB->orderBy("users.users_created", "ASC");
+    $DBLIB->where("users_deleted", 0);
+    $DBLIB->join("userInstances", "users.users_userid=userInstances.users_userid", "LEFT");
+    $DBLIB->join("instancePositions", "userInstances.instancePositions_id=instancePositions.instancePositions_id", "LEFT");
+    $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->where("userInstances.userInstances_deleted", 0);
+    $DBLIB->where("(userInstances.userInstances_archived IS NULL OR userInstances.userInstances_archived >= ?)", [date('Y-m-d H:i:s')]);
+    return $DBLIB->get('users', null, ["users.users_name1", "users.users_name2", "users.users_userid", "users.users_thumbnail"]);
+}
+
+if (!isset($_GET['id'])) {
     $PAGEDATA['pageConfig'] = ["TITLE" => "New Maintenance Job", "BREADCRUMB" => false];
+    // Opened from an asset (?asset=ID or ?assets=ID,ID): start with those assets picked
+    $PAGEDATA['presetAssets'] = [];
+    $presetIds = array_filter(array_map('intval', explode(",", ($_GET['assets'] ?? ($_GET['asset'] ?? '')))));
+    if (count($presetIds) > 0) {
+        $DBLIB->where("assets.assets_id", array_values($presetIds), "IN");
+        $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
+        $DBLIB->where("assets.assets_deleted", 0);
+        $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
+        $DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
+        $PAGEDATA['presetAssets'] = $DBLIB->get("assets", null, ["assets.assets_id", "assets.assets_tag", "assetTypes.assetTypes_name", "manufacturers.manufacturers_name"]);
+    }
+    if ($AUTH->instancePermissionCheck("MAINTENANCE_JOBS:EDIT:USER_ASSIGNED_TO_JOB")) $PAGEDATA['potentialManagers'] = maintenanceJobPotentialAssignees();
     die($TWIG->render('maintenance/maintenance_newJob.twig', $PAGEDATA));
 }
 
@@ -12,15 +41,15 @@ $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
 $DBLIB->where("maintenanceJobs.maintenanceJobs_id", $_GET['id']);
 $DBLIB->join("users AS userCreator", "userCreator.users_userid=maintenanceJobs.maintenanceJobs_user_creator", "LEFT");
 $DBLIB->join("users AS userAssigned", "userAssigned.users_userid=maintenanceJobs.maintenanceJobs_user_assignedTo", "LEFT");
-$PAGEDATA['job'] = $DBLIB->getone("maintenanceJobs", ["maintenanceJobs.*", "userCreator.users_userid AS userCreatorUserID", "userCreator.users_name1 AS userCreatorUserName1", "userCreator.users_name2 AS userCreatorUserName2", "userCreator.users_email AS userCreatorUserEMail","userAssigned.users_name1 AS userAssignedUserName1","userAssigned.users_userid AS userAssignedUserID", "userAssigned.users_name2 AS userAssignedUserName2", "userAssigned.users_email AS userAssignedUserEMail"]);
+$PAGEDATA['job'] = $DBLIB->getone("maintenanceJobs", ["maintenanceJobs.*", "userCreator.users_thumbnail AS userCreatorUserThumb", "userCreator.users_userid AS userCreatorUserID", "userCreator.users_name1 AS userCreatorUserName1", "userCreator.users_name2 AS userCreatorUserName2", "userCreator.users_email AS userCreatorUserEMail","userAssigned.users_name1 AS userAssignedUserName1","userAssigned.users_userid AS userAssignedUserID", "userAssigned.users_name2 AS userAssignedUserName2", "userAssigned.users_email AS userAssignedUserEMail"]);
 if (!$PAGEDATA['job']) die($TWIG->render('404.twig', $PAGEDATA));
 
 // Statuses
 $DBLIB->where("maintenanceJobsStatuses_deleted", 0);
-$DBLIB->where("(instances_id IS NULL OR instances_id = '" . $AUTH->data['instance']["instances_id"] . "')");
+$DBLIB->where("(instances_id IS NULL OR instances_id = ?)", [$AUTH->data['instance']["instances_id"]]);
 $DBLIB->orderBy("maintenanceJobsStatuses_order", "ASC");
 $DBLIB->orderBy("maintenanceJobsStatuses_name", "ASC");
-$PAGEDATA['jobStatuses'] = $DBLIB->get("maintenanceJobsStatuses", null, ["maintenanceJobsStatuses.maintenanceJobsStatuses_id", "maintenanceJobsStatuses.maintenanceJobsStatuses_name"]);
+$PAGEDATA['jobStatuses'] = $DBLIB->get("maintenanceJobsStatuses", null, ["maintenanceJobsStatuses.maintenanceJobsStatuses_id", "maintenanceJobsStatuses.maintenanceJobsStatuses_name", "maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList"]);
 $PAGEDATA['job']['status'] = [];
 foreach ($PAGEDATA['jobStatuses'] as $status) {
     if ($status['maintenanceJobsStatuses_id'] == $PAGEDATA['job']['maintenanceJobsStatuses_id']) {
@@ -31,23 +60,12 @@ foreach ($PAGEDATA['jobStatuses'] as $status) {
 
 
 //Potentially assigned to job
-if ($AUTH->instancePermissionCheck("MAINTENANCE_JOBS:EDIT:USER_ASSIGNED_TO_JOB")) {
-    $DBLIB->orderBy("users.users_name1", "ASC");
-    $DBLIB->orderBy("users.users_name2", "ASC");
-    $DBLIB->orderBy("users.users_created", "ASC");
-    $DBLIB->where("users_deleted", 0);
-    $DBLIB->join("userInstances", "users.users_userid=userInstances.users_userid","LEFT");
-    $DBLIB->join("instancePositions", "userInstances.instancePositions_id=instancePositions.instancePositions_id","LEFT");
-    $DBLIB->where("instances_id",  $AUTH->data['instance']['instances_id']);
-    $DBLIB->where("userInstances.userInstances_deleted",  0);
-    $DBLIB->where("(userInstances.userInstances_archived IS NULL OR userInstances.userInstances_archived >= '" . date('Y-m-d H:i:s') . "')");
-    $PAGEDATA['potentialManagers'] = $DBLIB->get('users', null, ["users.users_name1", "users.users_name2", "users.users_userid"]);
-}
+if ($AUTH->instancePermissionCheck("MAINTENANCE_JOBS:EDIT:USER_ASSIGNED_TO_JOB")) $PAGEDATA['potentialManagers'] = maintenanceJobPotentialAssignees();
 
 // Users tagged
 $PAGEDATA['job']['tagged'] = [];
 if ($PAGEDATA['job']['maintenanceJobs_user_tagged'] != "") {
-    $DBLIB->where("(users.users_userid IN (" . $PAGEDATA['job']['maintenanceJobs_user_tagged'] . "))");
+    $DBLIB->where("users.users_userid", array_map('intval', explode(",", $PAGEDATA['job']['maintenanceJobs_user_tagged'])), "IN");
     $DBLIB->orderBy("users.users_name1", "ASC");
     $DBLIB->orderBy("users.users_name2", "ASC");
     $DBLIB->orderBy("users.users_created", "ASC");
@@ -75,7 +93,7 @@ if ($PAGEDATA['job']['maintenanceJobs_assets'] != null) $PAGEDATA['job']['mainte
 else $PAGEDATA['job']['maintenanceJobs_assets'] = [];
 $PAGEDATA['job']['assets'] = [];
 if (count($PAGEDATA['job']['maintenanceJobs_assets']) > 0) {
-    $DBLIB->where("(assets_id IN (" . implode(",", $PAGEDATA['job']['maintenanceJobs_assets']) . "))");
+    $DBLIB->where("assets.assets_id", array_map('intval', $PAGEDATA['job']['maintenanceJobs_assets']), "IN");
     $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
     $DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
     $DBLIB->join("assetCategories", "assetTypes.assetCategories_id=assetCategories.assetCategories_id", "LEFT");
@@ -83,8 +101,38 @@ if (count($PAGEDATA['job']['maintenanceJobs_assets']) > 0) {
     $DBLIB->orderBy("assetCategories.assetCategories_rank", "ASC");
     $DBLIB->orderBy("assets.assets_tag", "ASC");
     $DBLIB->where("assets.assets_deleted", 0);
-    $assets = $DBLIB->get("assets", null, ["assetTypes.assetTypes_id", "assets.assets_id", "assetTypes.assetTypes_name", "assets.assets_tag", "manufacturers.manufacturers_name", "assetCategories.assetCategories_fontAwesome"]);
+    $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
+    $assets = $DBLIB->get("assets", null, ["assetTypes.assetTypes_id", "assets.assets_id", "assetTypes.assetTypes_name", "assets.assets_tag", "manufacturers.manufacturers_name", "manufacturers.manufacturers_id", "assetCategories.assetCategories_name", "assetCategories.assetCategories_fontAwesome"]);
     $PAGEDATA['job']['assets'] = $assets;
+}
+
+// Older timeline entries for adding/removing assets only stored asset ids - show their tags instead
+$assetTags = [];
+$tagsFor = function ($idList) use (&$assetTags, $DBLIB, $AUTH, $bCMS) {
+    $ids = array_filter(array_map('intval', explode(",", $idList)));
+    $missing = array_diff($ids, array_keys($assetTags));
+    if (count($missing) > 0) {
+        $DBLIB->where("assets.assets_id", array_values($missing), "IN");
+        $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
+        foreach ($DBLIB->get("assets", null, ["assets.assets_id", "assets.assets_tag"]) as $row) $assetTags[$row['assets_id']] = $bCMS->aTag($row['assets_tag']);
+    }
+    return implode(", ", array_map(fn($id) => $assetTags[$id] ?? ("#" . $id), $ids));
+};
+foreach ($PAGEDATA['job']['auditLog'] as &$event) {
+    if ($event['auditLog_actionType'] == "CHANGE-PRIORITY" and preg_match('/^Change priority to ([0-9]+)$/', (string)$event['auditLog_actionData'], $match)) {
+        $event['auditLog_actionData'] = "Set the priority to " . ($GLOBALS['MAINTENANCEJOBPRIORITIES'][intval($match[1])]['text'] ?? $match[1]);
+        continue;
+    }
+    if (!preg_match('/^[0-9,]+$/', (string)$event['auditLog_actionData'])) continue;
+    if ($event['auditLog_actionType'] == "ADD-ASSETS") $event['auditLog_actionData'] = "Assets on the job: " . $tagsFor($event['auditLog_actionData']);
+    elseif ($event['auditLog_actionType'] == "REMOVE-ASSET") $event['auditLog_actionData'] = "Removed " . $tagsFor($event['auditLog_actionData']);
+}
+unset($event);
+
+$PAGEDATA['job']['overdue'] = ($PAGEDATA['job']['maintenanceJobs_timestamp_due'] and strtotime($PAGEDATA['job']['maintenanceJobs_timestamp_due']) < time() and (!$PAGEDATA['job']['status'] or $PAGEDATA['job']['status']['maintenanceJobsStatuses_showJobInMainList'] == 1));
+$PAGEDATA['job']['watching'] = false;
+foreach ($PAGEDATA['job']['tagged'] as $user) {
+    if ($user['users_userid'] == $AUTH->data['users_userid']) $PAGEDATA['job']['watching'] = true;
 }
 
 //Messages
@@ -100,4 +148,3 @@ $PAGEDATA['job']['messages'] = $DBLIB->get("maintenanceJobsMessages",null, ["s3f
 $PAGEDATA['pageConfig'] = ["TITLE" => $PAGEDATA['job']['maintenanceJobs_title'], "BREADCRUMB" => false];
 
 echo $TWIG->render('maintenance/job.twig', $PAGEDATA);
-?>

@@ -16,8 +16,8 @@ $update = $DBLIB->update("maintenanceJobs", ["maintenanceJobs_flagAssets" => $_P
 if (!$update) finish(false);
 
 if ($_POST['maintenanceJobs_flagAssets'] == 1) {
-    $bCMS->auditLog("BLOCK-ASSETS", "maintenanceJobs", "Set the project to flag assets", $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
-} else $bCMS->auditLog("UNBLOCK-ASSETS", "maintenanceJobs", "Remove the asset flag from the job", $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
+    $bCMS->auditLog("BLOCK-ASSETS", "maintenanceJobs", "Flagged the assets", $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
+} else $bCMS->auditLog("UNBLOCK-ASSETS", "maintenanceJobs", "Lifted the flag on the assets", $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
 
 
 finish(true);
