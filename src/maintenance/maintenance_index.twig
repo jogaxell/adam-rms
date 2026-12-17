@@ -90,7 +90,7 @@
                         Reported {{ job.maintenanceJobs_timestamp_added|date("j M Y") }}{% if job.userCreatorUserName1 %} by {{ job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}{% endif %}
                     </div>
                 </td>
-                <td><span class="badge badge-light jobStatusBadge">{{ job.maintenanceJobsStatuses_name ?: 'Awaiting sorting' }}</span></td>
+                <td><span class="badge badge-light jobStatusBadge">{{ job.maintenanceJobsStatuses_name ?: 'Awaiting sorting' }}</span>{% if not job.isOpen and job.maintenanceJobs_outcome %}<div class="small text-muted mt-1" title="How the job ended"><i class="fas fa-flag-checkered mr-1"></i>{{ job.maintenanceJobs_outcome }}</div>{% endif %}</td>
                 <td>{% if priority %}<span class="badge badge-{{ priority.class }}">{{ priority.text }}</span>{% endif %}</td>
                 <td class="text-nowrap">
                     {% if job.userAssignedUserID %}

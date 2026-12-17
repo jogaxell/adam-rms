@@ -71,6 +71,7 @@
                 <div class="jobBadges">
                     <span class="badge badge-light jobStatusBadge" title="Status">{{ job.status ? job.status.maintenanceJobsStatuses_name : 'Awaiting sorting' }}</span>
                     <span class="badge badge-{{ priority ? priority.class : 'secondary' }}" id="jobPriorityBadge" title="Priority" {% if not priority %}style="display:none"{% endif %}>{{ priority ? priority.text }}</span>
+                    {% if isClosed and job.maintenanceJobs_outcome %}<span class="badge badge-success" title="How the job ended"><i class="fas fa-flag-checkered mr-1"></i>{{ job.maintenanceJobs_outcome }}</span>{% endif %}
                     <span class="badge badge-danger" id="jobOverdueBadge" {% if not job.overdue %}style="display:none"{% endif %}><i class="fas fa-exclamation-circle mr-1"></i>Overdue</span>
                     <span class="badge badge-danger" id="jobBlockBadge" title="The assets can't be added to projects{{ job.resolvedCount > 0 ? ' - except the ones marked fixed' }}" {% if job.maintenanceJobs_blockAssets != 1 %}style="display:none"{% endif %}><i class="fas fa-ban mr-1"></i>{{ job.resolvedCount > 0 ? 'Unfixed assets' : 'Assets' }} blocked</span>
                     <span class="badge badge-warning" id="jobFlagBadge" title="The assets show a warning{{ job.resolvedCount > 0 ? ' - except the ones marked fixed' }}" {% if job.maintenanceJobs_flagAssets != 1 %}style="display:none"{% endif %}><i class="fas fa-flag mr-1"></i>{{ job.resolvedCount > 0 ? 'Unfixed assets' : 'Assets' }} flagged</span>
@@ -85,7 +86,7 @@
                         <div class="dropdown-menu dropdown-menu-right">
                             <h6 class="dropdown-header">Move this job to</h6>
                             {% for status in jobStatuses %}
-                                <a class="dropdown-item changeStatus{{ status.maintenanceJobsStatuses_id == job.maintenanceJobsStatuses_id ? ' active' }}" href="#" data-status="{{ status.maintenanceJobsStatuses_id }}" data-name="{{ status.maintenanceJobsStatuses_name }}">
+                                <a class="dropdown-item changeStatus{{ status.maintenanceJobsStatuses_id == job.maintenanceJobsStatuses_id ? ' active' }}" href="#" data-status="{{ status.maintenanceJobsStatuses_id }}" data-name="{{ status.maintenanceJobsStatuses_name }}" data-done="{{ status.maintenanceJobsStatuses_showJobInMainList == 0 ? 1 : 0 }}">
                                     {{ status.maintenanceJobsStatuses_name }}
                                     {% if status.maintenanceJobsStatuses_showJobInMainList == 0 %}<small class="text-muted ml-1">(done)</small>{% endif %}
                                 </a>
@@ -94,7 +95,7 @@
                     </div>
                     {% if not isClosed %}
                         {% for status in jobStatuses|filter(s => s.maintenanceJobsStatuses_id == 2) %}
-                            <button type="button" class="btn btn-success changeStatus" data-status="2" data-name="{{ status.maintenanceJobsStatuses_name }}"><i class="fas fa-check mr-1"></i>Close job</button>
+                            <button type="button" class="btn btn-success changeStatus" data-status="2" data-name="{{ status.maintenanceJobsStatuses_name }}" data-done="1"><i class="fas fa-check mr-1"></i>Close job</button>
                         {% endfor %}
                     {% endif %}
                 {% endif %}
@@ -386,6 +387,56 @@
     </div>
 </div>
 
+{% if "MAINTENANCE_JOBS:EDIT:STATUS"|instancePermissions %}
+{# Closing a job: how it ended, a note, and which assets are fixed. Asked for, not required. #}
+{% set unfixedAssets = job.assets|filter(a => not a.resolved) %}
+<div class="modal fade" id="closeJobModal" tabindex="-1" role="dialog" aria-labelledby="closeJobTitle" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="closeJobTitle"><i class="fas fa-check-circle text-success mr-2"></i><span id="closeJobHeading">Close job</span> #{{ job.maintenanceJobs_id }}</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Cancel"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <label class="d-block mb-1">How did it end?</label>
+                <div class="closeOutcomes mb-2" role="group" aria-label="Outcome">
+                    {% for outcome in ["Fixed", "Part replaced", "No fault found", "Sent away for repair", "Beyond repair – retire it", "Duplicate or reported by mistake"] %}
+                        <button type="button" class="btn btn-outline-secondary btn-sm closeOutcome" data-outcome="{{ outcome }}">{{ outcome }}</button>
+                    {% endfor %}
+                </div>
+                <input type="text" class="form-control form-control-sm mb-3" id="closeOutcomeText" maxlength="200" placeholder="…or in your own words" aria-label="Outcome">
+                <label for="closeNote" class="d-block mb-1">Note <small class="text-muted">&ndash; added to the discussion</small></label>
+                <textarea class="form-control" id="closeNote" rows="3" placeholder="What was done, what was found, what happens to the asset now"></textarea>
+                {% if unfixedAssets|length > 0 %}
+                    <div class="mt-3 closeAssetsBlock">
+                        <label class="d-block mb-1">Which assets are fixed?</label>
+                        <div class="closeAssets">
+                            {% for asset in unfixedAssets %}
+                                <div class="custom-control custom-checkbox">
+                                    <input type="checkbox" class="custom-control-input closeAssetFixed" id="closeAsset{{ asset.assets_id }}" value="{{ asset.assets_id }}" checked>
+                                    <label class="custom-control-label font-weight-normal" for="closeAsset{{ asset.assets_id }}"><b>{{ asset.assets_tag|aTag }}</b> {{ asset.assetTypes_name }}</label>
+                                </div>
+                            {% endfor %}
+                        </div>
+                        <small class="text-muted d-block mt-1">Untick any that weren't fixed &ndash; e.g. one that's being scrapped. Closing lifts the job's flag and block on all of them either way.</small>
+                    </div>
+                {% endif %}
+                <div class="alert alert-warning py-2 px-3 mt-3 mb-0 small" id="closeReasonHint" style="display:none"><i class="fas fa-info-circle mr-1"></i>Add a short reason, so whoever looks at this asset later knows why the job was closed.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-success" id="closeJobConfirm"><i class="fas fa-check mr-1"></i><span id="closeJobConfirmLabel">Close job</span></button>
+            </div>
+        </div>
+    </div>
+</div>
+<style>
+    .closeOutcomes { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .closeAssets { max-height: 12rem; overflow-y: auto; }
+    .dark-mode .closeOutcome.btn-outline-secondary { color: #dee2e6; border-color: #6c757d; }
+</style>
+{% endif %}
+
 <script>
     $(document).ready(function () {
         var jobId = "{{ job.maintenanceJobs_id }}";
@@ -402,30 +453,69 @@
         thread.scrollTop = thread.scrollHeight;
 
         {% if "MAINTENANCE_JOBS:EDIT:STATUS"|instancePermissions %}
+        // Closing asks how it ended, for a note and which assets are fixed; other statuses change straight away
+        var closeStatus = null, closeWarned = false, reloadOnHide = false;
+        window.openCloseDialog = function (status, name, presetOutcome, assetsAlreadyFixed) {
+            closeStatus = status;
+            closeWarned = false;
+            var label = String(status) === "2" ? "Close job" : "Move to " + name;
+            $("#closeJobHeading, #closeJobConfirmLabel").text(label);
+            $("#closeReasonHint").hide();
+            $("#closeNote").val("");
+            $("#closeOutcomeText").val(presetOutcome || "").trigger("input");
+            $(".closeAssetsBlock").toggle(!assetsAlreadyFixed);
+            reloadOnHide = !!assetsAlreadyFixed;
+            $("#closeJobConfirm").prop("disabled", false);
+            $("#closeJobModal").modal("show");
+        };
+        $("#closeJobModal").on("hidden.bs.modal", function () {
+            if (reloadOnHide) location.reload();
+        });
+        $(".closeOutcome").on("click", function () {
+            var picked = !$(this).hasClass("active");
+            $("#closeOutcomeText").val(picked ? $(this).data("outcome") : "").trigger("input");
+        });
+        $("#closeOutcomeText").on("input", function () {
+            var text = $(this).val();
+            $(".closeOutcome").each(function () {
+                var same = $(this).data("outcome") === text;
+                $(this).toggleClass("active btn-secondary", same).toggleClass("btn-outline-secondary", !same);
+            });
+            $("#closeReasonHint").hide();
+        });
+        $("#closeNote").on("input", function () { $("#closeReasonHint").hide(); });
+        $("#closeJobConfirm").on("click", function () {
+            var outcome = $.trim($("#closeOutcomeText").val());
+            var note = $.trim($("#closeNote").val());
+            if (!outcome && !note && !closeWarned) {
+                // A gentle nudge: the second click closes without a reason
+                closeWarned = true;
+                $("#closeReasonHint").show();
+                $("#closeJobConfirmLabel").text("Close without a reason");
+                $("#closeOutcomeText").focus();
+                return;
+            }
+            var data = {"maintenanceJobsStatuses_id": closeStatus, "maintenanceJobs_id": jobId, "maintenanceJobs_outcome": outcome, "closingNote": note};
+            if ($(".closeAssetsBlock").is(":visible")) data.resolveAssets = $(".closeAssetFixed:checked").map(function () { return $(this).val(); }).get();
+            var button = $(this).prop("disabled", true);
+            $(document).one("ajaxComplete", function () { if (!button.data("done")) button.prop("disabled", false); });
+            reloadOnHide = false;
+            ajaxcall("maintenance/job/changeJobStatus.php", data, function () {
+                button.data("done", true);
+                location.reload();
+            });
+        });
         $(".changeStatus").on("click", function (e) {
             e.preventDefault();
             var status = $(this).data("status");
             if (String(status) === "{{ job.maintenanceJobsStatuses_id }}") return;
-            var name = $(this).data("name");
-            var change = function () {
-                ajaxcall("maintenance/job/changeJobStatus.php", {
-                    "maintenanceJobsStatuses_id": status,
-                    "maintenanceJobs_id": jobId
-                }, function () {
-                    location.reload();
-                });
-            };
-            {% if job.maintenanceJobs_flagAssets == 1 or job.maintenanceJobs_blockAssets == 1 %}
-            if (String(status) === "2") {
-                bootbox.confirm({
-                    message: "Close this job? Its assets' flag and block will be lifted.",
-                    buttons: {confirm: {label: 'Close job', className: 'btn-success'}, cancel: {label: 'Cancel', className: 'btn-default'}},
-                    callback: function (result) { if (result) change(); }
-                });
-                return;
-            }
-            {% endif %}
-            change();
+            if (String($(this).data("done")) === "1") return openCloseDialog(status, $(this).data("name"));
+            ajaxcall("maintenance/job/changeJobStatus.php", {
+                "maintenanceJobsStatuses_id": status,
+                "maintenanceJobs_id": jobId
+            }, function () {
+                location.reload();
+            });
         });
         {% endif %}
 
@@ -675,18 +765,8 @@
             }, function (data) {
                 {% for status in jobStatuses|filter(s => s.maintenanceJobsStatuses_id == 2) %}
                 if (resolved === 1 && data.response.allResolved) {
-                    bootbox.confirm({
-                        message: "Every asset on this job is fixed. Close the job?",
-                        buttons: {
-                            confirm: {label: '<i class="fas fa-check mr-1"></i>Close job', className: 'btn-success'},
-                            cancel: {label: 'Keep it open', className: 'btn-default'}
-                        },
-                        callback: function (close) {
-                            if (!close) return location.reload();
-                            ajaxcall("maintenance/job/changeJobStatus.php", {"maintenanceJobsStatuses_id": 2, "maintenanceJobs_id": jobId}, function () { location.reload(); });
-                        }
-                    });
-                    return;
+                    $(".jobAssetRow .resolveAsset, .resolveCheck").prop("disabled", true);
+                    return openCloseDialog(2, "{{ status.maintenanceJobsStatuses_name|e('js') }}", "Fixed", true); // Cancel reloads to show them fixed
                 }
                 {% endfor %}
                 location.reload();

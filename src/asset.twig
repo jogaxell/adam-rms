@@ -775,7 +775,7 @@
                                                     <td class="assetJobHistoryTitle"><a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" title="{{ job.maintenanceJobs_title }}"><span class="text-muted">#{{ job.maintenanceJobs_id }}</span> {{ job.maintenanceJobs_title }}</a></td>
                                                     <td class="text-nowrap text-right" style="width: 1%;">
                                                         {% if job.resolvedHere %}<span class="badge badge-success" title="Marked fixed on this asset; the job is still {{ job.maintenanceJobsStatuses_name ?: 'open' }} for others"><i class="fas fa-check mr-1"></i>Fixed here</span>
-                                                        {% else %}<span class="badge assetJobStatus">{{ job.maintenanceJobsStatuses_name ?: 'Closed' }}</span>{% endif %}
+                                                        {% else %}<span class="badge assetJobStatus" title="{{ job.maintenanceJobs_outcome ? 'Closed: ' ~ job.maintenanceJobs_outcome : job.maintenanceJobsStatuses_name }}">{{ job.maintenanceJobs_outcome ?: (job.maintenanceJobsStatuses_name ?: 'Closed') }}</span>{% endif %}
                                                     </td>
                                                     <td class="text-nowrap text-muted d-none d-md-table-cell" style="width: 1%;">{% if job.userAssignedUserID %}<i class="fas fa-user mr-1"></i>{{ job.userAssignedUserName1 ~ " " ~ job.userAssignedUserName2 }}{% endif %}</td>
                                                     <td class="text-nowrap text-muted text-right" style="width: 1%;">{% if job.messageCount > 0 %}<i class="far fa-comment"></i> {{ job.messageCount }}{% endif %}</td>
@@ -808,6 +808,7 @@
                                     .assetJobHistory td { vertical-align: middle; border-top-color: rgba(0, 0, 0, .06); font-size: .88rem; }
                                     .dark-mode .assetJobHistory td { border-top-color: rgba(255, 255, 255, .08); }
                                     .assetJobHistoryRow { cursor: pointer; }
+                                    .assetJobStatus { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
                                     .assetJobHistoryTitle { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
                                     .assetJobHistory .olderJob { display: none; }
                                 </style>

@@ -7,13 +7,13 @@ if (!$AUTH->instancePermissionCheck("MAINTENANCE_JOBS:EDIT:STATUS") or !isset($_
 $DBLIB->where("maintenanceJobsStatuses_deleted", 0);
 $DBLIB->where("(instances_id IS NULL OR instances_id = '" . $AUTH->data['instance']["instances_id"] . "')");
 $DBLIB->where("maintenanceJobsStatuses_id",$_POST['maintenanceJobsStatuses_id']);
-$status = $DBLIB->getone("maintenanceJobsStatuses", ["maintenanceJobsStatuses.maintenanceJobsStatuses_id", "maintenanceJobsStatuses.maintenanceJobsStatuses_name"]);
+$status = $DBLIB->getone("maintenanceJobsStatuses", ["maintenanceJobsStatuses.maintenanceJobsStatuses_id", "maintenanceJobsStatuses.maintenanceJobsStatuses_name", "maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList"]);
 if (!$status) finish(false);
 
 $DBLIB->where("maintenanceJobs.instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
 $DBLIB->where("maintenanceJobs_id", $_POST['maintenanceJobs_id']);
-$job = $DBLIB->getOne("maintenanceJobs", ["maintenanceJobs_user_tagged", "maintenanceJobs_title",  "maintenanceJobs_id"]);
+$job = $DBLIB->getOne("maintenanceJobs", ["maintenanceJobs_user_tagged", "maintenanceJobs_title",  "maintenanceJobs_id", "maintenanceJobs_assets", "maintenanceJobs_assetsResolved"]);
 if (!$job) die("404");
 
 $updateData = ["maintenanceJobsStatuses_id" => $status['maintenanceJobsStatuses_id']];
@@ -22,11 +22,41 @@ if ($status['maintenanceJobsStatuses_id'] == "2") {
     $updateData['maintenanceJobs_flagAssets'] = 0;
     $updateData['maintenanceJobs_blockAssets'] = 0;
 }
+// Closing (a status that takes the job off the main list) can say how it ended, add a note, and mark which assets
+// are fixed - all optional. Moving it back to an open status clears the outcome.
+$closing = ($status['maintenanceJobsStatuses_showJobInMainList'] == 0);
+$outcome = $closing ? mb_substr(trim((string)($_POST['maintenanceJobs_outcome'] ?? '')), 0, 200) : '';
+$closingNote = $closing ? trim((string)($_POST['closingNote'] ?? '')) : '';
+$updateData['maintenanceJobs_outcome'] = ($outcome !== '' ? $outcome : null);
+$fixedLabels = [];
+if ($closing and isset($_POST['resolveAssets']) and is_array($_POST['resolveAssets'])) {
+    $onJob = array_filter(array_map('intval', explode(",", (string)$job['maintenanceJobs_assets'])));
+    $resolved = array_values(array_intersect(array_filter(array_map('intval', explode(",", (string)$job['maintenanceJobs_assetsResolved']))), $onJob));
+    $newlyFixed = array_values(array_diff(array_intersect(array_map('intval', $_POST['resolveAssets']), $onJob), $resolved));
+    if (count($newlyFixed) > 0) {
+        $updateData['maintenanceJobs_assetsResolved'] = implode(",", array_merge($resolved, $newlyFixed));
+        $DBLIB->where("assets.assets_id", $newlyFixed, "IN");
+        $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
+        $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
+        $fixedLabels = array_map(fn($asset) => trim($bCMS->aTag($asset['assets_tag']) . " " . $asset['assetTypes_name']), $DBLIB->get("assets", null, ["assets.assets_tag", "assetTypes.assetTypes_name"]));
+    }
+}
+
 $DBLIB->where("maintenanceJobs_id", $job['maintenanceJobs_id']);
 $update = $DBLIB->update("maintenanceJobs", $updateData);
 if (!$update) finish(false);
 
-$bCMS->auditLog("CHANGE-STATUS", "maintenanceJobs", "Change status to " . $status['maintenanceJobsStatuses_name'], $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
+if (count($fixedLabels) > 0) $bCMS->auditLog("RESOLVE-ASSETS", "maintenanceJobs", "Fixed " . implode(", ", $fixedLabels), $AUTH->data['users_userid'], null, null, $job['maintenanceJobs_id']);
+$bCMS->auditLog("CHANGE-STATUS", "maintenanceJobs", "Change status to " . $status['maintenanceJobsStatuses_name'] . ($outcome !== '' ? " - " . $outcome : ""), $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
+// The reason goes into the discussion too, so it's read alongside the rest of the job's story
+if ($outcome !== '' or $closingNote !== '') {
+    $DBLIB->insert("maintenanceJobsMessages", [
+        "maintenanceJobsMessages_timestamp" => date('Y-m-d H:i:s'),
+        "maintenanceJobs_id" => $job['maintenanceJobs_id'],
+        "users_userid" => $AUTH->data['users_userid'],
+        "maintenanceJobsMessages_text" => trim("Closed the job" . ($outcome !== '' ? ": " . $outcome : "") . ($closingNote !== '' ? "\n" . $closingNote : "")),
+    ]);
+}
 
 $job['tagged'] = [];
 if ($job['maintenanceJobs_user_tagged'] != "") {
@@ -46,7 +76,7 @@ if (count($job['tagged']) > 0) {
     $summary = maintenanceJobEmailSummary($job['maintenanceJobs_id']);
     foreach ($job['tagged'] as $user) {
         if ($user['users_userid'] == $AUTH->data['users_userid']) continue;
-            notify(14,$user['users_userid'], $AUTH->data['instance']['instances_id'], "Status of job: " . $job['maintenanceJobs_title'] . " has been set to " . $status['maintenanceJobsStatuses_name'], false, "api/maintenance/job/changeJobStatus-EmailTemplate.twig", ["users_name1" => $AUTH->data['users_name1'], "users_name2"=> $AUTH->data['users_name2'], "job" => $job, "status" => $status['maintenanceJobsStatuses_name'], "summary" => $summary]);
+            notify(14,$user['users_userid'], $AUTH->data['instance']['instances_id'], "Status of job: " . $job['maintenanceJobs_title'] . " has been set to " . $status['maintenanceJobsStatuses_name'], false, "api/maintenance/job/changeJobStatus-EmailTemplate.twig", ["users_name1" => $AUTH->data['users_name1'], "users_name2"=> $AUTH->data['users_name2'], "job" => $job, "status" => $status['maintenanceJobsStatuses_name'], "summary" => $summary, "outcome" => $outcome, "note" => $closingNote]);
     }
 }
 
@@ -107,5 +137,8 @@ Requires Instance Permission MAINTENANCE_JOBS:EDIT:STATUS
  *         @OA\Schema(
  *             type="number"), 
  *         ), 
+ *     @OA\Parameter(name="maintenanceJobs_outcome", in="query", description="When closing: how the job ended, e.g. Fixed or Beyond repair (optional)", required="false", @OA\Schema(type="string")),
+ *     @OA\Parameter(name="closingNote", in="query", description="When closing: a note, posted to the job's discussion (optional)", required="false", @OA\Schema(type="string")),
+ *     @OA\Parameter(name="resolveAssets", in="query", description="When closing: ids of the job's assets to mark fixed (optional)", required="false", @OA\Schema(type="array")),
  * )
  */
