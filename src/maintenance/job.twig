@@ -18,6 +18,9 @@
         .jobDetails .custom-switch .custom-control-label { text-transform: none; letter-spacing: 0; font-size: .95rem; opacity: 1; font-weight: 500; }
         .jobDetails .switchHelp { font-size: .8rem; opacity: .7; margin: -.1rem 0 .6rem 2.25rem; }
         .jobAssetRow td { vertical-align: middle; }
+        .jobAssetInfo { font-size: .8rem; opacity: .8; }
+        .jobAssetInfo:empty { display: none; }
+        .jobAbout { font-size: .95rem; }
         .jobFault { white-space: normal; font-size: 1rem; }
         .jobThread { max-height: 60vh; overflow-y: auto; height: auto !important; }
         .jobThread .direct-chat-text { white-space: normal; }
@@ -52,6 +55,15 @@
                     {% if job.userCreatorUserName1 %}by {% if canViewUsers %}<a class="text-muted" href="{{ CONFIG.ROOTURL }}/user.php?id={{ job.userCreatorUserID }}">{% endif %}{{ job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}{% if canViewUsers %}</a>{% endif %}{% endif %}
                 </div>
                 <h2 class="jobHeaderTitle{{ "MAINTENANCE_JOBS:EDIT:NAME"|instancePermissions ? ' editable' }}" id="jobTitle" {% if "MAINTENANCE_JOBS:EDIT:NAME"|instancePermissions %}title="Click to rename"{% endif %}><span id="jobTitleText">{{ job.maintenanceJobs_title }}</span>{% if "MAINTENANCE_JOBS:EDIT:NAME"|instancePermissions %}<i class="fas fa-pen"></i>{% endif %}</h2>
+                {% if job.assetGroups|length > 0 %}
+                    <div class="jobAbout mb-2">
+                        <i class="fas fa-box mr-1 text-muted"></i>
+                        {% for group in job.assetGroups|slice(0, 4) %}
+                            <b>{{ group.assetTypes_name }}</b> <span class="text-muted">{{ group.tags|length > 1 ? group.tags|length ~ '× ' }}{{ group.tags|slice(0, 5)|join(', ') }}{{ group.tags|length > 5 ? ' …' }}</span>{{ not loop.last ? '<span class="mx-1">&middot;</span>' }}
+                        {% endfor %}
+                        {% if job.assetGroups|length > 4 %}<span class="text-muted">+{{ job.assetGroups|length - 4 }} more types</span>{% endif %}
+                    </div>
+                {% endif %}
                 <div class="jobBadges">
                     <span class="badge badge-light jobStatusBadge" title="Status">{{ job.status ? job.status.maintenanceJobsStatuses_name : 'Awaiting sorting' }}</span>
                     <span class="badge badge-{{ priority ? priority.class : 'secondary' }}" id="jobPriorityBadge" title="Priority" {% if not priority %}style="display:none"{% endif %}>{{ priority ? priority.text }}</span>
@@ -98,6 +110,22 @@
     </div>
 </div>
 
+{% if job.nextBooking and not isClosed %}
+    {% set booking = job.nextBooking %}
+    {% set urgent = booking.out or booking.days <= 7 or job.maintenanceJobs_blockAssets == 1 %}
+    <div class="alert {{ urgent ? 'alert-danger' : 'alert-info' }} d-flex align-items-start jobBookingAlert">
+        <i class="far fa-calendar-alt fa-lg mr-3 mt-1"></i>
+        <div>
+            <b>{{ booking.asset.assets_tag|aTag }} {{ booking.asset.assetTypes_name }}</b>{% if booking.assetCount > 1 %} and {{ booking.assetCount - 1 }} more{% endif %}
+            {% if booking.out %}{{ booking.assetCount > 1 ? 'are' : 'is' }} out on{% else %}{{ booking.assetCount > 1 ? 'are' : 'is' }} needed{% if booking.days == 0 %} today{% elseif booking.days == 1 %} tomorrow{% else %} in {{ booking.days }} days{% endif %} for{% endif %}
+            {% if booking.projects_id %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ booking.projects_id }}" class="alert-link">{{ booking.projects_name }}</a>{% else %}a project{% endif %}
+            ({{ booking.start|date("D j M, H:i") }} &ndash; {{ booking.end|date("D j M") }}).
+            {% if job.maintenanceJobs_blockAssets == 1 %}The assets are blocked, but this booking was made before &ndash; fix them in time or swap them on the project.
+            {% elseif job.maintenanceJobs_timestamp_due and job.maintenanceJobs_timestamp_due|date('U') > booking.start|date('U') %}That's before this job is due.{% endif %}
+        </div>
+    </div>
+{% endif %}
+
 <div class="row">
     <div class="col-12 col-lg-8">
         <div class="card">
@@ -122,7 +150,18 @@
                         <tr class="jobAssetRow" data-assetid="{{ asset.assets_id }}">
                             <td style="width: 2rem;" class="text-center text-muted">{% if asset.assetCategories_fontAwesome %}<i class="{{ asset.assetCategories_fontAwesome }}" title="{{ asset.assetCategories_name }}"></i>{% endif %}</td>
                             <td class="text-nowrap"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&asset={{ asset.assets_id }}"><b>{{ asset.assets_tag|aTag }}</b></a></td>
-                            <td>{{ asset.assetTypes_name }}{% if asset.manufacturers_name and asset.manufacturers_id != 1 %} <span class="text-muted">&middot; {{ asset.manufacturers_name }}</span>{% endif %}</td>
+                            <td>
+                                {{ asset.assetTypes_name }}{% if asset.manufacturers_name and asset.manufacturers_id != 1 %} <span class="text-muted">&middot; {{ asset.manufacturers_name }}</span>{% endif %}
+                                <div class="jobAssetInfo">
+                                    {% if asset.storage_name %}<span class="mr-2" title="Storage location"><i class="fas fa-warehouse mr-1"></i>{{ asset.storage_name }}</span>{% endif %}
+                                    {% if asset.nextBooking %}
+                                        {% set b = asset.nextBooking %}
+                                        <span class="{{ not isClosed and (b.out or b.days <= 7) ? 'text-danger' }}" title="Next project booking"><i class="far fa-calendar-alt mr-1"></i>{{ b.out ? 'Out on' : 'Booked for' }}
+                                            {% if b.projects_id %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ b.projects_id }}" class="{{ not isClosed and (b.out or b.days <= 7) ? 'text-danger' }}">{{ b.projects_name }}</a>{% else %}a project{% endif %}
+                                            from {{ b.start|date("D j M") }}</span>
+                                    {% endif %}
+                                </div>
+                            </td>
                             <td class="text-right" style="width: 3rem;">
                                 {% if "MAINTENANCE_JOBS:EDIT"|instancePermissions %}
                                     <button type="button" class="btn btn-outline-secondary btn-sm removeAsset" data-assetid="{{ asset.assets_id }}" data-tag="{{ asset.assets_tag|aTag }}" title="Remove from this job"><i class="fas fa-times"></i></button>

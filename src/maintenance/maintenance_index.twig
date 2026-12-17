@@ -19,7 +19,8 @@
             <form class="input-group input-group-sm listSearch" method="GET">
                 {% if showCompleted %}<input type="hidden" name="completed" value="">{% endif %}
                 {% if onlyMine %}<input type="hidden" name="mine" value="">{% endif %}
-                <input type="text" name="q" class="form-control" placeholder="Search jobs" aria-label="Search jobs" value="{{ search }}" />
+                {% if quickFilter %}<input type="hidden" name="show" value="{{ quickFilter }}">{% endif %}
+                <input type="text" name="q" class="form-control" placeholder="Search jobs or asset tags" title="Search titles, descriptions, job numbers and the tags and names of the assets" aria-label="Search jobs" value="{{ search }}" />
                 <div class="input-group-append">
                     <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
                 </div>
@@ -27,6 +28,15 @@
             <a href="job.php" class="btn btn-primary btn-sm text-nowrap"><i class="fas fa-plus mr-1"></i>New job</a>
         </div>
     </div>
+    {% if not showCompleted %}
+    <div class="card-body py-2 border-bottom jobChips">
+        <a href="?{{ setGet({show: null, mine: null}) }}" class="btn btn-sm {{ not quickFilter and not onlyMine ? 'btn-secondary' : 'btn-outline-secondary' }}">All open <span class="badge badge-light ml-1">{{ counts.open }}</span></a>
+        <a href="?{{ setGet({show: (quickFilter == 'overdue' ? null : 'overdue')}) }}" class="btn btn-sm {{ quickFilter == 'overdue' ? 'btn-danger' : 'btn-outline-danger' }}{{ counts.overdue == 0 ? ' disabled' }}"><i class="fas fa-exclamation-circle mr-1"></i>Overdue <span class="badge badge-light ml-1">{{ counts.overdue }}</span></a>
+        <a href="?{{ setGet({show: (quickFilter == 'unassigned' ? null : 'unassigned')}) }}" class="btn btn-sm {{ quickFilter == 'unassigned' ? 'btn-secondary' : 'btn-outline-secondary' }}{{ counts.unassigned == 0 ? ' disabled' }}"><i class="fas fa-user-slash mr-1"></i>Nobody assigned <span class="badge badge-light ml-1">{{ counts.unassigned }}</span></a>
+        <a href="?{{ toggleGet('mine') }}" class="btn btn-sm {{ onlyMine ? 'btn-primary' : 'btn-outline-primary' }}"><i class="fas fa-user mr-1"></i>Mine <span class="badge badge-light ml-1">{{ counts.mine }}</span></a>
+        <a href="?{{ setGet({show: (quickFilter == 'blocking' ? null : 'blocking')}) }}" class="btn btn-sm {{ quickFilter == 'blocking' ? 'btn-warning' : 'btn-outline-warning' }}{{ counts.blocking == 0 ? ' disabled' }}" title="Jobs whose assets are flagged or blocked"><i class="fas fa-ban mr-1"></i>Flagging or blocking kit <span class="badge badge-light ml-1">{{ counts.blocking }}</span></a>
+    </div>
+    {% endif %}
     <div class="card-body table-responsive p-0">
         <table class="table table-hover jobList mb-0">
             {% if jobs|length > 0 %}
@@ -49,12 +59,22 @@
                     <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="jobTitle"><span class="text-muted">#{{ job.maintenanceJobs_id }}</span> {{ job.maintenanceJobs_title }}</a>
                     <div class="jobMeta">
                         {% if job.assets|length > 0 %}
-                            <i class="fas fa-box mr-1"></i>
-                            {% for asset in job.assets|slice(0, 3) %}
-                                {{ asset.assets_tag|aTag }} <span class="text-muted">{{ asset.assetTypes_name }}</span>{{ not loop.last ? ', ' }}
+                            <div class="jobAssets"><i class="fas fa-box mr-1 text-muted"></i>
+                            {% for group in job.assetGroups|slice(0, 3) %}
+                                <b>{{ group.assetTypes_name }}</b>
+                                <span class="text-muted">{{ group.tags|length > 1 ? group.tags|length ~ '× ' }}{{ group.tags|slice(0, 4)|join(', ') }}{{ group.tags|length > 4 ? ' …' }}</span>{{ not loop.last ? '<span class="mx-1">&middot;</span>' }}
                             {% endfor %}
-                            {% if job.assets|length > 3 %} <span class="text-muted">+{{ job.assets|length - 3 }} more</span>{% endif %}
-                            &middot;
+                            {% if job.assetGroups|length > 3 %} <span class="text-muted">+{{ job.assetGroups|length - 3 }} more types</span>{% endif %}
+                            </div>
+                        {% endif %}
+                        {% if job.nextBooking %}
+                            {% set booking = job.nextBooking %}
+                            <div class="{{ booking.out or booking.days <= 7 ? 'text-danger' : 'text-muted' }}">
+                                <i class="far fa-calendar-alt mr-1"></i>
+                                {% if booking.out %}Out on{% else %}Needed{% if booking.days == 0 %} today{% elseif booking.days == 1 %} tomorrow{% else %} in {{ booking.days }} days{% endif %} for{% endif %}
+                                {{ booking.projects_name ?: 'a project' }}
+                                <span class="text-muted">({{ booking.asset.assets_tag|aTag }}, from {{ booking.start|date("D j M") }})</span>
+                            </div>
                         {% endif %}
                         Reported {{ job.maintenanceJobs_timestamp_added|date("j M Y") }}{% if job.userCreatorUserName1 %} by {{ job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}{% endif %}
                     </div>
@@ -85,6 +105,7 @@
             {% else %}
                 <tr><td colspan="99" class="listEmpty"><i class="fas fa-tools fa-2x"></i>
                     {% if search %}No jobs match "{{ search }}". <a href="?{{ toggleGet('q', false) }}">Show all jobs</a>
+                    {% elseif quickFilter %}No open jobs match this filter. <a href="?{{ toggleGet('show', false) }}">Show all open jobs</a>
                     {% elseif onlyMine %}No {{ showCompleted ? 'completed' : 'open' }} jobs are assigned to you or watched by you. <a href="?{{ toggleGet('mine', false) }}">Show everyone's jobs</a>
                     {% elseif showCompleted %}No completed jobs yet. <a href="?">Show open jobs</a>
                     {% else %}Nothing needs fixing right now. Report a fault with <a href="job.php">New job</a>, or from an asset's <i>Maintenance</i> tab.{% endif %}
@@ -117,6 +138,9 @@
     .jobAvatar { width: 1.6rem; height: 1.6rem; object-fit: cover; margin-right: .3rem; }
     .jobStatusBadge { font-size: .8rem; font-weight: 500; border: 1px solid rgba(0, 0, 0, .1); }
     .jobIndicators .badge { font-weight: 500; }
+    .jobChips { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .jobChips .btn.disabled { opacity: .45; }
+    .jobAssets { opacity: 1; font-size: .86rem; }
 </style>
 <script>
     // The whole row opens the job; links inside it keep their own target

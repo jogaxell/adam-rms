@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../common/headSecure.php';
+require_once __DIR__ . '/maintenanceAssets.php';
 
 if (!$AUTH->instancePermissionCheck("MAINTENANCE_JOBS:VIEW")) die($TWIG->render('404.twig', $PAGEDATA));
 
@@ -8,21 +9,57 @@ $PAGEDATA['pageConfig'] = ["TITLE" => "Maintenance Jobs", "BREADCRUMB" => false]
 $PAGEDATA['showCompleted'] = isset($_GET['completed']);
 $PAGEDATA['onlyMine'] = isset($_GET['mine']);
 $PAGEDATA['search'] = isset($_GET['q']) ? trim($_GET['q']) : '';
+$PAGEDATA['quickFilter'] = in_array($_GET['show'] ?? '', ['overdue', 'unassigned', 'blocking']) ? $_GET['show'] : '';
+$instanceId = $AUTH->data['instance']['instances_id'];
+$userId = $AUTH->data['users_userid'];
+$now = date("Y-m-d H:i:s");
+
+// Open (or completed) jobs of this business - the base of the list and of the counts above it
+$jobScope = function ($completed) use ($DBLIB, $instanceId) {
+    $DBLIB->where("maintenanceJobs.instances_id", $instanceId);
+    $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
+    $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
+    if (!$completed) $DBLIB->where("(maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList = 1 OR maintenanceJobs.maintenanceJobsStatuses_id IS NULL)");
+    else $DBLIB->where("maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList", 0);
+};
+$quickFilters = [
+    "overdue" => function () use ($DBLIB, $now) {
+        $DBLIB->where("maintenanceJobs.maintenanceJobs_timestamp_due IS NOT NULL");
+        $DBLIB->where("maintenanceJobs.maintenanceJobs_timestamp_due", $now, "<");
+    },
+    "unassigned" => function () use ($DBLIB) {
+        $DBLIB->where("maintenanceJobs.maintenanceJobs_user_assignedTo IS NULL");
+    },
+    "blocking" => function () use ($DBLIB) {
+        $DBLIB->where("(maintenanceJobs.maintenanceJobs_blockAssets = 1 OR maintenanceJobs.maintenanceJobs_flagAssets = 1)");
+    },
+    "mine" => function () use ($DBLIB, $userId) {
+        // Jobs I'm assigned to or watching
+        $DBLIB->where("(maintenanceJobs.maintenanceJobs_user_assignedTo = ? OR FIND_IN_SET(?, maintenanceJobs.maintenanceJobs_user_tagged))", [$userId, $userId]);
+    },
+];
+
+// How many open jobs fall under each quick filter
+$PAGEDATA['counts'] = [];
+foreach (array_merge(["open" => null], $quickFilters) as $name => $filter) {
+    $jobScope(false);
+    if ($filter) $filter();
+    $PAGEDATA['counts'][$name] = $DBLIB->getValue("maintenanceJobs", "COUNT(*)");
+}
 
 $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
 $DBLIB->pageLimit = (isset($_GET['pageLimit']) and intval($_GET['pageLimit']) > 0) ? min(500, intval($_GET['pageLimit'])) : 60;
-$DBLIB->where("maintenanceJobs.instances_id", $AUTH->data['instance']['instances_id']);
-$DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
-$DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
-if (!$PAGEDATA['showCompleted']) $DBLIB->where("(maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList = 1 OR maintenanceJobs.maintenanceJobsStatuses_id IS NULL)");
-else $DBLIB->where("maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList", 0);
-if ($PAGEDATA['onlyMine']) {
-    // Jobs I'm assigned to or watching
-    $DBLIB->where("(maintenanceJobs.maintenanceJobs_user_assignedTo = ? OR FIND_IN_SET(?, maintenanceJobs.maintenanceJobs_user_tagged))", [$AUTH->data['users_userid'], $AUTH->data['users_userid']]);
-}
+$jobScope($PAGEDATA['showCompleted']);
+if ($PAGEDATA['onlyMine']) $quickFilters['mine']();
+if ($PAGEDATA['quickFilter']) $quickFilters[$PAGEDATA['quickFilter']]();
 if ($PAGEDATA['search'] !== '') {
     $term = "%" . addcslashes($PAGEDATA['search'], "%_\\") . "%"; // Bound as a parameter, so only LIKE's wildcards need escaping
-    $DBLIB->where("(maintenanceJobs.maintenanceJobs_title LIKE ? OR maintenanceJobs.maintenanceJobs_faultDescription LIKE ? OR maintenanceJobs.maintenanceJobs_id = ?)", [$term, $term, intval(ltrim($PAGEDATA['search'], '#'))]);
+    // The job's title, description or number - or the tag or name of one of its assets
+    $DBLIB->where("(maintenanceJobs.maintenanceJobs_title LIKE ? OR maintenanceJobs.maintenanceJobs_faultDescription LIKE ? OR maintenanceJobs.maintenanceJobs_id = ? OR EXISTS (
+        SELECT 1 FROM assets LEFT JOIN assetTypes ON assets.assetTypes_id = assetTypes.assetTypes_id
+        WHERE assets.instances_id = ? AND FIND_IN_SET(assets.assets_id, maintenanceJobs.maintenanceJobs_assets)
+        AND (assets.assets_tag LIKE ? OR assetTypes.assetTypes_name LIKE ?)
+    ))", [$term, $term, intval(ltrim($PAGEDATA['search'], '#')), $instanceId, $term, $term]);
 }
 $DBLIB->join("users AS userCreator", "userCreator.users_userid=maintenanceJobs.maintenanceJobs_user_creator", "LEFT");
 $DBLIB->join("users AS userAssigned", "userAssigned.users_userid=maintenanceJobs.maintenanceJobs_user_assignedTo", "LEFT");
@@ -34,28 +71,24 @@ $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_timestamp_added", "ASC");
 $PAGEDATA['jobs'] = $DBLIB->arraybuilder()->paginate('maintenanceJobs', $page, ["maintenanceJobs.*", "maintenanceJobsStatuses.maintenanceJobsStatuses_name", "userCreator.users_userid AS userCreatorUserID", "userCreator.users_name1 AS userCreatorUserName1", "userCreator.users_name2 AS userCreatorUserName2", "userCreator.users_email AS userCreatorUserEMail", "userCreator.users_thumbnail AS userCreatorUserThumb", "userAssigned.users_name1 AS userAssignedUserName1", "userAssigned.users_userid AS userAssignedUserID", "userAssigned.users_name2 AS userAssignedUserName2", "userAssigned.users_email AS userAssignedUserEMail", "userAssigned.users_thumbnail AS userAssignedUserThumb", "(SELECT COUNT(*) FROM maintenanceJobsMessages WHERE maintenanceJobsMessages.maintenanceJobs_id = maintenanceJobs.maintenanceJobs_id AND maintenanceJobsMessages.maintenanceJobsMessages_deleted = 0) AS messageCount"]);
 $PAGEDATA['pagination'] = ["page" => $page, "total" => $DBLIB->totalPages];
 
-// The assets of the jobs on this page, so each row can name what it is about
+// The assets of the jobs on this page, so each row can name what it is about and when it's next needed
 $assetIds = [];
 foreach ($PAGEDATA['jobs'] as $job) {
     foreach (explode(",", (string)$job['maintenanceJobs_assets']) as $assetId) {
         if (intval($assetId) > 0) $assetIds[] = intval($assetId);
     }
 }
-$assetsById = [];
-if (count($assetIds) > 0) {
-    $DBLIB->where("assets.assets_id", array_unique($assetIds), "IN");
-    $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
-    $DBLIB->where("assets.assets_deleted", 0);
-    $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-    foreach ($DBLIB->get("assets", null, ["assets.assets_id", "assets.assets_tag", "assets.assetTypes_id", "assetTypes.assetTypes_name"]) as $asset) $assetsById[$asset['assets_id']] = $asset;
-}
-$now = time();
+$assetsById = maintenanceAssetDetails($assetIds);
+$bookings = $PAGEDATA['showCompleted'] ? [] : maintenanceNextBookings($assetIds);
 foreach ($PAGEDATA['jobs'] as &$job) {
     $job['assets'] = [];
     foreach (explode(",", (string)$job['maintenanceJobs_assets']) as $assetId) {
         if (isset($assetsById[intval($assetId)])) $job['assets'][] = $assetsById[intval($assetId)];
     }
-    $job['overdue'] = ($job['maintenanceJobs_timestamp_due'] and strtotime($job['maintenanceJobs_timestamp_due']) < $now and !$PAGEDATA['showCompleted']);
+    $job['assetGroups'] = maintenanceGroupByType($job['assets']);
+    $job['overdue'] = ($job['maintenanceJobs_timestamp_due'] and strtotime($job['maintenanceJobs_timestamp_due']) < time() and !$PAGEDATA['showCompleted']);
+    $job['nextBooking'] = maintenanceSoonestBooking($bookings, array_column($job['assets'], 'assets_id'));
+    if ($job['nextBooking']) $job['nextBooking']['asset'] = $assetsById[$job['nextBooking']['assets_id']];
 }
 unset($job);
 

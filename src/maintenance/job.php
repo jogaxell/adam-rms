@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../common/headSecure.php';
+require_once __DIR__ . '/maintenanceAssets.php';
 
 if (!$AUTH->instancePermissionCheck("MAINTENANCE_JOBS:VIEW")) die($TWIG->render('404.twig', $PAGEDATA));
 
@@ -91,41 +92,64 @@ $PAGEDATA['job']['auditLog'] = $DBLIB->get("auditLog",null, ["auditLog.*", "user
 // Assets
 if ($PAGEDATA['job']['maintenanceJobs_assets'] != null) $PAGEDATA['job']['maintenanceJobs_assets'] = explode(",", $PAGEDATA['job']['maintenanceJobs_assets']);
 else $PAGEDATA['job']['maintenanceJobs_assets'] = [];
-$PAGEDATA['job']['assets'] = [];
-if (count($PAGEDATA['job']['maintenanceJobs_assets']) > 0) {
-    $DBLIB->where("assets.assets_id", array_map('intval', $PAGEDATA['job']['maintenanceJobs_assets']), "IN");
-    $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-    $DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
-    $DBLIB->join("assetCategories", "assetTypes.assetCategories_id=assetCategories.assetCategories_id", "LEFT");
-    $DBLIB->orderBy("assetTypes.assetTypes_id", "ASC");
-    $DBLIB->orderBy("assetCategories.assetCategories_rank", "ASC");
-    $DBLIB->orderBy("assets.assets_tag", "ASC");
-    $DBLIB->where("assets.assets_deleted", 0);
-    $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
-    $assets = $DBLIB->get("assets", null, ["assetTypes.assetTypes_id", "assets.assets_id", "assetTypes.assetTypes_name", "assets.assets_tag", "manufacturers.manufacturers_name", "manufacturers.manufacturers_id", "assetCategories.assetCategories_name", "assetCategories.assetCategories_fontAwesome"]);
-    $PAGEDATA['job']['assets'] = $assets;
+// Assets, with when each is next booked on a project
+$PAGEDATA['job']['assets'] = array_values(maintenanceAssetDetails($PAGEDATA['job']['maintenanceJobs_assets']));
+$bookings = maintenanceNextBookings(array_column($PAGEDATA['job']['assets'], 'assets_id'));
+foreach ($PAGEDATA['job']['assets'] as &$asset) $asset['nextBooking'] = $bookings[$asset['assets_id']] ?? null;
+unset($asset);
+$PAGEDATA['job']['assetGroups'] = maintenanceGroupByType($PAGEDATA['job']['assets']);
+$PAGEDATA['job']['nextBooking'] = maintenanceSoonestBooking($bookings, array_column($PAGEDATA['job']['assets'], 'assets_id'));
+if ($PAGEDATA['job']['nextBooking']) {
+    foreach ($PAGEDATA['job']['assets'] as $asset) {
+        if ($asset['assets_id'] == $PAGEDATA['job']['nextBooking']['assets_id']) $PAGEDATA['job']['nextBooking']['asset'] = $asset;
+    }
+    $PAGEDATA['job']['nextBooking']['assetCount'] = count(array_filter($bookings, fn($b) => $b['start'] == $PAGEDATA['job']['nextBooking']['start'] and $b['projects_id'] == $PAGEDATA['job']['nextBooking']['projects_id']));
 }
 
-// Older timeline entries for adding/removing assets only stored asset ids - show their tags instead
-$assetTags = [];
-$tagsFor = function ($idList) use (&$assetTags, $DBLIB, $AUTH, $bCMS) {
-    $ids = array_filter(array_map('intval', explode(",", $idList)));
-    $missing = array_diff($ids, array_keys($assetTags));
-    if (count($missing) > 0) {
-        $DBLIB->where("assets.assets_id", array_values($missing), "IN");
-        $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
-        foreach ($DBLIB->get("assets", null, ["assets.assets_id", "assets.assets_tag"]) as $row) $assetTags[$row['assets_id']] = $bCMS->aTag($row['assets_tag']);
+// The activity log names assets: older entries stored only ids or tags, so add the type name ("A-0002 Par Can")
+$assetNames = []; // id => "tag name"
+$assetNamesByTag = []; // tag => "tag name"
+$nameAssets = function (array $where) use (&$assetNames, &$assetNamesByTag, $DBLIB, $AUTH, $bCMS) {
+    $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
+    foreach ($where as $column => $values) $DBLIB->where($column, $values, "IN");
+    $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
+    foreach ($DBLIB->get("assets", null, ["assets.assets_id", "assets.assets_tag", "assetTypes.assetTypes_name"]) as $row) {
+        $label = $bCMS->aTag($row['assets_tag']) . ($row['assetTypes_name'] ? " " . $row['assetTypes_name'] : "");
+        $assetNames[$row['assets_id']] = $label;
+        $assetNamesByTag[$row['assets_tag']] = $label;
     }
-    return implode(", ", array_map(fn($id) => $assetTags[$id] ?? ("#" . $id), $ids));
 };
+$assetEvents = [];
+$idsWanted = [];
+$tagsWanted = [];
+foreach ($PAGEDATA['job']['auditLog'] as $key => $event) {
+    if (!in_array($event['auditLog_actionType'], ["ADD-ASSETS", "REMOVE-ASSET"])) continue;
+    $text = (string)$event['auditLog_actionData'];
+    if (preg_match('/^[0-9,]+$/', $text)) {
+        $assetEvents[$key] = ["ids" => array_filter(array_map('intval', explode(",", $text)))];
+        $idsWanted = array_merge($idsWanted, $assetEvents[$key]['ids']);
+    } elseif (preg_match('/^(Added|Removed) (.+)$/', $text, $match)) {
+        $assetEvents[$key] = ["verb" => $match[1], "tags" => explode(", ", $match[2])];
+        $tagsWanted = array_merge($tagsWanted, $assetEvents[$key]['tags']);
+    }
+}
+if (count($idsWanted) > 0) $nameAssets(["assets.assets_id" => array_values(array_unique($idsWanted))]);
+if (count($tagsWanted) > 0) $nameAssets(["assets.assets_tag" => array_values(array_unique($tagsWanted))]);
+foreach ($assetEvents as $key => $parsed) {
+    $event = &$PAGEDATA['job']['auditLog'][$key];
+    if (isset($parsed['ids'])) {
+        $labels = array_map(fn($id) => $assetNames[$id] ?? ("asset #" . $id), $parsed['ids']);
+        $event['auditLog_actionData'] = ($event['auditLog_actionType'] == "ADD-ASSETS" ? "Assets on the job: " : "Removed ") . implode(", ", $labels);
+    } else {
+        // Entries that already carry names ("A-0002 (Par Can)") don't match a bare tag and are left as they are
+        $event['auditLog_actionData'] = $parsed['verb'] . " " . implode(", ", array_map(fn($tag) => $assetNamesByTag[$tag] ?? $tag, $parsed['tags']));
+    }
+    unset($event);
+}
 foreach ($PAGEDATA['job']['auditLog'] as &$event) {
     if ($event['auditLog_actionType'] == "CHANGE-PRIORITY" and preg_match('/^Change priority to ([0-9]+)$/', (string)$event['auditLog_actionData'], $match)) {
         $event['auditLog_actionData'] = "Set the priority to " . ($GLOBALS['MAINTENANCEJOBPRIORITIES'][intval($match[1])]['text'] ?? $match[1]);
-        continue;
     }
-    if (!preg_match('/^[0-9,]+$/', (string)$event['auditLog_actionData'])) continue;
-    if ($event['auditLog_actionType'] == "ADD-ASSETS") $event['auditLog_actionData'] = "Assets on the job: " . $tagsFor($event['auditLog_actionData']);
-    elseif ($event['auditLog_actionType'] == "REMOVE-ASSET") $event['auditLog_actionData'] = "Removed " . $tagsFor($event['auditLog_actionData']);
 }
 unset($event);
 

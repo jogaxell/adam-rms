@@ -57,6 +57,16 @@ $TWIG->addFunction(new \Twig\TwigFunction('toggleGet', function ($key, $state = 
     unset($query['page']);
     return http_build_query($query);
 }));
+// The current query string with keys set to values (null removes a key), back to the first page; leaves $_GET alone
+$TWIG->addFunction(new \Twig\TwigFunction('setGet', function ($values) {
+    $query = $_GET;
+    foreach ($values as $key => $value) {
+        if ($value === null) unset($query[$key]);
+        else $query[$key] = $value;
+    }
+    unset($query['page']);
+    return http_build_query($query);
+}));
 $TWIG->addFilter(new \Twig\TwigFilter('randomString', function ($characters) {
     global $bCMS;
     return $bCMS->randomString($characters);
