@@ -702,7 +702,7 @@
                                 <div class="d-flex flex-wrap align-items-center mb-3" style="gap: .5rem;">
                                     <h5 class="mb-0 mr-auto">Maintenance of {{ thisAsset.assets_tag|aTag }} <span class="text-muted font-weight-normal">{{ asset.assetTypes_name }}</span></h5>
                                     <button type="button" class="btn btn-primary btn-sm" data-toggle="collapse" data-target="#assetNewJob" aria-expanded="false" aria-controls="assetNewJob"><i class="fas fa-plus mr-1"></i>Report a fault</button>
-                                    <a href="{{ CONFIG.ROOTURL }}/maintenance/?q={{ thisAsset.assets_tag|url_encode }}&amp;completed" class="btn btn-default btn-sm" title="Its jobs in the maintenance list"><i class="fas fa-tools mr-1"></i>In job list</a>
+                                    <a href="{{ CONFIG.ROOTURL }}/maintenance/?asset={{ thisAsset.assets_id }}&amp;all" class="btn btn-default btn-sm" title="This asset's open and closed jobs in the maintenance list"><i class="fas fa-tools mr-1"></i>In job list</a>
                                 </div>
                                 <div class="collapse" id="assetNewJob">
                                     <div class="card card-outline card-primary">

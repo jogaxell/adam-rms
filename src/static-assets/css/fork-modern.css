@@ -32,6 +32,11 @@
 }
 .card-tools .btn-tool:hover { background-color: rgba(0, 0, 0, .05); }
 .dark-mode .card-tools .btn-tool:hover { background-color: rgba(255, 255, 255, .08); }
+/* Clickable list items: Bootstrap gives them dark grey text and a near-white hover, which AdminLTE's dark mode doesn't undo */
+.dark-mode .list-group-item-action { color: #f8f9fa; }
+.dark-mode .list-group-item-action:hover,
+.dark-mode .list-group-item-action:focus { color: #fff; background-color: #3f474e; }
+.dark-mode .list-group-item-action:active { color: #fff; background-color: #4b545c; }
 
 /* Tables: quiet small-caps headers, comfortable rows, a hover to follow the line */
 .table thead th {
