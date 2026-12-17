@@ -19,6 +19,8 @@
         .jobDetails .switchHelp { font-size: .8rem; opacity: .7; margin: -.1rem 0 .6rem 2.25rem; }
         .jobAssetRow td { vertical-align: middle; }
         .jobAssetInfo { font-size: .8rem; opacity: .8; }
+        .jobAssetResolved > td:not(:last-child) { opacity: .55; }
+        .jobAssetResolved b { text-decoration: line-through; }
         .jobAssetInfo:empty { display: none; }
         .jobAbout { font-size: .95rem; }
         .jobFault { white-space: normal; font-size: 1rem; }
@@ -42,6 +44,7 @@
 {% set canFlag = "MAINTENANCE_JOBS:EDIT:ASSET_FLAGS"|instancePermissions and job.maintenanceJobsStatuses_id != 2 %}
 {% set canBlock = "MAINTENANCE_JOBS:EDIT:ASSET_BLOCKS"|instancePermissions and job.maintenanceJobsStatuses_id != 2 %}
 {% set canViewUsers = "BUSINESS:USERS:VIEW:INDIVIDUAL_USER"|instancePermissions %}
+{% set canResolve = "MAINTENANCE_JOBS:EDIT:STATUS"|instancePermissions and not isClosed %}
 
 {# Header: what the job is and where it stands, with the actions people use most #}
 <div class="card">
@@ -68,8 +71,8 @@
                     <span class="badge badge-light jobStatusBadge" title="Status">{{ job.status ? job.status.maintenanceJobsStatuses_name : 'Awaiting sorting' }}</span>
                     <span class="badge badge-{{ priority ? priority.class : 'secondary' }}" id="jobPriorityBadge" title="Priority" {% if not priority %}style="display:none"{% endif %}>{{ priority ? priority.text }}</span>
                     <span class="badge badge-danger" id="jobOverdueBadge" {% if not job.overdue %}style="display:none"{% endif %}><i class="fas fa-exclamation-circle mr-1"></i>Overdue</span>
-                    <span class="badge badge-danger" id="jobBlockBadge" title="The assets can't be added to projects" {% if job.maintenanceJobs_blockAssets != 1 %}style="display:none"{% endif %}><i class="fas fa-ban mr-1"></i>Assets blocked</span>
-                    <span class="badge badge-warning" id="jobFlagBadge" title="The assets show a warning" {% if job.maintenanceJobs_flagAssets != 1 %}style="display:none"{% endif %}><i class="fas fa-flag mr-1"></i>Assets flagged</span>
+                    <span class="badge badge-danger" id="jobBlockBadge" title="The assets can't be added to projects{{ job.resolvedCount > 0 ? ' - except the ones marked fixed' }}" {% if job.maintenanceJobs_blockAssets != 1 %}style="display:none"{% endif %}><i class="fas fa-ban mr-1"></i>{{ job.resolvedCount > 0 ? 'Unfixed assets' : 'Assets' }} blocked</span>
+                    <span class="badge badge-warning" id="jobFlagBadge" title="The assets show a warning{{ job.resolvedCount > 0 ? ' - except the ones marked fixed' }}" {% if job.maintenanceJobs_flagAssets != 1 %}style="display:none"{% endif %}><i class="fas fa-flag mr-1"></i>{{ job.resolvedCount > 0 ? 'Unfixed assets' : 'Assets' }} flagged</span>
                 </div>
             </div>
             <div class="d-flex flex-wrap jobHeaderActions mt-2">
@@ -141,35 +144,57 @@
 
         <div class="card">
             <div class="card-header">
-                <h3 class="card-title">Assets <span class="badge badge-secondary ml-1" id="assetCount">{{ job.assets|length }}</span></h3>
+                <h3 class="card-title">Assets <span class="badge badge-secondary ml-1" id="assetCount">{{ job.assets|length }}</span>
+                    {% if job.resolvedCount > 0 %}<span class="badge badge-success ml-1" title="Fixed assets are no longer flagged or blocked by this job"><i class="fas fa-check mr-1"></i>{{ job.resolvedCount }} of {{ job.assets|length }} fixed</span>{% endif %}
+                </h3>
+                {% if canResolve and job.assets|length - job.resolvedCount > 1 %}
+                    <div class="card-tools jobResolveBar">
+                        <button type="button" class="btn btn-success btn-sm" id="resolveSelected" style="display:none"><i class="fas fa-check mr-1"></i>Mark <span id="resolveSelectedCount">0</span> fixed</button>
+                    </div>
+                {% endif %}
             </div>
+            {% if canResolve and job.assets|length > 1 and job.resolvedCount == 0 %}
+                <div class="px-3 pt-2 small text-muted">Fixed some of them already? Mark those fixed: they're no longer flagged or blocked, while the job stays open for the rest.</div>
+            {% endif %}
             <div class="card-body p-0">
                 <table class="table table-sm table-hover mb-0">
                     <tbody id="jobAssetList">
                     {% for asset in job.assets %}
-                        <tr class="jobAssetRow" data-assetid="{{ asset.assets_id }}">
+                        <tr class="jobAssetRow{{ asset.resolved ? ' jobAssetResolved' }}" data-assetid="{{ asset.assets_id }}">
+                            {% if canResolve and job.assets|length > 1 %}
+                                <td style="width: 2rem;" class="text-center">{% if not asset.resolved %}<input type="checkbox" class="resolveCheck" value="{{ asset.assets_id }}" aria-label="Select {{ asset.assets_tag|aTag }}">{% endif %}</td>
+                            {% endif %}
                             <td style="width: 2rem;" class="text-center text-muted">{% if asset.assetCategories_fontAwesome %}<i class="{{ asset.assetCategories_fontAwesome }}" title="{{ asset.assetCategories_name }}"></i>{% endif %}</td>
                             <td class="text-nowrap"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&asset={{ asset.assets_id }}"><b>{{ asset.assets_tag|aTag }}</b></a></td>
                             <td>
                                 {{ asset.assetTypes_name }}{% if asset.manufacturers_name and asset.manufacturers_id != 1 %} <span class="text-muted">&middot; {{ asset.manufacturers_name }}</span>{% endif %}
+                                {% if asset.resolved %}<span class="badge badge-success ml-1"><i class="fas fa-check mr-1"></i>Fixed</span>{% endif %}
                                 <div class="jobAssetInfo">
                                     {% if asset.storage_name %}<span class="mr-2" title="Storage location"><i class="fas fa-warehouse mr-1"></i>{{ asset.storage_name }}</span>{% endif %}
                                     {% if asset.nextBooking %}
                                         {% set b = asset.nextBooking %}
-                                        <span class="{{ not isClosed and (b.out or b.days <= 7) ? 'text-danger' }}" title="Next project booking"><i class="far fa-calendar-alt mr-1"></i>{{ b.out ? 'Out on' : 'Booked for' }}
-                                            {% if b.projects_id %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ b.projects_id }}" class="{{ not isClosed and (b.out or b.days <= 7) ? 'text-danger' }}">{{ b.projects_name }}</a>{% else %}a project{% endif %}
+                                        {% set bookingUrgent = not isClosed and not asset.resolved and (b.out or b.days <= 7) %}
+                                        <span class="{{ bookingUrgent ? 'text-danger' }}" title="Next project booking"><i class="far fa-calendar-alt mr-1"></i>{{ b.out ? 'Out on' : 'Booked for' }}
+                                            {% if b.projects_id %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ b.projects_id }}" class="{{ bookingUrgent ? 'text-danger' }}">{{ b.projects_name }}</a>{% else %}a project{% endif %}
                                             from {{ b.start|date("D j M") }}</span>
                                     {% endif %}
                                 </div>
                             </td>
-                            <td class="text-right" style="width: 3rem;">
+                            <td class="text-right text-nowrap" style="width: 3rem;">
+                                {% if canResolve %}
+                                    {% if asset.resolved %}
+                                        <button type="button" class="btn btn-link btn-sm resolveAsset" data-assetid="{{ asset.assets_id }}" data-resolved="0" title="Not fixed after all: flag or block it with the job again">Undo</button>
+                                    {% else %}
+                                        <button type="button" class="btn btn-outline-success btn-sm resolveAsset" data-assetid="{{ asset.assets_id }}" data-resolved="1" title="This one is fixed: stop flagging or blocking it"><i class="fas fa-check mr-1"></i>Fixed</button>
+                                    {% endif %}
+                                {% endif %}
                                 {% if "MAINTENANCE_JOBS:EDIT"|instancePermissions %}
                                     <button type="button" class="btn btn-outline-secondary btn-sm removeAsset" data-assetid="{{ asset.assets_id }}" data-tag="{{ asset.assets_tag|aTag }}" title="Remove from this job"><i class="fas fa-times"></i></button>
                                 {% endif %}
                             </td>
                         </tr>
                     {% endfor %}
-                    <tr id="noAssets" {% if job.assets|length > 0 %}style="display:none"{% endif %}><td colspan="4" class="listEmpty"><i class="fas fa-box-open fa-2x"></i>No assets on this job.</td></tr>
+                    <tr id="noAssets" {% if job.assets|length > 0 %}style="display:none"{% endif %}><td colspan="6" class="listEmpty"><i class="fas fa-box-open fa-2x"></i>No assets on this job.</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -338,7 +363,7 @@
                 <ul class="jobActivity" id="jobActivity">
                     {% for event in job.auditLog %}
                         <li class="{{ loop.index > 8 ? 'extra' }}">
-                            <span class="dot {{ event.auditLog_actionType == "INSERT" ? 'bg-primary' : (event.auditLog_actionType == "CHANGE-STATUS" ? 'bg-success' : (event.auditLog_actionType in ["BLOCK-ASSETS"] ? 'bg-warning')) }}"></span>
+                            <span class="dot {{ event.auditLog_actionType == "INSERT" ? 'bg-primary' : (event.auditLog_actionType in ["CHANGE-STATUS", "RESOLVE-ASSETS"] ? 'bg-success' : (event.auditLog_actionType in ["BLOCK-ASSETS"] ? 'bg-warning')) }}"></span>
                             <div class="when">{{ event.auditLog_timestamp|date("D j M Y, H:i") }}</div>
                             <div class="what">
                                 <b>{{ event.users_name1 ~ " " ~ event.users_name2 }}</b>
@@ -636,6 +661,50 @@
         $("#sendMessage").submit(function (e) {
             e.preventDefault();
             sendMessage();
+        });
+        {% endif %}
+
+        {% if canResolve %}
+        // Mark some assets fixed (or not): the job stops flagging/blocking them but stays open for the rest
+        function resolveAssets(ids, resolved) {
+            ajaxcall("maintenance/job/resolveAsset.php", {
+                "maintenanceJobs_id": jobId,
+                "assets_id": ids,
+                "resolved": resolved
+            }, function (data) {
+                {% for status in jobStatuses|filter(s => s.maintenanceJobsStatuses_id == 2) %}
+                if (resolved === 1 && data.response.allResolved) {
+                    bootbox.confirm({
+                        message: "Every asset on this job is fixed. Close the job?",
+                        buttons: {
+                            confirm: {label: '<i class="fas fa-check mr-1"></i>Close job', className: 'btn-success'},
+                            cancel: {label: 'Keep it open', className: 'btn-default'}
+                        },
+                        callback: function (close) {
+                            if (!close) return location.reload();
+                            ajaxcall("maintenance/job/changeJobStatus.php", {"maintenanceJobsStatuses_id": 2, "maintenanceJobs_id": jobId}, function () { location.reload(); });
+                        }
+                    });
+                    return;
+                }
+                {% endfor %}
+                location.reload();
+            });
+        }
+        $("#jobAssetList").on("click", ".resolveAsset", function () {
+            $(this).prop("disabled", true);
+            resolveAssets([$(this).data("assetid")], parseInt($(this).data("resolved"), 10));
+        });
+        $("#jobAssetList").on("change", ".resolveCheck", function () {
+            var count = $(".resolveCheck:checked").length;
+            $("#resolveSelectedCount").text(count);
+            $("#resolveSelected").toggle(count > 0);
+        });
+        $("#resolveSelected").click(function () {
+            var ids = $(".resolveCheck:checked").map(function () { return $(this).val(); }).get();
+            if (ids.length === 0) return;
+            $(this).prop("disabled", true);
+            resolveAssets(ids, 1);
         });
         {% endif %}
 

@@ -86,6 +86,7 @@ function lookupAsset($assetsId) {
         $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
         $DBLIB->where("maintenanceJobs.instances_id", $instanceId);
         $DBLIB->where("(FIND_IN_SET(" . (int)$asset['assets_id'] . ", maintenanceJobs.maintenanceJobs_assets) > 0)");
+        $DBLIB->where("(FIND_IN_SET(" . (int)$asset['assets_id'] . ", IFNULL(maintenanceJobs.maintenanceJobs_assetsResolved, '')) = 0)"); // Already fixed on this asset
         $DBLIB->where("(maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList = 1 OR maintenanceJobs.maintenanceJobsStatuses_id IS NULL)");
         $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
         $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_priority", "ASC");

@@ -101,9 +101,10 @@ function maintenanceJobEmailSummary($jobId): ?array
     $DBLIB->where("maintenanceJobs.maintenanceJobs_id", intval($jobId));
     $DBLIB->where("maintenanceJobs.instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
-    $job = $DBLIB->getOne("maintenanceJobs", ["maintenanceJobs.maintenanceJobs_id", "maintenanceJobs.maintenanceJobs_title", "maintenanceJobs.maintenanceJobs_faultDescription", "maintenanceJobs.maintenanceJobs_assets", "maintenanceJobs.maintenanceJobs_priority", "maintenanceJobs.maintenanceJobs_timestamp_due", "maintenanceJobs.maintenanceJobs_flagAssets", "maintenanceJobs.maintenanceJobs_blockAssets", "maintenanceJobsStatuses.maintenanceJobsStatuses_name"]);
+    $job = $DBLIB->getOne("maintenanceJobs", ["maintenanceJobs.maintenanceJobs_id", "maintenanceJobs.maintenanceJobs_title", "maintenanceJobs.maintenanceJobs_faultDescription", "maintenanceJobs.maintenanceJobs_assets", "maintenanceJobs.maintenanceJobs_assetsResolved", "maintenanceJobs.maintenanceJobs_priority", "maintenanceJobs.maintenanceJobs_timestamp_due", "maintenanceJobs.maintenanceJobs_flagAssets", "maintenanceJobs.maintenanceJobs_blockAssets", "maintenanceJobsStatuses.maintenanceJobsStatuses_name"]);
     if (!$job) return null;
-    $assets = array_map(fn($asset) => trim($bCMS->aTag($asset['assets_tag']) . " " . $asset['assetTypes_name']), maintenanceAssetDetails(explode(",", (string)$job['maintenanceJobs_assets'])));
+    $resolvedIds = array_map('intval', explode(",", (string)$job['maintenanceJobs_assetsResolved']));
+    $assets = array_map(fn($asset) => trim($bCMS->aTag($asset['assets_tag']) . " " . $asset['assetTypes_name']) . (in_array(intval($asset['assets_id']), $resolvedIds) ? " (fixed)" : ""), maintenanceAssetDetails(explode(",", (string)$job['maintenanceJobs_assets'])));
     return [
         "id" => $job['maintenanceJobs_id'],
         "title" => $job['maintenanceJobs_title'],

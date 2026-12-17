@@ -1,10 +1,11 @@
 {# One maintenance job in an asset's Maintenance tab #}
 {% set priority = MAINTENANCEJOBPRIORITIES[job.maintenanceJobs_priority] ?? null %}
-<a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="list-group-item list-group-item-action assetJob{{ job.maintenanceJobs_blockAssets == 1 ? ' assetJobBlocked' : (job.maintenanceJobs_flagAssets == 1 ? ' assetJobFlagged') }}">
+<a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="list-group-item list-group-item-action assetJob{{ job.resolvedHere ? '' : (job.maintenanceJobs_blockAssets == 1 ? ' assetJobBlocked' : (job.maintenanceJobs_flagAssets == 1 ? ' assetJobFlagged')) }}">
     <div class="d-flex flex-wrap align-items-baseline" style="gap: .35rem;">
         <span class="font-weight-bold mr-auto"><span class="text-muted">#{{ job.maintenanceJobs_id }}</span> {{ job.maintenanceJobs_title }}</span>
-        {% if job.maintenanceJobs_blockAssets == 1 %}<span class="badge badge-danger"><i class="fas fa-ban mr-1"></i>Blocked</span>{% endif %}
-        {% if job.maintenanceJobs_flagAssets == 1 %}<span class="badge badge-warning"><i class="fas fa-flag mr-1"></i>Flagged</span>{% endif %}
+        {% if job.maintenanceJobs_blockAssets == 1 and not job.resolvedHere %}<span class="badge badge-danger"><i class="fas fa-ban mr-1"></i>Blocked</span>{% endif %}
+        {% if job.maintenanceJobs_flagAssets == 1 and not job.resolvedHere %}<span class="badge badge-warning"><i class="fas fa-flag mr-1"></i>Flagged</span>{% endif %}
+        {% if job.resolvedHere %}<span class="badge badge-success" title="Marked fixed on this asset; the job is still {{ job.maintenanceJobsStatuses_name ?: 'open' }} for others"><i class="fas fa-check mr-1"></i>Fixed on this asset</span>{% endif %}
         <span class="badge badge-light assetJobStatus">{{ job.maintenanceJobsStatuses_name ?: 'Awaiting sorting' }}</span>
         {% if priority %}<span class="badge badge-{{ priority.class }}">{{ priority.text }}</span>{% endif %}
     </div>

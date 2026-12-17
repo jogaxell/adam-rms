@@ -6,7 +6,7 @@ if (!$AUTH->instancePermissionCheck("MAINTENANCE_JOBS:EDIT") or !isset($_POST['m
 $DBLIB->where("maintenanceJobs.instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
 $DBLIB->where("maintenanceJobs_id", $_POST['maintenanceJobs_id']);
-$job = $DBLIB->getOne("maintenanceJobs", ["maintenanceJobs_assets", "maintenanceJobs_id"]);
+$job = $DBLIB->getOne("maintenanceJobs", ["maintenanceJobs_assets", "maintenanceJobs_assetsResolved", "maintenanceJobs_id"]);
 if (!$job) die("404");
 
 if ($job["maintenanceJobs_assets"] != "") {
@@ -16,7 +16,8 @@ if ($job["maintenanceJobs_assets"] != "") {
 } else finish(true); //The array was already empty so might as well give up
 
 $DBLIB->where("maintenanceJobs_id", $job['maintenanceJobs_id']);
-$update = $DBLIB->update("maintenanceJobs", ["maintenanceJobs_assets" => $job["maintenanceJobs_assets"]]);
+$stillResolved = array_diff(array_filter(explode(",", (string)$job["maintenanceJobs_assetsResolved"])), [$_POST['assets_id']]); // A removed asset isn't "fixed on this job" either
+$update = $DBLIB->update("maintenanceJobs", ["maintenanceJobs_assets" => $job["maintenanceJobs_assets"], "maintenanceJobs_assetsResolved" => (count($stillResolved) > 0 ? implode(",", $stillResolved) : null)]);
 if (!$update) finish(false);
 
 $DBLIB->where("assets.assets_id", $_POST['assets_id']);

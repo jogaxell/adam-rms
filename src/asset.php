@@ -100,7 +100,9 @@ if (count($PAGEDATA['assets']) == 1) {
     $PAGEDATA['assets'][0]['openJobs'] = [];
     $PAGEDATA['assets'][0]['closedJobs'] = [];
     foreach ($PAGEDATA['assets'][0]['jobs'] as $job) {
-        $job['open'] = ($job['maintenanceJobsStatuses_id'] === null or $job['maintenanceJobsStatuses_showJobInMainList'] == 1);
+        // A job still open for other assets, but fixed on this one, is history here
+        $job['resolvedHere'] = in_array(intval($PAGEDATA['assets'][0]['assets_id']), array_map('intval', explode(",", (string)$job['maintenanceJobs_assetsResolved'])));
+        $job['open'] = (($job['maintenanceJobsStatuses_id'] === null or $job['maintenanceJobsStatuses_showJobInMainList'] == 1) and !$job['resolvedHere']);
         $job['overdue'] = ($job['open'] and $job['maintenanceJobs_timestamp_due'] and strtotime($job['maintenanceJobs_timestamp_due']) < time());
         if ($job['open']) $PAGEDATA['assets'][0]['openJobs'][] = $job;
         else $PAGEDATA['assets'][0]['closedJobs'][] = $job;

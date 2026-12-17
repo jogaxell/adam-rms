@@ -75,6 +75,7 @@
                                 <span class="text-muted">{{ group.tags|length > 1 ? group.tags|length ~ '× ' }}{{ group.tags|slice(0, 4)|join(', ') }}{{ group.tags|length > 4 ? ' …' }}</span>{{ not loop.last ? '<span class="mx-1">&middot;</span>' }}
                             {% endfor %}
                             {% if job.assetGroups|length > 3 %} <span class="text-muted">+{{ job.assetGroups|length - 3 }} more types</span>{% endif %}
+                            {% if job.resolvedCount > 0 %}<span class="badge badge-success ml-1" title="Fixed assets are no longer flagged or blocked by this job"><i class="fas fa-check mr-1"></i>{{ job.resolvedCount }} of {{ job.assets|length }} fixed</span>{% endif %}
                             </div>
                         {% endif %}
                         {% if job.nextBooking %}

@@ -93,17 +93,27 @@ $PAGEDATA['job']['auditLog'] = $DBLIB->get("auditLog",null, ["auditLog.*", "user
 if ($PAGEDATA['job']['maintenanceJobs_assets'] != null) $PAGEDATA['job']['maintenanceJobs_assets'] = explode(",", $PAGEDATA['job']['maintenanceJobs_assets']);
 else $PAGEDATA['job']['maintenanceJobs_assets'] = [];
 // Assets, with when each is next booked on a project
+// Assets, which of them are fixed already, and when each is next booked on a project
 $PAGEDATA['job']['assets'] = array_values(maintenanceAssetDetails($PAGEDATA['job']['maintenanceJobs_assets']));
+$resolvedIds = array_filter(array_map('intval', explode(",", (string)$PAGEDATA['job']['maintenanceJobs_assetsResolved'])));
 $bookings = maintenanceNextBookings(array_column($PAGEDATA['job']['assets'], 'assets_id'));
-foreach ($PAGEDATA['job']['assets'] as &$asset) $asset['nextBooking'] = $bookings[$asset['assets_id']] ?? null;
+$unresolvedIds = [];
+foreach ($PAGEDATA['job']['assets'] as &$asset) {
+    $asset['resolved'] = in_array(intval($asset['assets_id']), $resolvedIds);
+    $asset['nextBooking'] = $bookings[$asset['assets_id']] ?? null;
+    if (!$asset['resolved']) $unresolvedIds[] = $asset['assets_id'];
+}
 unset($asset);
+usort($PAGEDATA['job']['assets'], fn($a, $b) => $a['resolved'] <=> $b['resolved']); // Still to fix first, keeping their order
+$PAGEDATA['job']['resolvedCount'] = count($PAGEDATA['job']['assets']) - count($unresolvedIds);
 $PAGEDATA['job']['assetGroups'] = maintenanceGroupByType($PAGEDATA['job']['assets']);
-$PAGEDATA['job']['nextBooking'] = maintenanceSoonestBooking($bookings, array_column($PAGEDATA['job']['assets'], 'assets_id'));
+// Fixed assets can go out, so only the others' bookings are a concern
+$PAGEDATA['job']['nextBooking'] = maintenanceSoonestBooking($bookings, $unresolvedIds);
 if ($PAGEDATA['job']['nextBooking']) {
     foreach ($PAGEDATA['job']['assets'] as $asset) {
         if ($asset['assets_id'] == $PAGEDATA['job']['nextBooking']['assets_id']) $PAGEDATA['job']['nextBooking']['asset'] = $asset;
     }
-    $PAGEDATA['job']['nextBooking']['assetCount'] = count(array_filter($bookings, fn($b) => $b['start'] == $PAGEDATA['job']['nextBooking']['start'] and $b['projects_id'] == $PAGEDATA['job']['nextBooking']['projects_id']));
+    $PAGEDATA['job']['nextBooking']['assetCount'] = count(array_filter($unresolvedIds, fn($id) => isset($bookings[$id]) and $bookings[$id]['start'] == $PAGEDATA['job']['nextBooking']['start'] and $bookings[$id]['projects_id'] == $PAGEDATA['job']['nextBooking']['projects_id']));
 }
 
 // The activity log names assets: older entries stored only ids or tags, so add the type name ("A-0002 Par Can")

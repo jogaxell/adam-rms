@@ -94,8 +94,11 @@ foreach ($PAGEDATA['jobs'] as &$job) {
         if (isset($assetsById[intval($assetId)])) $job['assets'][] = $assetsById[intval($assetId)];
     }
     $job['assetGroups'] = maintenanceGroupByType($job['assets']);
+    $resolvedIds = array_filter(array_map('intval', explode(",", (string)$job['maintenanceJobs_assetsResolved'])));
+    $unresolvedIds = array_values(array_diff(array_map('intval', array_column($job['assets'], 'assets_id')), $resolvedIds));
+    $job['resolvedCount'] = count($job['assets']) - count($unresolvedIds);
     $job['overdue'] = ($job['isOpen'] and $job['maintenanceJobs_timestamp_due'] and strtotime($job['maintenanceJobs_timestamp_due']) < time());
-    $job['nextBooking'] = $job['isOpen'] ? maintenanceSoonestBooking($bookings, array_column($job['assets'], 'assets_id')) : null;
+    $job['nextBooking'] = $job['isOpen'] ? maintenanceSoonestBooking($bookings, $unresolvedIds) : null;
     if ($job['nextBooking']) $job['nextBooking']['asset'] = $assetsById[$job['nextBooking']['assets_id']];
 }
 unset($job);

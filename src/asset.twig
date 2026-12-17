@@ -764,7 +764,7 @@
                                 {% endif %}
 
                                 {% if thisAsset.closedJobs|length > 0 %}
-                                    <a href="#assetClosedJobs" data-toggle="collapse" class="small text-uppercase text-muted font-weight-bold"><i class="fas fa-history mr-1"></i>History: {{ thisAsset.closedJobs|length }} closed job{{ thisAsset.closedJobs|length != 1 ? 's' }} <i class="fas fa-chevron-down ml-1"></i></a>
+                                    <a href="#assetClosedJobs" data-toggle="collapse" class="small text-uppercase text-muted font-weight-bold"><i class="fas fa-history mr-1"></i>History: {{ thisAsset.closedJobs|length }} {{ thisAsset.closedJobs|filter(j => j.resolvedHere)|length > 0 ? 'closed or fixed' : 'closed' }} job{{ thisAsset.closedJobs|length != 1 ? 's' }} <i class="fas fa-chevron-down ml-1"></i></a>
                                     <div class="collapse mt-2" id="assetClosedJobs">
                                         <div class="list-group">
                                             {% for job in thisAsset.closedJobs %}{% include 'maintenance/assetJobRow.twig' with {job: job} %}{% endfor %}
