@@ -102,9 +102,11 @@ function quantityFreeAssets($assetTypesId, $project, $limit = null, $preferStora
  * @param projectFinanceCacher $financeCacher
  * @param int|null $linkedTo The assignment these come with (a type linked to a booked asset), or null
  * @param float|null $discount Discount in %, or null for the project's default
- * @return array ["assigned" => how many were booked, "rearranged" => [[projects_id, projects_name], ...], "error" => null or a message]
+ * @param int $depth How deep in a chain of type links this booking is - see quantityBookTypeLinks()
+ * @return array ["assigned" => how many were booked, "rearranged" => [[projects_id, projects_name], ...], "error" => null or a message,
+ *                "linked" => the types booked with them, see quantityBookTypeLinks()]
  */
-function quantityBookType($assetType, $project, $quantity, $priceMaths, $financeCacher, $linkedTo = null, $discount = null)
+function quantityBookType($assetType, $project, $quantity, $priceMaths, $financeCacher, $linkedTo = null, $discount = null, $depth = 0)
 {
     global $DBLIB, $AUTH, $bCMS;
     if ($discount === null) $discount = $project['projects_defaultDiscount'];
@@ -162,7 +164,76 @@ function quantityBookType($assetType, $project, $quantity, $priceMaths, $finance
         if ($discount > 0) $financeCacher->adjust('projectsFinanceCache_equiptmentDiscounts', $price->subtract($price->multiply(1 - ($discount / 100))));
         $bCMS->auditLog("ASSIGN-ASSET", "assetsAssignments", $assignmentId, $AUTH->data['users_userid'], null, $project['projects_id']);
     }
-    return ["assigned" => count($inserted), "rearranged" => $rearranged, "error" => null];
+    $linked = quantityBookTypeLinks($assetType['assetTypes_id'], array_keys($inserted), $project, $priceMaths, $financeCacher, $depth);
+    return ["assigned" => count($inserted), "rearranged" => $rearranged, "error" => null, "linked" => $linked];
+}
+
+/**
+ * The by-quantity types a by-quantity type comes with ("every Generic Display comes with 1x Generic Power Brick"),
+ * in the current business, with what quantityBookType() needs of the linked type.
+ * @param int $assetTypesId
+ * @return array
+ */
+function quantityTypeLinkedTypes($assetTypesId)
+{
+    global $DBLIB, $AUTH;
+    $DBLIB->where("assetTypesLinkedTypes.assetTypes_id", $assetTypesId);
+    $DBLIB->where("assetTypesLinkedTypes.instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->where("assetTypesLinkedTypes.assetTypesLinkedTypes_deleted", 0);
+    $DBLIB->where("assetTypes.assetTypes_quantityBooking", 1);
+    $DBLIB->where("assetTypes.assetTypes_deleted", 0);
+    $DBLIB->join("assetTypes", "assetTypesLinkedTypes.linkedAssetTypes_id=assetTypes.assetTypes_id", "INNER");
+    $DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
+    return $DBLIB->get("assetTypesLinkedTypes", null, ["assetTypesLinkedTypes.assetTypesLinkedTypes_id", "assetTypesLinkedTypes.assetTypesLinkedTypes_quantity", "assetTypes.assetTypes_id", "assetTypes.assetTypes_name", "assetTypes.assetTypes_dayRate", "assetTypes.assetTypes_weekRate", "assetTypes.assetTypes_mass", "assetTypes.assetTypes_value"]);
+}
+
+const QUANTITY_LINK_MAX_DEPTH = 5; // Type links can chain (display → power brick → cable), but not loop forever
+
+/**
+ * Books, for each new booking of a by-quantity type, the types that type comes with, linked to that booking.
+ * Does nothing if the type isn't booked by quantity or has no links.
+ * @param int $assetTypesId The type just booked
+ * @param array $assignmentIds Its new assetsAssignments_ids
+ * @param array $project
+ * @param array $priceMaths
+ * @param projectFinanceCacher $financeCacher
+ * @param int $depth
+ * @return array [["assetTypes_id", "assetTypes_name", "wanted", "assigned"], ...] - every type booked along, chains included
+ */
+function quantityBookTypeLinks($assetTypesId, $assignmentIds, $project, $priceMaths, $financeCacher, $depth = 0)
+{
+    global $AUTH;
+    if ($depth >= QUANTITY_LINK_MAX_DEPTH or count($assignmentIds) < 1) return [];
+    $linkedTypes = quantityTypeLinkedTypes($assetTypesId);
+    $summary = [];
+    foreach ($assignmentIds as $assignmentId) {
+        foreach ($linkedTypes as $linkedType) {
+            $wanted = (int)$linkedType['assetTypesLinkedTypes_quantity'];
+            $booked = quantityBookType($linkedType, $project, $wanted, $priceMaths, $financeCacher, $assignmentId, $AUTH->data['instance']['instances_config_linkedDefaultDiscount'], $depth + 1);
+            $summary = quantityMergeLinked($summary, [["assetTypes_id" => $linkedType['assetTypes_id'], "assetTypes_name" => $linkedType['assetTypes_name'], "wanted" => $wanted, "assigned" => $booked['assigned']]]);
+            $summary = quantityMergeLinked($summary, $booked['linked'] ?? []);
+        }
+    }
+    return $summary;
+}
+
+/**
+ * Adds up two lists of types booked along (quantityBookTypeLinks), by type.
+ */
+function quantityMergeLinked($summary, $more)
+{
+    foreach ($more as $item) {
+        $key = null;
+        foreach ($summary as $index => $existing) {
+            if ($existing['assetTypes_id'] == $item['assetTypes_id']) $key = $index;
+        }
+        if ($key === null) $summary[] = $item;
+        else {
+            $summary[$key]['wanted'] += $item['wanted'];
+            $summary[$key]['assigned'] += $item['assigned'];
+        }
+    }
+    return array_values($summary);
 }
 
 /**

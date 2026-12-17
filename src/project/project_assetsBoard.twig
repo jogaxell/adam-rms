@@ -66,7 +66,7 @@
     .barcode-dispatch-log-success i { color: #28a745; }
     .barcode-dispatch-log-warning i { color: #e0a800; }
     .barcode-dispatch-log-danger { color: #dc3545; }
-    .barcode-dispatch-log-info i { color: #17a2b8; }
+    .barcode-dispatch-log-info i, .barcode-dispatch-log-linked i { color: #17a2b8; }
     #barcodeDispatchModal .barcode-dispatch-hint {
         line-height: 1.25;
     }
@@ -583,7 +583,7 @@
         }
     }
     function barcodeDispatchLog(kind, title, detail) {
-        var icons = {success: "fa-check-circle", warning: "fa-exclamation-triangle", danger: "fa-times-circle", info: "fa-map-marker-alt"};
+        var icons = {success: "fa-check-circle", warning: "fa-exclamation-triangle", danger: "fa-times-circle", info: "fa-map-marker-alt", linked: "fa-link"};
         var log = $("#barcodeDispatchResult");
         log.find(".barcode-dispatch-log-empty").remove();
         var line = $("<div>").addClass("barcode-dispatch-log-line barcode-dispatch-log-" + kind)
@@ -707,6 +707,13 @@
                         done();
                         return;
                     }
+                    // What came with it (linked types booked by quantity) is still to be scanned
+                    ((assignResult.response && assignResult.response.linked) || []).forEach(function (item) {
+                        if (item.assigned > 0) barcodeDispatchLog("linked", "+" + item.assigned + "× " + item.assetTypes_name, "to pick");
+                    });
+                    ((assignResult.response && assignResult.response.failed) || []).forEach(function (item) {
+                        if (item.assets_id === null) barcodeDispatchLog("warning", item.assets_tag + " " + item.assetTypes_name, item.reason);
+                    });
                     // The new asset has no card on the board yet - reload once the user has finished scanning
                     barcodeDispatchBoardStale = true;
                     $("#barcodeDispatchStale").show();

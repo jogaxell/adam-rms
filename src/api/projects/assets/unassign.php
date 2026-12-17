@@ -29,7 +29,7 @@ if (isset($_POST['assetTypes_id']) and isset($_POST['projects_id']) and isset($_
     $DBLIB->where("assetsAssignments.assetsAssignments_bound", 0);
     $DBLIB->orderBy("assetsAssignments.assetsAssignments_id", "DESC");
     $assignments = $DBLIB->get("assetsAssignments", $quantityRequested, ["assetsAssignments_id"]);
-    if ($assignments) $_POST['assetsAssignments'] = array_column($assignments, "assetsAssignments_id");
+    if ($assignments) $_POST['assetsAssignments'] = $quantityAssignmentIds = array_column($assignments, "assetsAssignments_id");
     else finish(false, ["message" => "Every booked asset of this type has already been picked - remove picked assets one by one from the project"]);
 }
 
@@ -92,7 +92,7 @@ foreach ($assignmentsRemove["assignments"] as $assignment) {
         }
     }
 }
-if ($projectFinanceCacher->save()) finish(true, null, ($quantityRequested !== null ? ["removed" => count($assignmentsIDs), "requested" => $quantityRequested] : []));
+if ($projectFinanceCacher->save()) finish(true, null, ($quantityRequested !== null ? ["removed" => count(array_intersect($quantityAssignmentIds, $assignmentsIDs)), "requested" => $quantityRequested] : [])); //Not counting what came with them
 else finish(false, ["message" => "Finance Cacher Save failed"]);
 
 /** @OA\Post(
