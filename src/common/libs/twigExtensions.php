@@ -57,6 +57,12 @@ $TWIG->addFunction(new \Twig\TwigFunction('toggleGet', function ($key, $state = 
     unset($query['page']);
     return http_build_query($query);
 }));
+// A static asset's URL with its file's change time on it, so browsers fetch it again after an update instead of
+// keeping an old cached copy: {{ 'static-assets/css/fork-modern.css'|withFileVersion }}
+$TWIG->addFilter(new \Twig\TwigFilter('withFileVersion', function ($path) {
+    $file = __DIR__ . '/../../' . ltrim($path, '/');
+    return $path . (is_file($file) ? '?v=' . filemtime($file) : '');
+}));
 // The current query string with keys set to values (null removes a key), back to the first page; leaves $_GET alone
 $TWIG->addFunction(new \Twig\TwigFunction('setGet', function ($values) {
     $query = $_GET;

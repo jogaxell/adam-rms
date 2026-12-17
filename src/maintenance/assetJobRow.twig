@@ -6,7 +6,7 @@
         {% if job.maintenanceJobs_blockAssets == 1 and not job.resolvedHere %}<span class="badge badge-danger"><i class="fas fa-ban mr-1"></i>Blocked</span>{% endif %}
         {% if job.maintenanceJobs_flagAssets == 1 and not job.resolvedHere %}<span class="badge badge-warning"><i class="fas fa-flag mr-1"></i>Flagged</span>{% endif %}
         {% if job.resolvedHere %}<span class="badge badge-success" title="Marked fixed on this asset; the job is still {{ job.maintenanceJobsStatuses_name ?: 'open' }} for others"><i class="fas fa-check mr-1"></i>Fixed on this asset</span>{% endif %}
-        <span class="badge badge-light assetJobStatus">{{ job.maintenanceJobsStatuses_name ?: 'Awaiting sorting' }}</span>
+        <span class="badge assetJobStatus">{{ job.maintenanceJobsStatuses_name ?: 'Awaiting sorting' }}</span>
         {% if priority %}<span class="badge badge-{{ priority.class }}">{{ priority.text }}</span>{% endif %}
     </div>
     {% if job.maintenanceJobs_faultDescription|trim|length > 0 %}

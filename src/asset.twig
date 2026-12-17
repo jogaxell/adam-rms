@@ -764,12 +764,38 @@
                                 {% endif %}
 
                                 {% if thisAsset.closedJobs|length > 0 %}
-                                    <a href="#assetClosedJobs" data-toggle="collapse" class="small text-uppercase text-muted font-weight-bold"><i class="fas fa-history mr-1"></i>History: {{ thisAsset.closedJobs|length }} {{ thisAsset.closedJobs|filter(j => j.resolvedHere)|length > 0 ? 'closed or fixed' : 'closed' }} job{{ thisAsset.closedJobs|length != 1 ? 's' }} <i class="fas fa-chevron-down ml-1"></i></a>
-                                    <div class="collapse mt-2" id="assetClosedJobs">
-                                        <div class="list-group">
-                                            {% for job in thisAsset.closedJobs %}{% include 'maintenance/assetJobRow.twig' with {job: job} %}{% endfor %}
-                                        </div>
+                                    {% set historyOpen = thisAsset.openJobs|length == 0 %}
+                                    <a href="#assetClosedJobs" data-toggle="collapse" class="small text-uppercase text-muted font-weight-bold" aria-expanded="{{ historyOpen ? 'true' : 'false' }}"><i class="fas fa-history mr-1"></i>History &middot; {{ thisAsset.closedJobs|length }} job{{ thisAsset.closedJobs|length != 1 ? 's' }} <i class="fas fa-chevron-down ml-1"></i></a>
+                                    <div class="collapse{{ historyOpen ? ' show' }} mt-2" id="assetClosedJobs">
+                                        <table class="table table-sm table-hover mb-0 assetJobHistory">
+                                            <tbody>
+                                            {% for job in thisAsset.closedJobs %}
+                                                <tr class="assetJobHistoryRow{{ loop.index > 10 ? ' olderJob' }}" data-href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}">
+                                                    <td class="text-nowrap text-muted" style="width: 1%;">{{ job.maintenanceJobs_timestamp_added|date("j M Y") }}</td>
+                                                    <td class="assetJobHistoryTitle"><a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" title="{{ job.maintenanceJobs_title }}"><span class="text-muted">#{{ job.maintenanceJobs_id }}</span> {{ job.maintenanceJobs_title }}</a></td>
+                                                    <td class="text-nowrap text-right" style="width: 1%;">
+                                                        {% if job.resolvedHere %}<span class="badge badge-success" title="Marked fixed on this asset; the job is still {{ job.maintenanceJobsStatuses_name ?: 'open' }} for others"><i class="fas fa-check mr-1"></i>Fixed here</span>
+                                                        {% else %}<span class="badge assetJobStatus">{{ job.maintenanceJobsStatuses_name ?: 'Closed' }}</span>{% endif %}
+                                                    </td>
+                                                    <td class="text-nowrap text-muted d-none d-md-table-cell" style="width: 1%;">{% if job.userAssignedUserID %}<i class="fas fa-user mr-1"></i>{{ job.userAssignedUserName1 ~ " " ~ job.userAssignedUserName2 }}{% endif %}</td>
+                                                    <td class="text-nowrap text-muted text-right" style="width: 1%;">{% if job.messageCount > 0 %}<i class="far fa-comment"></i> {{ job.messageCount }}{% endif %}</td>
+                                                </tr>
+                                            {% endfor %}
+                                            </tbody>
+                                        </table>
+                                        {% if thisAsset.closedJobs|length > 10 %}
+                                            <a href="#" class="small d-inline-block mt-1" onclick="$('#assetClosedJobs .olderJob').show(); $(this).remove(); return false;">Show {{ thisAsset.closedJobs|length - 10 }} older</a>
+                                        {% endif %}
                                     </div>
+                                    <script>
+                                        // The whole row opens the job
+                                        $(function () {
+                                            $(".assetJobHistoryRow").on("click", function (event) {
+                                                if ($(event.target).closest("a").length || window.getSelection().toString()) return;
+                                                window.location.href = $(this).data("href");
+                                            });
+                                        });
+                                    </script>
                                 {% endif %}
                                 <style>
                                     .assetJob { padding: .6rem .9rem; }
@@ -777,7 +803,13 @@
                                     .assetJobFlagged { border-left: 4px solid #ffc107; }
                                     .assetJobFault { font-size: .88rem; opacity: .85; margin-top: .15rem; white-space: pre-line; }
                                     .assetJobMeta { font-size: .8rem; opacity: .7; margin-top: .2rem; }
-                                    .assetJobStatus { border: 1px solid rgba(0, 0, 0, .12); font-weight: 500; }
+                                    .assetJobStatus { border: 1px solid rgba(0, 0, 0, .12); font-weight: 500; background: #f8f9fa; color: #343a40; }
+                                    .dark-mode .assetJobStatus { background: #4b545c; color: #f8f9fa; border-color: transparent; }
+                                    .assetJobHistory td { vertical-align: middle; border-top-color: rgba(0, 0, 0, .06); font-size: .88rem; }
+                                    .dark-mode .assetJobHistory td { border-top-color: rgba(255, 255, 255, .08); }
+                                    .assetJobHistoryRow { cursor: pointer; }
+                                    .assetJobHistoryTitle { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                                    .assetJobHistory .olderJob { display: none; }
                                 </style>
                             </div>
                         {% endif %}
