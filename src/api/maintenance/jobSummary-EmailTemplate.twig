@@ -1,0 +1,23 @@
+{# What a maintenance job is about, for its notification emails. DATA.summary from maintenanceJobEmailSummary(); pass showDescription to include the fault #}
+{% if DATA.summary %}
+    {% set summary = DATA.summary %}
+    <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="margin: 14px 0 0 0; background: #f4f5f7; border-radius: 4px;">
+        <tr>
+            <td style="padding: 14px 16px; font-family: sans-serif; font-size: 14px; line-height: 20px; color: #444444;">
+                <div style="font-size: 16px; font-weight: bold; color: #222222; margin-bottom: 4px;">#{{ summary.id }} {{ summary.title }}</div>
+                {% if summary.assets|length > 0 %}
+                    <div><b>Asset{{ summary.assets|length != 1 ? 's' }}:</b> {{ summary.assets|slice(0, 10)|join(', ') }}{{ summary.assets|length > 10 ? ' and ' ~ (summary.assets|length - 10) ~ ' more' }}</div>
+                {% endif %}
+                <div>
+                    <b>Status:</b> {{ summary.status }}
+                    {% if summary.priority %} &middot; <b>Priority:</b> {{ summary.priority }}{% endif %}
+                    {% if summary.due %} &middot; <b>Due:</b> {{ summary.due|date("D j M Y, H:i") }}{% endif %}
+                </div>
+                {% if summary.blocked %}<div style="color: #b02a37;"><b>The assets are blocked</b> from being added to projects.</div>{% elseif summary.flagged %}<div style="color: #997404;"><b>The assets are flagged.</b></div>{% endif %}
+                {% if showDescription is defined and showDescription and summary.description|trim|length > 0 %}
+                    <div style="margin-top: 8px;">{{ summary.description|nl2br }}</div>
+                {% endif %}
+            </td>
+        </tr>
+    </table>
+{% endif %}

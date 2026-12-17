@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../apiHeadSecure.php';
+require_once __DIR__ . '/../../../maintenance/maintenanceAssets.php'; // Job summaries for the notification emails
 
 if (!$AUTH->instancePermissionCheck("MAINTENANCE_JOBS:EDIT:USER_ASSIGNED_TO_JOB") or !isset($_POST['maintenanceJobs_id'])) die("404");
 
@@ -19,7 +20,7 @@ if ($user['users_userid'] == null) {
     $bCMS->auditLog("CHANGE-ASSIGNED", "maintenanceJobs", "Unassign the job", $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
 } else {
     $bCMS->auditLog("CHANGE-ASSIGNED", "maintenanceJobs", "Assigned the job to ". $user['users_name1'] . " " . $user['users_name2'], $AUTH->data['users_userid'],null,null, $_POST['maintenanceJobs_id']);
-    if ($user['users_userid'] != $AUTH->data['users_userid']) notify(15, $user['users_userid'], $AUTH->data['instance']['instances_id'], $AUTH->data['users_name1'] . " " . $AUTH->data['users_name2'] . " assigned you to a Maintenance Job", false, "api/maintenance/job/changeJobAssigned-EmailTemplate.twig", ["users_name1" => $AUTH->data['users_name1'], "users_name2"=> $AUTH->data['users_name2'], "maintenanceJobs_id" => $bCMS->sanitizeString($_POST['maintenanceJobs_id'])]);
+    if ($user['users_userid'] != $AUTH->data['users_userid']) notify(15, $user['users_userid'], $AUTH->data['instance']['instances_id'], $AUTH->data['users_name1'] . " " . $AUTH->data['users_name2'] . " assigned you to a Maintenance Job", false, "api/maintenance/job/changeJobAssigned-EmailTemplate.twig", ["users_name1" => $AUTH->data['users_name1'], "users_name2"=> $AUTH->data['users_name2'], "maintenanceJobs_id" => $bCMS->sanitizeString($_POST['maintenanceJobs_id']), "summary" => maintenanceJobEmailSummary($_POST['maintenanceJobs_id'])]);
 }
 finish(true);
 

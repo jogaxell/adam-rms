@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../apiHeadSecure.php';
+require_once __DIR__ . '/../../../maintenance/maintenanceAssets.php'; // Job summaries for the notification emails
 
 if (!$AUTH->instancePermissionCheck("MAINTENANCE_JOBS:EDIT:ADD_MESSAGE_TO_JOB") or !isset($_POST['maintenanceJobs_id'])) die("404");
 
@@ -45,9 +46,10 @@ if ($job['maintenanceJobs_user_tagged'] != "") {
     $job['tagged'] = $DBLIB->get('users', null, ["users.users_name1", "users.users_name2", "users.users_userid"]);
 }
 if (count($job['tagged']) > 0 and isset($data["maintenanceJobsMessages_text"])) {
+    $summary = maintenanceJobEmailSummary($job['maintenanceJobs_id']);
     foreach ($job['tagged'] as $user) {
         if ($user['users_userid'] == $AUTH->data['users_userid']) continue;
-        notify(13,$user['users_userid'], $AUTH->data['instance']['instances_id'], "New message to job " . $job['maintenanceJobs_title'], false, "api/maintenance/job/messageJob-EmailTemplate.twig", ["users_name1" => $AUTH->data['users_name1'], "users_name2"=> $AUTH->data['users_name2'], "job" => $job, "message" => $data]);
+        notify(13,$user['users_userid'], $AUTH->data['instance']['instances_id'], "New message to job " . $job['maintenanceJobs_title'], false, "api/maintenance/job/messageJob-EmailTemplate.twig", ["users_name1" => $AUTH->data['users_name1'], "users_name2"=> $AUTH->data['users_name2'], "job" => $job, "message" => $data, "summary" => $summary]);
     }
 }
 

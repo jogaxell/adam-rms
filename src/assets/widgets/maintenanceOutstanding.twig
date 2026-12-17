@@ -1,3 +1,4 @@
 {% set THISWIDGETNAME = 'maintenanceOutstanding' %}
 {% set THISWIDGET = WIDGETS.widget(THISWIDGETNAME, {'instanceid': USERDATA.instance.instances_id,'userid':USERDATA.users_userid}) %}
-{% include 'assets/widgets/statTile.twig' with {"name": THISWIDGETNAME, "title": "Maintenance", "value": THISWIDGET.TOTAL, "label": "jobs outstanding", "sub": THISWIDGET.MY > 0 ? THISWIDGET.MY ~ " assigned to you" : null, "icon": "fas fa-tools", "colour": THISWIDGET.TOTAL > 0 ? "danger" : "success", "href": CONFIG.ROOTURL ~ "/maintenance/", "progress": null} %}
+{% set tileSub = [THISWIDGET.OVERDUE > 0 ? THISWIDGET.OVERDUE ~ " overdue" : null, THISWIDGET.MY > 0 ? THISWIDGET.MY ~ " assigned to you" : null]|filter(v => v)|join(" · ") %}
+{% include 'assets/widgets/statTile.twig' with {"name": THISWIDGETNAME, "title": "Maintenance", "value": THISWIDGET.TOTAL, "label": "jobs outstanding", "sub": tileSub ?: null, "icon": "fas fa-tools", "colour": THISWIDGET.OVERDUE > 0 ? "danger" : (THISWIDGET.TOTAL > 0 ? "warning" : "success"), "href": CONFIG.ROOTURL ~ (THISWIDGET.OVERDUE > 0 ? "/maintenance/?show=overdue" : "/maintenance/"), "progress": null} %}

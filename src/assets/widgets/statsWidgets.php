@@ -148,39 +148,61 @@ class statsWidgets
         if (!$arguments['instanceid']) return [];
         if (!$arguments['userid']) return [];
 
-        $DBLIB->where("maintenanceJobs.instances_id", $arguments['instanceid']);
-        $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
-        $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
-        $DBLIB->where("(maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList = 1 OR maintenanceJobs.maintenanceJobsStatuses_id IS NULL)");
+        $openJobs = function () use ($DBLIB, $arguments) {
+            $DBLIB->where("maintenanceJobs.instances_id", $arguments['instanceid']);
+            $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
+            $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
+            $DBLIB->where("(maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList = 1 OR maintenanceJobs.maintenanceJobsStatuses_id IS NULL)");
+        };
+        $openJobs();
         $totalJobCount = $DBLIB->getValue("maintenanceJobs", "COUNT(*)");
 
-        $DBLIB->where("maintenanceJobs.instances_id", $arguments['instanceid']);
-        $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
-        $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
-        $DBLIB->where("(maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList = 1 OR maintenanceJobs.maintenanceJobsStatuses_id IS NULL)");
+        $openJobs();
         $DBLIB->where("maintenanceJobs_user_assignedTo",$arguments['userid']);
         $myJobCount = $DBLIB->getValue("maintenanceJobs", "COUNT(*)");
 
-        return ["TOTAL" => $totalJobCount, "MY" => $myJobCount];
+        $openJobs();
+        $DBLIB->where("maintenanceJobs.maintenanceJobs_timestamp_due IS NOT NULL");
+        $DBLIB->where("maintenanceJobs.maintenanceJobs_timestamp_due", date("Y-m-d H:i:s"), "<");
+        $overdueJobCount = $DBLIB->getValue("maintenanceJobs", "COUNT(*)");
+
+        return ["TOTAL" => $totalJobCount, "MY" => $myJobCount, "OVERDUE" => $overdueJobCount];
     }
     private function myMaintenance($arguments = []) {
+        // Open jobs I'm assigned to or watching, with what they're about
         global $DBLIB;
         if (!$arguments['instanceid']) return [];
         if (!$arguments['userid']) return [];
+        require_once __DIR__ . '/../../maintenance/maintenanceAssets.php';
 
         $DBLIB->where("maintenanceJobs.instances_id", $arguments['instanceid']);
         $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
         $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
         $DBLIB->where("(maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList = 1 OR maintenanceJobs.maintenanceJobsStatuses_id IS NULL)");
-        $DBLIB->where("maintenanceJobs_user_assignedTo",$arguments['userid']);
-        $DBLIB->orderBy("maintenanceJobsStatuses.maintenanceJobsStatuses_order", "ASC");
-        $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_priority", "ASC");
+        $DBLIB->where("(maintenanceJobs.maintenanceJobs_user_assignedTo = ? OR FIND_IN_SET(?, maintenanceJobs.maintenanceJobs_user_tagged))", [$arguments['userid'], $arguments['userid']]);
+        $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_user_assignedTo = " . intval($arguments['userid']), "DESC"); // Assigned before watched
+        $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_timestamp_due IS NULL", "ASC");
         $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_timestamp_due", "ASC");
+        $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_priority", "ASC");
         $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_timestamp_added", "ASC");
         $jobs = $DBLIB->get('maintenanceJobs', null, ["maintenanceJobs.*", "maintenanceJobsStatuses.maintenanceJobsStatuses_name"]);
+        if (!$jobs) return [];
+
+        $assetIds = [];
+        foreach ($jobs as $job) $assetIds = array_merge($assetIds, explode(",", (string)$job['maintenanceJobs_assets']));
+        $assets = maintenanceAssetDetails($assetIds);
+        foreach ($jobs as &$job) {
+            $jobAssets = [];
+            foreach (explode(",", (string)$job['maintenanceJobs_assets']) as $assetId) {
+                if (isset($assets[intval($assetId)])) $jobAssets[] = $assets[intval($assetId)];
+            }
+            $job['assetGroups'] = maintenanceGroupByType($jobAssets);
+            $job['assigned'] = ($job['maintenanceJobs_user_assignedTo'] == $arguments['userid']);
+            $job['overdue'] = ($job['maintenanceJobs_timestamp_due'] and strtotime($job['maintenanceJobs_timestamp_due']) < time());
+        }
+        unset($job);
         return $jobs;
     }
-
     private function myCalendar($arguments = [])
     {
         global $DBLIB;

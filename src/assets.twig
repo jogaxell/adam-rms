@@ -246,7 +246,7 @@
                                                                         <th>Storage Location</th>
                                                                         <th>Cost/day</th>
                                                                         <th>Cost/week</th>
-                                                                        <th style="width:1%"><i class="fas fa-flag"></i></th>
+                                                                        <th style="width:1%" title="Maintenance: blocked or flagged"><i class="fas fa-tools"></i></th>
                                                                         {% if searchResults.PROJECT.ID %}
                                                                         <th style="width:30px;">
                                                                             <button class="btn btn-success addToBasketGroupButton" {% if asset.countAvailable < 1 %}disabled{% endif %} title="Add every asset in this group to the project" data-assetGroupId="{{ asset.assetGroups_id }}"><i class="fas fa-dolly"></i></button>
@@ -270,7 +270,7 @@
                                                                                 {{ (thisasset.assets_weekRate ?: thisasset.assetTypes_weekRate)|money(searchResults.SEARCH.INSTANCE['instances_config_currency']) }}
                                                                             </td>
                                                                             <td>
-                                                                                {{ thisasset.flagsblocks.COUNT.FLAG > 0 ?: '' }}
+                                                                                {% include 'maintenance/flagIcons.twig' with {flagsblocks: thisasset.flagsblocks} %}
                                                                             </td>
                                                                             {% if searchResults.PROJECT.ID %}
                                                                             <td>
@@ -423,7 +423,7 @@
                                                                             <th>Storage Location</th>
                                                                             <th>Cost/day</th>
                                                                             {% if not searchResults.SEARCH.INSTANCE.instances_hideWeekRates %}<th>Cost/week</th>{% endif %}
-                                                                            <th style="width:1%"><i class="fas fa-flag"></i></th>
+                                                                            <th style="width:1%" title="Maintenance: blocked or flagged"><i class="fas fa-tools"></i></th>
                                                                             <th style="width:30px;">
                                                                                 <button class="btn btn-success addToBasketAssetTypeButton" {% if asset.countAvailable < 1 %} disabled {% endif %}" title "Add all of this asset type to the project" data-assetTypeId="{{ asset.assetTypes_id }}"><i class="fas fa-dolly"></i></button>
                                                                             </th>
@@ -444,7 +444,7 @@
                                                                                 </td>
                                                                                 {% endif %}
                                                                                 <td>
-                                                                                    {{ thisasset.flagsblocks.COUNT.FLAG > 0 ?: '' }}
+                                                                                    {% include 'maintenance/flagIcons.twig' with {flagsblocks: thisasset.flagsblocks} %}
                                                                                 </td>
                                                                                 <td>
                                                                                     <div class="btn-group">
@@ -503,7 +503,7 @@
                                                                             <th>Storage Location</th>
                                                                             <th>Cost/day</th>
                                                                             {% if not searchResults.SEARCH.INSTANCE.instances_hideWeekRates %}<th>Cost/week</th>{% endif %}
-                                                                            <th style="width:1%"><i class="fas fa-flag"></i></th>
+                                                                            <th style="width:1%" title="Maintenance: blocked or flagged"><i class="fas fa-tools"></i></th>
                                                                             <th style="width:30px;"></th>
                                                                         </tr>
                                                                         {% for thisasset in asset.tags %}
@@ -522,7 +522,7 @@
                                                                                 </td>
                                                                                 {% endif %}
                                                                                 <td>
-                                                                                    {{ thisasset.flagsblocks.COUNT.FLAG > 0 ?: '' }}
+                                                                                    {% include 'maintenance/flagIcons.twig' with {flagsblocks: thisasset.flagsblocks} %}
                                                                                 </td>
                                                                                 <td>
                                                                                     <div class="btn-group">

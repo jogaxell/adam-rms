@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../maintenance/maintenanceAssets.php'; // Job summaries for the notification emails
 
 $array = [];
 foreach ($_POST['formData'] as $item) {
@@ -56,7 +57,7 @@ else {
 
     $array['maintenanceJobs_id'] = $result;
     if (!empty($array['maintenanceJobs_user_assignedTo']) and $array['maintenanceJobs_user_assignedTo'] != $AUTH->data['users_userid']) {
-        notify(15, $array['maintenanceJobs_user_assignedTo'], $AUTH->data['instance']['instances_id'], $AUTH->data['users_name1'] . " " . $AUTH->data['users_name2'] . " assigned you to a Maintenance Job", false, "api/maintenance/job/changeJobAssigned-EmailTemplate.twig", ["users_name1" => $AUTH->data['users_name1'], "users_name2"=> $AUTH->data['users_name2'], "maintenanceJobs_id" => $result]);
+        notify(15, $array['maintenanceJobs_user_assignedTo'], $AUTH->data['instance']['instances_id'], $AUTH->data['users_name1'] . " " . $AUTH->data['users_name2'] . " assigned you to a Maintenance Job", false, "api/maintenance/job/changeJobAssigned-EmailTemplate.twig", ["users_name1" => $AUTH->data['users_name1'], "users_name2"=> $AUTH->data['users_name2'], "maintenanceJobs_id" => $result, "summary" => maintenanceJobEmailSummary($result)]);
     }
     $array['tagged'] = [];
     if ($array['maintenanceJobs_user_tagged'] != "") {
@@ -73,9 +74,10 @@ else {
         $array['tagged'] = $DBLIB->get('users', null, ["users.users_name1", "users.users_name2", "users.users_userid"]);
     }
     if (count($array['tagged']) > 0) {
+        $summary = maintenanceJobEmailSummary($result);
         foreach ($array['tagged'] as $user) {
             if ($user['users_userid'] == $AUTH->data['users_userid']) continue;
-            notify(12,$user['users_userid'], $AUTH->data['instance']['instances_id'], "Tagged you in a job " . $array['maintenanceJobs_title'], false, "api/maintenance/createJob-EmailTemplate.twig", ["users_name1" => $AUTH->data['users_name1'], "users_name2"=> $AUTH->data['users_name2'], "job" => $array]);
+            notify(12,$user['users_userid'], $AUTH->data['instance']['instances_id'], "Tagged you in a job " . $array['maintenanceJobs_title'], false, "api/maintenance/createJob-EmailTemplate.twig", ["users_name1" => $AUTH->data['users_name1'], "users_name2"=> $AUTH->data['users_name2'], "job" => $array, "summary" => $summary]);
         }
     }
     

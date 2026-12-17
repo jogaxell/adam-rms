@@ -1,0 +1,58 @@
+{# Assets on this project with open maintenance jobs that block or flag them - one card instead of an alert per asset.
+   Unpicked quantity reservations are left out: which asset goes out is decided when one is scanned. #}
+{% set maintenanceIssues = [] %}
+{% for group in [FINANCIALS.assetsAssigned]|merge(FINANCIALS.assetsAssignedSUB|map(sub => sub.assets)) %}
+    {% for type in group %}
+        {% for thisAsset in type.assets %}
+            {% if not (thisAsset.assetsAssignments_bound is defined and thisAsset.assetsAssignments_bound == 0) and thisAsset.flagsblocks is defined and (thisAsset.flagsblocks.COUNT.BLOCK > 0 or thisAsset.flagsblocks.COUNT.FLAG > 0) %}
+                {% set maintenanceIssues = maintenanceIssues|merge([thisAsset]) %}
+            {% endif %}
+        {% endfor %}
+    {% endfor %}
+{% endfor %}
+{% if maintenanceIssues|length > 0 %}
+    {% set blockedCount = maintenanceIssues|filter(a => a.flagsblocks.COUNT.BLOCK > 0)|length %}
+    <div class="card {{ blockedCount > 0 ? 'card-danger' : 'card-warning' }} card-outline projectMaintenanceIssues">
+        <div class="card-header">
+            <h3 class="card-title">
+                <i class="fas {{ blockedCount > 0 ? 'fa-ban text-danger' : 'fa-flag text-warning' }} mr-2"></i>
+                {{ maintenanceIssues|length }} asset{{ maintenanceIssues|length != 1 ? 's' }} on this project {{ maintenanceIssues|length != 1 ? 'have' : 'has' }} open maintenance jobs
+            </h3>
+            <div class="card-tools"><button type="button" class="btn btn-tool" data-card-widget="collapse" title="Collapse"><i class="fas fa-minus"></i></button></div>
+        </div>
+        <div class="card-body p-0">
+            <p class="small px-3 pt-2 mb-2">
+                {% if blockedCount > 0 %}<b class="text-danger">Blocked</b> assets shouldn't go out: get them fixed in time or swap them for others.{% endif %}
+                {% if blockedCount < maintenanceIssues|length %}<b>Flagged</b> assets can go out, but check them first.{% endif %}
+            </p>
+            <table class="table table-sm mb-0">
+                <tbody>
+                {% for thisAsset in maintenanceIssues %}
+                    {% set ownAsset = thisAsset.instances_id == USERDATA.instance.instances_id %}
+                    {% for kind in ['BLOCK', 'FLAG'] %}
+                        {% for job in thisAsset.flagsblocks[kind]|filter(j => kind == 'BLOCK' or j.maintenanceJobs_blockAssets != 1) %}
+                            <tr>
+                                <td class="text-nowrap" style="width: 1%;">
+                                    {% if kind == 'BLOCK' %}<span class="badge badge-danger"><i class="fas fa-ban mr-1"></i>Blocked</span>{% else %}<span class="badge badge-warning"><i class="fas fa-flag mr-1"></i>Flagged</span>{% endif %}
+                                </td>
+                                <td class="text-nowrap" style="width: 1%;">
+                                    <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ thisAsset.assetTypes_id }}&amp;asset={{ thisAsset.assets_id }}&amp;instance={{ thisAsset.instances_id }}"><b>{{ thisAsset.assets_tag|aTag }}</b></a>
+                                </td>
+                                <td>{{ thisAsset.assetTypes_name }}</td>
+                                <td>
+                                    {% if ownAsset and "MAINTENANCE_JOBS:VIEW"|instancePermissions %}
+                                        <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}">{{ job.maintenanceJobs_title }}</a>
+                                    {% else %}
+                                        {{ job.maintenanceJobs_title }}
+                                    {% endif %}
+                                    {% if job.maintenanceJobsStatuses_name %}<span class="text-muted small">&middot; {{ job.maintenanceJobsStatuses_name }}</span>{% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    {% endfor %}
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endif %}

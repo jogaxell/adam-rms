@@ -91,3 +91,28 @@ function maintenanceGroupByType(array $assets): array
     }
     return array_values($groups);
 }
+
+/**
+ * A short summary of a job for notification emails: title, status, priority, due date and its assets by name.
+ */
+function maintenanceJobEmailSummary($jobId): ?array
+{
+    global $DBLIB, $AUTH, $bCMS;
+    $DBLIB->where("maintenanceJobs.maintenanceJobs_id", intval($jobId));
+    $DBLIB->where("maintenanceJobs.instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
+    $job = $DBLIB->getOne("maintenanceJobs", ["maintenanceJobs.maintenanceJobs_id", "maintenanceJobs.maintenanceJobs_title", "maintenanceJobs.maintenanceJobs_faultDescription", "maintenanceJobs.maintenanceJobs_assets", "maintenanceJobs.maintenanceJobs_priority", "maintenanceJobs.maintenanceJobs_timestamp_due", "maintenanceJobs.maintenanceJobs_flagAssets", "maintenanceJobs.maintenanceJobs_blockAssets", "maintenanceJobsStatuses.maintenanceJobsStatuses_name"]);
+    if (!$job) return null;
+    $assets = array_map(fn($asset) => trim($bCMS->aTag($asset['assets_tag']) . " " . $asset['assetTypes_name']), maintenanceAssetDetails(explode(",", (string)$job['maintenanceJobs_assets'])));
+    return [
+        "id" => $job['maintenanceJobs_id'],
+        "title" => $job['maintenanceJobs_title'],
+        "description" => $job['maintenanceJobs_faultDescription'],
+        "status" => $job['maintenanceJobsStatuses_name'] ?: "Awaiting sorting",
+        "priority" => $GLOBALS['MAINTENANCEJOBPRIORITIES'][$job['maintenanceJobs_priority']]['text'] ?? null,
+        "due" => $job['maintenanceJobs_timestamp_due'],
+        "flagged" => $job['maintenanceJobs_flagAssets'] == 1,
+        "blocked" => $job['maintenanceJobs_blockAssets'] == 1,
+        "assets" => array_values($assets),
+    ];
+}
