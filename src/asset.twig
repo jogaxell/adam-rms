@@ -142,19 +142,18 @@
                 </div>
             {% endif %}
             {% if assets|length == 1 %}
-                {% for flag in assets[0].flagsblocks.BLOCK %}
-                    <div class="alert alert-danger">
-                        <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ flag.maintenanceJobs_id }}" type="button" style="text-decoration: none;" class="close"><i class="fas fa-info-circle"></i></a>
-                        <h5> <i class="fas fa-ban"></i> {{ flag.maintenanceJobs_title }}</h5>
-                        {{ flag.maintenanceJobs_faultDescription }}
-                    </div>
-                {% endfor %}
-                {% for flag in assets[0].flagsblocks.FLAG %}
-                    <div class="alert alert-warning">
-                        <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ flag.maintenanceJobs_id }}" type="button"  style="text-decoration: none;" class="close"><i class="fas fa-info-circle"></i></a>
-                        <h5><i class="far fa-flag"></i> {{ flag.maintenanceJobs_title }}</h5>
-                        {{ flag.maintenanceJobs_faultDescription }}
-                    </div>
+                {% for kind in ['BLOCK', 'FLAG'] %}
+                    {% for flag in assets[0].flagsblocks[kind]|filter(f => kind == 'BLOCK' or f.maintenanceJobs_blockAssets != 1) %}
+                        <div class="alert {{ kind == 'BLOCK' ? 'alert-danger' : 'alert-warning' }} d-flex align-items-start">
+                            <i class="{{ kind == 'BLOCK' ? 'fas fa-ban' : 'fas fa-flag' }} fa-lg mr-3 mt-1"></i>
+                            <div class="flex-grow-1" style="min-width: 0;">
+                                <b>{{ kind == 'BLOCK' ? 'Blocked' : 'Flagged' }}: {{ flag.maintenanceJobs_title }}</b>
+                                <span class="ml-1" style="opacity: .8;">{{ kind == 'BLOCK' ? "– can't be added to projects until the job is closed." : "– can still be booked, but check it first." }}</span>
+                                {% if flag.maintenanceJobs_faultDescription|trim|length > 0 %}<div class="small mt-1" style="white-space: pre-line;">{{ flag.maintenanceJobs_faultDescription|length > 200 ? flag.maintenanceJobs_faultDescription|slice(0, 200) ~ '…' : flag.maintenanceJobs_faultDescription }}</div>{% endif %}
+                            </div>
+                            <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ flag.maintenanceJobs_id }}" class="btn btn-sm btn-light text-nowrap ml-2">Job #{{ flag.maintenanceJobs_id }} <i class="fas fa-arrow-right ml-1"></i></a>
+                        </div>
+                    {% endfor %}
                 {% endfor %}
                 {% if assets[0]['linkedToThis'] or assets[0]['linkedTypes'] %}
                     <div class="card">
@@ -228,7 +227,7 @@
                         {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and "ASSETS:ASSET_FILE_ATTACHMENTS:VIEW"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#files" data-toggle="tab">Asset Files</a></li>{% endif %}
                         <li class="nav-item"><a class="nav-link" href="#location" data-toggle="tab">Location</a></li>
                         {% if "ASSETS:ASSET_BARCODES:VIEW"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#barcodes" data-toggle="tab">Barcodes</a></li>{% endif %}
-                        {% if  "MAINTENANCE_JOBS:VIEW"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#maintenance" data-toggle="tab">Maintenance</a></li>{% endif %}
+                        {% if  "MAINTENANCE_JOBS:VIEW"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#maintenance" data-toggle="tab">Maintenance{% if assets[0].openJobs|length > 0 %} <span class="badge {{ assets[0].flagsblocks.COUNT.BLOCK > 0 ? 'badge-danger' : (assets[0].flagsblocks.COUNT.FLAG > 0 ? 'badge-warning' : 'badge-secondary') }}" title="{{ assets[0].openJobs|length }} open job{{ assets[0].openJobs|length != 1 ? 's' }}">{{ assets[0].openJobs|length }}</span>{% endif %}</a></li>{% endif %}
                     </ul>
                 </div><!-- /.card-header -->
                 <div class="card-body" style="padding: 0;">
@@ -697,270 +696,89 @@
                             </div>
                         {% endif %}
                         {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions %}
-                            <div class="tab-pane" style="padding:0"  id="maintenance">
-                                <div class="card" style="margin-bottom:0;">
-                                    <div class="card-header p-2">
-                                        <ul class="nav nav-pills">
-                                            <li class="nav-item"><a class="nav-link" href="#maintenance-newJob" data-toggle="tab">New Job</a></li>
-                                            <li class="nav-item"><a class="nav-link active" href="#maintenance-flags" data-toggle="tab">Blocks &amp; Flags</a></li>
-                                            <li class="nav-item"><a class="nav-link" href="#maintenance-jobsOutstanding" data-toggle="tab">Jobs Outstanding</a></li>
-                                            <li class="nav-item"><a class="nav-link" href="#maintenance-jobsCompleted" data-toggle="tab">Jobs Completed</a></li>
-                                        </ul>
-                                    </div><!-- /.card-header -->
-                                    <div class="card-body" style="padding: 0;">
-                                        <div class="tab-content">
-                                            <div class="tab-pane" style="padding: 1.25rem" id="maintenance-newJob">
-                                                <style>
-                                                    .input-group {
-                                                        margin-bottom: 5px;
-                                                    }
-                                                </style>
-                                                <form id="addNewJobForm">
-                                                    <div class="input-group">
-                                                        <div class="input-group-prepend"><span class="input-group-text">Asset</span></div>
-                                                        <input type="text" class="form-control" disabled value="{{ assets[0].assets_tag|aTag }}" />
-                                                    </div>
-                                                    <div class="input-group">
-                                                        <div class="input-group-prepend"><span class="input-group-text">Title</span></div>
-                                                        <input type="text" class="form-control" name="maintenanceJobs_title" id="maintenanceJobstitle" placeholder="Drum revolve key missing" />
-                                                    </div>
-                                                    <div class="input-group">
-                                                        <div class="input-group-prepend"><span class="input-group-text">Fault Description</span></div>
-                                                        <textarea class="form-control" rows="5" name="maintenanceJobs_faultDescription" id="maintenanceJobsfaultDescription" placeholder="Details of the fault"></textarea>
-                                                    </div>
-                                                    <div class="input-group">
-                                                        <div class="input-group-prepend">
-                                                            <span class="input-group-text">
-                                                              Priority
-                                                            </span>
-                                                        </div>
-                                                        <select class="form-control" name="maintenanceJobs_priority">
+                            {% set thisAsset = assets[0] %}
+                            <div class="tab-pane" style="padding: 1.25rem" id="maintenance">
+                                {# Report a fault: a quick form here, or the full one with every option #}
+                                <div class="d-flex flex-wrap align-items-center mb-3" style="gap: .5rem;">
+                                    <h5 class="mb-0 mr-auto">Maintenance of {{ thisAsset.assets_tag|aTag }} <span class="text-muted font-weight-normal">{{ asset.assetTypes_name }}</span></h5>
+                                    <button type="button" class="btn btn-primary btn-sm" data-toggle="collapse" data-target="#assetNewJob" aria-expanded="false" aria-controls="assetNewJob"><i class="fas fa-plus mr-1"></i>Report a fault</button>
+                                    <a href="{{ CONFIG.ROOTURL }}/maintenance/?q={{ thisAsset.assets_tag|url_encode }}&amp;completed" class="btn btn-default btn-sm" title="Its jobs in the maintenance list"><i class="fas fa-tools mr-1"></i>In job list</a>
+                                </div>
+                                <div class="collapse" id="assetNewJob">
+                                    <div class="card card-outline card-primary">
+                                        <div class="card-body">
+                                            <form id="addNewJobForm" novalidate>
+                                                <div class="form-group">
+                                                    <label for="maintenanceJobstitle">What's wrong?</label>
+                                                    <input type="text" class="form-control" name="maintenanceJobs_title" id="maintenanceJobstitle" placeholder="e.g. Lamp flickers after 10 minutes" maxlength="500" required />
+                                                    <div class="invalid-feedback">Give the job a short title.</div>
+                                                </div>
+                                                <div class="form-group">
+                                                    <label for="maintenanceJobsfaultDescription">Details</label>
+                                                    <textarea class="form-control" rows="3" name="maintenanceJobs_faultDescription" id="maintenanceJobsfaultDescription" placeholder="What happened, when, and what you've tried"></textarea>
+                                                </div>
+                                                <div class="form-row">
+                                                    <div class="form-group col-md-5">
+                                                        <label for="maintenanceJobsPriority">Priority</label>
+                                                        <select class="form-control" name="maintenanceJobs_priority" id="maintenanceJobsPriority">
                                                             {% for type in MAINTENANCEJOBPRIORITIES %}
                                                                 <option value="{{ type.id }}" {% if type.default %}selected{% endif %}>{{ type.text }}</option>
                                                             {% endfor %}
                                                         </select>
                                                     </div>
-                                                    <div class="input-group">
-                                                        <label>Tag Users</label>
-                                                        <select class="form-control" multiple="multiple" placeholder="Select users to be tagged for updates in the job" id="tagUserInJob">
-                                                        </select>
+                                                    <div class="form-group col-md-7">
+                                                        <label for="tagUserInJob">Watching <small class="text-muted">&ndash; notified of updates</small></label>
+                                                        <select class="form-control" multiple="multiple" id="tagUserInJob"></select>
                                                     </div>
-                                                </form>
-
-                                                <button class="btn btn-default float-right" id="addNewJobButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
-                                            </div>
-                                            <div class="active tab-pane" style="padding: 1.25rem" id="maintenance-flags">
-                                                {% for flag in assets[0].flagsblocks.BLOCK %}
-                                                    <div class="alert alert-danger">
-                                                        <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ flag.maintenanceJobs_id }}" type="button" style="text-decoration: none;" class="close"><i class="fas fa-info-circle"></i></a>
-                                                        <h5><i class="fas fa-ban"></i> {{ flag.maintenanceJobs_title }}</h5>
-                                                        {{ flag.maintenanceJobs_faultDescription }}
+                                                </div>
+                                                {% if "MAINTENANCE_JOBS:EDIT:ASSET_FLAGS"|instancePermissions %}
+                                                    <div class="custom-control custom-switch">
+                                                        <input type="checkbox" class="custom-control-input" id="assetJobFlag" name="maintenanceJobs_flagAssets" value="1">
+                                                        <label class="custom-control-label" for="assetJobFlag">Flag it <small class="text-muted">&ndash; shows a warning wherever it's listed</small></label>
                                                     </div>
-                                                {% endfor %}
-                                                {% for flag in assets[0].flagsblocks.FLAG %}
-                                                    <div class="alert alert-warning">
-                                                        <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ flag.maintenanceJobs_id }}" type="button"  style="text-decoration: none;" class="close"><i class="fas fa-info-circle"></i></a>
-                                                        <h5><i class="far fa-flag"></i> {{ flag.maintenanceJobs_title }}</h5>
-                                                        {{ flag.maintenanceJobs_faultDescription }}
+                                                {% endif %}
+                                                {% if "MAINTENANCE_JOBS:EDIT:ASSET_BLOCKS"|instancePermissions %}
+                                                    <div class="custom-control custom-switch">
+                                                        <input type="checkbox" class="custom-control-input" id="assetJobBlock" name="maintenanceJobs_blockAssets" value="1">
+                                                        <label class="custom-control-label" for="assetJobBlock">Block it <small class="text-muted">&ndash; can't be added to projects until fixed</small></label>
                                                     </div>
-                                                {% endfor %}
-                                            </div>
-                                            <div class="tab-pane" style="padding: 0;" id="maintenance-jobsOutstanding">
-                                                <table class="table table-striped projects">
-                                                    <thead>
-                                                    <tr>
-                                                        <th style="width: 1%">
-                                                            #
-                                                        </th>
-                                                        <th>
-                                                            Title
-                                                        </th>
-                                                        <th style="width: 5%">
-                                                            Creator
-                                                        </th>
-                                                        <th style="width: 5%">
-                                                            Assigned
-                                                        </th>
-                                                        <th style="width: 8%" class="text-center">
-                                                            Priority
-                                                        </th>
-                                                        <th style="width: 8%" class="text-center">
-                                                            Status
-                                                        </th>
-                                                        <th style="width: 1%" class="text-center">
-                                                            <i class="fas fa-flag"></i>
-                                                        </th>
-                                                        <th style="width: 1%" class="text-center">
-                                                            <i class="fas fa-ban"></i>
-                                                        </th>
-                                                    </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                    {% for job in assets[0].jobs %}
-                                                        {% if job.maintenanceJobsStatuses_id != 2 %}
-                                                            <tr>
-                                                                <td>
-                                                                    <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}">#{{ job.maintenanceJobs_id }}</a>
-                                                                </td>
-                                                                <td>
-                                                                    <a>
-                                                                        {{ job.maintenanceJobs_title }}
-                                                                    </a>
-                                                                    <br/>
-                                                                    <small>
-                                                                        Created {{job.maintenanceJobs_timestamp_added|date("d M Y h:i:sa")}}
-                                                                    </small>
-                                                                </td>
-                                                                <td>
-                                                                    <ul class="list-inline">
-                                                                        <li class="list-inline-item">
-                                                                            <a href="{{ CONFIG.ROOTURL }}/user.php?id={{ job.userCreatorUserID }}" title="{{job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 ~ " (" ~ job.userCreatorUserEMail ~ ")" }}">
-                                                                            <img loading="lazy" alt="{{job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}" class="table-avatar" src="{{ CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and job.userCreatorUserThumb ? job.userCreatorUserThumb|s3URL("small") : CONFIG.ROOTURL ~ '/api/file/avatarGen.php?users_userid=' ~ job.userCreatorUserID }}">
-                                                                            </a>
-                                                                        </li>
-                                                                    </ul>
-                                                                </td>
-                                                                <td>
-                                                                    {% if job.userAssignedUserName1 != null %}
-                                                                        <ul class="list-inline">
-                                                                            <li class="list-inline-item">
-                                                                                <a href="{{ CONFIG.ROOTURL }}/user.php?id={{ job.userAssignedUserID }}" title="{{job.userAssignedUserName1 ~ " " ~ job.userAssignedUserName2 }}">
-                                                                                    <img loading="lazy" alt="{{job.userAssignedUserName1 ~ " " ~ job.userAssignedUserName2 }}" class="table-avatar" src="{{ CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and job.userAssignedUserThumb ? job.userAssignedUserThumb|s3URL("small") : CONFIG.ROOTURL ~ '/api/file/avatarGen.php?users_userid=' ~ job.userAssignedUserID }}">
-                                                                                </a>
-                                                                            </li>
-                                                                        </ul>
-                                                                    {% endif %}
-                                                                </td>
-                                                                <td class="project-state">
-                                                                    {% if job.maintenanceJobs_priority %}
-                                                                        {% for type in MAINTENANCEJOBPRIORITIES %}
-                                                                            <span class="badge badge-{{ type.class }}" value="{{ type.id }}" {% if job.maintenanceJobs_priority != type.id %} style="display: none;" {% endif %}>{{ type.text }}</span>
-                                                                        {% endfor %}
-                                                                    {% endif %}
-                                                                </td>
-                                                                <td class="project-state">
-                                                                    {% if job.maintenanceJobsStatuses_name %}
-                                                                        <span class="badge badge-default">{{ job.maintenanceJobsStatuses_name }}</span>
-                                                                    {% else %}
-                                                                        <span class="badge badge-default">Awaiting Sorting</span>
-                                                                    {% endif %}
-                                                                </td>
-                                                                <td >
-                                                                    {% if job.maintenanceJobs_flagAssets == 1 %}
-                                                                        <i class="fas fa-flag"></i>
-                                                                    {% endif %}
-                                                                </td>
-                                                                <td >
-                                                                    {% if job.maintenanceJobs_blockAssets == 1 %}
-                                                                        <i class="fas fa-ban"></i>
-                                                                    {% endif %}
-                                                                </td>
-                                                            </tr>
-                                                        {% endif %}
-                                                    {% endfor %}
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                            <div class="tab-pane" style="padding: 0" id="maintenance-jobsCompleted">
-                                                <table class="table table-striped projects">
-                                                    <thead>
-                                                    <tr>
-                                                        <th style="width: 1%">
-                                                            #
-                                                        </th>
-                                                        <th>
-                                                            Title
-                                                        </th>
-                                                        <th style="width: 5%">
-                                                            Creator
-                                                        </th>
-                                                        <th style="width: 5%">
-                                                            Assigned
-                                                        </th>
-                                                        <th style="width: 8%" class="text-center">
-                                                            Priority
-                                                        </th>
-                                                        <th style="width: 8%" class="text-center">
-                                                            Status
-                                                        </th>
-                                                        <th style="width: 1%" class="text-center">
-                                                            <i class="fas fa-flag"></i>
-                                                        </th>
-                                                        <th style="width: 1%" class="text-center">
-                                                            <i class="fas fa-ban"></i>
-                                                        </th>
-                                                    </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                    {% for job in assets[0].jobs %}
-                                                        {% if job.maintenanceJobsStatuses_id == 2 %}
-                                                            <tr>
-                                                                <td>
-                                                                    <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}">#{{ job.maintenanceJobs_id }}</a>
-                                                                </td>
-                                                                <td>
-                                                                    <a>
-                                                                        {{ job.maintenanceJobs_title }}
-                                                                    </a>
-                                                                    <br/>
-                                                                    <small>
-                                                                        Created {{job.maintenanceJobs_timestamp_added|date("d M Y h:i:sa")}}
-                                                                    </small>
-                                                                </td>
-                                                                <td>
-                                                                    <ul class="list-inline">
-                                                                        <li class="list-inline-item">
-                                                                            <a href="{{ CONFIG.ROOTURL }}/user.php?id={{ job.userCreatorUserID }}" title="{{job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 ~ " (" ~ job.userCreatorUserEMail ~ ")" }}">
-                                                                                <img loading="lazy" alt="{{job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}" class="table-avatar" src="{{ CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and job.userCreatorUserThumb ? job.userCreatorUserThumb|s3URL("small") : CONFIG.ROOTURL ~ '/api/file/avatarGen.php?users_userid=' ~ job.userCreatorUserID }}">
-                                                                            </a>
-                                                                        </li>
-                                                                    </ul>
-                                                                </td>
-                                                                <td>
-                                                                    {% if job.userAssignedUserName1 != null %}
-                                                                        <ul class="list-inline">
-                                                                            <li class="list-inline-item">
-                                                                                <a href="{{ CONFIG.ROOTURL }}/user.php?id={{ job.userAssignedUserID }}" title="{{job.userAssignedUserName1 ~ " " ~ job.userAssignedUserName2 }}">
-                                                                                    <img loading="lazy" alt="{{job.userAssignedUserName1 ~ " " ~ job.userAssignedUserName2 }}" class="table-avatar" src="{{ CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and job.userAssignedUserThumb ? job.userAssignedUserThumb|s3URL("small") : CONFIG.ROOTURL ~ '/api/file/avatarGen.php?users_userid=' ~ job.userAssignedUserID }}">
-                                                                                </a>
-                                                                            </li>
-                                                                        </ul>
-                                                                    {% endif %}
-                                                                </td>
-                                                                <td class="project-state">
-                                                                    {% if job.maintenanceJobs_priority %}
-                                                                        {% for type in MAINTENANCEJOBPRIORITIES %}
-                                                                            <span class="badge badge-{{ type.class }}" value="{{ type.id }}" {% if job.maintenanceJobs_priority != type.id %} style="display: none;" {% endif %}>{{ type.text }}</span>
-                                                                        {% endfor %}
-                                                                    {% endif %}
-                                                                </td>
-                                                                <td class="project-state">
-                                                                    {% if job.maintenanceJobsStatuses_name %}
-                                                                        <span class="badge badge-default">{{ job.maintenanceJobsStatuses_name }}</span>
-                                                                    {% else %}
-                                                                        <span class="badge badge-default">Awaiting Sorting</span>
-                                                                    {% endif %}
-                                                                </td>
-                                                                <td >
-                                                                    {% if job.maintenanceJobs_flagAssets == 1 %}
-                                                                        <i class="fas fa-flag"></i>
-                                                                    {% endif %}
-                                                                </td>
-                                                                <td >
-                                                                    {% if job.maintenanceJobs_blockAssets == 1 %}
-                                                                        <i class="fas fa-ban"></i>
-                                                                    {% endif %}
-                                                                </td>
-                                                            </tr>
-                                                        {% endif %}
-                                                    {% endfor %}
-                                                    </tbody>
-                                                </table>
+                                                {% endif %}
+                                            </form>
+                                            <div class="d-flex flex-wrap align-items-center mt-3" style="gap: .5rem;">
+                                                <button type="button" class="btn btn-primary" id="addNewJobButton"><i class="fas fa-check mr-1"></i>Create job</button>
+                                                <button type="button" class="btn btn-default" data-toggle="collapse" data-target="#assetNewJob">Cancel</button>
+                                                <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?asset={{ thisAsset.assets_id }}" class="small ml-auto">More options (assignee, due date, other assets)</a>
                                             </div>
                                         </div>
-                                        <!-- /.tab-content -->
-                                    </div><!-- /.card-body -->
+                                    </div>
                                 </div>
+
+
+                                <h6 class="text-uppercase text-muted small font-weight-bold mb-2">Open jobs <span class="badge badge-secondary">{{ thisAsset.openJobs|length }}</span></h6>
+                                {% if thisAsset.openJobs|length > 0 %}
+                                    <div class="list-group mb-3">
+                                        {% for job in thisAsset.openJobs %}{% include 'maintenance/assetJobRow.twig' with {job: job} %}{% endfor %}
+                                    </div>
+                                {% else %}
+                                    <div class="listEmpty mb-3"><i class="fas fa-check-circle fa-2x"></i>Nothing reported &ndash; {{ thisAsset.assets_tag|aTag }} has no open maintenance jobs.</div>
+                                {% endif %}
+
+                                {% if thisAsset.closedJobs|length > 0 %}
+                                    <a href="#assetClosedJobs" data-toggle="collapse" class="small text-uppercase text-muted font-weight-bold"><i class="fas fa-history mr-1"></i>History: {{ thisAsset.closedJobs|length }} closed job{{ thisAsset.closedJobs|length != 1 ? 's' }} <i class="fas fa-chevron-down ml-1"></i></a>
+                                    <div class="collapse mt-2" id="assetClosedJobs">
+                                        <div class="list-group">
+                                            {% for job in thisAsset.closedJobs %}{% include 'maintenance/assetJobRow.twig' with {job: job} %}{% endfor %}
+                                        </div>
+                                    </div>
+                                {% endif %}
+                                <style>
+                                    .assetJob { padding: .6rem .9rem; }
+                                    .assetJobBlocked { border-left: 4px solid #dc3545; }
+                                    .assetJobFlagged { border-left: 4px solid #ffc107; }
+                                    .assetJobFault { font-size: .88rem; opacity: .85; margin-top: .15rem; white-space: pre-line; }
+                                    .assetJobMeta { font-size: .8rem; opacity: .7; margin-top: .2rem; }
+                                    .assetJobStatus { border: 1px solid rgba(0, 0, 0, .12); font-weight: 500; }
+                                </style>
                             </div>
                         {% endif %}
                     </div>
@@ -1289,273 +1107,6 @@
 
                             {% endembed %}
                         </div>
-                        {% endif %}
-                        {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id  %}
-                            <div class="tab-pane" style="padding:0"  id="maintenance">
-                                <div class="card" style="margin-bottom:0;">
-                                    <div class="card-header p-2">
-                                        <ul class="nav nav-pills">
-                                            <li class="nav-item"><a class="nav-link" href="#maintenance-newJob" data-toggle="tab">New Job</a></li>
-                                            <li class="nav-item"><a class="nav-link active" href="#maintenance-flags" data-toggle="tab">Blocks &amp; Flags</a></li>
-                                            <li class="nav-item"><a class="nav-link" href="#maintenance-jobsOutstanding" data-toggle="tab">Jobs Outstanding</a></li>
-                                            <li class="nav-item"><a class="nav-link" href="#maintenance-jobsCompleted" data-toggle="tab">Jobs Completed</a></li>
-                                        </ul>
-                                    </div><!-- /.card-header -->
-                                    <div class="card-body" style="padding: 0;">
-                                        <div class="tab-content">
-                                            <div class="tab-pane" style="padding: 1.25rem" id="maintenance-newJob">
-                                                <style>
-                                                    .input-group {
-                                                        margin-bottom: 5px;
-                                                    }
-                                                </style>
-                                                <form id="addNewJobForm">
-                                                    <div class="input-group">
-                                                        <div class="input-group-prepend"><span class="input-group-text">Asset</span></div>
-                                                        <input type="text" class="form-control" disabled value="{{ assets[0].assets_tag|aTag }}" />
-                                                    </div>
-                                                    <div class="input-group">
-                                                        <div class="input-group-prepend"><span class="input-group-text">Title</span></div>
-                                                        <input type="text" class="form-control" name="maintenanceJobs_title" id="maintenanceJobstitle" placeholder="Drum revolve key missing" />
-                                                    </div>
-                                                    <div class="input-group">
-                                                        <div class="input-group-prepend"><span class="input-group-text">Fault Description</span></div>
-                                                        <textarea class="form-control" rows="5" name="maintenanceJobs_faultDescription" id="maintenanceJobsfaultDescription" placeholder="Details of the fault"></textarea>
-                                                    </div>
-                                                    <div class="input-group">
-                                                        <div class="input-group-prepend">
-                                                            <span class="input-group-text">
-                                                              Priority
-                                                            </span>
-                                                        </div>
-                                                        <select class="form-control" name="maintenanceJobs_priority">
-                                                            {% for type in MAINTENANCEJOBPRIORITIES %}
-                                                                <option value="{{ type.id }}" {% if type.default %} selected {% endif %}>{{ type.text }}</option>
-                                                            {% endfor %}
-                                                        </select>
-                                                    </div>
-                                                    <div class="input-group">
-                                                        <label>Tag Users</label>
-                                                        <select class="form-control" multiple="multiple" placeholder="Select users to be tagged for updates in the job" id="tagUserInJob">
-                                                        </select>
-                                                    </div>
-                                                </form>
-
-                                                <button class="btn btn-default float-right" id="addNewJobButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
-                                            </div>
-                                            <div class="active tab-pane" style="padding: 1.25rem" id="maintenance-flags">
-                                                {% for flag in assets[0].flagsblocks.BLOCK %}
-                                                    <div class="alert alert-danger">
-                                                        <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ flag.maintenanceJobs_id }}" type="button" style="text-decoration: none;" class="close"><i class="fas fa-info-circle"></i></a>
-                                                        <h5><i class="fas fa-ban"></i> {{ flag.maintenanceJobs_title }}</h5>
-                                                        {{ flag.maintenanceJobs_faultDescription }}
-                                                    </div>
-                                                {% endfor %}
-                                                {% for flag in assets[0].flagsblocks.FLAG %}
-                                                <div class="alert alert-warning">
-                                                    <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ flag.maintenanceJobs_id }}" type="button"  style="text-decoration: none;" class="close"><i class="fas fa-info-circle"></i></a>
-                                                    <h5><i class="far fa-flag"></i> {{ flag.maintenanceJobs_title }}</h5>
-                                                    {{ flag.maintenanceJobs_faultDescription }}
-                                                </div>
-                                                {% endfor %}
-                                            </div>
-                                            <div class="tab-pane" style="padding: 0;" id="maintenance-jobsOutstanding">
-                                                <table class="table table-striped projects">
-                                                    <thead>
-                                                    <tr>
-                                                        <th style="width: 1%">
-                                                            #
-                                                        </th>
-                                                        <th>
-                                                            Title
-                                                        </th>
-                                                        <th style="width: 5%">
-                                                            Creator
-                                                        </th>
-                                                        <th style="width: 5%">
-                                                            Assigned
-                                                        </th>
-                                                        <th style="width: 8%" class="text-center">
-                                                            Priority
-                                                        </th>
-                                                        <th style="width: 8%" class="text-center">
-                                                            Status
-                                                        </th>
-                                                        <th style="width: 1%" class="text-center">
-                                                            <i class="fas fa-flag"></i>
-                                                        </th>
-                                                        <th style="width: 1%" class="text-center">
-                                                            <i class="fas fa-ban"></i>
-                                                        </th>
-                                                    </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                    {% for job in assets[0].jobs %}
-                                                        {% if job.maintenanceJobsStatuses_id != 2 %}
-                                                        <tr>
-                                                            <td>
-                                                                <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}">#{{ job.maintenanceJobs_id }}</a>
-                                                            </td>
-                                                            <td>
-                                                                <a>
-                                                                    {{ job.maintenanceJobs_title }}
-                                                                </a>
-                                                                <br/>
-                                                                <small>
-                                                                    Created {{job.maintenanceJobs_timestamp_added|date("d M Y h:i:sa")}}
-                                                                </small>
-                                                            </td>
-                                                            <td>
-                                                                <ul class="list-inline">
-                                                                    <li class="list-inline-item">
-                                                                        <a href="{{ CONFIG.ROOTURL }}/user.php?id={{ job.userCreatorUserID }}" title="{{job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 ~ " (" ~ job.userCreatorUserEMail ~ ")" }}">
-                                                                            <img loading="lazy" alt="{{job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}" class="table-avatar" src="{{ CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and job.userCreatorUserThumb ? job.userCreatorUserThumb|s3URL("small") : CONFIG.ROOTURL ~ '/api/file/avatarGen.php?users_userid=' ~ job.userCreatorUserID }}">
-                                                                        </a>
-                                                                    </li>
-                                                                </ul>
-                                                            </td>
-                                                            <td>
-                                                                {% if job.userAssignedUserName1 != null %}
-                                                                    <ul class="list-inline">
-                                                                        <li class="list-inline-item">
-                                                                            <a href="{{ CONFIG.ROOTURL }}/user.php?id={{ job.userAssignedUserID }}" title="{{job.userAssignedUserName1 ~ " " ~ job.userAssignedUserName2 }}">
-                                                                                <img loading="lazy" alt="{{job.userAssignedUserName1 ~ " " ~ job.userAssignedUserName2 }}" class="table-avatar" src="{{ CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and job.userAssignedUserThumb ? job.userAssignedUserThumb|s3URL("small") : CONFIG.ROOTURL ~ '/api/file/avatarGen.php?users_userid=' ~ job.userAssignedUserID }}">
-                                                                            </a>
-                                                                        </li>
-                                                                    </ul>
-                                                                {% endif %}
-                                                            </td>
-                                                            <td class="project-state">
-                                                                {% if job.maintenanceJobs_priority %}
-                                                                    {% for type in MAINTENANCEJOBPRIORITIES %}
-                                                                        <span class="badge badge-{{ type.class }}" value="{{ type.id }}" {% if job.maintenanceJobs_priority != type.id %} style="display: none;" {% endif %}>{{ type.text }}</span>
-                                                                    {% endfor %}
-                                                                {% endif %}
-                                                            </td>
-                                                            <td class="project-state">
-                                                                {% if job.maintenanceJobsStatuses_name %}
-                                                                    <span class="badge badge-default">{{ job.maintenanceJobsStatuses_name }}</span>
-                                                                {% else %}
-                                                                    <span class="badge badge-default">Awaiting Sorting</span>
-                                                                {% endif %}
-                                                            </td>
-                                                            <td >
-                                                                {% if job.maintenanceJobs_flagAssets == 1 %}
-                                                                    <i class="fas fa-flag"></i>
-                                                                {% endif %}
-                                                            </td>
-                                                            <td >
-                                                                {% if job.maintenanceJobs_blockAssets == 1 %}
-                                                                    <i class="fas fa-ban"></i>
-                                                                {% endif %}
-                                                            </td>
-                                                        </tr>
-                                                        {% endif %}
-                                                    {% endfor %}
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                            <div class="tab-pane" style="padding: 0" id="maintenance-jobsCompleted">
-                                                <table class="table table-striped projects">
-                                                    <thead>
-                                                    <tr>
-                                                        <th style="width: 1%">
-                                                            #
-                                                        </th>
-                                                        <th>
-                                                            Title
-                                                        </th>
-                                                        <th style="width: 5%">
-                                                            Creator
-                                                        </th>
-                                                        <th style="width: 5%">
-                                                            Assigned
-                                                        </th>
-                                                        <th style="width: 8%" class="text-center">
-                                                            Priority
-                                                        </th>
-                                                        <th style="width: 8%" class="text-center">
-                                                            Status
-                                                        </th>
-                                                        <th style="width: 1%" class="text-center">
-                                                            <i class="fas fa-flag"></i>
-                                                        </th>
-                                                        <th style="width: 1%" class="text-center">
-                                                            <i class="fas fa-ban"></i>
-                                                        </th>
-                                                    </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                    {% for job in assets[0].jobs %}
-                                                        {% if job.maintenanceJobsStatuses_id == 2 %}
-                                                            <tr>
-                                                                <td>
-                                                                    <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}">#{{ job.maintenanceJobs_id }}</a>
-                                                                </td>
-                                                                <td>
-                                                                    <a>
-                                                                        {{ job.maintenanceJobs_title }}
-                                                                    </a>
-                                                                    <br/>
-                                                                    <small>
-                                                                        Created {{job.maintenanceJobs_timestamp_added|date("d M Y h:i:sa")}}
-                                                                    </small>
-                                                                </td>
-                                                                <td>
-                                                                    <ul class="list-inline">
-                                                                        <li class="list-inline-item">
-                                                                            <a href="{{ CONFIG.ROOTURL }}/user.php?id={{ job.userCreatorUserID }}" title="{{job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 ~ " (" ~ job.userCreatorUserEMail ~ ")" }}">
-                                                                                <img loading="lazy" alt="{{job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}" class="table-avatar" src="{{ CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and job.userCreatorUserThumb ? job.userCreatorUserThumb|s3URL("small") : CONFIG.ROOTURL ~ '/api/file/avatarGen.php?users_userid=' ~ job.userCreatorUserID }}">
-                                                                            </a>
-                                                                        </li>
-                                                                    </ul>
-                                                                </td>
-                                                                <td>
-                                                                    {% if job.userAssignedUserName1 != null %}
-                                                                        <ul class="list-inline">
-                                                                            <li class="list-inline-item">
-                                                                                <a href="{{ CONFIG.ROOTURL }}/user.php?id={{ job.userAssignedUserID }}" title="{{job.userAssignedUserName1 ~ " " ~ job.userAssignedUserName2 }}">
-                                                                                    <img loading="lazy" alt="{{job.userAssignedUserName1 ~ " " ~ job.userAssignedUserName2 }}" class="table-avatar" src="{{ CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and job.userAssignedUserThumb ? job.userAssignedUserThumb|s3URL("small") : CONFIG.ROOTURL ~ '/api/file/avatarGen.php?users_userid=' ~ job.userAssignedUserID }}">
-                                                                                </a>
-                                                                            </li>
-                                                                        </ul>
-                                                                    {% endif %}
-                                                                </td>
-                                                                <td class="project-state">
-                                                                    {% if job.maintenanceJobs_priority %}
-                                                                        {% for type in MAINTENANCEJOBPRIORITIES %}
-                                                                            <span class="badge badge-{{ type.class }}" value="{{ type.id }}" {% if job.maintenanceJobs_priority != type.id %} style="display: none;" {% endif %}>{{ type.text }}</span>
-                                                                        {% endfor %}
-                                                                    {% endif %}
-                                                                </td>
-                                                                <td class="project-state">
-                                                                    {% if job.maintenanceJobsStatuses_name %}
-                                                                        <span class="badge badge-default">{{ job.maintenanceJobsStatuses_name }}</span>
-                                                                    {% else %}
-                                                                        <span class="badge badge-default">Awaiting Sorting</span>
-                                                                    {% endif %}
-                                                                </td>
-                                                                <td >
-                                                                    {% if job.maintenanceJobs_flagAssets == 1 %}
-                                                                        <i class="fas fa-flag"></i>
-                                                                    {% endif %}
-                                                                </td>
-                                                                <td >
-                                                                    {% if job.maintenanceJobs_blockAssets == 1 %}
-                                                                        <i class="fas fa-ban"></i>
-                                                                    {% endif %}
-                                                                </td>
-                                                            </tr>
-                                                        {% endif %}
-                                                    {% endfor %}
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                        </div>
-                                        <!-- /.tab-content -->
-                                    </div><!-- /.card-body -->
-                                </div>
-                            </div>
                         {% endif %}
                     </div>
                     <!-- /.tab-content -->
@@ -2015,14 +1566,27 @@
                     }
                 });
                 $('#addNewJobButton').on('click', function() {
-                    var formData = $("#addNewJobForm").serializeArray();
-                    if ($("#maintenanceJobstitle").val().length > 0 && $("#maintenanceJobsfaultDescription").val().length > 0) {
-                        formData.push({"name": "maintenanceJobs_assets", "value": "{{assets[0]['assets_id']}}"},{"name": "maintenanceJobs_user_tagged", "value": $("#tagUserInJob").val()},{"name": "maintenanceJobs_user_creator", "value": "{{ USERDATA.users_userid }}"});
-                        ajaxcall("maintenance/newJob.php", {formData}, function (data) {
-                            window.location.href = "{{ CONFIG.ROOTURL }}/maintenance/job.php?id=" + data.response['maintenanceJobs_id'];
-                        }, false);
+                    var title = $("#maintenanceJobstitle");
+                    if ($.trim(title.val()).length === 0) {
+                        title.addClass("is-invalid").focus();
+                        return;
                     }
+                    var formData = $("#addNewJobForm").serializeArray();
+                    formData.push({"name": "maintenanceJobs_assets", "value": "{{assets[0]['assets_id']}}"},{"name": "maintenanceJobs_user_tagged", "value": $("#tagUserInJob").val()},{"name": "maintenanceJobs_user_creator", "value": "{{ USERDATA.users_userid }}"});
+                    var button = $(this).prop("disabled", true);
+                    $(document).one("ajaxComplete", function () { if (!button.data("done")) button.prop("disabled", false); }); // Usable again if it failed
+                    ajaxcall("maintenance/newJob.php", {formData}, function (data) {
+                        button.data("done", true);
+                        window.location.href = "{{ CONFIG.ROOTURL }}/maintenance/job.php?id=" + data.response['maintenanceJobs_id'];
+                    }, false);
                 });
+                $("#maintenanceJobstitle").on("input", function () { $(this).removeClass("is-invalid"); });
+                $("#assetNewJob").on("shown.bs.collapse", function () { $("#maintenanceJobstitle").focus(); });
+                // asset.php?...#maintenance opens this tab (and #report-fault opens the form too)
+                if (location.hash === "#maintenance" || location.hash === "#report-fault") {
+                    $('a[href="#maintenance"]').tab("show");
+                    if (location.hash === "#report-fault") $("#assetNewJob").collapse("show");
+                }
                 {% endif %}
                 {% if "ASSETS:TRANSFER"|instancePermissions %}
                 $("#assetMigrateInstance").select2({

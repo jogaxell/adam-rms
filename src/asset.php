@@ -85,15 +85,27 @@ $PAGEDATA['categories'] = $DBLIB->get('assetCategories');
 
 if (count($PAGEDATA['assets']) == 1) {
     //Jobs
+    $DBLIB->where("maintenanceJobs.instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
-    $DBLIB->where("(FIND_IN_SET(" . $PAGEDATA['assets'][0]['assets_id'] . ", maintenanceJobs.maintenanceJobs_assets) > 0)");
+    $DBLIB->where("(FIND_IN_SET(?, maintenanceJobs.maintenanceJobs_assets) > 0)", [$PAGEDATA['assets'][0]['assets_id']]);
     $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
     $DBLIB->join("users AS userCreator", "userCreator.users_userid=maintenanceJobs.maintenanceJobs_user_creator", "LEFT");
     $DBLIB->join("users AS userAssigned", "userAssigned.users_userid=maintenanceJobs.maintenanceJobs_user_assignedTo", "LEFT");
     $DBLIB->orderBy("maintenanceJobsStatuses.maintenanceJobsStatuses_order", "ASC");
+    $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_priority", "ASC");
     $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_timestamp_due", "ASC");
-    $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_timestamp_added", "ASC");
-    $PAGEDATA['assets'][0]['jobs'] = $DBLIB->get('maintenanceJobs', null, ["maintenanceJobs.*", "maintenanceJobsStatuses.maintenanceJobsStatuses_name", "userCreator.users_userid AS userCreatorUserID", "userCreator.users_name1 AS userCreatorUserName1", "userCreator.users_name2 AS userCreatorUserName2", "userCreator.users_email AS userCreatorUserEMail", "userCreator.users_thumbnail AS userCreatorUserThumb", "userAssigned.users_name1 AS userAssignedUserName1", "userAssigned.users_userid AS userAssignedUserID", "userAssigned.users_name2 AS userAssignedUserName2", "userAssigned.users_email AS userAssignedUserEMail", "userAssigned.users_thumbnail AS userAssignedUserThumb"]);
+    $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_timestamp_added", "DESC");
+    $PAGEDATA['assets'][0]['jobs'] = $DBLIB->get('maintenanceJobs', null, ["maintenanceJobs.*", "maintenanceJobsStatuses.maintenanceJobsStatuses_name", "maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList", "(SELECT COUNT(*) FROM maintenanceJobsMessages WHERE maintenanceJobsMessages.maintenanceJobs_id = maintenanceJobs.maintenanceJobs_id AND maintenanceJobsMessages.maintenanceJobsMessages_deleted = 0) AS messageCount", "userCreator.users_userid AS userCreatorUserID", "userCreator.users_name1 AS userCreatorUserName1", "userCreator.users_name2 AS userCreatorUserName2", "userCreator.users_email AS userCreatorUserEMail", "userCreator.users_thumbnail AS userCreatorUserThumb", "userAssigned.users_name1 AS userAssignedUserName1", "userAssigned.users_userid AS userAssignedUserID", "userAssigned.users_name2 AS userAssignedUserName2", "userAssigned.users_email AS userAssignedUserEMail", "userAssigned.users_thumbnail AS userAssignedUserThumb"]);
+    // Open jobs (a status shown in the main list, or none yet) and closed ones, most recent first
+    $PAGEDATA['assets'][0]['openJobs'] = [];
+    $PAGEDATA['assets'][0]['closedJobs'] = [];
+    foreach ($PAGEDATA['assets'][0]['jobs'] as $job) {
+        $job['open'] = ($job['maintenanceJobsStatuses_id'] === null or $job['maintenanceJobsStatuses_showJobInMainList'] == 1);
+        $job['overdue'] = ($job['open'] and $job['maintenanceJobs_timestamp_due'] and strtotime($job['maintenanceJobs_timestamp_due']) < time());
+        if ($job['open']) $PAGEDATA['assets'][0]['openJobs'][] = $job;
+        else $PAGEDATA['assets'][0]['closedJobs'][] = $job;
+    }
+    usort($PAGEDATA['assets'][0]['closedJobs'], fn($a, $b) => strcmp($b['maintenanceJobs_timestamp_added'], $a['maintenanceJobs_timestamp_added']));
 
     //Links
     if ($PAGEDATA['assets'][0]['assets_linkedTo']) {
