@@ -18,7 +18,19 @@ $projectFinanceHelper = new projectFinance();
 $projectFinanceCacher = new projectFinanceCacher($project['projects_id']);
 $priceMaths = $projectFinanceHelper->durationMaths($project['projects_id']);
 
-$assetRequiredFields = ["assetTypes_name","assets_tag","assets_id","assets_dayRate","assets_weekRate","assetTypes_dayRate","assetTypes_weekRate","assetTypes_mass","assetTypes_value","assets_value","assets_mass","assets_assetGroups"];
+$assetRequiredFields = ["assets.assetTypes_id","assetTypes_quantityBooking","assetTypes_name","assets_tag","assets_id","assets_dayRate","assets_weekRate","assetTypes_dayRate","assetTypes_weekRate","assetTypes_mass","assetTypes_value","assets_value","assets_mass","assets_assetGroups"];
+
+/**
+ * The types booked along (quantityBookTypeLinks) that weren't all free, as entries of the response's "failed" list
+ */
+function linkedShortfalls($linked, $comesWith)
+{
+    $failed = [];
+    foreach ($linked as $item) {
+        if ($item['assigned'] < $item['wanted']) $failed[] = ["assets_id" => null, "assets_tag" => ($item['wanted'] - $item['assigned']) . "×", "assetTypes_name" => $item['assetTypes_name'], "reason" => "not free to come with " . $comesWith];
+    }
+    return $failed;
+}
 
 if (isset($_POST['assetTypes_id']) and isset($_POST['quantity'])) {
     //Quantity booking: book N free assets of the type as unbound placeholders - the physical assets are chosen when scanned
@@ -34,7 +46,7 @@ if (isset($_POST['assetTypes_id']) and isset($_POST['quantity'])) {
     $booked = quantityBookType($assetType, $project, $quantity, $priceMaths, $projectFinanceCacher);
     if ($booked['error'] !== null) finish(false, ["message" => $booked['error']]);
     if (!$projectFinanceCacher->save()) finish(false, ["message" => "Finance Cacher Save failed"]);
-    finish(true, null, ["failed" => [], "assigned" => $booked['assigned'], "requested" => $quantity, "rearranged" => $booked['rearranged']]);
+    finish(true, null, ["failed" => linkedShortfalls($booked['linked'], $assetType['assetTypes_name']), "assigned" => $booked['assigned'], "requested" => $quantity, "rearranged" => $booked['rearranged'], "linked" => $booked['linked']]);
 }
 
 if (isset($_POST['assetGroups_id'])) {
@@ -87,6 +99,7 @@ foreach ($assetIDs as $asset) {
     linkedAssets($asset['assets_id'],(count($assetsToProcess)-1));
 }
 $assetsFailed = [];
+$linkedBooked = [];
 $assetsProcessing = [];
 foreach ($assetsToProcess as $asset) {
     $DBLIB->where("assets_id", $asset['assets_id']);
@@ -127,13 +140,18 @@ foreach ($assetsToProcess as $asset) {
 
             $asset['insertedid'] = $insert;
 
-            // By-quantity types linked to this asset ("comes with 2x XLR 5m") are booked with it as unpicked placeholders
+            // By-quantity types that come with this asset ("2x XLR 5m"), or with its type if that is booked by quantity,
+            // are booked with it as unpicked placeholders
+            $assetLinked = [];
             foreach (quantityLinkedTypes($asset['assets_id']) as $linkedType) {
-                $booked = quantityBookType($linkedType, $project, (int)$linkedType['assetsLinkedTypes_quantity'], $priceMaths, $projectFinanceCacher, $insert, $AUTH->data['instance']['instances_config_linkedDefaultDiscount']);
-                if ($booked['assigned'] < $linkedType['assetsLinkedTypes_quantity']) {
-                    $assetsFailed[] = ["assets_id" => null, "assets_tag" => ($linkedType['assetsLinkedTypes_quantity'] - $booked['assigned']) . "×", "assetTypes_name" => $linkedType['assetTypes_name'], "reason" => "not free to come with " . $bCMS->aTag($asset['assets_tag'])];
-                }
+                $wanted = (int)$linkedType['assetsLinkedTypes_quantity'];
+                $booked = quantityBookType($linkedType, $project, $wanted, $priceMaths, $projectFinanceCacher, $insert, $AUTH->data['instance']['instances_config_linkedDefaultDiscount']);
+                $assetLinked = quantityMergeLinked($assetLinked, [["assetTypes_id" => $linkedType['assetTypes_id'], "assetTypes_name" => $linkedType['assetTypes_name'], "wanted" => $wanted, "assigned" => $booked['assigned']]]);
+                $assetLinked = quantityMergeLinked($assetLinked, $booked['linked'] ?? []);
             }
+            if ($asset['assetTypes_quantityBooking'] == 1) $assetLinked = quantityMergeLinked($assetLinked, quantityBookTypeLinks($asset['assetTypes_id'], [$insert], $project, $priceMaths, $projectFinanceCacher));
+            $assetsFailed = array_merge($assetsFailed, linkedShortfalls($assetLinked, $bCMS->aTag($asset['assets_tag'])));
+            $linkedBooked = quantityMergeLinked($linkedBooked, $assetLinked);
 
             $usersNotified = []; //If user follows multiple groups which this asset is in they'll be notified multiple times otherwise
             foreach (explode(",",$asset['assets_assetGroups']) as $group) {
@@ -153,7 +171,7 @@ foreach ($assetsToProcess as $asset) {
     }
     $assetsProcessing[] = $asset;
 }
-if ($projectFinanceCacher->save()) finish(true, null, ["failed" => $assetsFailed]);
+if ($projectFinanceCacher->save()) finish(true, null, ["failed" => $assetsFailed, "linked" => $linkedBooked]);
 else finish(false,["message"=>"Finance Cacher Save failed"]);
 
 /** @OA\Post(
@@ -218,7 +236,7 @@ Requires Instance Permission PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN
  *     @OA\Parameter(
  *         name="quantity",
  *         in="query",
- *         description="optional, with assetTypes_id of a type booked by quantity - books up to this many (1-1000) free assets as unbound placeholders. If too few are free for the whole time, other projects' unpicked placeholders of the type are re-arranged to make room. The response adds assigned (how many were booked), requested and rearranged (projects_id + projects_name of each other project whose placeholders moved).",
+ *         description="optional, with assetTypes_id of a type booked by quantity - books up to this many (1-1000) free assets as unbound placeholders. If too few are free for the whole time, other projects' unpicked placeholders of the type are re-arranged to make room. The response adds assigned (how many were booked), requested and rearranged (projects_id + projects_name of each other project whose placeholders moved). Every response also has linked: the by-quantity types booked along because they come with what was booked (assetTypes_id, assetTypes_name, wanted, assigned); any not free are also listed in failed.",
  *         required="false",
  *         @OA\Schema(
  *             type="number"),

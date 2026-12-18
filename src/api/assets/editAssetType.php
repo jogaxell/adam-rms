@@ -54,9 +54,16 @@ else {
         $DBLIB->where("assets.assets_deleted", 0);
         $DBLIB->join("assets AS parentAssets", "parentAssets.assets_id=assets.assets_linkedTo", "INNER");
         $DBLIB->where("parentAssets.assets_deleted", 0);
+        $DBLIB->join("assetTypes AS parentTypes", "parentTypes.assetTypes_id=parentAssets.assetTypes_id", "INNER");
         $DBLIB->groupBy("assets.assets_linkedTo");
         $DBLIB->groupBy("parentAssets.instances_id");
-        foreach ($DBLIB->get("assets", null, ["assets.assets_linkedTo", "parentAssets.instances_id", "COUNT(*) AS linkedCount"]) as $link) {
+        $typeLinks = []; // Links on assets of by-quantity types do nothing, so those become type links: [instance][parent type][linked type] => quantity
+        foreach ($DBLIB->get("assets", null, ["assets.assets_linkedTo", "parentAssets.instances_id", "parentAssets.assetTypes_id AS parentTypeId", "parentTypes.assetTypes_quantityBooking AS parentQuantityBooking", "COUNT(*) AS linkedCount"]) as $link) {
+            if ($link['parentQuantityBooking'] == 1) {
+                $current = $typeLinks[$link['instances_id']][$link['parentTypeId']][$array['assetTypes_id']] ?? 0;
+                $typeLinks[$link['instances_id']][$link['parentTypeId']][$array['assetTypes_id']] = max($current, $link['linkedCount']);
+                continue;
+            }
             $DBLIB->where("assets_id", $link['assets_linkedTo']);
             $DBLIB->where("assetTypes_id", $array['assetTypes_id']);
             $DBLIB->where("assetsLinkedTypes_deleted", 0);
@@ -69,6 +76,34 @@ else {
         $DBLIB->where("assetTypes_id", $array['assetTypes_id']);
         $DBLIB->where("assets_linkedTo", NULL, 'IS NOT');
         $DBLIB->update("assets", ["assets_linkedTo" => NULL]);
+
+        // What this type's own assets came with ("2x XLR 5m") now comes with the type
+        $DBLIB->where("assets.assetTypes_id", $array['assetTypes_id']);
+        $DBLIB->where("assets.assets_deleted", 0);
+        $DBLIB->where("assetsLinkedTypes.assetsLinkedTypes_deleted", 0);
+        $DBLIB->join("assets", "assets.assets_id=assetsLinkedTypes.assets_id", "INNER");
+        $assetLinks = $DBLIB->get("assetsLinkedTypes", null, ["assetsLinkedTypes.assetsLinkedTypes_id", "assetsLinkedTypes.instances_id", "assetsLinkedTypes.assetTypes_id", "assetsLinkedTypes.assetsLinkedTypes_quantity"]);
+        foreach ($assetLinks as $link) {
+            $current = $typeLinks[$link['instances_id']][$array['assetTypes_id']][$link['assetTypes_id']] ?? 0;
+            $typeLinks[$link['instances_id']][$array['assetTypes_id']][$link['assetTypes_id']] = max($current, $link['assetsLinkedTypes_quantity']);
+        }
+        if (count($assetLinks) > 0) {
+            $DBLIB->where("assetsLinkedTypes_id", array_column($assetLinks, "assetsLinkedTypes_id"), "IN");
+            $DBLIB->update("assetsLinkedTypes", ["assetsLinkedTypes_deleted" => 1]);
+        }
+        foreach ($typeLinks as $linkInstanceId => $parents) {
+            foreach ($parents as $parentTypeId => $linkedTypes) {
+                foreach ($linkedTypes as $linkedTypeId => $linkQuantity) {
+                    if ($parentTypeId == $linkedTypeId) continue;
+                    $DBLIB->where("instances_id", $linkInstanceId);
+                    $DBLIB->where("assetTypes_id", $parentTypeId);
+                    $DBLIB->where("linkedAssetTypes_id", $linkedTypeId);
+                    $DBLIB->where("assetTypesLinkedTypes_deleted", 0);
+                    if ($DBLIB->getOne("assetTypesLinkedTypes", ["assetTypesLinkedTypes_id"])) continue; // Already linked - keep what was set
+                    $DBLIB->insert("assetTypesLinkedTypes", ["instances_id" => $linkInstanceId, "assetTypes_id" => $parentTypeId, "linkedAssetTypes_id" => $linkedTypeId, "assetTypesLinkedTypes_quantity" => min(100, $linkQuantity)]);
+                }
+            }
+        }
     }
     $bCMS->auditLog("EDIT-ASSET-TYPE", "assetTypes", json_encode($array), $AUTH->data['users_userid'],null, $array['assetTypes_id']);
 
