@@ -10,8 +10,8 @@ use Phinx\Migration\AbstractMigration;
  * placeholders, linked to its booking.
  *
  * Links from a single asset of a by-quantity type (assetsLinkedTypes) never did anything - a quantity booking takes
- * whichever asset is free - so they are dropped (marked deleted). Rolling back drops the new table but leaves those
- * links deleted.
+ * whichever asset is free - so they become links of its type and are marked deleted. Rolling back drops the new table
+ * but leaves those links deleted.
  */
 final class AssetTypesLinkedTypes extends AbstractMigration
 {
@@ -30,6 +30,29 @@ final class AssetTypesLinkedTypes extends AbstractMigration
             ->addForeignKey('instances_id', 'instances', 'instances_id', ['delete' => 'CASCADE', 'update' => 'CASCADE'])
             ->create();
 
+        // A link on one asset of a by-quantity type becomes a link of its type - the same as switching a type to
+        // "Book by quantity" does (assets/editAssetType.php): the largest count wins, and a link whose reverse is also
+        // there is skipped, so two types can't book each other in a loop
+        $this->execute("
+            INSERT INTO assetTypesLinkedTypes (instances_id, assetTypes_id, linkedAssetTypes_id, assetTypesLinkedTypes_quantity)
+            SELECT assetsLinkedTypes.instances_id, assets.assetTypes_id, assetsLinkedTypes.assetTypes_id, LEAST(100, MAX(assetsLinkedTypes.assetsLinkedTypes_quantity))
+            FROM assetsLinkedTypes
+            INNER JOIN assets ON assets.assets_id = assetsLinkedTypes.assets_id
+            INNER JOIN assetTypes ON assetTypes.assetTypes_id = assets.assetTypes_id
+            WHERE assetTypes.assetTypes_quantityBooking = 1
+              AND assetsLinkedTypes.assetsLinkedTypes_deleted = 0
+              AND assets.assets_deleted = 0
+              AND assets.assetTypes_id != assetsLinkedTypes.assetTypes_id
+            GROUP BY assetsLinkedTypes.instances_id, assets.assetTypes_id, assetsLinkedTypes.assetTypes_id
+        ");
+        $this->execute("
+            DELETE newer FROM assetTypesLinkedTypes AS newer
+            INNER JOIN assetTypesLinkedTypes AS older
+                ON older.instances_id = newer.instances_id
+               AND older.assetTypes_id = newer.linkedAssetTypes_id
+               AND older.linkedAssetTypes_id = newer.assetTypes_id
+               AND older.assetTypesLinkedTypes_id < newer.assetTypesLinkedTypes_id
+        ");
         $this->execute("
             UPDATE assetsLinkedTypes
             INNER JOIN assets ON assets.assets_id = assetsLinkedTypes.assets_id
