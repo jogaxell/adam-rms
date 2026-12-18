@@ -370,7 +370,7 @@
                                                             </tr>
                                                         {% endfor %}
                                                     {% else %}
-                                                        {% for child in assets[0]['linkedToThis']|filter(c => c.tier == 1) %}
+                                                        {% for child in (assets[0]['linkedToThis'] ?? [])|filter(c => c.tier == 1) %}
                                                             <tr>
                                                                 <td class="align-middle"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ child.assetTypes_id }}&asset={{ child.assets_id }}">{{ child.assets_tag|aTag }}</a> <span class="text-muted">{{ child.assetTypes_name }}</span></td>
                                                                 <td style="width: 7rem;"></td>
@@ -1393,13 +1393,14 @@
 
                 // "Comes with": one list and one input. A pick is a single asset ("asset:ID") or a type booked by quantity ("type:ID")
                 {% set byQuantity = asset.assetTypes_quantityBooking %}
-                {% set linkedTypeIds = byQuantity ? assets[0]['typeLinks']|map(t => t.assetTypes_id) : assets[0]['linkedTypes']|map(t => t.assetTypes_id) %}
+                {# A type without assets yet has no assets[0] #}
+                {% set linkedTypeIds = byQuantity ? (assets[0]['typeLinks'] ?? [])|map(t => t.assetTypes_id) : (assets[0]['linkedTypes'] ?? [])|map(t => t.assetTypes_id) %}
                 {% set comesWithTypes = [] %}
-                {% for type in quantityTypes|filter(t => t.assetTypes_id not in linkedTypeIds) %}
+                {% for type in (quantityTypes ?? [])|filter(t => t.assetTypes_id not in linkedTypeIds) %}
                     {% set comesWithTypes = comesWithTypes|merge([{"id": "type:" ~ type.assetTypes_id, "text": type.assetTypes_name ~ (type.manufacturers_name and type.manufacturers_id != 1 ? ' (' ~ type.manufacturers_name ~ ')' : '')}]) %}
                 {% endfor %}
                 var comesWithTypes = {{ comesWithTypes|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP'))|raw }};
-                var comesWithSkipAssets = {{ ([assets[0]['assets_id']]|merge(assets[0]['linkedToThis']|filter(c => c.tier == 1)|map(c => c.assets_id)))|json_encode|raw }}.map(String);
+                var comesWithSkipAssets = {{ ((assets[0]['assets_id'] ?? null) is null ? [] : [assets[0]['assets_id']]|merge((assets[0]['linkedToThis'] ?? [])|filter(c => c.tier == 1)|map(c => c.assets_id)))|json_encode|raw }}.map(String);
                 function comesWithSave(kind, id, quantity, reload) {
                     var thisAsset = "{{ assets[0]['assets_id'] }}", thisType = "{{ asset.assetTypes_id }}";
                     var calls = {

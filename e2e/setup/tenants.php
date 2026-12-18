@@ -213,6 +213,7 @@ function tenant(string $letter): array {
         "projects_dates_use_start" => "2030-01-02 09:00:00", "projects_dates_use_end" => "2030-01-04 18:00:00",
         "projects_dates_deliver_start" => "2030-01-01 09:00:00", "projects_dates_deliver_end" => "2030-01-05 18:00:00",
         "projects_dates_finances_days" => null, "projects_dates_finances_weeks" => null, "projects_defaultDiscount" => 0,
+        "projects_number" => null, // A job number a test set (fork) would otherwise stay for the next run
     ];
     $t['projectId'] = upsert("projects", "projects_id", ["instances_id" => $instance, "projects_description" => "$marker project description"],
         ["projects_name" => "$marker project", "projects_created" => "2024-01-01 00:00:00", "projects_parent_project_id" => null] + $project, $remembered['projectId'] ?? null);
