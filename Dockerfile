@@ -67,6 +67,8 @@ COPY ./src /var/www/html/src
 # Copy the database related files
 COPY ./db /var/www/html/db
 COPY ./phinx.php /var/www/html
+# H&B Branch version number (bCMS::getVersionNumber)
+COPY ./VERSION /var/www/html/VERSION
 COPY ./migrate.sh /var/www/html
 RUN chmod +x /var/www/html/migrate.sh
 

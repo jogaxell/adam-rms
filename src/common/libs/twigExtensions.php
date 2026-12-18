@@ -212,6 +212,12 @@ $TWIG->addFilter(new \Twig\TwigFilter('fontAwesomeFile', function ($extension) {
     }
 }));
 
+// Job number (fork): a project's custom number, or its ID when it has none
+$TWIG->addFilter(new \Twig\TwigFilter('jobNumber', function ($project) {
+    if (!is_array($project)) return $project;
+    if (isset($project['projects_number']) and $project['projects_number'] !== null and $project['projects_number'] !== '') return $project['projects_number'];
+    return $project['projects_id'] ?? '';
+}));
 $TWIG->addFilter(new \Twig\TwigFilter('aTag', function ($id) {
     global $bCMS;
     return $bCMS->aTag($id);

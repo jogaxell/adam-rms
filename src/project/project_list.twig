@@ -75,7 +75,7 @@
                     {% endif %}
                     <tr class="projectListRow" data-href="{{ CONFIG.ROOTURL }}/project/?id={{ project.projects_id }}">
                         <td>
-                            <a href="{{ CONFIG.ROOTURL }}/project/?id={{ project.projects_id }}">#{{ project.projects_id }}</a>
+                            <a href="{{ CONFIG.ROOTURL }}/project/?id={{ project.projects_id }}" class="text-nowrap">#{{ project|jobNumber }}</a>
                         </td>
                         <td>
                             <a href="{{ CONFIG.ROOTURL }}/project/?id={{ project.projects_id }}">
@@ -124,7 +124,7 @@
                         {% for subProject in project.subProjects  %}
                             <tr class="projectListRow" data-href="{{ CONFIG.ROOTURL }}/project/?id={{ subProject.projects_id }}">
                                 <td>
-                                    ↳<a href="{{ CONFIG.ROOTURL }}/project/?id={{ subProject.projects_id }}">#{{ subProject.projects_id }}</a>
+                                    ↳<a href="{{ CONFIG.ROOTURL }}/project/?id={{ subProject.projects_id }}" class="text-nowrap">#{{ subProject|jobNumber }}</a>
                                 </td>
                                 <td>
                                     <a href="{{ CONFIG.ROOTURL }}/project/?id={{ subProject.projects_id }}">

@@ -11,6 +11,19 @@ $PAGEDATA['DOCUMENTDEFAULTS'] = [
     "current" => $bCMS->projectDocumentDefaults($AUTH->data['instance']),
 ];
 
+// Document texts (fork): the business's own wording, by document type, with the defaults for the empty fields
+$PAGEDATA['DOCUMENTTEXTS'] = [
+    "types" => bCMS::PROJECT_DOCUMENT_TYPES,
+    "fields" => bCMS::PROJECT_DOCUMENT_TEXTS,
+    "placeholders" => bCMS::PROJECT_DOCUMENT_PLACEHOLDERS,
+    "stored" => $bCMS->projectDocumentTexts($AUTH->data['instance'], true),
+    "defaults" => $bCMS->projectDocumentTexts([]),
+];
+// The latest project, to preview a document with
+$DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+$DBLIB->where("projects_deleted", 0);
+$DBLIB->orderBy("projects_id", "DESC");
+$PAGEDATA['DOCUMENTTEXTS']['previewProject'] = $AUTH->instancePermissionCheck("PROJECTS:VIEW") ? $DBLIB->getOne("projects", ["projects_id", "projects_name"]) : null;
 
 echo $TWIG->render('instances/configuration/instances_configuration_invoices.twig', $PAGEDATA);
 ?>

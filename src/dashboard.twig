@@ -1,6 +1,9 @@
 {% extends "assets/template.twig" %}
 
 {% block content %}
+    {% if RIDERS is defined %}
+        {% include 'dashboardTimeline.twig' %}
+    {% endif %}
 
     {% set widgets = WIDGETS.getAllDashboard() %}
     {# Number widgets as one row of compact tiles, the larger ones (graphs, lists) below (fork) #}

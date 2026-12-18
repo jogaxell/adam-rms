@@ -264,6 +264,7 @@ function stripBoardAssets($board)
 
 // Setup the "PAGEDATA" array which is used by Twig
 $PAGEDATA = array('CONFIG' => $CONFIG, 'VERSION' => $bCMS->getVersionNumber());
+$PAGEDATA['BRANDING'] = bCMS::branding($CONFIG); // Server-wide branding (fork)
 
 // Setup the "MAINTENANCEJOBPRIORITIES" array which is used by Twig
 $GLOBALS['MAINTENANCEJOBPRIORITIES'] = [
@@ -405,6 +406,12 @@ if (!empty($CONFIG['ANALYTICS_CLARITY_PROJECT_ID'])) {
     $CSP['connect-src'][] = ["value" => "https://*.clarity.ms", "comment" => "Microsoft Clarity analytics"];
     $CSP['connect-src'][] = ["value" => "https://c.bing.com", "comment" => "Microsoft Clarity telemetry"];
     $CSP['img-src'][] = ["value" => "https://*.clarity.ms", "comment" => "Microsoft Clarity"];
+}
+
+// A branding logo on another host (fork) may be shown
+$brandingLogo = bCMS::branding($CONFIG)['logo'];
+if ($brandingLogo and preg_match('#^https://([a-z0-9.-]+(?::\d{1,5})?)(?:[/?\#]|$)#i', $brandingLogo, $brandingLogoHost)) {
+    $CSP['img-src'][] = ["value" => "https://" . $brandingLogoHost[1], "comment" => "Branding logo"];
 }
 
 if ($CONFIG['CSP_ENABLED'] === "Enabled") {

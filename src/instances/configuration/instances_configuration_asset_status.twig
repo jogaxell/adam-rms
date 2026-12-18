@@ -15,6 +15,15 @@
 					{% if "PROJECTS:PROJECT_STATUSES:VIEW"|instancePermissions %}
 					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectStatuses.php">Project Statuses</a></li>
                     {% endif %}
+                    {% if "BUSINESS:RESOURCE_TYPES:EDIT"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/resourceTypes.php">Resource Types</a></li>
+                    {% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/crewRoles.php">Crew Roles</a></li>
+                    {% endif %}
+                    {% if "BUSINESS:EXTERNAL_CREW:EDIT"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/externalCrew.php">External Crew</a></li>
+                    {% endif %}
+                    {% endif %}
 					{% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
 					<li class="nav-item"><a class="nav-link active" href="{{CONFIG.ROOTURL}}/instances/configuration/asset-status.php">Asset Statuses</a></li>
 					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/invoices.php">Invoices</a></li>

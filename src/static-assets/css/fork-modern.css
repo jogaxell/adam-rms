@@ -35,8 +35,8 @@
 /* Clickable list items: Bootstrap gives them dark grey text and a near-white hover, which AdminLTE's dark mode doesn't undo */
 .dark-mode .list-group-item-action { color: #f8f9fa; }
 .dark-mode .list-group-item-action:hover,
-.dark-mode .list-group-item-action:focus { color: #fff; background-color: #3f474e; }
-.dark-mode .list-group-item-action:active { color: #fff; background-color: #4b545c; }
+.dark-mode .list-group-item-action:focus { color: #fff; background-color: var(--hb-surface-3); }
+.dark-mode .list-group-item-action:active { color: #fff; background-color: var(--hb-surface-3); }
 
 /* Tables: quiet small-caps headers, comfortable rows, a hover to follow the line */
 .table thead th {

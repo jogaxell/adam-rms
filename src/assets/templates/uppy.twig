@@ -200,6 +200,73 @@ x-amz-meta-size
             }
         }
 
+        // Drag and drop from anywhere on the page (fork): an image dragged onto the page goes to this page's image
+        // uploader - its tab or dialog is opened and the image added, ready to upload. Drops straight onto an
+        // uploader's own box are left to Uppy. With several image uploaders on a page (or none), only their boxes take drops.
+        window.hbUploaders = window.hbUploaders || [];
+        window.hbUploaders.push({uppy: {{ thisElementID }}, element: document.getElementById("{{ thisElementID }}"), imagesOnly: {{ (imagesOnly is defined and imagesOnly) ? 'true' : 'false' }}, label: {{ (dropLabel ?? (imagesOnly is defined and imagesOnly ? 'Drop the image to upload it' : 'Drop the files to upload them'))|json_encode|raw }}});
+        if (!window.hbUploadDropReady) {
+            window.hbUploadDropReady = true;
+            (function () {
+                var depth = 0;
+                var $overlay = null;
+                function target() {
+                    var images = window.hbUploaders.filter(function (u) { return u.imagesOnly && document.body.contains(u.element); });
+                    if (images.length === 1) return images[0];
+                    var all = window.hbUploaders.filter(function (u) { return document.body.contains(u.element); });
+                    return images.length === 0 && all.length === 1 ? all[0] : null;
+                }
+                function hasFiles(event) {
+                    var types = event.originalEvent && event.originalEvent.dataTransfer ? event.originalEvent.dataTransfer.types : null;
+                    return types && Array.prototype.indexOf.call(types, "Files") !== -1;
+                }
+                function overUploader(event) { return $(event.target).closest(".uppy-Dashboard").length > 0; }
+                function hide() { depth = 0; if ($overlay) { $overlay.remove(); $overlay = null; } }
+                // Shows the uploader: the tab it's on, the dialog it's in, then scrolls to it
+                function reveal(uploader) {
+                    var $element = $(uploader.element);
+                    $element.parents(".tab-pane").each(function () {
+                        if (!$(this).hasClass("active")) $('a[data-toggle="tab"][href="#' + this.id + '"], a[data-toggle="pill"][href="#' + this.id + '"]').first().tab("show");
+                    });
+                    $element.parents(".collapse").not(".show").collapse("show");
+                    var $modal = $element.closest(".modal");
+                    if ($modal.length && !$modal.hasClass("show")) $modal.modal("show");
+                    setTimeout(function () { uploader.element.scrollIntoView({behavior: "smooth", block: "center"}); }, 350);
+                }
+                $(document).on("dragenter", function (event) {
+                    if (!hasFiles(event) || !target()) return;
+                    depth++;
+                    if (!$overlay) {
+                        $overlay = $('<div class="hbDropOverlay"><div class="hbDropOverlayBox"><i class="fas fa-cloud-upload-alt fa-3x mb-2"></i><div></div></div></div>');
+                        $overlay.find(".hbDropOverlayBox > div").text(target().label);
+                        $("body").append($overlay);
+                    }
+                }).on("dragleave", function (event) {
+                    if (!$overlay) return;
+                    depth--;
+                    if (depth <= 0) hide();
+                }).on("dragover", function (event) {
+                    if (!hasFiles(event) || !target() || overUploader(event)) return;
+                    event.preventDefault();
+                    event.originalEvent.dataTransfer.dropEffect = "copy";
+                }).on("drop", function (event) {
+                    hide();
+                    var uploader = target();
+                    if (!hasFiles(event) || !uploader || overUploader(event)) return;
+                    event.preventDefault();
+                    var files = Array.prototype.slice.call(event.originalEvent.dataTransfer.files || []);
+                    if (uploader.imagesOnly) files = files.filter(function (file) { return /^image\//.test(file.type); });
+                    if (files.length === 0) { bootbox.alert("Only images can be uploaded here."); return; }
+                    reveal(uploader);
+                    files.forEach(function (file) {
+                        try {
+                            uploader.uppy.addFile({source: "drop", name: file.name, type: file.type, data: file, meta: {}});
+                        } catch (error) { console.warn("Upload drop:", error); /* Uppy shows why a file was refused (type, size, number of files) */ }
+                    });
+                }).on("dragend", hide);
+            })();
+        }
+
         //Update the theme when a themChange is triggered.
         $(document).on('themeChange', function(event, theme) {
             {{ thisElementID }}.getPlugin('Dashboard').setOptions({theme: theme});

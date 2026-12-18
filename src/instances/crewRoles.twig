@@ -1,0 +1,134 @@
+{% extends "assets/template.twig" %}
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <ul class="nav nav-pills">
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/navigation.php"><i class="fas fa-arrow-left"></i> Back to Settings</a></li>
+                    {% if "PROJECTS:PROJECT_TYPES:VIEW"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectTypes.php">Project Types</a></li>
+                    {% endif %}
+                    {% if "PROJECTS:PROJECT_STATUSES:VIEW"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectStatuses.php">Project Statuses</a></li>
+                    {% endif %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/resourceTypes.php">Resource Types</a></li>
+                    <li class="nav-item"><a class="nav-link active" href="{{CONFIG.ROOTURL}}/instances/crewRoles.php">Crew Roles</a></li>
+                    {% if "BUSINESS:EXTERNAL_CREW:EDIT"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/externalCrew.php">External Crew</a></li>
+                    {% endif %}
+                    {% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/asset-status.php">Asset Statuses</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/invoices.php">Invoices</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/pricing.php">Pricing</a></li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Crew Roles</h3>
+                <div class="card-tools">
+                    <button type="button" class="btn btn-primary btn-sm" id="newRoleButton"><i class="fas fa-plus mr-1"></i>New crew role</button>
+                </div>
+            </div>
+            <div class="card-body p-0 table-responsive">
+                <p class="text-muted px-3 pt-3 mb-2">The roles crew is booked in on a project's <i>Crew</i> tab: a role and a number of people, priced at the role's day rate for each person and each day the booking spans. The price counts towards the project's staff costs. A changed day rate applies to crew booked from then on.</p>
+                <table class="table table-sm mb-0" id="crewRolesTable">
+                    <thead>
+                        <tr><th style="width: 5rem">Order</th><th>Role</th><th class="text-right">Day rate</th><th>Used</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        {% for role in roles %}
+                            <tr data-roleid="{{ role.crewRoles_id }}">
+                                <td class="text-nowrap">
+                                    <button type="button" class="btn btn-default btn-xs moveRoleButton" data-move="-1" title="Move up" {{ loop.first ? 'disabled' }}><i class="fas fa-arrow-up"></i></button>
+                                    <button type="button" class="btn btn-default btn-xs moveRoleButton" data-move="1" title="Move down" {{ loop.last ? 'disabled' }}><i class="fas fa-arrow-down"></i></button>
+                                </td>
+                                <td class="crewRoleName">{{ role.crewRoles_name }}</td>
+                                <td class="text-right text-nowrap crewRoleRate">{{ role.crewRoles_dayRate|money }} <span class="text-muted small">per person and day</span></td>
+                                <td>{{ role.uses }}</td>
+                                <td class="text-right text-nowrap">
+                                    <button type="button" class="btn btn-default btn-sm editRoleButton" title="Edit" data-role='{{ {"crewRoles_id": role.crewRoles_id, "crewRoles_name": role.crewRoles_name, "crewRoles_dayRate": role.crewRoles_dayRate|moneyDecimal}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
+                                    <button type="button" class="btn btn-danger btn-sm deleteRoleButton" title="Delete"><i class="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="5" class="text-muted">No crew roles yet. Add the roles you book crew in, e.g. Sound engineer, Lighting technician, Stagehand, with what each costs per day.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="roleModal" tabindex="-1" role="dialog" aria-labelledby="roleModalTitle" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <form class="modal-content" id="roleForm" autocomplete="off">
+            <div class="modal-header">
+                <h5 class="modal-title" id="roleModalTitle">New crew role</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="crewRoles_id">
+                <div class="form-group">
+                    <label for="roleName">Role</label>
+                    <input type="text" class="form-control" name="crewRoles_name" id="roleName" maxlength="100" required placeholder="e.g. Sound engineer">
+                </div>
+                <div class="form-group mb-0">
+                    <label for="roleRate">Day rate</label>
+                    <div class="input-group">
+                        <div class="input-group-prepend"><span class="input-group-text">{{ moneySymbol() }}</span></div>
+                        <input type="text" inputmode="decimal" class="form-control" name="crewRoles_dayRate" id="roleRate" placeholder="0.00">
+                        <div class="input-group-append"><span class="input-group-text">per person and day</span></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    $(function () {
+        var $form = $("#roleForm");
+        function open(role) {
+            $form[0].reset();
+            role = role || {};
+            $form.find('[name="crewRoles_id"]').val(role.crewRoles_id || "");
+            $form.find('[name="crewRoles_name"]').val(role.crewRoles_name || "");
+            $form.find('[name="crewRoles_dayRate"]').val(role.crewRoles_dayRate || "");
+            $("#roleModalTitle").text(role.crewRoles_id ? "Edit crew role" : "New crew role");
+            $("#roleModal").modal("show");
+        }
+        $("#newRoleButton").on("click", function () { open(); });
+        $(".editRoleButton").on("click", function () { open(JSON.parse($(this).attr("data-role"))); });
+        $form.on("submit", function (event) {
+            event.preventDefault();
+            var data = {};
+            $.each($form.serializeArray(), function (i, field) { data[field.name] = field.value; });
+            ajaxcall("crewRoles/save.php", data, function () { location.reload(); }, false);
+        });
+        $(".deleteRoleButton").on("click", function () {
+            var id = $(this).closest("tr").data("roleid");
+            bootbox.confirm({
+                message: "Delete this crew role? Crew already booked in it keeps it and its price.",
+                buttons: {confirm: {label: "Delete", className: "btn-danger"}, cancel: {label: "Cancel"}},
+                callback: function (yes) { if (yes) ajaxcall("crewRoles/delete.php", {"crewRoles_id": id}, function () { location.reload(); }); }
+            });
+        });
+        $(".moveRoleButton").on("click", function () {
+            var $row = $(this).closest("tr");
+            if ($(this).data("move") < 0) $row.insertBefore($row.prev()); else $row.insertAfter($row.next());
+            var order = $("#crewRolesTable tbody tr").map(function () { return $(this).data("roleid"); }).get();
+            ajaxcall("crewRoles/sort.php", {"order": order}, function () { location.reload(); });
+        });
+    });
+</script>
+{% endblock %}

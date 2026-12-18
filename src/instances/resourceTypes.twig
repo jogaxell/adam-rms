@@ -1,0 +1,162 @@
+{% extends "assets/template.twig" %}
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <ul class="nav nav-pills">
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/navigation.php"><i class="fas fa-arrow-left"></i> Back to Settings</a></li>
+                    {% if "PROJECTS:PROJECT_TYPES:VIEW"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectTypes.php">Project Types</a></li>
+                    {% endif %}
+                    {% if "PROJECTS:PROJECT_STATUSES:VIEW"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectStatuses.php">Project Statuses</a></li>
+                    {% endif %}
+                    <li class="nav-item"><a class="nav-link active" href="{{CONFIG.ROOTURL}}/instances/resourceTypes.php">Resource Types</a></li>
+                    {% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/crewRoles.php">Crew Roles</a></li>
+                    {% endif %}
+                    {% if "BUSINESS:EXTERNAL_CREW:EDIT"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/externalCrew.php">External Crew</a></li>
+                    {% endif %}
+                    {% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/asset-status.php">Asset Statuses</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/invoices.php">Invoices</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/pricing.php">Pricing</a></li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">Resource Types</h3>
+                <div class="card-tools">
+                    <button type="button" class="btn btn-primary btn-sm" id="newTypeButton"><i class="fas fa-plus mr-1"></i>New resource type</button>
+                </div>
+            </div>
+            <div class="card-body p-0 table-responsive">
+                <p class="text-muted px-3 pt-3 mb-2">The presets resources are booked from on a project's <i>Resources</i> tab. Each resource has its own date and time; a crew type can be linked to a person and a vehicle type to a vehicle, and a person or vehicle booked twice at the same time is flagged.</p>
+                <table class="table table-sm mb-0" id="resourceTypesTable">
+                    <thead>
+                        <tr><th style="width: 5rem">Order</th><th>Name</th><th>Linked to</th><th>Default length</th><th>Used</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        {% for type in types %}
+                            <tr data-typeid="{{ type.resourceTypes_id }}">
+                                <td class="text-nowrap">
+                                    <button type="button" class="btn btn-default btn-xs moveTypeButton" data-move="-1" title="Move up" {{ loop.first ? 'disabled' }}><i class="fas fa-arrow-up"></i></button>
+                                    <button type="button" class="btn btn-default btn-xs moveTypeButton" data-move="1" title="Move down" {{ loop.last ? 'disabled' }}><i class="fas fa-arrow-down"></i></button>
+                                </td>
+                                <td><i class="{{ type.resourceTypes_icon }} fa-fw mr-1" style="color: {{ type.resourceTypes_colour }}"></i>{{ type.resourceTypes_name }}</td>
+                                <td>{{ kinds[type.resourceTypes_kind] }}</td>
+                                <td>{% set m = type.resourceTypes_defaultMinutes %}{% if m % 1440 == 0 %}{{ m // 1440 }} day{{ m // 1440 == 1 ? '' : 's' }}{% elseif m % 60 == 0 %}{{ m // 60 }} h{% else %}{{ m }} min{% endif %}</td>
+                                <td>{{ type.uses }}</td>
+                                <td class="text-right text-nowrap">
+                                    <button type="button" class="btn btn-default btn-sm editTypeButton" title="Edit" data-type='{{ {"resourceTypes_id": type.resourceTypes_id, "resourceTypes_name": type.resourceTypes_name, "resourceTypes_kind": type.resourceTypes_kind, "resourceTypes_icon": type.resourceTypes_icon, "resourceTypes_colour": type.resourceTypes_colour, "resourceTypes_defaultMinutes": type.resourceTypes_defaultMinutes}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
+                                    <button type="button" class="btn btn-danger btn-sm deleteTypeButton" title="Delete"><i class="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="6" class="text-muted">No resource types. Add one to book resources on projects.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="typeModal" tabindex="-1" role="dialog" aria-labelledby="typeModalTitle" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <form class="modal-content" id="typeForm" autocomplete="off">
+            <div class="modal-header">
+                <h5 class="modal-title" id="typeModalTitle">New resource type</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="resourceTypes_id">
+                <div class="form-group">
+                    <label for="typeName">Name</label>
+                    <input type="text" class="form-control" name="resourceTypes_name" id="typeName" maxlength="100" required>
+                </div>
+                <div class="form-group">
+                    <label for="typeKind">Linked to</label>
+                    <select class="form-control" name="resourceTypes_kind" id="typeKind">
+                        {% for kind, label in kinds %}<option value="{{ kind }}">{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-6">
+                        <label for="typeIcon">Icon</label>
+                        <select class="form-control" name="resourceTypes_icon" id="typeIcon">
+                            {% for icon in icons %}<option value="{{ icon }}">{{ icon|replace({"fas fa-": "", "far fa-": ""})|replace({"-": " "})|capitalize }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-6">
+                        <label for="typeColour">Colour</label>
+                        <input type="color" class="form-control" name="resourceTypes_colour" id="typeColour" value="#6c757d">
+                    </div>
+                </div>
+                <div class="form-group mb-0">
+                    <label for="typeMinutes">Default length</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" name="resourceTypes_defaultMinutes" id="typeMinutes" min="5" max="44640" step="5" value="60" required>
+                        <div class="input-group-append"><span class="input-group-text">minutes</span></div>
+                    </div>
+                    <small class="form-text text-muted">How long a new resource of this type is, until you change its end.</small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <span class="mr-auto" id="typePreview"></span>
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    $(function () {
+        var $form = $("#typeForm");
+        function preview() {
+            $("#typePreview").empty().append($("<i>").addClass($("#typeIcon").val() + " fa-fw mr-1").css("color", $("#typeColour").val()), document.createTextNode($("#typeName").val()));
+        }
+        function open(type) {
+            $form[0].reset();
+            type = type || {};
+            $.each(["resourceTypes_id", "resourceTypes_name", "resourceTypes_kind", "resourceTypes_icon", "resourceTypes_colour", "resourceTypes_defaultMinutes"], function (i, key) {
+                if (type[key] !== undefined) $form.find('[name="' + key + '"]').val(type[key]);
+            });
+            if (!type.resourceTypes_id) $form.find('[name="resourceTypes_id"]').val("");
+            $("#typeModalTitle").text(type.resourceTypes_id ? "Edit resource type" : "New resource type");
+            preview();
+            $("#typeModal").modal("show");
+        }
+        $("#typeIcon, #typeColour, #typeName").on("input change", preview);
+        $("#newTypeButton").on("click", function () { open(); });
+        $(".editTypeButton").on("click", function () { open(JSON.parse($(this).attr("data-type"))); });
+        $form.on("submit", function (event) {
+            event.preventDefault();
+            var data = {};
+            $.each($form.serializeArray(), function (i, field) { data[field.name] = field.value; });
+            ajaxcall("resourceTypes/save.php", data, function () { location.reload(); }, false);
+        });
+        $(".deleteTypeButton").on("click", function () {
+            var id = $(this).closest("tr").data("typeid");
+            bootbox.confirm({
+                message: "Delete this resource type? Resources already booked with it keep it.",
+                buttons: {confirm: {label: "Delete", className: "btn-danger"}, cancel: {label: "Cancel"}},
+                callback: function (yes) { if (yes) ajaxcall("resourceTypes/delete.php", {"resourceTypes_id": id}, function () { location.reload(); }); }
+            });
+        });
+        $(".moveTypeButton").on("click", function () {
+            var $row = $(this).closest("tr");
+            if ($(this).data("move") < 0) $row.insertBefore($row.prev()); else $row.insertAfter($row.next());
+            var order = $("#resourceTypesTable tbody tr").map(function () { return $(this).data("typeid"); }).get();
+            ajaxcall("resourceTypes/sort.php", {"order": order}, function () { location.reload(); });
+        });
+    });
+</script>
+{% endblock %}

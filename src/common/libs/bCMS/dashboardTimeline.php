@@ -1,0 +1,242 @@
+<?php
+/**
+ * The dashboard's resource view (fork), like easyjob's: the "riders" across the top (ongoing jobs, open maintenance
+ * jobs, ...) and a timeline of the next days - jobs with their resources, and who and what is booked when.
+ *
+ * A job's main timeslot is its delivery dates when it has both, otherwise its dates in use. A job is "live" while
+ * it isn't deleted or archived and its status still holds its kit (projectsStatuses_assetsReleased = 0).
+ */
+class dashboardTimeline
+{
+    /** SQL for a job's main timeslot: delivery dates when both are set, else dates in use */
+    const SLOT_START = "(CASE WHEN projects.projects_dates_deliver_start IS NOT NULL AND projects.projects_dates_deliver_end IS NOT NULL THEN projects.projects_dates_deliver_start ELSE projects.projects_dates_use_start END)";
+    const SLOT_END = "(CASE WHEN projects.projects_dates_deliver_start IS NOT NULL AND projects.projects_dates_deliver_end IS NOT NULL THEN projects.projects_dates_deliver_end ELSE projects.projects_dates_use_end END)";
+
+    private static function liveJobs($instanceId)
+    {
+        global $DBLIB;
+        $DBLIB->where("projects.instances_id", $instanceId);
+        $DBLIB->where("projects.projects_deleted", 0);
+        $DBLIB->where("projects.projects_archived", 0);
+        $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
+        $DBLIB->where("(projectsStatuses.projectsStatuses_assetsReleased = 0 OR projects.projectsStatuses_id IS NULL)");
+    }
+
+    /** The first $limit jobs of the query, and in $total how many there are in all (the rider's number) */
+    private static function jobList(&$total = null, $limit = 50)
+    {
+        global $DBLIB;
+        $DBLIB->orderBy(self::SLOT_START, "ASC");
+        $jobs = $DBLIB->withTotalCount()->get("projects", $limit, ["projects.projects_id", "projects.projects_number", "projects.projects_name", self::SLOT_START . " AS slotStart", self::SLOT_END . " AS slotEnd"]);
+        $total = (int) $DBLIB->totalCount;
+        return $jobs;
+    }
+
+    /**
+     * The riders: each a count and, for most, the jobs behind it (up to 50).
+     * @return array key => ["title", "value", "icon", "colour", "items" => [["projects_id", "projects_number", "projects_name", "detail"], ...] | null, "href" => ?string]
+     */
+    static function riders($instanceId, $userId, $canResources, $canMaintenance, $days = 10)
+    {
+        global $DBLIB, $bCMS;
+        $now = date("Y-m-d H:i:s");
+        $horizon = date("Y-m-d H:i:s", strtotime("+" . (int) $days . " days"));
+        $riders = [];
+
+        // Ongoing: now is within the job's main timeslot
+        self::liveJobs($instanceId);
+        $DBLIB->where(self::SLOT_START . " <= ?", [$now]);
+        $DBLIB->where(self::SLOT_END . " > ?", [$now]);
+        $ongoing = self::jobList($ongoingTotal);
+        $riders['ongoing'] = ["title" => "Ongoing jobs", "value" => $ongoingTotal, "icon" => "fas fa-play-circle", "colour" => "purple", "items" => array_map(fn($p) => $p + ["detail" => "until " . date("D d M H:i", strtotime($p['slotEnd']))], $ongoing)];
+
+        // Starting in the next days
+        self::liveJobs($instanceId);
+        $DBLIB->where(self::SLOT_START . " > ?", [$now]);
+        $DBLIB->where(self::SLOT_START . " <= ?", [$horizon]);
+        $upcoming = self::jobList($upcomingTotal);
+        $riders['upcoming'] = ["title" => "Starting in " . (int) $days . " days", "value" => $upcomingTotal, "icon" => "fas fa-calendar-day", "colour" => "blue", "items" => array_map(fn($p) => $p + ["detail" => date("D d M H:i", strtotime($p['slotStart']))], $upcoming)];
+
+        // Overdue: the timeslot is over but the job still holds its kit
+        self::liveJobs($instanceId);
+        $DBLIB->where(self::SLOT_END . " <= ?", [$now]);
+        $DBLIB->where(self::SLOT_END . " IS NOT NULL");
+        $overdue = self::jobList($overdueTotal);
+        $riders['overdue'] = ["title" => "Overdue", "value" => $overdueTotal, "icon" => "fas fa-hourglass-end", "colour" => "pink", "items" => array_map(fn($p) => $p + ["detail" => "ended " . date("D d M", strtotime($p['slotEnd']))], $overdue)];
+
+        // Maintenance: open maintenance jobs, as the maintenance list counts them
+        if ($canMaintenance) {
+            $DBLIB->where("maintenanceJobs.instances_id", $instanceId);
+            $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
+            $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
+            $DBLIB->where("(maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList = 1 OR maintenanceJobs.maintenanceJobsStatuses_id IS NULL)");
+            $tickets = (int) $DBLIB->getValue("maintenanceJobs", "COUNT(*)");
+            $riders['maintenance'] = ["title" => "Maintenance jobs", "value" => $tickets, "icon" => "fas fa-tools", "colour" => "orange", "items" => null, "href" => "/maintenance/"];
+        }
+
+        // Crew roles nobody fills, on jobs that are on now or start in the next days
+        self::liveJobs($instanceId);
+        $DBLIB->join("crewAssignments", "crewAssignments.projects_id=projects.projects_id", "INNER");
+        $DBLIB->where("crewAssignments.crewAssignments_deleted", 0);
+        $DBLIB->where("crewAssignments.users_userid IS NULL");
+        $DBLIB->where("(crewAssignments.crewAssignments_personName IS NULL OR crewAssignments.crewAssignments_personName = '')");
+        $DBLIB->where(self::SLOT_END . " > ?", [$now]);
+        $DBLIB->where(self::SLOT_START . " <= ?", [$horizon]);
+        $DBLIB->groupBy("projects.projects_id");
+        $DBLIB->orderBy(self::SLOT_START, "ASC");
+        $crew = $DBLIB->get("projects", 50, ["projects.projects_id", "projects.projects_number", "projects.projects_name", "COUNT(*) AS roles", "GROUP_CONCAT(crewAssignments.crewAssignments_role ORDER BY crewAssignments.crewAssignments_rank SEPARATOR ', ') AS roleNames"]);
+        $crew = array_map(fn($p) => $p + ["detail" => $p['roleNames']], $crew);
+        // ...and crew bookings (fork) with fewer people assigned than booked, where the booking is on now or soon
+        $DBLIB->where("projectsResources.instances_id", $instanceId);
+        $DBLIB->where("projectsResources.projectsResources_deleted", 0);
+        $DBLIB->where("projectsResources.projectsResources_status", "cancelled", "!=");
+        $DBLIB->where("projectsResources.projectsResources_end", $now, ">");
+        $DBLIB->where("projectsResources.projectsResources_start", $horizon, "<=");
+        $DBLIB->where("resourceTypes.resourceTypes_kind", "crew");
+        $DBLIB->where("projects.projects_deleted", 0);
+        $DBLIB->where("projects.projects_archived", 0);
+        $DBLIB->join("projects", "projectsResources.projects_id=projects.projects_id", "LEFT");
+        $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
+        $DBLIB->where("(projectsStatuses.projectsStatuses_assetsReleased = 0 OR projects.projectsStatuses_id IS NULL)");
+        $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
+        $DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
+        $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
+        $bookings = $DBLIB->get("projectsResources", 500, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_quantity", "projects.projects_id", "projects.projects_number", "projects.projects_name", "COALESCE(crewRoles.crewRoles_name, resourceTypes.resourceTypes_name) AS roleName"]);
+        $filled = $bCMS->resourcePeople(array_column($bookings, 'projectsResources_id'));
+        $byProject = array_flip(array_column($crew, 'projects_id'));
+        foreach ($bookings as $booking) {
+            $open = (int) $booking['projectsResources_quantity'] - count($filled[$booking['projectsResources_id']] ?? []);
+            if ($open <= 0) continue;
+            $label = $open . "× " . $booking['roleName'];
+            if (isset($byProject[$booking['projects_id']])) {
+                $index = $byProject[$booking['projects_id']];
+                $crew[$index]['roles'] += $open;
+                $crew[$index]['detail'] .= ($crew[$index]['detail'] ? ", " : "") . $label;
+            } else {
+                $byProject[$booking['projects_id']] = count($crew);
+                $crew[] = ["projects_id" => $booking['projects_id'], "projects_number" => $booking['projects_number'], "projects_name" => $booking['projects_name'], "roles" => $open, "detail" => $label];
+            }
+        }
+        $roles = array_sum(array_column($crew, 'roles'));
+        $riders['crew'] = ["title" => "Unfilled crew roles", "value" => (int) $roles, "icon" => "fas fa-user-plus", "colour" => "gray", "items" => array_slice($crew, 0, 50)];
+
+        // Clashes: a person or vehicle booked twice at once, from now to the horizon
+        if ($canResources) {
+            $clashes = [];
+            foreach (self::bookings($instanceId, $now, $horizon) as $lane) {
+                foreach ($lane['bookings'] as $booking) {
+                    if (!$booking['clash']) continue;
+                    $clashes[$booking['projects_id']] = ($clashes[$booking['projects_id']] ?? []) + ["projects_id" => $booking['projects_id'], "projects_number" => $booking['projects_number'], "projects_name" => $booking['projects_name'], "detail" => $lane['label'] . ", " . date("D d M H:i", strtotime($booking['start']))];
+                }
+            }
+            $riders['clashes'] = ["title" => "Resource clashes", "value" => count($clashes), "icon" => "fas fa-exclamation-triangle", "colour" => "red", "items" => array_values($clashes)];
+        }
+        return $riders;
+    }
+
+    /**
+     * Resource bookings that overlap [from, to), grouped into lanes: one per person and one per vehicle (people
+     * first, by name), with each booking marked when it overlaps another in the same lane.
+     */
+    static function bookings($instanceId, $from, $to)
+    {
+        global $DBLIB, $bCMS;
+        $DBLIB->where("projectsResources.instances_id", $instanceId);
+        $DBLIB->where("projectsResources.projectsResources_deleted", 0);
+        $DBLIB->where("projectsResources.projectsResources_status", "cancelled", "!=");
+        $DBLIB->where("projectsResources.projectsResources_start", $to, "<");
+        $DBLIB->where("projectsResources.projectsResources_end", $from, ">");
+        $DBLIB->where("projects.projects_deleted", 0);
+        $DBLIB->join("projects", "projectsResources.projects_id=projects.projects_id", "LEFT");
+        $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
+        $DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
+        $DBLIB->join("vehicles", "projectsResources.vehicles_id=vehicles.vehicles_id", "LEFT");
+        $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
+        $rows = $DBLIB->get("projectsResources", 2000, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_title", "projectsResources.projectsResources_start AS start", "projectsResources.projectsResources_end AS end", "projectsResources.projectsResources_status AS status", "projectsResources.vehicles_id", "projects.projects_id", "projects.projects_number", "projects.projects_name", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_icon", "resourceTypes.resourceTypes_colour", "crewRoles.crewRoles_name", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate"]);
+        $people = $bCMS->resourcePeople(array_column($rows, 'projectsResources_id'));
+        $lanes = [];
+        foreach ($rows as $row) {
+            // A crew booking shows on the lane of each person filling it (fork)
+            foreach ($people[$row['projectsResources_id']] ?? [] as $person) {
+                $key = $person['external'] ? "external-" . $person['crewExternal_id'] : "person-" . $person['users_userid'];
+                $lanes[$key] = $lanes[$key] ?? ["key" => $key, "kind" => "person", "label" => trim($person['users_name1'] . " " . $person['users_name2']), "bookings" => []];
+                $lanes[$key]['bookings'][] = $row + ["users_userid" => $person['users_userid'], "users_name1" => $person['users_name1'], "users_name2" => $person['users_name2']];
+            }
+            if ($row['vehicles_id']) {
+                $key = "vehicle-" . $row['vehicles_id'];
+                $lanes[$key] = $lanes[$key] ?? ["key" => $key, "kind" => "vehicle", "label" => $row['vehicles_name'] . ($row['vehicles_licensePlate'] ? " (" . $row['vehicles_licensePlate'] . ")" : ""), "bookings" => []];
+                $lanes[$key]['bookings'][] = $row;
+            }
+        }
+        foreach ($lanes as $key => $lane) {
+            $bookings = $lane['bookings']; // Already by start
+            foreach ($bookings as $i => $booking) $bookings[$i]['clash'] = false;
+            for ($i = 0; $i < count($bookings); $i++) {
+                for ($j = $i + 1; $j < count($bookings) and $bookings[$j]['start'] < $bookings[$i]['end']; $j++) {
+                    $bookings[$i]['clash'] = $bookings[$j]['clash'] = true;
+                }
+            }
+            $lanes[$key]['bookings'] = $bookings;
+        }
+        uasort($lanes, fn($a, $b) => [$a['kind'] !== 'person', mb_strtolower($a['label'])] <=> [$b['kind'] !== 'person', mb_strtolower($b['label'])]);
+        return array_values($lanes);
+    }
+
+    /**
+     * The timeline from $start (a date) for $days days: live jobs whose timeslot overlaps it with their resources,
+     * and - with $canResources - the people and vehicles lanes.
+     */
+    static function timeline($instanceId, $start, $days, $canResources)
+    {
+        global $DBLIB, $bCMS;
+        $from = date("Y-m-d 00:00:00", strtotime($start));
+        $to = date("Y-m-d 00:00:00", strtotime($from . " +" . (int) $days . " days"));
+
+        self::liveJobs($instanceId);
+        $DBLIB->where(self::SLOT_START . " < ?", [$to]);
+        $DBLIB->where(self::SLOT_END . " > ?", [$from]);
+        $DBLIB->join("clients", "projects.clients_id=clients.clients_id", "LEFT");
+        $DBLIB->join("users", "projects.projects_manager=users.users_userid", "LEFT");
+        $DBLIB->orderBy(self::SLOT_START, "ASC");
+        $DBLIB->orderBy("projects.projects_id", "ASC");
+        $projects = $DBLIB->get("projects", 200, ["projects.projects_id", "projects.projects_number", "projects.projects_name", "projects.projects_dates_use_start", "projects.projects_dates_use_end", "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", self::SLOT_START . " AS slotStart", self::SLOT_END . " AS slotEnd", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_backgroundColour", "projectsStatuses.projectsStatuses_foregroundColour", "clients.clients_name", "users.users_name1", "users.users_name2"]);
+        $byId = [];
+        foreach ($projects as $index => $project) {
+            $projects[$index]['resources'] = [];
+            $byId[$project['projects_id']] = $index;
+        }
+
+        $lanes = [];
+        if ($canResources) {
+            // Every resource in the window, on the job it belongs to - also jobs whose own timeslot is elsewhere
+            $DBLIB->where("projectsResources.instances_id", $instanceId);
+            $DBLIB->where("projectsResources.projectsResources_deleted", 0);
+            $DBLIB->where("projectsResources.projectsResources_status", "cancelled", "!=");
+            $DBLIB->where("projectsResources.projectsResources_start", $to, "<");
+            $DBLIB->where("projectsResources.projectsResources_end", $from, ">");
+            $DBLIB->where("projects.projects_deleted", 0);
+            $DBLIB->join("projects", "projectsResources.projects_id=projects.projects_id", "LEFT");
+            $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
+            $DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
+            $DBLIB->join("vehicles", "projectsResources.vehicles_id=vehicles.vehicles_id", "LEFT");
+            $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
+            $windowResources = $DBLIB->get("projectsResources", 2000, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_title", "projectsResources.projectsResources_start AS start", "projectsResources.projectsResources_end AS end", "projectsResources.projectsResources_status AS status", "projectsResources.projectsResources_quantity", "projects.projects_id", "projects.projects_number", "projects.projects_name", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_kind", "resourceTypes.resourceTypes_icon", "resourceTypes.resourceTypes_colour", "crewRoles.crewRoles_name", "vehicles.vehicles_name"]);
+            $windowPeople = $bCMS->resourcePeople(array_column($windowResources, 'projectsResources_id'));
+            foreach ($windowResources as $resource) {
+                if (!isset($byId[$resource['projects_id']])) {
+                    $byId[$resource['projects_id']] = count($projects);
+                    $projects[] = ["projects_id" => $resource['projects_id'], "projects_number" => $resource['projects_number'], "projects_name" => $resource['projects_name'], "slotStart" => null, "slotEnd" => null, "resources" => []];
+                }
+                // Who: the crew booking's people (and how many are still open), else the vehicle
+                $names = array_map(fn($p) => trim($p['users_name1'] . " " . $p['users_name2']), $windowPeople[$resource['projectsResources_id']] ?? []);
+                $open = $resource['resourceTypes_kind'] === 'crew' ? max(0, (int) $resource['projectsResources_quantity'] - count($names)) : 0;
+                $resource['who'] = trim(implode(", ", $names) . ($open ? ($names ? " + " : "") . $open . " open" : "")) ?: $resource['vehicles_name'];
+                if ($resource['crewRoles_name'] and !$resource['projectsResources_title']) $resource['projectsResources_title'] = $resource['projectsResources_quantity'] . "× " . $resource['crewRoles_name'];
+                $projects[$byId[$resource['projects_id']]]['resources'][] = $resource;
+            }
+            $lanes = self::bookings($instanceId, $from, $to);
+        }
+        foreach ($projects as $index => $project) $projects[$index]['jobNumber'] = $project['projects_number'] ?: (string) $project['projects_id'];
+        return ["from" => $from, "to" => $to, "days" => (int) $days, "now" => date("Y-m-d H:i:s"), "projects" => $projects, "lanes" => $lanes];
+    }
+}

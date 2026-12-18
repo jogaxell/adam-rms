@@ -148,6 +148,7 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/projects/archive.php", params: (t) => ({ projects_id: t.projectId }) },
   { endpoint: "/api/projects/unArchive.php", params: (t) => ({ projects_id: t.projectId }), control: false },
   { endpoint: "/api/projects/delete.php", params: (t) => ({ projects_id: t.projectId }) },
+  { endpoint: "/api/projects/changeJobNumber.php", params: (t) => ({ projects_id: t.projectId, projects_number: "TAKEN-BY-E2E" }) },
   { endpoint: "/api/projects/changeStatus.php", params: (t) => ({ projects_id: t.projectId, projectsStatuses_id: t.projectStatusIds.second }) },
   { endpoint: "/api/projects/changeSubProject.php", params: (t) => ({ projects_id: t.subProjectId, projects_parent_project_id: -1 }) },
   // Valid references from the caller's own business, applied to the target's project
@@ -164,6 +165,7 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/projects/assets/setComment.php", params: (t) => ({ assetsAssignments: [t.assignmentId], assetsAssignments_comment: "Changed by e2e" }) },
   { endpoint: "/api/projects/assets/setDiscount.php", params: (t) => ({ assetsAssignments: [t.assignmentId], assetsAssignments_discount: 10 }) },
   { endpoint: "/api/projects/assets/setPrice.php", params: (t) => ({ assetsAssignments: [t.assignmentId], assetsAssignments_customPrice: "5.00" }) },
+  { endpoint: "/api/projects/assets/editMany.php", params: (t) => ({ changes: JSON.stringify([{ id: t.assignmentId, comment: "Changed by e2e", customPrice: "5.00", discount: "10" }]) }) },
   { endpoint: "/api/projects/assets/setStatus.php", params: (t) => ({ assetsAssignments_id: t.assignmentId, assetsAssignments_status: t.assignmentStatusId }) },
   { endpoint: "/api/projects/assets/unassign.php", params: (t) => ({ assetsAssignments: [t.assignmentId] }) },
   { endpoint: "/api/projects/crew/edit.php", params: (t) => ({ crewAssignments_id: t.crewAssignmentId, crewAssignments_comment: "Changed by e2e" }) },

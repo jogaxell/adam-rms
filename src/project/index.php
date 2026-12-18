@@ -40,12 +40,34 @@ function projectAssetListSummary($types, $currency)
     return $summary;
 }
 $assetListCurrency = $AUTH->data['instance']['instances_config_currency'];
+// Booking groups and free text lines (fork): with either, this business's list is shown in sections
+$PAGEDATA['BOOKING'] = [
+    "groups" => $PAGEDATA['FINANCIALS']['bookingGroups'],
+    "freeLines" => $PAGEDATA['FINANCIALS']['freeLines'],
+    "active" => count($PAGEDATA['FINANCIALS']['bookingGroups']) > 0 or count($PAGEDATA['FINANCIALS']['freeLines']) > 0,
+    "sections" => projectFinance::bookingSections($PAGEDATA['FINANCIALS']['assetsAssigned'], $PAGEDATA['FINANCIALS']['bookingGroups'], $PAGEDATA['FINANCIALS']['freeLines'], $assetListCurrency),
+];
+/** Adds the free text lines to a list summary (fork): their own count, and their mass and prices in the sums */
+function projectAssetListSummaryFreeLines($summary, $freeLines, $currency)
+{
+    $zero = new Money\Money(0, new Money\Currency($currency));
+    $summary['freeLines'] = ["count" => count($freeLines), "mass" => 0.0, "price" => $zero, "discountPrice" => $zero];
+    foreach ($freeLines as $line) {
+        foreach (['price', 'discountPrice'] as $key) {
+            $summary['freeLines'][$key] = $summary['freeLines'][$key]->add($line[$key]);
+            $summary[$key] = $summary[$key]->add($line[$key]);
+        }
+        $summary['freeLines']['mass'] += $line['mass'];
+        $summary['mass'] += $line['mass'];
+    }
+    return $summary;
+}
 $PAGEDATA['ASSETLISTSUMMARY'] = ["lists" => [], "total" => null];
-if (count($PAGEDATA['FINANCIALS']['assetsAssigned']) > 0) $PAGEDATA['ASSETLISTSUMMARY']['lists'][] = ["instance" => ["instances_id" => $AUTH->data['instance']['instances_id'], "instances_name" => $AUTH->data['instance']['instances_name']], "tab" => "asset-list-tab-thisinstance", "summary" => projectAssetListSummary($PAGEDATA['FINANCIALS']['assetsAssigned'], $assetListCurrency)];
+if (count($PAGEDATA['FINANCIALS']['assetsAssigned']) > 0 or $PAGEDATA['BOOKING']['active']) $PAGEDATA['ASSETLISTSUMMARY']['lists'][] = ["instance" => ["instances_id" => $AUTH->data['instance']['instances_id'], "instances_name" => $AUTH->data['instance']['instances_name']], "tab" => "asset-list-tab-thisinstance", "summary" => projectAssetListSummaryFreeLines(projectAssetListSummary($PAGEDATA['FINANCIALS']['assetsAssigned'], $assetListCurrency), $PAGEDATA['FINANCIALS']['freeLines'], $assetListCurrency)];
 foreach ($PAGEDATA['FINANCIALS']['assetsAssignedSUB'] as $subInstance) $PAGEDATA['ASSETLISTSUMMARY']['lists'][] = ["instance" => $subInstance['instance'], "tab" => "asset-list-tab-instance" . $subInstance['instance']['instances_id'], "summary" => projectAssetListSummary($subInstance['assets'], $assetListCurrency)];
 $allTypes = $PAGEDATA['FINANCIALS']['assetsAssigned'];
 foreach ($PAGEDATA['FINANCIALS']['assetsAssignedSUB'] as $subInstance) foreach ($subInstance['assets'] as $type) $allTypes[] = $type;
-$PAGEDATA['ASSETLISTSUMMARY']['total'] = projectAssetListSummary($allTypes, $assetListCurrency);
+$PAGEDATA['ASSETLISTSUMMARY']['total'] = projectAssetListSummaryFreeLines(projectAssetListSummary($allTypes, $assetListCurrency), $PAGEDATA['FINANCIALS']['freeLines'], $assetListCurrency);
 foreach ($PAGEDATA['ASSETLISTSUMMARY']['lists'] as $list) $PAGEDATA['ASSETLISTSUMMARY']['byInstance'][$list['instance']['instances_id']] = $list['summary'];
 unset($allTypes);
 
@@ -61,6 +83,54 @@ $PAGEDATA['project']['auditLog'] = $DBLIB->get("auditLog",null, ["auditLog.*", "
 $PAGEDATA['pageConfig'] = ["TITLE" => $PAGEDATA["project"]['projects_name'], "BREADCRUMB" => false];
 
 //Edit Options - Client List
+// Vehicles to pick for a transport line on the Finance tab (fork): this business's, not archived
+$PAGEDATA['VEHICLES'] = [];
+if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_PAYMENTS:CREATE")) {
+    $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->where("vehicles_deleted", 0);
+    $DBLIB->where("vehicles_archived", 0);
+    $DBLIB->orderBy("vehicles_name", "ASC");
+    $PAGEDATA['VEHICLES'] = $DBLIB->get("vehicles", null, ["vehicles_id", "vehicles_name", "vehicles_licensePlate", "vehicles_pricePerKm", "vehicles_payloadKg"]);
+}
+// Resources (fork): this project's bookings, each with its own time, with any clash of the same person or vehicle
+$PAGEDATA['RESOURCES'] = [];
+if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
+    $DBLIB->where("projectsResources.projects_id", $PAGEDATA['project']['projects_id']);
+    $DBLIB->where("projectsResources.projectsResources_deleted", 0);
+    $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
+    $DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
+    $DBLIB->join("vehicles", "projectsResources.vehicles_id=vehicles.vehicles_id", "LEFT");
+    $DBLIB->join("locations", "projectsResources.locations_id=locations.locations_id", "LEFT");
+    $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
+    $DBLIB->orderBy("projectsResources.projectsResources_id", "ASC");
+    $PAGEDATA['RESOURCES'] = $DBLIB->get("projectsResources", null, ["projectsResources.*", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_kind", "resourceTypes.resourceTypes_icon", "resourceTypes.resourceTypes_colour", "crewRoles.crewRoles_name", "crewRoles.crewRoles_deleted", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate", "locations.locations_name"]);
+    // Crew (fork): who fills each booking, and what it costs
+    $resourcePeople = $bCMS->resourcePeople(array_column($PAGEDATA['RESOURCES'], 'projectsResources_id'));
+    foreach ($PAGEDATA['RESOURCES'] as $index => $resource) {
+        $people = $resourcePeople[$resource['projectsResources_id']] ?? [];
+        $PAGEDATA['RESOURCES'][$index]['people'] = $people;
+        $PAGEDATA['RESOURCES'][$index]['days'] = projectFinance::resourceDays($resource['projectsResources_start'], $resource['projectsResources_end']);
+        $PAGEDATA['RESOURCES'][$index]['price'] = projectFinance::crewResourcePrice($resource, $AUTH->data['instance']['instances_config_currency']);
+        $PAGEDATA['RESOURCES'][$index]['conflicts'] = $resource['projectsResources_status'] === 'cancelled' ? [] : $bCMS->resourceConflicts($AUTH->data['instance']['instances_id'], array_column($people, 'key'), $resource['vehicles_id'], $resource['projectsResources_start'], $resource['projectsResources_end'], $resource['projectsResources_id']);
+    }
+    $PAGEDATA['CREWBOOKINGS'] = array_values(array_filter($PAGEDATA['RESOURCES'], fn($resource) => $resource['resourceTypes_kind'] === 'crew'));
+    if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:EDIT")) {
+        $PAGEDATA['CREWROLES'] = $bCMS->crewRoles($AUTH->data['instance']['instances_id']);
+        $PAGEDATA['CREWCANDIDATES'] = $bCMS->crewCandidates($AUTH->data['instance']['instances_id']); // Users and external crew, with their company
+        $PAGEDATA['RESOURCETYPES'] = $bCMS->resourceTypes($AUTH->data['instance']['instances_id']);
+        $DBLIB->where("vehicles.instances_id", $AUTH->data['instance']['instances_id']);
+        $DBLIB->where("vehicles.vehicles_deleted", 0);
+        $DBLIB->where("vehicles.vehicles_archived", 0);
+        $DBLIB->join("crewRoles", "vehicles.crewRoles_id=crewRoles.crewRoles_id AND crewRoles.crewRoles_deleted=0", "LEFT"); // Its driver role (fork)
+        $DBLIB->orderBy("vehicles.vehicles_name", "ASC");
+        $PAGEDATA['RESOURCEVEHICLES'] = $DBLIB->get("vehicles", null, ["vehicles.vehicles_id", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate", "crewRoles.crewRoles_name AS driverRole"]);
+        $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+        $DBLIB->where("locations_deleted", 0);
+        $DBLIB->where("(locations_archived IS NULL OR locations_archived = 0)");
+        $DBLIB->orderBy("locations_name", "ASC");
+        $PAGEDATA['RESOURCELOCATIONS'] = $DBLIB->get("locations", null, ["locations_id", "locations_name"]);
+    }
+}
 if ($AUTH->instancePermissionCheck("PROJECTS:EDIT:CLIENT")) {
     $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
     $PAGEDATA['clients'] = $DBLIB->get("clients", null, ["clients_id", "clients_name", "clients_archived"]);

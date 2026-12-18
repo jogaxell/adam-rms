@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/bCMS/projectFinance.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:CREATE") or !isset($_POST['projects_id'])) die("404");
 
@@ -17,8 +18,19 @@ if($_POST['projects_parent_project_id'] == -1) {
 $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("projects.projects_deleted", 0);
 $DBLIB->where("projects.projects_id", $_POST['projects_id']);
+$current = $DBLIB->getOne("projects", ["projects.projects_id", "projects.projects_parent_project_id"]);
+if (!$current) finish(false);
+if ($parent_id !== null and $parent_id == $current['projects_id']) finish(false, ["code" => null, "message" => "A project can't be its own parent"]);
+
+$DBLIB->startTransaction();
+$DBLIB->where("projects.projects_id", $current['projects_id']);
 $project = $DBLIB->update("projects", ["projects.projects_parent_project_id" => $parent_id]);
-if (!$project) finish(false);
+// The old and new parent's "Jobs" totals (fork)
+if (!$project or !projectFinance::refreshSubJobsTotal($current['projects_parent_project_id']) or !projectFinance::refreshSubJobsTotal($parent_id)) {
+    $DBLIB->rollback();
+    finish(false);
+}
+$DBLIB->commit();
 
 $bCMS->auditLog("UPDATE-SUBPROJECT", "projects", $parent_id, $AUTH->data['users_userid'],null, $_POST['projects_id']);
 finish(true);

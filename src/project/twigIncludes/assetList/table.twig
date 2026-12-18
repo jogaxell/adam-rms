@@ -3,14 +3,16 @@
     <tr>
         <th style="width:1px"><input type="checkbox" class="assetAssignmentCheckboxAll" data-instanceid="{{ instanceid }}" /></th>
         <th style="width:5em">Item</th>
-        <th style="width:35em">{# Comment #}</th>
+        <th style="width:35em">{% if "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT"|instancePermissions %}Comment{% endif %}</th>
         <th style="width:25em">{# Spec #}</th>
         <th style="width:20em;">Storage Location</th>
         <th>Status/Location</th>
         <th style="width:6em;">Mass</th>
         {% if project.projectsTypes_config_finance == 1 %}
-        <th style="width:5em;">Price</th>
-        <th style="width:9em;">Discounted Price</th>
+        {% set editPrice = "PROJECTS:PROJECT_ASSETS:EDIT:CUSTOM_PRICE"|instancePermissions %}
+        {% set editDiscount = "PROJECTS:PROJECT_ASSETS:EDIT:DISCOUNT"|instancePermissions %}
+        <th style="width:{{ editPrice ? '9em' : '5em' }};"{% if editPrice %} title="Leave empty to price by the project's length"{% endif %}>Price</th>
+        <th style="width:9em;"{% if editDiscount %} title="Discount in percent, and the price after it"{% endif %}>Discounted Price</th>
         {% endif %}
     </tr>
     </thead>
@@ -22,7 +24,7 @@
     <tfoot class="assetListTotals">
     <tr>
         <td colspan="6" class="text-right">
-            <b>Total</b> <span class="text-muted small ml-1">{{ listSum.count }} asset{{ listSum.count != 1 ? 's' }} of {{ listSum.types }} type{{ listSum.types != 1 ? 's' }}</span>
+            <b>Total</b> <span class="text-muted small ml-1">{{ listSum.count }} asset{{ listSum.count != 1 ? 's' }} of {{ listSum.types }} type{{ listSum.types != 1 ? 's' }}{% if listSum.freeLines.count ?? 0 %}, {{ listSum.freeLines.count }} free text line{{ listSum.freeLines.count != 1 ? 's' }}{% endif %}</span>
         </td>
         <td class="text-nowrap"><b>{{ listSum.mass > 0 ? listSum.mass|mass }}</b></td>
         {% if project.projectsTypes_config_finance == 1 %}
@@ -38,7 +40,7 @@
         background-color: #fafafa;
     }
     .dark-mode .categoryFilter {
-        background-color: #31373c;
+        background-color: var(--hb-surface-2);
     }
     .assetListTotals td {
         border-top: 2px solid rgba(0, 0, 0, .2);
@@ -49,4 +51,10 @@
     .table td {
         vertical-align: top;
     }
+    /* Inline editing (fork) */
+    .assetInlineMoney, .assetInlinePercent { min-width: 7.5em; flex-wrap: nowrap; }
+    .freeLineInlineQuantity { width: 5.5em; flex: 0 0 auto; flex-wrap: nowrap; }
+    .freeLineInlineName { flex: 1 1 auto; min-width: 11em; }
+    .assetInlineField.is-changed { border-color: #ffc107; box-shadow: 0 0 0 .15rem rgba(255, 193, 7, .35); }
+    .assetInlineField.is-invalid { border-color: #dc3545; box-shadow: 0 0 0 .15rem rgba(220, 53, 69, .35); }
 </style>

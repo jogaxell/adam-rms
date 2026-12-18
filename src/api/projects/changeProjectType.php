@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/bCMS/projectFinance.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:EDIT:PROJECT_TYPE") or !isset($_POST['projects_id'])) die("404");
 
@@ -15,6 +16,7 @@ $DBLIB->where("projects.projects_deleted", 0);
 $DBLIB->where("projects.projects_id", $_POST['projects_id']);
 $project = $DBLIB->update("projects", ["projects.projectsTypes_id" => $type['projectsTypes_id']]);
 if (!$project) finish(false);
+projectFinance::refreshSubJobsTotal(projectFinance::parentOf($_POST['projects_id'])); // A type without finance takes a sub-job out of its parent's "Jobs" (fork)
 
 $bCMS->auditLog("CHANGE-TYPE", "projects", "Set the project type to ". $type['projectsTypes_name'], $AUTH->data['users_userid'],null, $_POST['projects_id']);
 finish(true);

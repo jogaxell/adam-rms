@@ -1,5 +1,6 @@
 {# A category heading in a business's asset list, with the sums for that category (fork) #}
-{% set categorySum = ASSETLISTSUMMARY.byInstance[instanceid].categories[categoryid] ?? null %}
+{# A booking group's section (fork) passes its own sums, and a categoryid made unique to the section #}
+{% set categorySum = sectionSum ?? (ASSETLISTSUMMARY.byInstance[instanceid].categories[categoryid] ?? null) %}
 <tr class="showHideFilter assetListCategoryRow" data-categoryid="{{ categoryid }}" data-filter="categoryFilter{{ categoryid }}" data-filterclose="categoryFilterClose{{ categoryid }}">
     <td colspan="6">
         <i class="{{ icon }}" style="margin-right:10px;"></i><b>{{ name }}</b>

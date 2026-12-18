@@ -1,0 +1,95 @@
+{# A business's asset list in booking sections (fork): what's in no group, then each booking group with its heading,
+   each with its asset types by category and its free text lines. Inside a <tbody> of assetList/table.twig. #}
+{% set finance = project.projectsTypes_config_finance == 1 %}
+{% set editBooking = "PROJECTS:PROJECT_ASSETS:EDIT:FREE_LINES_AND_GROUPS"|instancePermissions %}
+{% set columns = finance ? 9 : 7 %}
+{% for section in BOOKING.sections %}
+    {% if section.group %}
+        <tr class="bookingGroupRow" data-groupid="{{ section.group.projectsBookingGroups_id }}">
+            <td colspan="6">
+                <i class="fas fa-layer-group mr-2 text-muted"></i><b class="bookingGroupName">{{ section.group.projectsBookingGroups_name }}</b>
+                <span class="text-muted small ml-1">{{ section.totals.assets }} asset{{ section.totals.assets != 1 ? 's' }}{% if section.totals.freeLines %}, {{ section.totals.freeLines }} free text line{{ section.totals.freeLines != 1 ? 's' }}{% endif %}</span>
+                {% if editBooking %}
+                    <span class="bookingGroupTools ml-2 text-nowrap">
+                        <button type="button" class="btn btn-xs btn-default bookingGroupRename" title="Rename the group"><i class="fas fa-pen"></i></button>
+                        <button type="button" class="btn btn-xs btn-default bookingGroupMove" data-move="-1" title="Move the group up"{{ loop.index0 <= 1 ? ' disabled' }}><i class="fas fa-arrow-up"></i></button>
+                        <button type="button" class="btn btn-xs btn-default bookingGroupMove" data-move="1" title="Move the group down"{{ loop.last ? ' disabled' }}><i class="fas fa-arrow-down"></i></button>
+                        <button type="button" class="btn btn-xs btn-default bookingGroupAddLine" title="Add a free text line to this group"><i class="fas fa-plus"></i> <i class="fas fa-i-cursor"></i></button>
+                        <button type="button" class="btn btn-xs btn-danger bookingGroupDelete" title="Remove the group (what's in it stays on the project)"><i class="fas fa-trash"></i></button>
+                    </span>
+                {% endif %}
+            </td>
+            <td class="text-nowrap font-weight-bold">{{ section.totals.mass > 0 ? section.totals.mass|mass }}</td>
+            {% if finance %}
+                <td class="text-nowrap font-weight-bold">{{ section.totals.price|money }}</td>
+                <td class="text-nowrap font-weight-bold">{{ section.totals.discountPrice|money }}</td>
+            {% endif %}
+        </tr>
+        {% if section.types|length == 0 and section.freeLines|length == 0 %}
+            <tr class="bookingGroupEmpty"><td></td><td colspan="{{ columns - 1 }}" class="text-muted small">Nothing in this group yet. Select assets and use <i class="fas fa-layer-group"></i> to move them here, or add a free text line.</td></tr>
+        {% endif %}
+    {% elseif BOOKING.groups|length > 0 and (section.types|length > 0 or section.freeLines|length > 0) %}
+        <tr class="bookingGroupRow bookingGroupNone"><td colspan="{{ columns }}" class="text-muted"><i class="fas fa-layer-group mr-2"></i><b>Not in a group</b></td></tr>
+    {% endif %}
+    {% for line in section.freeLines %}
+        <tr class="freeLineRow" data-freelineid="{{ line.projectsFreeLines_id }}" data-line='{{ {"projectsFreeLines_id": line.projectsFreeLines_id, "projectsFreeLines_name": line.projectsFreeLines_name, "projectsFreeLines_quantity": line.projectsFreeLines_quantity + 0, "projectsFreeLines_unitPrice": line.unitPrice|moneyDecimal, "projectsFreeLines_discount": line.projectsFreeLines_discount + 0, "projectsFreeLines_comment": line.projectsFreeLines_comment, "projectsFreeLines_mass": line.projectsFreeLines_mass is null ? '' : line.projectsFreeLines_mass + 0, "projectsBookingGroups_id": line.projectsBookingGroups_id}|json_encode|e("html_attr") }}'>
+            <td></td>
+            {% set qty = line.projectsFreeLines_quantity + 0 %}
+            {% if editBooking %}
+            {# Inline fields (fork), saved with the assets' by the Save bar #}
+            <td colspan="2">
+                <div class="d-flex align-items-start" style="gap: .35rem;">
+                    <div class="input-group input-group-sm freeLineInlineQuantity" title="Amount">
+                        <input type="text" inputmode="decimal" class="form-control assetInlineField freeLineInlineField" data-field="quantity" data-freelineid="{{ line.projectsFreeLines_id }}" aria-label="Amount of {{ line.projectsFreeLines_name }}" value="{{ qty }}" data-original="{{ qty }}">
+                        <div class="input-group-append"><span class="input-group-text">&times;</span></div>
+                    </div>
+                    <input type="text" class="form-control form-control-sm font-weight-bold assetInlineField freeLineInlineField freeLineInlineName" data-field="name" data-freelineid="{{ line.projectsFreeLines_id }}" maxlength="200" aria-label="Text of the free text line" value="{{ line.projectsFreeLines_name }}" data-original="{{ line.projectsFreeLines_name }}">
+                    <span class="text-nowrap">
+                        <button type="button" class="btn btn-xs btn-default freeLineEdit" title="Group, mass and everything else"><i class="fas fa-ellipsis-h"></i></button>
+                        <button type="button" class="btn btn-xs btn-danger freeLineDelete" title="Remove the line"><i class="fas fa-trash"></i></button>
+                    </span>
+                </div>
+            </td>
+            <td colspan="2">
+                <input type="text" class="form-control form-control-sm assetInlineField freeLineInlineField" data-field="comment" data-freelineid="{{ line.projectsFreeLines_id }}" maxlength="500" placeholder="Comment" aria-label="Comment for {{ line.projectsFreeLines_name }}" value="{{ line.projectsFreeLines_comment }}" data-original="{{ line.projectsFreeLines_comment }}">
+            </td>
+            {% else %}
+            <td colspan="2"><span class="text-nowrap">{{ qty }}&times;</span> <b class="freeLineName">{{ line.projectsFreeLines_name }}</b></td>
+            <td colspan="2" class="text-muted">{{ line.projectsFreeLines_comment }}</td>
+            {% endif %}
+            <td><span class="badge badge-light border" title="Not an asset: a line with its own amount and price">Free text</span></td>
+            <td class="text-nowrap">{{ line.mass > 0 ? line.mass|mass }}</td>
+            {% if finance %}
+                {% if editBooking %}
+                <td>
+                    <div class="input-group input-group-sm assetInlineMoney" title="Price each">
+                        <div class="input-group-prepend"><span class="input-group-text">{{ moneySymbol() }}</span></div>
+                        <input type="text" inputmode="decimal" class="form-control assetInlineField freeLineInlineField" data-field="unitPrice" data-freelineid="{{ line.projectsFreeLines_id }}" aria-label="Price each of {{ line.projectsFreeLines_name }}" value="{{ line.unitPrice|moneyDecimal }}" data-original="{{ line.unitPrice|moneyDecimal }}">
+                    </div>
+                    <div class="small text-muted text-nowrap mt-1 freeLineInlineTotal" data-freelineid="{{ line.projectsFreeLines_id }}">{{ line.price|money }}</div>
+                </td>
+                <td>
+                    {% set lineDiscount = line.projectsFreeLines_discount > 0 ? line.projectsFreeLines_discount + 0 : '' %}
+                    <div class="input-group input-group-sm assetInlinePercent">
+                        <input type="text" inputmode="decimal" class="form-control assetInlineField freeLineInlineField" data-field="discount" data-freelineid="{{ line.projectsFreeLines_id }}" placeholder="0" aria-label="Discount for {{ line.projectsFreeLines_name }} in percent" value="{{ lineDiscount }}" data-original="{{ lineDiscount }}">
+                        <div class="input-group-append"><span class="input-group-text">%</span></div>
+                    </div>
+                    <div class="small text-muted text-nowrap mt-1 freeLineInlineDiscounted" data-freelineid="{{ line.projectsFreeLines_id }}">{{ line.discountPrice|money }}</div>
+                </td>
+                {% else %}
+                <td class="text-nowrap">{{ line.price|money }}{% if qty != 1 %}<div class="small text-muted">{{ qty }} &times; {{ line.unitPrice|money }}</div>{% endif %}</td>
+                <td class="text-nowrap">{{ line.discountPrice|money }}{% if line.projectsFreeLines_discount > 0 %}<div class="small text-muted">&minus;{{ line.projectsFreeLines_discount + 0 }}%</div>{% endif %}</td>
+                {% endif %}
+            {% endif %}
+        </tr>
+    {% endfor %}
+    {% set currentCategory = "" %}
+    {% for typeKey, type in section.types %}
+        {% if type['assets'][0].assetCategories_id != currentCategory %}
+            {% set currentCategory = type['assets'][0].assetCategories_id %}
+            {% set currentCategoryID = section.key ~ 'c' ~ type['assets'][0].assetCategories_id %}
+            {% include 'project/twigIncludes/assetList/categoryRow.twig' with {"instanceid": USERDATA.instance.instances_id, "categoryid": currentCategoryID, "name": type['assets'][0].assetCategories_name, "icon": type['assets'][0].assetCategories_fontAwesome, "sectionSum": section.categories[type['assets'][0].assetCategories_id]} %}
+        {% endif %}
+        {% embed 'project/twigIncludes/assetList/tableItem.twig' with {"type": type, "typekey": typeKey, "all": FINANCIALS.assetsAssigned, "categoryid": currentCategoryID, "instanceid": USERDATA.instance.instances_id} %}{% endembed %}
+    {% endfor %}
+{% endfor %}

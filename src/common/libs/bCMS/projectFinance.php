@@ -6,6 +6,184 @@ use Money\Currency;
 class projectFinance
 {
   /**
+   * What a payments row adds up to: amount x quantity, or for a transport line (type 5, fork) the price per km
+   * (payments_amount) x the km driven, rounded to the currency's smallest unit. Everything that totals or caches
+   * payments uses this, so data.php and projectsFinanceCache always agree.
+   */
+  public static function paymentTotal($payment, $currencyCode)
+  {
+    $amount = new Money($payment['payments_amount'], new Currency($currencyCode));
+    if ($payment['payments_type'] == 5) return $amount->multiply(number_format((float) ($payment['payments_distanceKm'] ?? 0), 1, '.', ''));
+    return $amount->multiply($payment['payments_quantity']);
+  }
+  /**
+   * A free text line's prices (fork): "price" is the unit price x the quantity, "discountPrice" that less the
+   * discount, each rounded to the currency's smallest unit (half away from zero). The quantity and discount are
+   * exact decimals (2 places), so data.php, the finance cache and the migration's rollback all agree.
+   */
+  public static function freeLineTotals($line, $currencyCode)
+  {
+    $price = (new Money((int) $line['projectsFreeLines_unitPrice'], new Currency($currencyCode)))->multiply(number_format((float) $line['projectsFreeLines_quantity'], 2, '.', ''));
+    $discountHundredths = (int) round(((float) $line['projectsFreeLines_discount']) * 100);
+    $discountPrice = $discountHundredths > 0 ? $price->multiply(number_format((10000 - $discountHundredths) / 10000, 4, '.', '')) : $price;
+    return ["price" => $price, "discountPrice" => $discountPrice];
+  }
+  /**
+   * What a job adds to its parent's "Jobs" (fork): from its latest finance cache row, the equipment total after
+   * discounts plus sales, staff, additional hires and transport - before payments received, and without its own
+   * sub-jobs. The migration works this out the same way in SQL.
+   */
+  public static function subJobContribution($cache)
+  {
+    if (!$cache) return 0;
+    return (int) $cache['projectsFinanceCache_equipmentSubTotal'] - (int) $cache['projectsFinanceCache_equiptmentDiscounts'] + (int) $cache['projectsFinanceCache_salesTotal']
+      + (int) $cache['projectsFinanceCache_staffTotal'] + (int) $cache['projectsFinanceCache_externalHiresTotal'] + (int) $cache['projectsFinanceCache_transportTotal'];
+  }
+  /** A job's latest finance cache row (fork), or null */
+  public static function latestCache($projectId)
+  {
+    global $DBLIB;
+    $DBLIB->where("projects_id", $projectId);
+    $DBLIB->orderBy("projectsFinanceCache_timestamp", "DESC");
+    $DBLIB->orderBy("projectsFinanceCache_id", "DESC");
+    return $DBLIB->getOne("projectsFinanceCache");
+  }
+  /**
+   * A job's sub-jobs with what each adds to its finances (fork): those not deleted whose type has finance switched
+   * on, each with "contribution" (minor units). @return ["jobs" => [...], "total" => int]
+   */
+  public static function subJobs($parentId)
+  {
+    global $DBLIB;
+    $DBLIB->where("projects.projects_parent_project_id", $parentId);
+    $DBLIB->where("projects.projects_deleted", 0);
+    $DBLIB->where("projectsTypes.projectsTypes_config_finance", 1);
+    $DBLIB->join("projectsTypes", "projects.projectsTypes_id=projectsTypes.projectsTypes_id", "LEFT");
+    $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
+    $DBLIB->orderBy("projects.projects_dates_deliver_start", "ASC");
+    $DBLIB->orderBy("projects.projects_id", "ASC");
+    $jobs = $DBLIB->get("projects", null, ["projects.projects_id", "projects.projects_number", "projects.projects_name", "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "projectsStatuses.projectsStatuses_name"]);
+    $total = 0;
+    foreach ($jobs as $index => $job) {
+      $jobs[$index]['contribution'] = self::subJobContribution(self::latestCache($job['projects_id']));
+      $total += $jobs[$index]['contribution'];
+    }
+    return ["jobs" => $jobs, "total" => $total];
+  }
+  /**
+   * Brings a job's "Jobs" total in its latest finance cache row up to date with its sub-jobs (fork), moving its grand
+   * total by the same amount. Called whenever a sub-job's totals or the set of sub-jobs may have changed.
+   */
+  public static function refreshSubJobsTotal($parentId)
+  {
+    global $DBLIB;
+    if (!$parentId) return true;
+    $cache = self::latestCache($parentId);
+    if (!$cache) return true; // Worked out when the job is first opened
+    $difference = self::subJobs($parentId)['total'] - (int) $cache['projectsFinanceCache_subJobsTotal'];
+    if ($difference === 0) return true;
+    $DBLIB->where("projectsFinanceCache_id", $cache['projectsFinanceCache_id']);
+    return $DBLIB->update("projectsFinanceCache", ["projectsFinanceCache_subJobsTotal" => $DBLIB->inc($difference), "projectsFinanceCache_grandTotal" => $DBLIB->inc($difference)]);
+  }
+  /** The parent of a job (fork), or null */
+  public static function parentOf($projectId)
+  {
+    global $DBLIB;
+    $DBLIB->where("projects_id", $projectId);
+    return $DBLIB->getValue("projects", "projects_parent_project_id") ?: null;
+  }
+  /**
+   * The calendar days a resource spans (fork): from its start's day to its end's day, both counted. One ending at
+   * midnight doesn't count the day it ends on (a shift 08:00 - 00:00 is one day).
+   */
+  public static function resourceDays($start, $end)
+  {
+    $first = new DateTime(date("Y-m-d", strtotime($start)));
+    $last = new DateTime(date("Y-m-d", strtotime($end) - 1));
+    return max(1, (int) $first->diff($last)->format('%r%a') + 1);
+  }
+  /**
+   * A crew resource's price (fork): its day rate x the number of people x the days it spans. Only a booking with a
+   * role and a day rate costs anything, and not when it's cancelled or deleted. The migration's rollback works
+   * this out the same way in SQL.
+   */
+  public static function crewResourcePrice($resource, $currencyCode)
+  {
+    $zero = new Money(0, new Currency($currencyCode));
+    if (!$resource or empty($resource['crewRoles_id']) or $resource['projectsResources_dayRate'] === null) return $zero;
+    if (($resource['projectsResources_status'] ?? '') === 'cancelled' or !empty($resource['projectsResources_deleted'])) return $zero;
+    $units = max(1, (int) $resource['projectsResources_quantity']) * self::resourceDays($resource['projectsResources_start'], $resource['projectsResources_end']);
+    return (new Money((int) $resource['projectsResources_dayRate'], new Currency($currencyCode)))->multiply($units);
+  }
+  /**
+   * Totals of some assets of one type (fork, as api/projects/data.php works them out per type): status (the
+   * shared one, or false when they differ), price, discounted price, mass, count, how many are picked.
+   */
+  public static function typeTotals($assets, $currencyCode)
+  {
+    $totals = ["status" => null, "discountPrice" => new Money(0, new Currency($currencyCode)), "price" => new Money(0, new Currency($currencyCode)), "mass" => 0.0];
+    foreach ($assets as $asset) {
+      if ($totals['status'] === null) $totals['status'] = $asset['assetsAssignmentsStatus_name'];
+      elseif ($totals['status'] != $asset['assetsAssignmentsStatus_name']) $totals['status'] = false;
+      $totals['discountPrice'] = $totals['discountPrice']->add($asset['discountPrice']);
+      $totals['price'] = $totals['price']->add($asset['price']);
+      $totals['mass'] += ($asset['assets_mass'] == null ? $asset['assetTypes_mass'] : $asset['assets_mass']);
+    }
+    $totals['quantityBooking'] = (isset($assets[0]) and $assets[0]['assetTypes_quantityBooking'] == 1);
+    $totals['count'] = count($assets);
+    $totals['picked'] = count(array_filter($assets, fn($asset) => $asset['assetsAssignments_bound'] == 1));
+    return $totals;
+  }
+  /**
+   * A project's material list in sections (fork): the assets and free text lines in no group first, then each
+   * booking group in its order (also when empty). Each section has its asset types (keyed "s<section>t<type>",
+   * each with only that section's assets and their totals), its free text lines, and totals over both.
+   *
+   * @param array $types this business's assets by type, as api/projects/data.php builds assetsAssigned
+   */
+  public static function bookingSections($types, $groups, $freeLines, $currencyCode)
+  {
+    $zero = new Money(0, new Currency($currencyCode));
+    $sections = [0 => ["key" => "s0", "group" => null, "types" => [], "freeLines" => []]];
+    foreach ($groups as $group) $sections[(int) $group['projectsBookingGroups_id']] = ["key" => "s" . (int) $group['projectsBookingGroups_id'], "group" => $group, "types" => [], "freeLines" => []];
+    foreach ($types as $typeId => $type) {
+      foreach ($type['assets'] as $asset) {
+        $section = isset($sections[(int) ($asset['projectsBookingGroups_id'] ?? 0)]) ? (int) $asset['projectsBookingGroups_id'] : 0;
+        $key = $sections[$section]['key'] . "t" . $typeId;
+        $sections[$section]['types'][$key]['assets'][] = $asset;
+      }
+    }
+    foreach ($freeLines as $line) {
+      $section = isset($sections[(int) ($line['projectsBookingGroups_id'] ?? 0)]) ? (int) $line['projectsBookingGroups_id'] : 0;
+      $sections[$section]['freeLines'][] = $line;
+    }
+    foreach ($sections as $id => $section) {
+      $totals = ["price" => $zero, "discountPrice" => $zero, "mass" => 0.0, "assets" => 0, "freeLines" => count($section['freeLines'])];
+      $sections[$id]['categories'] = [];
+      foreach ($section['types'] as $key => $type) {
+        $sections[$id]['types'][$key]['totals'] = self::typeTotals($type['assets'], $currencyCode);
+        // Sums per category in this section, for its category headings
+        $categoryId = $type['assets'][0]['assetCategories_id'];
+        if (!isset($sections[$id]['categories'][$categoryId])) $sections[$id]['categories'][$categoryId] = ["count" => 0, "mass" => 0.0, "price" => $zero, "discountPrice" => $zero];
+        $sections[$id]['categories'][$categoryId]['count'] += count($type['assets']);
+        $sections[$id]['categories'][$categoryId]['mass'] += $sections[$id]['types'][$key]['totals']['mass'];
+        $sections[$id]['categories'][$categoryId]['price'] = $sections[$id]['categories'][$categoryId]['price']->add($sections[$id]['types'][$key]['totals']['price']);
+        $sections[$id]['categories'][$categoryId]['discountPrice'] = $sections[$id]['categories'][$categoryId]['discountPrice']->add($sections[$id]['types'][$key]['totals']['discountPrice']);
+        $totals['price'] = $totals['price']->add($sections[$id]['types'][$key]['totals']['price']);
+        $totals['discountPrice'] = $totals['discountPrice']->add($sections[$id]['types'][$key]['totals']['discountPrice']);
+        $totals['mass'] += $sections[$id]['types'][$key]['totals']['mass'];
+        $totals['assets'] += count($type['assets']);
+      }
+      foreach ($section['freeLines'] as $line) {
+        $totals['price'] = $totals['price']->add($line['price']);
+        $totals['discountPrice'] = $totals['discountPrice']->add($line['discountPrice']);
+        $totals['mass'] += (float) $line['mass'];
+      }
+      $sections[$id]['totals'] = $totals;
+    }
+    return array_values($sections);
+  }
+  /**
    * Parses a business's instances_dayRateMultipliers JSON into a list of ["from" => int, "to" => int, "multiplier" => numeric string]
    * Anything malformed is dropped, so a bad value can only ever fall back to charging one day rate per day
    */
@@ -137,6 +315,7 @@ class projectFinanceCacher
       "projectsFinanceCache_salesTotal" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency'])),
       "projectsFinanceCache_staffTotal" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency'])),
       "projectsFinanceCache_externalHiresTotal" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency'])),
+      "projectsFinanceCache_transportTotal" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency'])),
       "projectsFinanceCache_paymentsReceived" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency'])),
       "projectsFinanceCache_value" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency'])),
       "projectsFinanceCache_mass" => 0.0
@@ -155,10 +334,14 @@ class projectFinanceCacher
       }
       $dataToUpload['projectsFinanceCache_timestampUpdated'] = date("Y-m-d H:i:s");
       $dataToUpload['projectsFinanceCache_equiptmentTotal'] = $DBLIB->inc($this->data["projectsFinanceCache_equipmentSubTotal"]->subtract($this->data['projectsFinanceCache_equiptmentDiscounts'])->getAmount());
-      $dataToUpload['projectsFinanceCache_grandTotal'] = $DBLIB->inc((($this->data["projectsFinanceCache_equipmentSubTotal"]->subtract($this->data['projectsFinanceCache_equiptmentDiscounts']))->add($this->data['projectsFinanceCache_salesTotal'], $this->data['projectsFinanceCache_staffTotal'], $this->data["projectsFinanceCache_externalHiresTotal"])->subtract($this->data['projectsFinanceCache_paymentsReceived']))->getAmount());
+      $dataToUpload['projectsFinanceCache_grandTotal'] = $DBLIB->inc((($this->data["projectsFinanceCache_equipmentSubTotal"]->subtract($this->data['projectsFinanceCache_equiptmentDiscounts']))->add($this->data['projectsFinanceCache_salesTotal'], $this->data['projectsFinanceCache_staffTotal'], $this->data["projectsFinanceCache_externalHiresTotal"], $this->data["projectsFinanceCache_transportTotal"])->subtract($this->data['projectsFinanceCache_paymentsReceived']))->getAmount());
       $DBLIB->where("projects_id", $this->projectid);
       $DBLIB->orderBy("projectsFinanceCache_timestamp", "DESC");
-      return $DBLIB->update("projectsFinanceCache", $dataToUpload, 1); //Update the most recent cache datapoint
+      $DBLIB->orderBy("projectsFinanceCache_id", "DESC");
+      $saved = $DBLIB->update("projectsFinanceCache", $dataToUpload, 1); //Update the most recent cache datapoint
+      // A sub-job's totals are part of its parent's (fork)
+      if ($saved) $saved = projectFinance::refreshSubJobsTotal(projectFinance::parentOf($this->projectid));
+      return $saved;
     } else return true;
   }
   public function adjust($key, $value, $subtract = false)
@@ -195,6 +378,9 @@ class projectFinanceCacher
         break;
       case 4:
         $key = 'projectsFinanceCache_staffTotal';
+        break;
+      case 5: // Transport (fork)
+        $key = 'projectsFinanceCache_transportTotal';
         break;
       default:
         return false;

@@ -23,9 +23,15 @@ $array["users_email"] = strtolower($array["users_email"]);
 $array["users_username"] = strtolower($array["users_username"]);
 
 // Restrict the fields that can be edited
-$array = array_intersect_key($array, array_flip(["users_username", "users_name1", "users_name2", "users_email", "users_social_facebook", "users_social_twitter", "users_social_instagram", "users_social_linkedin", "users_social_snapchat"]));
+$array = array_intersect_key($array, array_flip(["users_username", "users_name1", "users_name2", "users_company", "users_email", "users_social_facebook", "users_social_twitter", "users_social_instagram", "users_social_linkedin", "users_social_snapchat"]));
 
 if ($array["users_email"] != $currentUserData["users_email"] and $AUTH->emailTaken($array["users_email"])) finish(false, ["message" => "Sorry this email is in use for another account"]);
+// The company they work for (fork), shown next to their name where crew is chosen
+if (array_key_exists("users_company", $array) and $array["users_company"] !== null) {
+    $array["users_company"] = trim($array["users_company"]);
+    if ($array["users_company"] === '') $array["users_company"] = null;
+    elseif (mb_strlen($array["users_company"]) > 100) finish(false, ["message" => "The company can be up to 100 characters"]);
+}
 if (strlen(trim($array["users_username"])) < 1) finish(false, ["message" => "Sorry that username is invalid, please try another"]);
 if ($array["users_username"] != $currentUserData["users_username"] and $AUTH->usernameTaken($array["users_username"])) finish(false, ["message" => "Sorry this username is in use for another account, please pick another"]);
 

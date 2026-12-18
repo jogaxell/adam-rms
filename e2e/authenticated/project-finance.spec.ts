@@ -139,6 +139,93 @@ test("a project's finances add up, and its running totals keep up, through every
   });
 });
 
+// Fork: the comment, custom price and discount fields in a project's asset list are saved together by editMany.php
+test("editing the comments, prices and discounts of several assets in one go keeps the totals right", async ({ asA, tenants: { a } }) => {
+  const api = (endpoint: string, params: Parameters<Session["api"]>[1]) => asA.api(endpoint, { instances_id: a.instanceId, ...params });
+  const editMany = (changes: unknown) => api("/api/projects/assets/editMany.php", { changes: JSON.stringify(changes) });
+  const created = await api("/api/projects/new.php", { projects_name: "Inline edit test", projects_manager: a.users.full.id, projectsType_id: a.projectTypeId });
+  const project: number = created.json.response.projects_id;
+  await ok(api("/api/projects/changeProjectDeliverDates.php", {
+    projects_id: project, projects_dates_deliver_start: "2036-02-01 09:00:00", projects_dates_deliver_end: "2036-02-03 18:00:00",
+  }), "setting the dates");
+  const zero: Finances = { subTotal: 0, discounts: 0, total: 0, received: 0, sales: 0, subHire: 0, staff: 0, grandTotal: 0, value: 0, mass: 0 };
+  await expectFinances(asA, a, project, zero);
+  for (let i = 0; i < 3; i++) {
+    const asset = await api("/api/assets/newAssetFromType.php", { formData: formData({ assetTypes_id: a.assetTypeId }) });
+    await ok(api("/api/projects/assets/assign.php", { projects_id: project, assets_id: asset.json.response.assets_id }), "assigning an asset");
+  }
+  const [first, second, third] = dbQuery<{ id: number }>(
+    "SELECT assetsAssignments_id id FROM assetsAssignments WHERE projects_id = ? ORDER BY assets_id", [project],
+  ).map((row) => row.id);
+  const row = (id: number) => dbQuery<{ comment: string | null; price: number; discount: number }>(
+    "SELECT assetsAssignments_comment comment, assetsAssignments_customPrice price, assetsAssignments_discount discount FROM assetsAssignments WHERE assetsAssignments_id = ?", [id],
+  )[0];
+  // 3 assets x 3 days x £10.00
+  let now: Finances = { ...zero, subTotal: 9000, total: 9000, grandTotal: 9000, value: 30000, mass: 3 };
+  await expectFinances(asA, a, project, now);
+
+  await test.step("a discount, a custom price and a comment on three assets, in one request", async () => {
+    const saved = await editMany([{ id: first, discount: "50" }, { id: second, customPrice: "20.00" }, { id: third, comment: "  Spare lamp in the case  " }]);
+    expect(saved.json).toMatchObject({ result: true, response: { saved: 3 } });
+    // £30.00 half off, £20.00 fixed, £30.00
+    now = { ...now, subTotal: 8000, discounts: 1500, total: 6500, grandTotal: 6500 };
+    await expectFinances(asA, a, project, now);
+    expect(row(third).comment).toBe("Spare lamp in the case");
+    expect(row(second).price).toBe(2000);
+    expect(Number(row(first).discount)).toBe(50);
+  });
+
+  await test.step("price and discount of one asset changed together, a comma as the decimal mark", async () => {
+    await ok(editMany([{ id: second, customPrice: "12,50", discount: "20" }]), "editing price and discount");
+    // £30.00 half off, £12.50 less 20%, £30.00
+    now = { ...now, subTotal: 7250, discounts: 1750, total: 5500, grandTotal: 5500 };
+    await expectFinances(asA, a, project, now);
+  });
+
+  await test.step("unchanged values save nothing", async () => {
+    const saved = await editMany([{ id: second, customPrice: "12.50", discount: "20" }, { id: third, comment: "Spare lamp in the case" }]);
+    expect(saved.json).toMatchObject({ result: true, response: { saved: 0 } });
+    await expectFinances(asA, a, project, now);
+  });
+
+  await test.step("one invalid value saves nothing at all", async () => {
+    for (const bad of [
+      [{ id: first, discount: "0" }, { id: second, discount: "101" }],
+      [{ id: first, discount: "0" }, { id: second, customPrice: "-5" }],
+      [{ id: first, discount: "0" }, { id: second, customPrice: "ten" }],
+      [{ id: first, discount: "0" }, { id: third, comment: "x".repeat(501) }],
+      [{ id: first, discount: "0" }, { id: first, comment: "twice" }],
+      [{ id: first, discount: "0" }, { id: 999999999, comment: "not on the project" }],
+    ]) {
+      const response = await editMany(bad);
+      expect(response.json?.result, JSON.stringify(bad).slice(0, 80)).toBe(false);
+    }
+    expect(Number(row(first).discount)).toBe(50);
+    await expectFinances(asA, a, project, now);
+  });
+
+  await test.step("cleared fields go back to the automatic price, no discount and no comment", async () => {
+    await ok(editMany([{ id: first, discount: "" }, { id: second, customPrice: "", discount: "0" }, { id: third, comment: "" }]), "clearing");
+    now = { ...now, subTotal: 9000, discounts: 0, total: 9000, grandTotal: 9000 };
+    await expectFinances(asA, a, project, now);
+    expect(row(third).comment).toBeNull();
+  });
+
+  await test.step("assets on two different projects can't be changed together", async () => {
+    const other = await api("/api/projects/new.php", { projects_name: "Inline edit other", projects_manager: a.users.full.id, projectsType_id: a.projectTypeId });
+    const otherProject: number = other.json.response.projects_id;
+    await ok(api("/api/projects/changeProjectDeliverDates.php", {
+      projects_id: otherProject, projects_dates_deliver_start: "2036-02-01 09:00:00", projects_dates_deliver_end: "2036-02-03 18:00:00",
+    }), "setting the other project's dates");
+    const asset = await api("/api/assets/newAssetFromType.php", { formData: formData({ assetTypes_id: a.assetTypeId }) });
+    await ok(api("/api/projects/assets/assign.php", { projects_id: otherProject, assets_id: asset.json.response.assets_id }), "assigning to the other project");
+    const [{ id: elsewhere }] = dbQuery<{ id: number }>("SELECT assetsAssignments_id id FROM assetsAssignments WHERE projects_id = ?", [otherProject]);
+    const response = await editMany([{ id: first, discount: "10" }, { id: elsewhere, discount: "10" }]);
+    expect(response.json?.result).toBe(false);
+    await expectFinances(asA, a, project, now);
+  });
+});
+
 test("custom days and weeks can't be negative, and -1 for both goes back to charging by the dates", async ({ asA, tenants: { a } }) => {
   const api = (endpoint: string, params: Parameters<Session["api"]>[1]) => asA.api(endpoint, { instances_id: a.instanceId, ...params });
   const created = await api("/api/projects/new.php", { projects_name: "Duration test", projects_manager: a.users.full.id, projectsType_id: a.projectTypeId });

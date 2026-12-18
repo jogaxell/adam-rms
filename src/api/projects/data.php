@@ -50,8 +50,9 @@ function projectFinancials($project) {
     $DBLIB->where("payments.payments_deleted", 0);
     $DBLIB->orderBy("payments.payments_date", "ASC");
     $DBLIB->where("payments.projects_id", $project['projects_id']);
-    $payments = $DBLIB->get("payments");
-    $return['payments'] = ["received" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "sales" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "subHire" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "staff" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))]];
+    $DBLIB->join("vehicles", "payments.payments_vehicles_id=vehicles.vehicles_id", "LEFT"); // transport lines (fork)
+    $payments = $DBLIB->get("payments", null, ["payments.*", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate", "vehicles.vehicles_brand", "vehicles.vehicles_model"]);
+    $return['payments'] = ["received" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "sales" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "subHire" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "staff" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "transport" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))]];
     foreach ($payments as $payment) {
         $payment['files'] = $bCMS->s3List(14, $payment['payments_id']);
         $key = false;
@@ -68,10 +69,13 @@ function projectFinancials($project) {
             case 4:
                 $key = 'staff';
                 break;
+            case 5:
+                $key = 'transport'; // fork: a vehicle's price per km x the km driven
+                break;
         }
         if ($key) {
+            $payment['payments_amountTotal'] = projectFinance::paymentTotal($payment, $AUTH->data['instance']['instances_config_currency']);
             $payment['payments_amount'] = new Money($payment['payments_amount'], new Currency($AUTH->data['instance']['instances_config_currency']));
-            $payment['payments_amountTotal'] = $payment['payments_amount']->multiply($payment['payments_quantity']);
             $return['payments'][$key]['total'] = $payment['payments_amountTotal']->add($return['payments'][$key]['total']);
             $return['payments'][$key]['ledger'][] = $payment;
         } else throw new Exception("Unknown payment type found");
@@ -105,11 +109,12 @@ function projectFinancials($project) {
         $asset['value'] = new Money(($asset['assets_value'] != null ? $asset['assets_value'] : $asset['assetTypes_value']), new Currency($AUTH->data['instance']['instances_config_currency']));
         $return['value'] = $return['value']->add($asset['value']);
 
+        //The actual pricing calculator. autoPrice (fork) is kept even when a custom price overrides it, so the asset list can show it
+        $asset['autoPrice'] = new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']));
+        $asset['autoPrice'] = $asset['autoPrice']->add((new Money(($asset['assets_dayRate'] !== null ? $asset['assets_dayRate'] : $asset['assetTypes_dayRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($return['priceMaths']['days']));
+        $asset['autoPrice'] = $asset['autoPrice']->add((new Money(($asset['assets_weekRate'] !== null ? $asset['assets_weekRate'] : $asset['assetTypes_weekRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($return['priceMaths']['weeks']));
         if ($asset['assetsAssignments_customPrice'] == null) {
-            //The actual pricing calculator
-            $asset['price'] = new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']));
-            $asset['price'] = $asset['price']->add((new Money(($asset['assets_dayRate'] !== null ? $asset['assets_dayRate'] : $asset['assetTypes_dayRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($return['priceMaths']['days']));
-            $asset['price'] = $asset['price']->add((new Money(($asset['assets_weekRate'] !== null ? $asset['assets_weekRate'] : $asset['assetTypes_weekRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($return['priceMaths']['weeks']));
+            $asset['price'] = $asset['autoPrice'];
         } else $asset['price'] = new Money($asset['assetsAssignments_customPrice'],new Currency($AUTH->data['instance']['instances_config_currency']));
 
         $return['prices']['subTotal'] = $asset['price']->add($return['prices']['subTotal']);
@@ -201,7 +206,65 @@ function projectFinancials($project) {
         }
     }
 
-    $return['payments']['subTotal'] = $return['prices']['total']->add($return['payments']['sales']['total'],$return['payments']['subHire']['total'],$return['payments']['staff']['total']);
+    // Booking groups and free text lines (fork). Free text lines count towards the equipment totals like assets
+    $DBLIB->where("projectsBookingGroups.projects_id", $project['projects_id']);
+    $DBLIB->where("projectsBookingGroups.projectsBookingGroups_deleted", 0);
+    $DBLIB->orderBy("projectsBookingGroups.projectsBookingGroups_rank", "ASC");
+    $DBLIB->orderBy("projectsBookingGroups.projectsBookingGroups_id", "ASC");
+    $return['bookingGroups'] = $DBLIB->get("projectsBookingGroups", null, ["projectsBookingGroups_id", "projectsBookingGroups_name", "projectsBookingGroups_rank"]);
+    $DBLIB->where("projectsFreeLines.projects_id", $project['projects_id']);
+    $DBLIB->where("projectsFreeLines.projectsFreeLines_deleted", 0);
+    $DBLIB->orderBy("projectsFreeLines.projectsFreeLines_rank", "ASC");
+    $DBLIB->orderBy("projectsFreeLines.projectsFreeLines_id", "ASC");
+    $return['freeLines'] = [];
+    foreach ($DBLIB->get("projectsFreeLines", null, ["projectsFreeLines_id", "projectsBookingGroups_id", "projectsFreeLines_name", "projectsFreeLines_quantity", "projectsFreeLines_unitPrice", "projectsFreeLines_discount", "projectsFreeLines_comment", "projectsFreeLines_mass", "projectsFreeLines_rank"]) as $line) {
+        $lineTotals = projectFinance::freeLineTotals($line, $AUTH->data['instance']['instances_config_currency']);
+        $line['unitPrice'] = new Money((int) $line['projectsFreeLines_unitPrice'], new Currency($AUTH->data['instance']['instances_config_currency']));
+        $line['price'] = $lineTotals['price'];
+        $line['discountPrice'] = $lineTotals['discountPrice'];
+        $line['mass'] = $line['projectsFreeLines_mass'] === null ? 0.0 : round((float) $line['projectsFreeLines_mass'] * (float) $line['projectsFreeLines_quantity'], 2);
+        $line['formattedPrice'] = $moneyFormatter->format($line['price']);
+        $line['formattedDiscountPrice'] = $moneyFormatter->format($line['discountPrice']);
+        $return['prices']['subTotal'] = $return['prices']['subTotal']->add($line['price']);
+        $return['prices']['discounts'] = $return['prices']['discounts']->add($line['price']->subtract($line['discountPrice']));
+        $return['prices']['total'] = $return['prices']['total']->add($line['discountPrice']);
+        $return['mass'] += $line['mass'];
+        $return['freeLines'][] = $line;
+    }
+
+    // Crew (fork): bookings of a crew role, priced at day rate x people x days, count towards the staff total
+    $return['crew'] = [];
+    $return['payments']['staff']['crewTotal'] = new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']));
+    $DBLIB->where("projectsResources.projects_id", $project['projects_id']);
+    $DBLIB->where("projectsResources.projectsResources_deleted", 0);
+    $DBLIB->where("projectsResources.crewRoles_id IS NOT NULL");
+    $DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
+    $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
+    $DBLIB->orderBy("projectsResources.projectsResources_id", "ASC");
+    $crewBookings = $DBLIB->get("projectsResources", null, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_title", "projectsResources.projectsResources_start", "projectsResources.projectsResources_end", "projectsResources.projectsResources_status", "projectsResources.projectsResources_deleted", "projectsResources.projectsResources_quantity", "projectsResources.projectsResources_dayRate", "projectsResources.crewRoles_id", "crewRoles.crewRoles_name"]);
+    $crewPeople = $bCMS->resourcePeople(array_column($crewBookings, 'projectsResources_id'));
+    foreach ($crewBookings as $booking) {
+        $booking['days'] = projectFinance::resourceDays($booking['projectsResources_start'], $booking['projectsResources_end']);
+        $booking['dayRate'] = new Money((int) $booking['projectsResources_dayRate'], new Currency($AUTH->data['instance']['instances_config_currency']));
+        $booking['price'] = projectFinance::crewResourcePrice($booking, $AUTH->data['instance']['instances_config_currency']);
+        $booking['formattedPrice'] = $moneyFormatter->format($booking['price']);
+        $booking['people'] = $crewPeople[$booking['projectsResources_id']] ?? [];
+        $return['payments']['staff']['crewTotal'] = $return['payments']['staff']['crewTotal']->add($booking['price']);
+        $return['crew'][] = $booking;
+    }
+    $return['payments']['staff']['total'] = $return['payments']['staff']['total']->add($return['payments']['staff']['crewTotal']);
+
+    // Sub-jobs (fork): each sub-job's total (before its payments) counts as "Jobs", like transport
+    $subJobs = projectFinance::subJobs($project['projects_id']);
+    $return['payments']['subJobs'] = ["ledger" => [], "total" => new Money($subJobs['total'], new Currency($AUTH->data['instance']['instances_config_currency']))];
+    foreach ($subJobs['jobs'] as $job) {
+        $job['total'] = new Money($job['contribution'], new Currency($AUTH->data['instance']['instances_config_currency']));
+        $job['formattedTotal'] = $moneyFormatter->format($job['total']);
+        unset($job['contribution']);
+        $return['payments']['subJobs']['ledger'][] = $job;
+    }
+
+    $return['payments']['subTotal'] = $return['prices']['total']->add($return['payments']['sales']['total'],$return['payments']['subHire']['total'],$return['payments']['staff']['total'],$return['payments']['transport']['total'],$return['payments']['subJobs']['total']);
     $return['payments']['total'] = $return['payments']['subTotal']->subtract($return['payments']['received']['total']);
 
     //add formatted values to everything
@@ -216,15 +279,14 @@ function projectFinancials($project) {
             $return['payments']['formattedTotal'] = $moneyFormatter->format($return['payments']["total"]);
         } else {
             $return['payments'][$key]['formattedTotal'] = $moneyFormatter->format($return['payments'][$key]['total']);
+            if (isset($return['payments'][$key]['crewTotal'])) $return['payments'][$key]['formattedCrewTotal'] = $moneyFormatter->format($return['payments'][$key]['crewTotal']);
         }
     }
     
     return $return;
 }
 $PAGEDATA['FINANCIALS'] = projectFinancials($PAGEDATA['project']);
-$DBLIB->where("projects_id",$PAGEDATA['project']['projects_id']);
-$DBLIB->orderBy("projectsFinanceCache_timestamp", "DESC");
-$projectFinanceCache = $DBLIB->getone("projectsFinanceCache");
+$projectFinanceCache = projectFinance::latestCache($PAGEDATA['project']['projects_id']);
 $projectFinancesCacheMismatch = false;
 if (!$projectFinanceCache) {
     //Insert a new project finance cache for this project as it doesn't seem to have one hmmm
@@ -237,12 +299,15 @@ if (!$projectFinanceCache) {
         "projectsFinanceCache_salesTotal" =>$PAGEDATA['FINANCIALS']['payments']['sales']['total']->getAmount(),
         "projectsFinanceCache_staffTotal" =>$PAGEDATA['FINANCIALS']['payments']['staff']['total']->getAmount(),
         "projectsFinanceCache_externalHiresTotal" => $PAGEDATA['FINANCIALS']['payments']['subHire']['total']->getAmount(),
+        "projectsFinanceCache_transportTotal" => $PAGEDATA['FINANCIALS']['payments']['transport']['total']->getAmount(),
+        "projectsFinanceCache_subJobsTotal" => $PAGEDATA['FINANCIALS']['payments']['subJobs']['total']->getAmount(),
         "projectsFinanceCache_paymentsReceived" =>$PAGEDATA['FINANCIALS']['payments']['received']['total']->getAmount(),
         "projectsFinanceCache_grandTotal" =>$PAGEDATA['FINANCIALS']['payments']['total']->getAmount(),
         "projectsFinanceCache_mass"=>$PAGEDATA['FINANCIALS']['mass'],
         "projectsFinanceCache_value"=>$PAGEDATA['FINANCIALS']['value']->getAmount(),
     ];
     $DBLIB->insert("projectsFinanceCache", $projectFinanceCacheInsert); //Add a cache for the finance of the project
+    projectFinance::refreshSubJobsTotal($PAGEDATA['project']['projects_parent_project_id']); // Its parent's "Jobs" (fork)
 //Just check the cache while we're here - shouldn't ever be thrown!
 } elseif ($projectFinanceCache["projectsFinanceCache_equipmentSubTotal"] != $PAGEDATA['FINANCIALS']['prices']['subTotal']->getAmount()) $projectFinancesCacheMismatch = true;
 elseif ($projectFinanceCache["projectsFinanceCache_equiptmentDiscounts"] != $PAGEDATA['FINANCIALS']['prices']['discounts']->getAmount()) $projectFinancesCacheMismatch = true;
@@ -250,6 +315,8 @@ elseif ($projectFinanceCache["projectsFinanceCache_equiptmentTotal"] != $PAGEDAT
 elseif ($projectFinanceCache["projectsFinanceCache_salesTotal"] != $PAGEDATA['FINANCIALS']['payments']['sales']['total']->getAmount()) $projectFinancesCacheMismatch = true;
 elseif ($projectFinanceCache["projectsFinanceCache_staffTotal"] != $PAGEDATA['FINANCIALS']['payments']['staff']['total']->getAmount()) $projectFinancesCacheMismatch = true;
 elseif ($projectFinanceCache["projectsFinanceCache_externalHiresTotal"] !=  $PAGEDATA['FINANCIALS']['payments']['subHire']['total']->getAmount()) $projectFinancesCacheMismatch = true;
+elseif ((int) $projectFinanceCache["projectsFinanceCache_transportTotal"] != $PAGEDATA['FINANCIALS']['payments']['transport']['total']->getAmount()) $projectFinancesCacheMismatch = true;
+elseif ((int) $projectFinanceCache["projectsFinanceCache_subJobsTotal"] != $PAGEDATA['FINANCIALS']['payments']['subJobs']['total']->getAmount()) $projectFinancesCacheMismatch = true;
 elseif ($projectFinanceCache["projectsFinanceCache_paymentsReceived"] != $PAGEDATA['FINANCIALS']['payments']['received']['total']->getAmount()) $projectFinancesCacheMismatch = true;
 elseif ($projectFinanceCache["projectsFinanceCache_grandTotal"] != $PAGEDATA['FINANCIALS']['payments']['total']->getAmount()) $projectFinancesCacheMismatch = true;
 elseif ($projectFinanceCache["projectsFinanceCache_value"] != $PAGEDATA['FINANCIALS']['value']->getAmount()) $projectFinancesCacheMismatch = true;
@@ -266,6 +333,8 @@ if ($projectFinancesCacheMismatch) {
         "projectsFinanceCache_salesTotal" =>$PAGEDATA['FINANCIALS']['payments']['sales']['total']->getAmount(),
         "projectsFinanceCache_staffTotal" =>$PAGEDATA['FINANCIALS']['payments']['staff']['total']->getAmount(),
         "projectsFinanceCache_externalHiresTotal" => $PAGEDATA['FINANCIALS']['payments']['subHire']['total']->getAmount(),
+        "projectsFinanceCache_transportTotal" => $PAGEDATA['FINANCIALS']['payments']['transport']['total']->getAmount(),
+        "projectsFinanceCache_subJobsTotal" => $PAGEDATA['FINANCIALS']['payments']['subJobs']['total']->getAmount(),
         "projectsFinanceCache_paymentsReceived" =>$PAGEDATA['FINANCIALS']['payments']['received']['total']->getAmount(),
         "projectsFinanceCache_grandTotal" =>$PAGEDATA['FINANCIALS']['payments']['total']->getAmount(),
         "projectsFinanceCache_mass"=>$PAGEDATA['FINANCIALS']['mass'],
@@ -275,6 +344,7 @@ if ($projectFinancesCacheMismatch) {
     if(!$newCache) throw new \Exception('Cache reload error');
     else trigger_error("Project finance cache mismatch " . json_encode($projectFinanceCacheInsert) . " vs " . json_encode($projectFinanceCache), E_USER_WARNING);
 }
+if ($projectFinancesCacheMismatch) projectFinance::refreshSubJobsTotal($PAGEDATA['project']['projects_parent_project_id']); // The rebuilt totals reach its parent's "Jobs" (fork)
 
 
 

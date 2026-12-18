@@ -66,7 +66,8 @@ foreach ($clients as $client) {
 		if (!$PAGEDATA['includeReleased']) {
 			if ($project['projectsStatuses_assetsReleased'] == '1') continue; //Skip this project
 		}
-		$client['totalOutstanding'] = $client['totalOutstanding']->add(new Money($project['finance']['projectsFinanceCache_grandTotal'], new Currency($AUTH->data['instance']['instances_config_currency'])));
+		// Each job's own outstanding amount: a parent's "Jobs" (fork) are its sub-jobs, which count here themselves
+		$client['totalOutstanding'] = $client['totalOutstanding']->add(new Money($project['finance']['projectsFinanceCache_grandTotal'] - $project['finance']['projectsFinanceCache_subJobsTotal'], new Currency($AUTH->data['instance']['instances_config_currency'])));
 	}
 
 	$PAGEDATA['clients'][] = $client;

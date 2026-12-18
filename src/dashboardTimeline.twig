@@ -1,0 +1,272 @@
+{# The dashboard's resource view (fork), like easyjob: riders across the top, then the next 10 days #}
+<style>
+    .riders { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: .75rem; }
+    .riders > .rider { flex: 1 1 11rem; margin-bottom: 0; cursor: pointer; }
+    .riders > .rider.is-open { box-shadow: 0 0 0 2px var(--hb-accent, #f998b1); }
+    .riders .statTileText { color: inherit; }
+    /* Each rider keeps its own colour (fork), from the soft flat palette dark mode uses; a rider at 0 is faded */
+    .riderColour-purple { background: #8e5ea2; color: #fff; }
+    .riderColour-blue { background: #3498db; color: #fff; }
+    .riderColour-pink { background: #e05d9a; color: #fff; }
+    .riderColour-orange { background: #e67e22; color: #fff; }
+    .riderColour-gray { background: #7f8c8d; color: #fff; }
+    .riderColour-red { background: #e74c3c; color: #fff; }
+    .statTileIcon.is-zero { opacity: .45; }
+    .riderList { margin-bottom: .75rem; }
+    .riderList .list-group-item { display: flex; justify-content: space-between; gap: 1rem; padding: .45rem .9rem; }
+    .riderList .riderDetail { opacity: .7; text-align: right; }
+
+    .tl { --tl-label: 15rem; position: relative; font-size: .82rem; }
+    .tl-row { display: flex; border-top: 1px solid var(--hb-border, #dee2e6); min-height: 2.1rem; }
+    .tl-label { flex: 0 0 var(--tl-label); padding: .3rem .6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-right: 1px solid var(--hb-border, #dee2e6); }
+    .tl-label small { display: block; opacity: .65; overflow: hidden; text-overflow: ellipsis; }
+    .tl-track { flex: 1 1 auto; position: relative; }
+    .tl-head .tl-track { display: flex; }
+    .tl-day { flex: 1 1 0; text-align: center; padding: .3rem 0; border-left: 1px solid var(--hb-border, #dee2e6); font-size: .75rem; line-height: 1.2; }
+    .tl-day.is-weekend { background: rgba(127,127,127,.08); }
+    .tl-day.is-today { font-weight: 700; color: var(--hb-accent, #f998b1); }
+    .tl-grid { position: absolute; inset: 0; display: flex; pointer-events: none; }
+    .tl-grid > div { flex: 1 1 0; border-left: 1px solid var(--hb-border, #dee2e6); opacity: .55; }
+    .tl-grid > div.is-weekend { background: rgba(127,127,127,.08); opacity: 1; }
+    .tl-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--hb-accent, #f998b1); z-index: 3; pointer-events: none; }
+    .tl-lane { position: relative; height: 1.55rem; margin: .2rem 0; }
+    .tl-bar { position: absolute; top: 0; bottom: 0; border-radius: .3rem; padding: 0 .4rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.55rem; font-size: .75rem; color: #fff; z-index: 2; text-decoration: none !important; min-width: 4px; }
+    .tl-bar:hover { filter: brightness(1.12); color: #fff; }
+    .tl-beside { position: absolute; top: 0; bottom: 0; line-height: 1.55rem; font-size: .72rem; white-space: nowrap; max-width: 16%; overflow: hidden; text-overflow: ellipsis; color: inherit; opacity: .85; z-index: 2; }
+    .tl-beside:hover { opacity: 1; color: inherit; text-decoration: underline; }
+    .tl-bar.is-slot { background: var(--hb-accent, #f998b1); color: var(--hb-accent-contrast, #000); }
+    .tl-bar.is-use { top: .25rem; bottom: .25rem; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); z-index: 1; }
+    .tl-bar.is-clipped-left { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+    .tl-bar.is-clipped-right { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .tl-bar.is-planned { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px); }
+    .tl-bar.is-clash { box-shadow: 0 0 0 2px #dc3545; }
+    .tl-empty { padding: 1rem; opacity: .7; }
+    .tl-days { display: none; }
+    .tl-dayList h6 { margin: .75rem 0 .35rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; opacity: .75; }
+    .tl-dayList .list-group-item { padding: .45rem .75rem; display: flex; align-items: center; gap: .5rem; }
+    .tl-dayList .tl-dot { flex: 0 0 .6rem; height: .6rem; border-radius: 50%; }
+    .tl-dayList .tl-time { margin-left: auto; opacity: .7; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    @media (max-width: 767.98px) {
+        .tl { display: none; }
+        .tl-days { display: block; }
+    }
+</style>
+
+<div class="riders" id="riders">
+    {% for key, rider in RIDERS %}
+        <div class="card statTile rider" data-rider="{{ key }}" tabindex="0" role="button" aria-expanded="false" {% if rider.href is defined and rider.href %}data-href="{{ CONFIG.ROOTURL }}{{ rider.href }}"{% endif %}>
+            <div class="card-body p-3">
+                <div class="d-flex align-items-start">
+                    <span class="statTileIcon riderColour-{{ rider.colour }}{{ rider.value == 0 ? ' is-zero' }}" aria-hidden="true"><i class="{{ rider.icon }}"></i></span>
+                    <span class="flex-grow-1 statTileText">
+                        <span class="statTileLabel">{{ rider.title }}</span>
+                        <span class="statTileValue riderValue">{{ rider.value }}</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+{% for key, rider in RIDERS %}
+    {% if rider.items is not null %}
+        <div class="card riderList" id="riderList-{{ key }}" style="display: none">
+            <div class="card-header py-2"><h3 class="card-title">{{ rider.title }}</h3>
+                <div class="card-tools"><button type="button" class="btn btn-tool riderClose" aria-label="Close"><i class="fas fa-times"></i></button></div>
+            </div>
+            <div class="list-group list-group-flush">
+                {% for item in rider.items %}
+                    <a class="list-group-item list-group-item-action" href="{{ CONFIG.ROOTURL }}/project/?id={{ item.projects_id }}">
+                        <span><span class="text-muted">#{{ item|jobNumber }}</span> {{ item.projects_name }}</span>
+                        <span class="riderDetail">{{ item.detail }}</span>
+                    </a>
+                {% else %}
+                    <div class="list-group-item text-muted">Nothing here right now.</div>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+{% endfor %}
+
+<div class="card" id="timelineCard">
+    <div class="card-header">
+        <h3 class="card-title" id="timelineTitle">Next 10 days</h3>
+        <div class="card-tools d-flex flex-wrap" style="gap: .4rem">
+            {% if TIMELINE_RESOURCES %}
+                <div class="btn-group btn-group-sm btn-group-toggle" role="group" aria-label="Timeline view">
+                    <button type="button" class="btn btn-default active timelineMode" data-mode="jobs">Jobs</button>
+                    <button type="button" class="btn btn-default timelineMode" data-mode="lanes">People &amp; vehicles</button>
+                </div>
+            {% endif %}
+            <div class="btn-group btn-group-sm" role="group" aria-label="Move the timeline">
+                <button type="button" class="btn btn-default timelineMove" data-move="-10" title="Previous 10 days"><i class="fas fa-chevron-left"></i></button>
+                <button type="button" class="btn btn-default timelineMove" data-move="0">Today</button>
+                <button type="button" class="btn btn-default timelineMove" data-move="10" title="Next 10 days"><i class="fas fa-chevron-right"></i></button>
+            </div>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="tl" id="timeline" aria-label="Timeline"></div>
+        <div class="tl-days px-3 pb-3" id="timelineDays"></div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        var data = {{ TIMELINE|json_encode|raw }};
+        var mode = "jobs";
+        var rootUrl = {{ CONFIG.ROOTURL|json_encode|raw }};
+        var dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        var monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+        // Dates come as the server's wall-clock time, "Y-m-d H:i:s", and are read as such
+        function parse(value) {
+            var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(value || "");
+            return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : null;
+        }
+        function ymd(date) { return date.getFullYear() + "-" + ("0" + (date.getMonth() + 1)).slice(-2) + "-" + ("0" + date.getDate()).slice(-2); }
+        function hm(date) { return ("0" + date.getHours()).slice(-2) + ":" + ("0" + date.getMinutes()).slice(-2); }
+        function shortDate(date) { return dayNames[date.getDay()] + " " + date.getDate() + " " + monthNames[date.getMonth()]; }
+        function esc(text) { return $("<div>").text(text === null || text === undefined ? "" : String(text)).html(); }
+        function jobLabel(item) { return "#" + (item.projects_number || item.projects_id) + " " + item.projects_name; }
+        function textColour(hex) {
+            var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || "");
+            if (!m) return "#fff";
+            return (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) > 160 ? "#000" : "#fff";
+        }
+
+        function render() {
+            var from = parse(data.from), to = parse(data.to), now = parse(data.now);
+            var span = to - from;
+            var days = [];
+            for (var d = 0; d < data.days; d++) days.push(new Date(from.getFullYear(), from.getMonth(), from.getDate() + d));
+            var last = days[days.length - 1];
+            $("#timelineTitle").text(ymd(from) === ymd(now) ? "Next " + data.days + " days" : shortDate(from) + " – " + shortDate(last));
+
+            // Where a time range sits on the track, in %, clipped to the window
+            function place(start, end) {
+                var s = parse(start), e = parse(end);
+                if (!s || !e || e <= from || s >= to) return null;
+                var left = Math.max(0, (s - from) / span), right = Math.min(1, (e - from) / span);
+                return {left: left * 100, width: Math.max(0.25, (right - left) * 100), clipLeft: s < from, clipRight: e > to};
+            }
+            // A bar too narrow for its label gets it beside the bar instead (pack() leaves room for that)
+            var NARROW = 6;
+            function bar(pos, classes, style, label, title, href) {
+                var narrow = label && pos.width < NARROW && pos.left + pos.width < 100 - NARROW * 2;
+                return '<a class="tl-bar ' + classes + (pos.clipLeft ? " is-clipped-left" : "") + (pos.clipRight ? " is-clipped-right" : "") + '" style="left:' + pos.left + '%;width:' + pos.width + '%;' + (style || "") + '" title="' + esc(title) + '"' + (href ? ' href="' + href + '"' : "") + '>' + (narrow ? "" : esc(label)) + '</a>' +
+                    (narrow ? '<a class="tl-beside" style="left:calc(' + (pos.left + pos.width) + '% + 3px)" title="' + esc(title) + '"' + (href ? ' href="' + href + '"' : "") + '>' + esc(label) + '</a>' : "");
+            }
+            function range(start, end) {
+                var s = parse(start), e = parse(end);
+                return shortDate(s) + " " + hm(s) + " – " + (ymd(s) === ymd(e) ? "" : shortDate(e) + " ") + hm(e);
+            }
+            // Items into as few lanes as they fit without overlapping
+            // (a short item takes up the room its label needs beside it)
+            function pack(items) {
+                var lanes = [];
+                var room = span * NARROW * 2.6 / 100;
+                items.forEach(function (item) {
+                    var s = parse(item.start), e = parse(item.end);
+                    var visualEnd = new Date(Math.max(e, (e - s) < span * NARROW / 100 ? s.getTime() + room : 0));
+                    for (var i = 0; i < lanes.length; i++) if (lanes[i].end <= s) { lanes[i].items.push(item); lanes[i].end = visualEnd; return; }
+                    lanes.push({end: visualEnd, items: [item]});
+                });
+                return lanes;
+            }
+            var grid = '<div class="tl-grid">' + days.map(function (day) { return '<div class="' + (day.getDay() % 6 === 0 ? "is-weekend" : "") + '"></div>'; }).join("") + '</div>';
+            var nowLine = (now >= from && now < to) ? '<div class="tl-now" style="left:' + ((now - from) / span * 100) + '%"></div>' : "";
+
+            var html = '<div class="tl-row tl-head"><div class="tl-label"><b>' + (mode === "jobs" ? "Job" : "Person / vehicle") + '</b></div><div class="tl-track">' +
+                days.map(function (day) { return '<div class="tl-day' + (day.getDay() % 6 === 0 ? " is-weekend" : "") + (ymd(day) === ymd(now) ? " is-today" : "") + '">' + dayNames[day.getDay()] + '<br>' + day.getDate() + '.' + (day.getMonth() + 1) + '.</div>'; }).join("") + '</div></div>';
+            var rows = 0;
+            if (mode === "jobs") {
+                data.projects.forEach(function (project) {
+                    var url = rootUrl + "/project/?id=" + project.projects_id;
+                    var lanes = '';
+                    var slot = place(project.slotStart, project.slotEnd);
+                    if (slot) {
+                        var bg = project.projectsStatuses_backgroundColour && project.projectsStatuses_backgroundColour.toLowerCase() !== "#ffffff" ? project.projectsStatuses_backgroundColour : null;
+                        lanes += '<div class="tl-lane">' + bar(slot, "is-slot", bg ? "background:" + bg + ";color:" + textColour(bg) : "", project.projectsStatuses_name || "", jobLabel(project) + "\n" + range(project.slotStart, project.slotEnd) + (project.projectsStatuses_name ? "\n" + project.projectsStatuses_name : ""), url);
+                        var use = place(project.projects_dates_use_start, project.projects_dates_use_end);
+                        if (use && project.projects_dates_deliver_start && project.projects_dates_deliver_end) lanes += bar(use, "is-use", "", "", "In use: " + range(project.projects_dates_use_start, project.projects_dates_use_end), url);
+                        lanes += '</div>';
+                    }
+                    pack(project.resources).forEach(function (lane) {
+                        lanes += '<div class="tl-lane">' + lane.items.map(function (r) {
+                            var pos = place(r.start, r.end);
+                            var label = (r.projectsResources_title || r.resourceTypes_name) + (r.who ? " · " + r.who : "");
+                            return pos ? bar(pos, r.status === "planned" ? "is-planned" : "", "background:" + r.resourceTypes_colour + ";color:" + textColour(r.resourceTypes_colour), label, label + "\n" + r.resourceTypes_name + " (" + r.status + ")\n" + range(r.start, r.end), url + "#resources-view") : "";
+                        }).join("") + '</div>';
+                    });
+                    if (!lanes) return;
+                    rows++;
+                    html += '<div class="tl-row"><div class="tl-label"><a href="' + url + '" title="' + esc(jobLabel(project)) + '">' + esc(jobLabel(project)) + '</a>' +
+                        (project.clients_name ? '<small>' + esc(project.clients_name) + '</small>' : "") + '</div><div class="tl-track">' + grid + nowLine + lanes + '</div></div>';
+                });
+            } else {
+                data.lanes.forEach(function (lane) {
+                    rows++;
+                    html += '<div class="tl-row"><div class="tl-label" title="' + esc(lane.label) + '"><i class="fas ' + (lane.kind === "person" ? "fa-user" : "fa-truck") + ' fa-fw text-muted mr-1"></i>' + esc(lane.label) + '</div><div class="tl-track">' + grid + nowLine +
+                        pack(lane.bookings).map(function (packed) {
+                            return '<div class="tl-lane">' + packed.items.map(function (b) {
+                                var pos = place(b.start, b.end);
+                                var label = jobLabel(b) + " · " + (b.projectsResources_title || b.crewRoles_name || b.resourceTypes_name);
+                                return pos ? bar(pos, (b.status === "planned" ? "is-planned" : "") + (b.clash ? " is-clash" : ""), "background:" + b.resourceTypes_colour + ";color:" + textColour(b.resourceTypes_colour), label, label + "\n" + range(b.start, b.end) + (b.clash ? "\nClashes with another booking" : ""), rootUrl + "/project/?id=" + b.projects_id + "#resources-view") : "";
+                            }).join("") + '</div>';
+                        }).join("") + '</div></div>';
+                });
+            }
+            if (!rows) html += '<div class="tl-empty">' + (mode === "jobs" ? "No jobs in these days." : "Nobody and nothing is booked in these days.") + '</div>';
+            $("#timeline").html(html);
+
+            // Phones: the same days as a list
+            var list = "";
+            days.forEach(function (day) {
+                var dayStart = day, dayEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+                var items = [];
+                data.projects.forEach(function (project) {
+                    var url = rootUrl + "/project/?id=" + project.projects_id;
+                    var s = parse(project.slotStart), e = parse(project.slotEnd);
+                    if (s && e && s < dayEnd && e > dayStart) items.push({sort: s < dayStart ? "" : hm(s), colour: project.projectsStatuses_backgroundColour || "var(--hb-accent)", text: jobLabel(project), time: (s >= dayStart ? hm(s) : "…") + "–" + (e <= dayEnd ? hm(e) : "…"), url: url});
+                    project.resources.forEach(function (r) {
+                        var rs = parse(r.start), re = parse(r.end);
+                        if (rs < dayEnd && re > dayStart) items.push({sort: rs < dayStart ? "" : hm(rs), colour: r.resourceTypes_colour, text: (r.projectsResources_title || r.resourceTypes_name) + (r.who ? " · " + r.who : "") + " — #" + (project.projects_number || project.projects_id), time: (rs >= dayStart ? hm(rs) : "…") + "–" + (re <= dayEnd ? hm(re) : "…"), url: url + "#resources-view"});
+                    });
+                });
+                items.sort(function (a, b) { return a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0; });
+                list += '<h6' + (ymd(day) === ymd(now) ? ' class="text-primary"' : "") + '>' + shortDate(day) + '</h6>';
+                list += items.length ? '<div class="list-group">' + items.map(function (i) {
+                    return '<a class="list-group-item list-group-item-action" href="' + i.url + '"><span class="tl-dot" style="background:' + esc(i.colour) + '"></span><span>' + esc(i.text) + '</span><span class="tl-time">' + i.time + '</span></a>';
+                }).join("") + '</div>' : '<div class="text-muted small">Nothing booked.</div>';
+            });
+            $("#timelineDays").html('<div class="tl-dayList">' + list + '</div>');
+        }
+
+        $(function () {
+            render();
+            $(".timelineMode").on("click", function () {
+                $(".timelineMode").removeClass("active");
+                mode = $(this).addClass("active").data("mode");
+                render();
+            });
+            $(".timelineMove").on("click", function () {
+                var move = parseInt($(this).data("move"), 10);
+                var from = parse(data.from);
+                var start = move === 0 ? new Date() : new Date(from.getFullYear(), from.getMonth(), from.getDate() + move);
+                ajaxcall("dashboard/timeline.php", {"start": ymd(start), "days": 10}, function (result) { data = result.response; render(); });
+            });
+            // A rider opens the jobs behind it, or goes to its page
+            $(".rider").on("click keydown", function (event) {
+                if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                if ($(this).data("href")) { window.location.href = $(this).data("href"); return; }
+                var $list = $("#riderList-" + $(this).data("rider"));
+                var open = !$list.is(":visible");
+                $(".riderList").hide();
+                $(".rider").removeClass("is-open").attr("aria-expanded", "false");
+                if (open) { $list.show(); $(this).addClass("is-open").attr("aria-expanded", "true"); }
+            });
+            $(".riderClose").on("click", function () { $(".riderList").hide(); $(".rider").removeClass("is-open").attr("aria-expanded", "false"); });
+        });
+    })();
+</script>

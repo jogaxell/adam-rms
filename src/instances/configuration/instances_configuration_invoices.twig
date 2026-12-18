@@ -12,6 +12,15 @@
 					{% if "PROJECTS:PROJECT_STATUSES:VIEW"|instancePermissions %}
 					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectStatuses.php">Project Statuses</a></li>
                     {% endif %}
+                    {% if "BUSINESS:RESOURCE_TYPES:EDIT"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/resourceTypes.php">Resource Types</a></li>
+                    {% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/crewRoles.php">Crew Roles</a></li>
+                    {% endif %}
+                    {% if "BUSINESS:EXTERNAL_CREW:EDIT"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/externalCrew.php">External Crew</a></li>
+                    {% endif %}
+                    {% endif %}
 					{% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
 					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/asset-status.php">Asset Statuses</a></li>
 					<li class="nav-item"><a class="nav-link active" href="{{CONFIG.ROOTURL}}/instances/configuration/invoices.php">Invoices</a></li>
@@ -117,6 +126,112 @@
                         }, false);
                     });
                     {% endif %}
+                });
+            </script>
+        </div>
+   </div>
+</div>
+<div class="row">
+    <div class="col-12 col-xl-10 offset-xl-1">
+        {% set canEditTexts = "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
+        <div class="card" id="documentTextsCard">
+            <div class="card-header">
+                <h3 class="card-title">Document Texts</h3>
+            </div>
+            <div class="card-body">
+                <p class="text-muted mb-2">Your own wording for each document: its title, a text before the details and one at the end, every heading and label, and the page footer. An empty field uses the default shown in grey; a single <code>-</code> leaves that text out. The payment terms are the footers above.</p>
+                <p class="small text-muted mb-3">Placeholders:
+                    {% for placeholder, meaning in DOCUMENTTEXTS.placeholders %}<code title="{{ meaning }}">{{ placeholder }}</code> {{ meaning|lower }}{{ not loop.last ? ' · ' }}{% endfor %}
+                </p>
+                <ul class="nav nav-tabs" role="tablist">
+                    {% for type, label in DOCUMENTTEXTS.types %}
+                        <li class="nav-item"><a class="nav-link{{ loop.first ? ' active' }}" data-toggle="tab" href="#documentTexts-{{ type }}" role="tab">{{ label }}{% if DOCUMENTTEXTS.stored[type]|length > 0 %} <span class="badge badge-light border">{{ DOCUMENTTEXTS.stored[type]|length }}</span>{% endif %}</a></li>
+                    {% endfor %}
+                </ul>
+                <div class="tab-content pt-3">
+                    {% for type, label in DOCUMENTTEXTS.types %}
+                        <div class="tab-pane{{ loop.first ? ' active' }}" id="documentTexts-{{ type }}" role="tabpanel" data-document="{{ type }}">
+                            <div class="row">
+                                <div class="col-lg-7">
+                                    {% set group = "" %}
+                                    {% for field, definition in DOCUMENTTEXTS.fields %}
+                                        {% if definition[0] != group %}
+                                            {% if group != "" %}</div>{% endif %}
+                                            {% set group = definition[0] %}
+                                            <h6 class="mt-2 mb-2 text-muted text-uppercase small">{{ group }}</h6>
+                                            <div class="form-row">
+                                        {% endif %}
+                                        <div class="form-group {{ definition[3] ? 'col-12' : 'col-sm-6' }} mb-2">
+                                            <label class="small mb-0" for="documentText-{{ type }}-{{ field }}">{{ definition[1] }}</label>
+                                            {% if definition[3] %}
+                                                <textarea class="form-control form-control-sm documentText" id="documentText-{{ type }}-{{ field }}" data-field="{{ field }}" rows="3" maxlength="{{ definition[4] }}" placeholder="{{ DOCUMENTTEXTS.defaults[type][field] ?: 'None' }}"{{ not canEditTexts ? ' disabled' }}>{{ DOCUMENTTEXTS.stored[type][field] ?? '' }}</textarea>
+                                            {% else %}
+                                                <input type="text" class="form-control form-control-sm documentText" id="documentText-{{ type }}-{{ field }}" data-field="{{ field }}" maxlength="{{ definition[4] }}" placeholder="{{ DOCUMENTTEXTS.defaults[type][field] ?: 'None' }}" value="{{ DOCUMENTTEXTS.stored[type][field] ?? '' }}"{{ not canEditTexts ? ' disabled' }}>
+                                            {% endif %}
+                                        </div>
+                                    {% endfor %}
+                                    </div>
+                                </div>
+                                <div class="col-lg-5">
+                                    <h6 class="mt-2 mb-2 text-muted text-uppercase small">Preview</h6>
+                                    <div class="documentTextPreview border rounded p-3 small" style="background: #fff; color: #222; font-family: Roboto, Helvetica, Arial, sans-serif;"></div>
+                                    {% if DOCUMENTTEXTS.previewProject %}
+                                        <a class="btn btn-default btn-sm mt-2" target="_blank" rel="noopener" href="{{ CONFIG.ROOTURL }}/project/projectInvoice.php?id={{ DOCUMENTTEXTS.previewProject.projects_id }}&type={{ type }}&preview=true&finance=1&prices=1&invoiceNotes=1&paymentTerms=1&venue=1"><i class="fas fa-file-pdf mr-1"></i>Preview the PDF with {{ DOCUMENTTEXTS.previewProject.projects_name }}</a>
+                                        <div class="small text-muted mt-1">Shows the saved texts.</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% if canEditTexts %}
+                <div class="card-footer">
+                    <button id="saveDocumentTexts" class="btn btn-primary">Save</button>
+                    <span class="text-muted small ml-2" id="documentTextsStatus"></span>
+                </div>
+            {% endif %}
+            <script>
+                $(function () {
+                    var defaults = {{ DOCUMENTTEXTS.defaults|json_encode|raw }};
+                    var business = {{ USERDATA.instance.instances_name|json_encode|raw }};
+                    function value($pane, field) {
+                        var v = $.trim($pane.find('.documentText[data-field="' + field + '"]').val() || "");
+                        if (v === "" || (v === "-" && field === "title")) return defaults[$pane.data("document")][field];
+                        return v === "-" ? "" : v;
+                    }
+                    function fill(text, title) {
+                        var now = new Date();
+                        return text.replace(/\{job_number\}/g, "2026-042").replace(/\{project\}/g, "Stadtfest").replace(/\{client\}/g, "Example Client").replace(/\{business\}/g, business)
+                            .replace(/\{date\}/g, now.getDate() + " " + ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][now.getMonth()] + " " + now.getFullYear())
+                            .replace(/\{document\}/g, title).replace(/\{page\}/g, "2").replace(/\{pages\}/g, "3");
+                    }
+                    function esc(text) { return $("<div>").text(text).html().replace(/\n/g, "<br>"); }
+                    function preview($pane) {
+                        var title = value($pane, "title");
+                        var t = function (field) { return esc(fill(value($pane, field), title)); };
+                        var rows = [["reference", "2026-042"], ["deliver", "12 Jun 2027 08:00am"], ["start", "12 Jun 2027 10:00am"], ["finish", "14 Jun 2027 10:00pm"], ["collect", "15 Jun 2027 09:00am"]];
+                        var totals = [["equipmentSubTotal", "1,200.00"], ["discounts", "-120.00"], ["equipmentTotal", "1,080.00"], ["transportTotal", "144.38"], ["subJobsTotal", "2,500.00"], ["subTotal", "3,724.38"], ["paymentsReceived", "-0.00"], ["grandTotal", "3,724.38"]];
+                        var html = '<div style="font-size:1.6em;font-weight:700">Stadtfest</div><div style="font-size:1.15em">' + esc(fill(title, title)) + '</div>' +
+                            (value($pane, "intro") ? '<div class="mt-2">' + t("intro") + '</div>' : "") +
+                            '<table class="mt-2 mb-2" style="background:#f5f5f5;width:100%"><tr><td class="p-2">' + rows.map(function (r) { return '<div><span style="display:inline-block;min-width:8.5em">' + t(r[0]) + '</span>' + r[1] + '</div>'; }).join("") + '</td><td class="p-2 text-right align-top"><b>' + t("venue") + '</b><br>Festplatz</td></tr></table>' +
+                            '<table style="width:100%">' + totals.map(function (r, i) { return '<tr' + (i === 2 || i === totals.length - 1 || i === 4 ? ' style="font-weight:700"' : "") + '><td>' + t(r[0]) + '</td><td class="text-right">' + r[1] + '</td></tr>'; }).join("") + '</table>' +
+                            '<div class="mt-2" style="font-size:1.25em;font-weight:700">' + t("notes") + '</div><div class="text-muted">…</div>' +
+                            (value($pane, "closing") ? '<div class="mt-2">' + t("closing") + '</div>' : "") +
+                            '<div class="mt-3 pt-1 border-top d-flex justify-content-between text-muted"><span>2/3</span><span>' + t("pageFooter") + '</span></div>';
+                        $pane.find(".documentTextPreview").html(html);
+                    }
+                    $("#documentTextsCard .tab-pane").each(function () { preview($(this)); });
+                    $("#documentTextsCard").on("input", ".documentText", function () { preview($(this).closest(".tab-pane")); $("#documentTextsStatus").text("Unsaved changes"); });
+                    $("#saveDocumentTexts").on("click", function () {
+                        var texts = {};
+                        $("#documentTextsCard .tab-pane").each(function () {
+                            var type = $(this).data("document");
+                            texts[type] = {};
+                            $(this).find(".documentText").each(function () { texts[type][$(this).data("field")] = $(this).val(); });
+                        });
+                        ajaxcall("instances/documentTexts.php", {"texts": JSON.stringify(texts)}, function () { location.reload(); }, false);
+                    });
                 });
             </script>
         </div>
