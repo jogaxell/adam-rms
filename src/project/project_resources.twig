@@ -1,0 +1,334 @@
+{# Resources (fork): this project's bookings, each with its own date and time, like easyjob #}
+{% set canEditResources = "PROJECTS:RESOURCES:EDIT"|instancePermissions %}
+<style>
+    /* Phones: each resource as its own block instead of a table that scrolls sideways */
+    @media (max-width: 575.98px) {
+        #resourcesTable thead { display: none; }
+        #resourcesTable tr { display: block; padding: .5rem .75rem; border-top: 1px solid var(--hb-border, #dee2e6); }
+        #resourcesTable td { display: block; border: 0; padding: .1rem 0; white-space: normal; text-align: left !important; }
+        #resourcesTable td:empty { display: none; }
+    }
+</style>
+<div class="card" id="resourcesCard">
+    <div class="card-header">
+        <h3 class="card-title">Resources</h3>
+        {% if canEditResources %}
+            <div class="card-tools">
+                <div class="btn-group">
+                    <button type="button" class="btn btn-primary btn-sm" id="newResourceButton"><i class="fas fa-plus mr-1"></i>Add resource</button>
+                    <button type="button" class="btn btn-primary btn-sm dropdown-toggle dropdown-toggle-split" data-toggle="dropdown" aria-label="Choose a resource type"></button>
+                    <div class="dropdown-menu dropdown-menu-right">
+                        {% for type in RESOURCETYPES %}
+                            <a class="dropdown-item newResourceOfType" href="#" data-typeid="{{ type.resourceTypes_id }}"><i class="{{ type.resourceTypes_icon }} fa-fw mr-1" style="color: {{ type.resourceTypes_colour }}"></i>{{ type.resourceTypes_name }}</a>
+                        {% endfor %}
+                        {% if "BUSINESS:RESOURCE_TYPES:EDIT"|instancePermissions %}
+                            <div class="dropdown-divider"></div>
+                            <a class="dropdown-item" href="{{ CONFIG.ROOTURL }}/instances/resourceTypes.php"><i class="fas fa-cog fa-fw mr-1"></i>Manage resource types</a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+    <div class="card-body p-0">
+        {% if RESOURCES|length == 0 %}
+            <p class="text-muted p-3 mb-0" id="resourcesEmpty">No resources booked yet.{% if canEditResources %} Add crew, vehicles, appointments or delivery slots, each with its own time.{% endif %}</p>
+        {% else %}
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0" id="resourcesTable">
+                    <thead>
+                        <tr>
+                            <th>Resource</th>
+                            <th>When</th>
+                            <th>Linked to</th>
+                            <th>Status</th>
+                            {% if canEditResources %}<th></th>{% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for resource in RESOURCES %}
+                            <tr data-resourceid="{{ resource.projectsResources_id }}" class="{{ resource.projectsResources_status == 'cancelled' ? 'text-muted' : '' }}">
+                                <td>
+                                    <i class="{{ resource.resourceTypes_icon }} fa-fw mr-1" style="color: {{ resource.resourceTypes_colour }}"></i>
+                                    <span class="resourceTitle">{{ resource.projectsResources_title ?: (resource.crewRoles_name ? resource.projectsResources_quantity ~ '× ' ~ resource.crewRoles_name : resource.resourceTypes_name) }}</span>
+                                    {% if resource.projectsResources_title %}<span class="text-muted small d-block ml-4">{{ resource.crewRoles_name ? resource.projectsResources_quantity ~ '× ' ~ resource.crewRoles_name : resource.resourceTypes_name }}</span>{% endif %}
+                                    {% if resource.crewRoles_id and project.projectsTypes_config_finance == 1 %}<span class="text-muted small d-block ml-4 resourcePrice">{{ resource.projectsResources_quantity }} &times; {{ resource.days }} day{{ resource.days == 1 ? '' : 's' }} &times; {{ resource.projectsResources_dayRate|money }} = {{ resource.price|money }}</span>{% endif %}
+                                    {% if resource.projectsResources_notes %}<span class="text-muted small d-block ml-4" style="white-space: pre-line">{{ resource.projectsResources_notes }}</span>{% endif %}
+                                </td>
+                                <td class="text-nowrap">
+                                    {% set sameDay = resource.projectsResources_start|date("Y-m-d") == resource.projectsResources_end|date("Y-m-d") %}
+                                    {{ resource.projectsResources_start|date("D d M Y H:i") }} &ndash;
+                                    {% if sameDay %}{{ resource.projectsResources_end|date("H:i") }}{% else %}<br>{{ resource.projectsResources_end|date("D d M Y H:i") }}{% endif %}
+                                </td>
+                                <td>
+                                    {% for person in resource.people %}<i class="fas {{ person.external ? 'fa-user-tag' : 'fa-user' }} fa-fw text-muted"></i> {{ person.users_name1 }} {{ person.users_name2 }}{% if person.company %} <span class="text-muted small">&middot; {{ person.company }}</span>{% endif %}<br>{% endfor %}
+                                    {% if resource.resourceTypes_kind == 'crew' and resource.people|length < resource.projectsResources_quantity %}<span class="text-warning small d-block">{{ resource.projectsResources_quantity - resource.people|length }} still to assign</span>{% endif %}
+                                    {% if resource.vehicles_id %}<i class="fas fa-truck fa-fw text-muted"></i> {{ resource.vehicles_name }}{% if resource.vehicles_licensePlate %} <span class="badge badge-light border">{{ resource.vehicles_licensePlate }}</span>{% endif %}<br>{% endif %}
+                                    {% if resource.locations_id %}<i class="fas fa-map-marker-alt fa-fw text-muted"></i> {{ resource.locations_name }}{% endif %}
+                                    {% for conflict in resource.conflicts %}
+                                        <div class="text-danger small resourceConflict"><i class="fas fa-exclamation-triangle"></i> {{ conflict.with == 'person' ? (conflict.who ?: 'Person') ~ ' also booked' : 'Vehicle also booked' }} on <a href="{{ CONFIG.ROOTURL }}/project/?id={{ conflict.projects_id }}" class="text-danger"><u>#{{ conflict|jobNumber }} {{ conflict.projects_name }}</u></a>, {{ conflict.start|date("d M H:i") }} &ndash; {{ conflict.end|date("d M H:i") }}</div>
+                                    {% endfor %}
+                                </td>
+                                <td>
+                                    {% if resource.projectsResources_status == 'confirmed' %}<span class="badge badge-success">Confirmed</span>
+                                    {% elseif resource.projectsResources_status == 'cancelled' %}<span class="badge badge-secondary">Cancelled</span>
+                                    {% else %}<span class="badge badge-info">Planned</span>{% endif %}
+                                </td>
+                                {% if canEditResources %}
+                                    <td class="text-right text-nowrap">
+                                        <button type="button" class="btn btn-default btn-sm editResourceButton" title="Edit" data-resource='{{ {"projectsResources_id": resource.projectsResources_id, "resourceTypes_id": resource.resourceTypes_id, "projectsResources_title": resource.projectsResources_title, "projectsResources_start": resource.projectsResources_start|date("Y-m-d\\TH:i"), "projectsResources_end": resource.projectsResources_end|date("Y-m-d\\TH:i"), "crewRoles_id": resource.crewRoles_id, "projectsResources_quantity": resource.projectsResources_quantity, "projectsResources_dayRate": resource.projectsResources_dayRate is null ? '' : resource.projectsResources_dayRate|moneyDecimal, "people": resource.people|map(p => p.key), "vehicles_id": resource.vehicles_id, "locations_id": resource.locations_id, "projectsResources_notes": resource.projectsResources_notes, "projectsResources_status": resource.projectsResources_status}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
+                                        <button type="button" class="btn btn-default btn-sm duplicateResourceButton" title="Duplicate"><i class="far fa-copy"></i></button>
+                                        <button type="button" class="btn btn-danger btn-sm deleteResourceButton" title="Remove"><i class="fas fa-trash"></i></button>
+                                    </td>
+                                {% endif %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% if canEditResources %}
+    <div class="modal fade" id="resourceModal" tabindex="-1" role="dialog" aria-labelledby="resourceModalTitle" aria-hidden="true">
+        <div class="modal-dialog" role="document">
+            <form class="modal-content" id="resourceForm" autocomplete="off">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="resourceModalTitle">Add resource</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="projectsResources_id">
+                    <div class="form-group">
+                        <label for="resourceType">Type</label>
+                        <select class="form-control" name="resourceTypes_id" id="resourceType" required>
+                            {% for type in RESOURCETYPES %}
+                                <option value="{{ type.resourceTypes_id }}" data-kind="{{ type.resourceTypes_kind }}" data-minutes="{{ type.resourceTypes_defaultMinutes }}">{{ type.resourceTypes_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="resourceTitle">Title <span class="text-muted font-weight-normal">(optional)</span></label>
+                        <input type="text" class="form-control" name="projectsResources_title" id="resourceTitle" maxlength="200" placeholder="e.g. Get-in, Truck to venue, Site visit">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-sm-6">
+                            <label for="resourceStart">Start</label>
+                            <input type="datetime-local" class="form-control" name="projectsResources_start" id="resourceStart" required>
+                        </div>
+                        <div class="form-group col-sm-6">
+                            <label for="resourceEnd">End</label>
+                            <input type="datetime-local" class="form-control" name="projectsResources_end" id="resourceEnd" required>
+                        </div>
+                    </div>
+                    {# Crew (fork): a role and a number of people at a day rate, then who fills it #}
+                    <div class="resourceKind" data-kind="crew">
+                        <div class="form-row">
+                            <div class="form-group col-sm-6">
+                                <label for="resourceRole">Role</label>
+                                <select class="form-control" name="crewRoles_id" id="resourceRole">
+                                    {% if CREWROLES|length == 0 %}<option value="">No crew roles set up yet</option>{% endif %}
+                                    {% for role in CREWROLES %}
+                                        <option value="{{ role.crewRoles_id }}" data-rate="{{ role.crewRoles_dayRate|moneyDecimal }}">{{ role.crewRoles_name }}</option>
+                                    {% endfor %}
+                                </select>
+                                {% if CREWROLES|length == 0 %}<small class="form-text text-muted">{% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/instances/crewRoles.php">Set up crew roles</a> with their day rates to price crew.{% else %}Crew roles with day rates are set up in the business settings.{% endif %}</small>{% endif %}
+                            </div>
+                            <div class="form-group col-6 col-sm-2">
+                                <label for="resourceQuantity">People</label>
+                                <input type="number" class="form-control" name="projectsResources_quantity" id="resourceQuantity" min="1" max="999" step="1" value="1">
+                            </div>
+                            <div class="form-group col-6 col-sm-4">
+                                <label for="resourceDayRate">Day rate</label>
+                                <div class="input-group">
+                                    <div class="input-group-prepend"><span class="input-group-text">{{ moneySymbol() }}</span></div>
+                                    <input type="text" inputmode="decimal" class="form-control" name="projectsResources_dayRate" id="resourceDayRate">
+                                </div>
+                            </div>
+                        </div>
+                        <p class="small text-muted mt-n2" id="resourceCrewPrice"></p>
+                        <div class="form-group">
+                            <label>Assigned <span class="text-muted font-weight-normal" id="resourcePeopleCount"></span></label>
+                            <input type="hidden" name="people" id="resourcePeople">
+                            <div class="border rounded p-2 resourcePeopleList" style="max-height: 11rem; overflow-y: auto;">
+{% for person in CREWCANDIDATES %}
+                                    <div class="custom-control custom-checkbox resourcePersonOption" data-name="{{ (person.name ~ ' ' ~ person.company)|lower }}">
+                                        <input type="checkbox" class="custom-control-input resourcePerson" id="resourcePerson{{ person.key }}" value="{{ person.key }}">
+                                        <label class="custom-control-label font-weight-normal" for="resourcePerson{{ person.key }}">{{ person.name }}{% if person.company %} <span class="text-muted">&middot; {{ person.company }}</span>{% endif %}{% if person.external %} <span class="badge badge-light border" title="No account: external crew">external</span>{% endif %}</label>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group resourceKind" data-kind="vehicle">
+                        <label for="resourceVehicle">Vehicle <span class="text-muted font-weight-normal">(optional)</span></label>
+                        <select class="form-control" name="vehicles_id" id="resourceVehicle">
+                            <option value="">Not chosen yet</option>
+                            {% for vehicle in RESOURCEVEHICLES %}
+                                <option value="{{ vehicle.vehicles_id }}" data-driverrole="{{ vehicle.driverRole }}">{{ vehicle.vehicles_name }}{% if vehicle.vehicles_licensePlate %} ({{ vehicle.vehicles_licensePlate }}){% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    {# Driver (fork): booking a vehicle can book a vacant driver in its driver role at the same times #}
+                    <div class="form-group resourceKind" data-kind="vehicle" id="resourceDriverGroup">
+                        <div class="custom-control custom-checkbox">
+                            <input type="checkbox" class="custom-control-input" id="resourceBookDriver" checked>
+                            <label class="custom-control-label font-weight-normal" for="resourceBookDriver">Also book a driver <span class="text-muted" id="resourceDriverRole"></span></label>
+                        </div>
+                        <small class="form-text text-muted" id="resourceDriverHint"></small>
+                    </div>
+                    <div class="form-group">
+                        <label for="resourceLocation">Location <span class="text-muted font-weight-normal">(optional)</span></label>
+                        <select class="form-control" name="locations_id" id="resourceLocation">
+                            <option value="">None</option>
+                            {% for location in RESOURCELOCATIONS %}
+                                <option value="{{ location.locations_id }}">{{ location.locations_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="resourceStatus">Status</label>
+                        <select class="form-control" name="projectsResources_status" id="resourceStatus">
+                            <option value="planned">Planned</option>
+                            <option value="confirmed">Confirmed</option>
+                            <option value="cancelled">Cancelled</option>
+                        </select>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label for="resourceNotes">Notes <span class="text-muted font-weight-normal">(optional)</span></label>
+                        <textarea class="form-control" name="projectsResources_notes" id="resourceNotes" rows="2" maxlength="2000"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="resourceSave">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <script>
+        $(function () {
+            $("#resourceModal").appendTo("body"); // Opened from the Crew tab too, so not inside the Resources tab
+            var $form = $("#resourceForm");
+            var projectStart = {{ (project.projects_dates_deliver_start ?: project.projects_dates_use_start ?: "now"|date("Y-m-d 09:00"))|date("Y-m-d\\TH:i")|json_encode|raw }};
+            var userChoseEnd = false;
+            function pad(n) { return (n < 10 ? "0" : "") + n; }
+            function local(date) { return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + "T" + pad(date.getHours()) + ":" + pad(date.getMinutes()); }
+            function parseLocal(value) {
+                var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value || "");
+                return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : null;
+            }
+            function showKind() {
+                var kind = $("#resourceType option:selected").data("kind");
+                $form.find(".resourceKind").each(function () { $(this).toggle($(this).data("kind") === kind); });
+                crewState();
+            }
+            // Crew (fork): the day rate follows the role until it's changed; no more people than the number
+            var currencyFormat = new Intl.NumberFormat("en-GB", {style: "currency", currency: "{{ USERDATA.instance.instances_config_currency|e('js') }}"});
+            function crewDays() {
+                var start = parseLocal($("#resourceStart").val()), end = parseLocal($("#resourceEnd").val());
+                if (!start || !end || end <= start) return 0;
+                var last = new Date(end.getTime() - 1000);
+                var a = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate()), b = Date.UTC(last.getFullYear(), last.getMonth(), last.getDate());
+                return Math.round((b - a) / 86400000) + 1;
+            }
+            function crewState() {
+                var quantity = Math.max(1, parseInt($("#resourceQuantity").val(), 10) || 1);
+                var $checked = $(".resourcePerson:checked");
+                $(".resourcePerson").each(function () { $(this).prop("disabled", !this.checked && $checked.length >= quantity); });
+                $("#resourcePeople").val($checked.map(function () { return this.value; }).get().join(","));
+                $("#resourcePeopleCount").text("(" + $checked.length + " of " + quantity + ")");
+                var rate = parseFloat(String($("#resourceDayRate").val()).replace(",", ".")), days = crewDays();
+                $("#resourceCrewPrice").text($("#resourceRole").val() && !isNaN(rate) && days ? quantity + " × " + days + " day" + (days === 1 ? "" : "s") + " × " + currencyFormat.format(rate) + " = " + currencyFormat.format(Math.round(quantity * days * rate * 100) / 100) : "");
+            }
+            // Driver (fork): only when adding a vehicle booking, and only for a vehicle with a driver role
+            var editingResource = false;
+            function driverState() {
+                var $vehicle = $("#resourceVehicle option:selected"), role = $vehicle.val() ? String($vehicle.data("driverrole") || "") : "";
+                $("#resourceDriverGroup").toggleClass("d-none", editingResource || $("#resourceType option:selected").data("kind") !== "vehicle");
+                $("#resourceBookDriver").prop("disabled", !role);
+                $("#resourceDriverRole").text(role ? "(" + role + ")" : "");
+                $("#resourceDriverHint").text(!$vehicle.val() ? "Choose a vehicle to book its driver with it." : (!role ? "This vehicle has no driver role - set one in its settings under Vehicles." : "A crew booking for one " + role + " at the same times, with nobody assigned yet - fill it on the Crew tab."));
+            }
+            $("#resourceVehicle, #resourceType").on("change", driverState);
+            $("#resourceRole").on("change", function () { $("#resourceDayRate").val($("#resourceRole option:selected").data("rate")); crewState(); });
+            $("#resourceQuantity, #resourceDayRate, #resourceStart, #resourceEnd").on("input change", crewState);
+            $(document).on("change", ".resourcePerson", crewState); // Delegated: people added on the Crew tab join the list
+            // A new end follows the start by the type's default length until the user picks one themselves
+            function defaultEnd() {
+                if (userChoseEnd) return;
+                var start = parseLocal($("#resourceStart").val());
+                if (!start) return;
+                $("#resourceEnd").val(local(new Date(start.getTime() + ($("#resourceType option:selected").data("minutes") || 60) * 60000)));
+            }
+            function open(resource, typeId, title) {
+                $form[0].reset();
+                resource = resource || {};
+                $(".resourcePerson").prop("checked", false);
+                $.each(resource.people || [], function (i, id) { $("#resourcePerson" + id).prop("checked", true); });
+                if (resource.crewRoles_id && !$('#resourceRole option[value="' + resource.crewRoles_id + '"]').length) {
+                    $("#resourceRole").append($("<option>").val(resource.crewRoles_id).text("(deleted role)")); // A deleted role stays on its bookings
+                }
+                $.each(["projectsResources_id", "resourceTypes_id", "projectsResources_title", "projectsResources_start", "projectsResources_end", "crewRoles_id", "projectsResources_quantity", "projectsResources_dayRate", "vehicles_id", "locations_id", "projectsResources_notes", "projectsResources_status"], function (i, key) {
+                    if (resource[key] !== undefined && resource[key] !== null) $form.find('[name="' + key + '"]').val(resource[key]);
+                    else if (key !== "resourceTypes_id" && key !== "projectsResources_status") $form.find('[name="' + key + '"]').val("");
+                });
+                if (typeId) $("#resourceType").val(typeId);
+                if (!resource.crewRoles_id) $("#resourceRole").prop("selectedIndex", 0);
+                if (!resource.projectsResources_quantity) $("#resourceQuantity").val(1);
+                if (!resource.projectsResources_id && !resource.projectsResources_dayRate) $("#resourceDayRate").val($("#resourceRole option:selected").data("rate") || "");
+                if (!resource.projectsResources_start) $("#resourceStart").val(projectStart);
+                userChoseEnd = !!resource.projectsResources_end;
+                defaultEnd();
+                showKind();
+                editingResource = !!resource.projectsResources_id;
+                $("#resourceBookDriver").prop("checked", true);
+                driverState();
+                $("#resourceModalTitle").text(title || (resource.projectsResources_id ? "Edit resource" : "Add resource"));
+                $("#resourceModal").modal("show");
+            }
+            $("#resourceType").on("change", function () { showKind(); defaultEnd(); });
+            $("#resourceStart").on("change", defaultEnd);
+            $("#resourceEnd").on("change", function () { userChoseEnd = true; });
+            $("#newResourceButton").on("click", function () { open(); });
+            $(".newResourceOfType").on("click", function (event) { event.preventDefault(); open(null, $(this).data("typeid")); });
+            window.hbOpenResource = open; // The Crew tab books and edits crew in this dialog
+            $(".editResourceButton").on("click", function () { open(JSON.parse($(this).attr("data-resource"))); });
+            $(".duplicateResourceButton").on("click", function () {
+                var resource = JSON.parse($(this).closest("tr").find(".editResourceButton").attr("data-resource"));
+                delete resource.projectsResources_id;
+                open(resource, null, "Duplicate resource");
+            });
+            $form.on("submit", function (event) {
+                event.preventDefault();
+                var data = {"projects_id": {{ project.projects_id }}};
+                $.each($form.serializeArray(), function (i, field) { data[field.name] = field.value; });
+                if (!editingResource && $("#resourceType option:selected").data("kind") === "vehicle" && $("#resourceBookDriver").is(":checked:enabled")) data.bookDriver = 1;
+                $("#resourceSave").prop("disabled", true);
+                ajaxcall("projects/resources/save.php", data, function (response) {
+                    var conflicts = (response.response && response.response.conflicts) || [];
+                    if (data.bookDriver && response.response && response.response.driverSkipped) {
+                        $("#resourceModal").modal("hide");
+                        bootbox.alert({title: "Saved without a driver", message: $("<div>").text(response.response.driverSkipped).html(), callback: function () { location.reload(); }});
+                        return;
+                    }
+                    if (conflicts.length === 0) { location.reload(); return; }
+                    $("#resourceModal").modal("hide");
+                    var list = $.map(conflicts, function (c) {
+                        return "<li>" + $("<div>").text((c.with === "person" ? (c.who || "Person") : "Vehicle") + " also booked on " + (c.projects_name || "another project") + ", " + c.start.substr(0, 16) + " – " + c.end.substr(0, 16)).html() + "</li>";
+                    }).join("");
+                    bootbox.alert({title: "Saved, but there's a clash", message: "<ul class='mb-0 pl-3'>" + list + "</ul>", callback: function () { location.reload(); }});
+                }, false);
+                $(document).one("ajaxComplete", function () { $("#resourceSave").prop("disabled", false); });
+            });
+            $(".deleteResourceButton").on("click", function () {
+                var id = $(this).closest("tr").data("resourceid");
+                bootbox.confirm({
+                    message: "Remove this resource from the project?",
+                    buttons: {confirm: {label: "Remove", className: "btn-danger"}, cancel: {label: "Cancel"}},
+                    callback: function (yes) { if (yes) ajaxcall("projects/resources/delete.php", {"projectsResources_id": id}, function () { location.reload(); }); }
+                });
+            });
+        });
+    </script>
+{% endif %}

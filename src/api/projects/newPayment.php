@@ -10,6 +10,9 @@ foreach ($_POST['formData'] as $item) {
     $array[$item['name']] = $item['value'];
 }
 if (strlen($array['projects_id']) <1) finish(false, ["code" => "PARAM-ERROR", "message"=> "No data for action"]);
+// Transport lines (type 5, fork) need a vehicle and a distance: they're added with projects/transport/save.php
+if (!in_array((string) ($array['payments_type'] ?? ''), ["1", "2", "3", "4"], true)) finish(false, ["code" => "PARAM-ERROR", "message"=> "Unknown payment type"]);
+unset($array['payments_vehicles_id'], $array['payments_distanceKm']);
 $array['payments_date'] = date("Y-m-d H:i:s", strtotime($array['payments_date']));
 if (!$array['payments_quantity']) $array['payments_quantity'] = 1;
 use Money\Currencies\ISOCurrencies;

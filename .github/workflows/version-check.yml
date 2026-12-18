@@ -1,0 +1,31 @@
+name: Version Check
+# H&B Branch: every change to main raises the version in VERSION (MAJOR.MINOR.PATCH):
+# a feature raises MINOR, a bug fix raises PATCH, a major release raises MAJOR.
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: VERSION is a valid version and higher than on main
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          new=$(tr -d '[:space:]' < VERSION)
+          if ! [[ "$new" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=VERSION::VERSION must be MAJOR.MINOR.PATCH, e.g. 2.1.0 (found '$new')"; exit 1
+          fi
+          old=$(git show "origin/$BASE_REF:VERSION" 2>/dev/null | tr -d '[:space:]' || true)
+          old=${old:-0.0.0}
+          if [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -n1)" != "$new" ] || [ "$old" = "$new" ]; then
+            echo "::error file=VERSION::VERSION must be higher than $old on $BASE_REF: raise MINOR for a feature, PATCH for a bug fix, MAJOR for a major release"; exit 1
+          fi
+          echo "Version $old -> $new"

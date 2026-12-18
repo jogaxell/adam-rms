@@ -10,7 +10,7 @@ $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("projects.projects_deleted", 0);
 $DBLIB->join("projects", "payments.projects_id=projects.projects_id", "LEFT");
 $DBLIB->where("payments.payments_id", $_POST['payments_id']);
-$project = $DBLIB->getone("payments", ["payments.payments_id", "payments.projects_id","payments_type","payments_amount","payments_quantity"]);
+$project = $DBLIB->getone("payments", ["payments.payments_id", "payments.projects_id","payments_type","payments_amount","payments_quantity","payments_distanceKm"]);
 if (!$project) finish(false);
 $projectFinanceCacher = new projectFinanceCacher($project['projects_id']);
 
@@ -19,8 +19,7 @@ $update = $DBLIB->update("payments", ["payments_deleted" => 1]);
 if (!$update) finish(false);
 
 
-$paymentAmount = new Money($project['payments_amount'], new Currency($AUTH->data['instance']['instances_config_currency']));
-$paymentAmount= $paymentAmount->multiply($project['payments_quantity']);
+$paymentAmount = projectFinance::paymentTotal($project, $AUTH->data['instance']['instances_config_currency']); // transport lines are per km (fork)
 $projectFinanceCacher->adjustPayment($project['payments_type'],$paymentAmount,true);
 $bCMS->auditLog("DELETE", "payments", $_POST['payments_id'], $AUTH->data['users_userid'],null, $project['projects_id']);
 

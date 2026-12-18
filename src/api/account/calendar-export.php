@@ -59,6 +59,36 @@ foreach ($iCalAssignments as $event) {
     $vCalendar->addComponent($vEvent);
 }
 
+// Resources this person is booked as (fork), at their own times - not cancelled, on live projects of businesses
+// they're still in
+$DBLIB->join("projectsResourcesPeople", "projectsResourcesPeople.projectsResources_id=projectsResources.projectsResources_id", "INNER");
+$DBLIB->where("projectsResourcesPeople.users_userid", $PAGEDATA['user']['users_userid']);
+$DBLIB->where("projectsResources.projectsResources_deleted", 0);
+$DBLIB->where("projectsResources.projectsResources_status", "cancelled", "!=");
+$DBLIB->where("projects.projects_deleted", 0);
+$DBLIB->where("projectsStatuses.projectsStatuses_assetsReleased", 0);
+$DBLIB->join("projects", "projectsResources.projects_id=projects.projects_id", "LEFT");
+$DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
+$DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
+$DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
+$DBLIB->join("locations", "COALESCE(projectsResources.locations_id, projects.locations_id)=locations.locations_id", "LEFT");
+$DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
+foreach ($DBLIB->get("projectsResources", null, ["projectsResources.projectsResources_id", "projectsResources.instances_id", "projectsResources.projectsResources_title", "projectsResources.projectsResources_start", "projectsResources.projectsResources_end", "projectsResources.projectsResources_notes", "projectsResources.projectsResources_status", "resourceTypes.resourceTypes_name", "crewRoles.crewRoles_name", "projects.projects_name", "locations.locations_name", "locations.locations_address"]) as $resource) {
+    if ($resource['crewRoles_name']) $resource['resourceTypes_name'] = $resource['crewRoles_name']; // Crew (fork): the role they're booked in
+    if (!$bCMS->userIsInInstance($PAGEDATA['user']['users_userid'], $resource['instances_id'])) continue;
+    $vEvent = new \Eluceo\iCal\Component\Event("adamrms-resource-" . $resource['projectsResources_id']);
+    $vEvent->setUseTimezone(true);
+    $vEvent
+        ->setDtStart(new \DateTime($resource['projectsResources_start'], $dtz))
+        ->setDtEnd(new \DateTime($resource['projectsResources_end'], $dtz))
+        ->setSummary(($resource['projectsResources_title'] ?: $resource['resourceTypes_name']) . " - " . $resource['projects_name'])
+        ->setCategories(['events', 'AdamRMS'])
+        ->setLocation(trim($resource['locations_name'] . "\n" . $resource['locations_address']), trim($resource['locations_name'] . "\n" . $resource['locations_address']))
+        ->setDescription($resource['resourceTypes_name'] . " (" . ucfirst($resource['projectsResources_status']) . ")" . ($resource['projectsResources_notes'] ? "\n" . $resource['projectsResources_notes'] : ""))
+    ;
+    $vCalendar->addComponent($vEvent);
+}
+
 echo $vCalendar->render();
 
 /** @OA\Get(

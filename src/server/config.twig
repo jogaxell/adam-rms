@@ -41,6 +41,24 @@
                                         </option>
                                     {% endfor %}
                                 </select>
+                            {% elseif key == 'BRANDING_LOGO' %}
+                                {# Branding logo (fork): drop or choose an image - it's stored as a data:image URL, so it needs no file
+                                   storage - or give a link #}
+                                {% set logoValue = null is same as(field.value) ? '' : field.value %}
+                                <div class="d-flex align-items-center flex-wrap mt-1" style="gap: 1rem;" id="brandingLogoPicker">
+                                    <div id="brandingLogoDrop" class="border rounded d-flex align-items-center justify-content-center text-center p-3" tabindex="0" role="button" aria-label="Drop or choose a logo image" style="width: 220px; min-height: 120px; border-style: dashed !important; cursor: pointer;">
+                                        <img id="brandingLogoPreview" alt="Logo" style="max-width: 180px; max-height: 90px;{{ logoValue ? '' : ' display: none;' }}" src="{{ logoValue|escape('html_attr') }}">
+                                        <span id="brandingLogoHint" class="text-muted small"{{ logoValue ? ' style="display: none;"' : '' }}><i class="fas fa-image fa-2x d-block mb-1"></i>Drop an image here<br>or click to choose one</span>
+                                    </div>
+                                    <div>
+                                        <input type="file" id="brandingLogoFile" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" class="d-none">
+                                        <button type="button" class="btn btn-default btn-sm" id="brandingLogoChoose"><i class="fas fa-upload mr-1"></i>Choose image</button>
+                                        <button type="button" class="btn btn-default btn-sm" id="brandingLogoRemove"{{ logoValue ? '' : ' disabled' }}><i class="fas fa-times mr-1"></i>Remove</button>
+                                        <button type="button" class="btn btn-link btn-sm" id="brandingLogoLinkToggle">Use a link instead</button>
+                                        <p class="small text-muted mb-0 mt-1" id="brandingLogoStatus">PNG, JPG, GIF, WebP or SVG. Large images are scaled down to fit. Press Save below to apply.</p>
+                                    </div>
+                                </div>
+                                <input type="text" class="form-control mt-2{{ logoValue starts with 'data:' or not logoValue ? ' d-none' : '' }}" name="BRANDING_LOGO" id="BRANDING_LOGO" value="{{ logoValue|escape('html_attr') }}" placeholder="https://... or /path/on/this/server.svg" maxlength="{{ field.form.maxlength }}">
                             {% else %}
                                 {% set secretFieldHasValue = field.form.type == 'secret' and null is not same as(field.value) and field.value is not same as(false) %}
                                 <input type="{{ field.form.type == 'secret' ? 'password' : field.form.type }}" class="form-control" name="{{ key|escape('html_attr') }}" value="{{ secretFieldHasValue ? '' : (null is same as(field.value) ? field.form.default|escape('html_attr') : field.value|escape('html_attr')) }}" placeholder="{{ secretFieldHasValue ? 'Leave blank to keep existing value' : field.form.default|escape('html_attr') }}" {{ (field.form.required and not secretFieldHasValue) ? "required" : ''}} {{ field.form.minlength ? ('minlength="' ~ field.form.minlength ~ '"')|raw : '' }} {{ field.form.maxlength ? ('maxlength="' ~ field.form.maxlength ~ '"')|raw : '' }}/>
@@ -75,6 +93,73 @@
                     });
                 });
                 $("#loadingoverlay").hide();
+            });
+            // Branding logo (fork): an image dropped anywhere on the page, or chosen, becomes a data:image URL in the
+            // logo field. Raster images are scaled down (and SVGs that are too big rasterised) to fit the field
+            $(function () {
+                var $field = $("#BRANDING_LOGO");
+                if (!$field.length) return;
+                var limit = parseInt($field.attr("maxlength"), 10) || 60000;
+                function status(text, error) { $("#brandingLogoStatus").text(text).toggleClass("text-danger", !!error).toggleClass("text-muted", !error); }
+                function show(value) {
+                    $field.val(value);
+                    $("#brandingLogoPreview").attr("src", value).toggle(!!value);
+                    $("#brandingLogoHint").toggle(!value);
+                    $("#brandingLogoRemove").prop("disabled", !value);
+                }
+                function rasterise(img) {
+                    var sizes = [512, 384, 256, 192, 128], formats = [["image/png"], ["image/webp", 0.92], ["image/webp", 0.8], ["image/jpeg", 0.85]];
+                    for (var i = 0; i < sizes.length; i++) {
+                        var scale = Math.min(1, sizes[i] / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+                        var canvas = document.createElement("canvas");
+                        canvas.width = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+                        canvas.height = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+                        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+                        for (var f = 0; f < formats.length; f++) {
+                            var url = canvas.toDataURL(formats[f][0], formats[f][1]);
+                            if (url.indexOf("data:" + formats[f][0]) === 0 && url.length <= limit) return url;
+                        }
+                    }
+                    return null;
+                }
+                function take(file) {
+                    if (!file || !/^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(file.type)) { status("Please use a PNG, JPG, GIF, WebP or SVG image.", true); return; }
+                    var reader = new FileReader();
+                    reader.onload = function () {
+                        var url = String(reader.result);
+                        // A small enough SVG stays an SVG, sharp at any size
+                        if (file.type === "image/svg+xml" && url.length <= limit) { show(url); status("Logo ready - press Save below to apply."); return; }
+                        var img = new Image();
+                        img.onload = function () {
+                            var fitted = rasterise(img);
+                            if (!fitted) { status("That image is too detailed to store - try a smaller or simpler one.", true); return; }
+                            show(fitted);
+                            status("Logo ready" + (fitted.length < url.length ? " (scaled down to fit)" : "") + " - press Save below to apply.");
+                        };
+                        img.onerror = function () { status("That file couldn't be read as an image.", true); };
+                        img.src = url;
+                    };
+                    reader.readAsDataURL(file);
+                }
+                $("#brandingLogoChoose, #brandingLogoDrop").on("click", function () { $("#brandingLogoFile").trigger("click"); });
+                $("#brandingLogoDrop").on("keydown", function (event) { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); $("#brandingLogoFile").trigger("click"); } });
+                $("#brandingLogoFile").on("change", function () { take(this.files[0]); this.value = ""; });
+                $("#brandingLogoRemove").on("click", function () { show(""); status("Logo removed - press Save below to go back to the AdamRMS logo."); });
+                $("#brandingLogoLinkToggle").on("click", function () { $field.toggleClass("d-none"); if (!$field.hasClass("d-none")) { if (/^data:/.test($field.val())) $field.val("").trigger("input"); $field.trigger("focus"); } });
+                $field.on("input", function () { var v = $.trim($field.val()); $("#brandingLogoPreview").attr("src", v).toggle(!!v); $("#brandingLogoHint").toggle(!v); $("#brandingLogoRemove").prop("disabled", !v); });
+                // Anywhere on the page: the logo is the only image here
+                $(document).on("dragover", function (event) {
+                    if ($.inArray("Files", event.originalEvent.dataTransfer.types || []) === -1) return;
+                    event.preventDefault();
+                    $("#brandingLogoDrop").addClass("border-primary");
+                }).on("dragleave drop", function () { $("#brandingLogoDrop").removeClass("border-primary"); })
+                  .on("drop", function (event) {
+                    var files = event.originalEvent.dataTransfer && event.originalEvent.dataTransfer.files;
+                    if (!files || !files.length) return;
+                    event.preventDefault();
+                    take(files[0]);
+                    document.getElementById("brandingLogoPicker").scrollIntoView({block: "center"});
+                });
             });
         </script>
     </div>

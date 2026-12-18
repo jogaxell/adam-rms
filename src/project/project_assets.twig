@@ -11,7 +11,7 @@
             <li class="nav-item">
                 <a class="nav-link active" id="asset-list-tabs-home-tab" data-toggle="pill" href="#asset-list-tabs-home" role="tab" aria-controls="asset-list-tabs-home" aria-selected="true"><b>Total</b></a>
             </li>
-            {% if FINANCIALS.assetsAssigned|length > 0 %}
+            {% if FINANCIALS.assetsAssigned|length > 0 or BOOKING.active %}
             <li class="nav-item">
                 <a class="nav-link" id="asset-list-tab-thisinstance" data-toggle="pill" href="#asset-list-tabs-thisinstance" role="tab" aria-controls="asset-list-tabs-thisinstance" aria-selected="false">{{ USERDATA.instance.instances_name }}</a>
             </li>
@@ -23,6 +23,17 @@
             {% endfor %}
             <li class="pt-2 px-3">
                 <div class="card-tools">
+                    {% if "PROJECTS:PROJECT_ASSETS:EDIT:FREE_LINES_AND_GROUPS"|instancePermissions %}
+                        {# Free text lines and booking groups (fork) #}
+                        <button type="button" class="btn btn-tool" title="Add a free text line: an item with its own amount and price" id="addFreeLine">
+                            <i class="fas fa-plus"></i> <i class="fas fa-i-cursor"></i></button>
+                        <button type="button" class="btn btn-tool" title="Add a booking group" id="addBookingGroup">
+                            <i class="fas fa-plus"></i> <i class="fas fa-layer-group"></i></button>
+                        {% if BOOKING.groups|length > 0 %}
+                        <button type="button" class="btn btn-tool" title="Move the selected assets to a group" id="moveToBookingGroup">
+                            <i class="fas fa-layer-group"></i></button>
+                        {% endif %}
+                    {% endif %}
                     {% if "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT"|instancePermissions %}
                         <button type="button" class="btn btn-tool" title="Fill in a comment for the selected assets" id="setAssetAssignmentComment">
                             <i class="far fa-comment"></i></button>
@@ -75,7 +86,7 @@
             <div class="tab-pane fade show active p-3" id="asset-list-tabs-home" role="tabpanel" aria-labelledby="asset-list-tabs-home-tab">
                 {% set sum = ASSETLISTSUMMARY.total %}
                 {% set finance = project.projectsTypes_config_finance == 1 %}
-                {% if sum.count == 0 %}
+                {% if sum.count == 0 and (sum.freeLines.count ?? 0) == 0 %}
                     <p class="text-muted mb-0"><i class="fas fa-box-open mr-1"></i>No assets on this project yet.
                         {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/assets.php?project={{ project.projects_id }}">Add assets</a>{% endif %}</p>
                 {% else %}
@@ -90,6 +101,7 @@
                 </div>
 
                 {# Where the kit is in the job: how many assets in each status #}
+                {% if sum.count > 0 %}
                 {% set statusColours = ['bg-secondary', 'bg-info', 'bg-primary', 'bg-warning', 'bg-success', 'bg-teal', 'bg-indigo', 'bg-orange', 'bg-pink', 'bg-olive'] %}
                 <div class="mb-1 small text-muted">Status</div>
                 <div class="progress mb-1" style="height: 1.1rem;">
@@ -102,6 +114,7 @@
                         <span class="mr-3 text-nowrap"><i class="fas fa-square mr-1 {{ statusColours[loop.index0 % statusColours|length]|replace({'bg-': 'text-'}) }}"></i>{{ status.name }} <b>{{ status.count }}</b></span>
                     {% endfor %}
                 </div>
+                {% endif %}
 
                 <table class="table table-sm table-hover mb-2 assetTotalsTable">
                     <thead>
@@ -143,6 +156,15 @@
                         </tr>
                         {% endfor %}
                         {% endfor %}
+                        {% if list.summary.freeLines.count ?? 0 %}
+                        <tr>
+                            <td class="{{ ASSETLISTSUMMARY.lists|length > 1 ? 'pl-4' }}"><i class="fas fa-fw small mr-1"></i><i class="fas fa-i-cursor text-muted mr-2" style="width: 1.2em;"></i>Free text lines <span class="text-muted small">({{ list.summary.freeLines.count }})</span></td>
+                            <td class="text-right"></td>
+                            <td class="text-right text-nowrap">{{ list.summary.freeLines.mass > 0 ? list.summary.freeLines.mass|mass }}</td>
+                            <td class="text-right text-nowrap"></td>
+                            {% if finance %}<td class="text-right text-nowrap">{{ list.summary.freeLines.price|money }}</td><td class="text-right text-nowrap">{{ list.summary.freeLines.discountPrice|money }}</td>{% endif %}
+                        </tr>
+                        {% endif %}
                     </tbody>
                     {% endfor %}
                     <tfoot class="assetListTotals">
@@ -183,6 +205,9 @@
             <div class="tab-pane fade" id="asset-list-tabs-thisinstance" role="tabpanel" aria-labelledby="asset-list-tabs-profile-tab">
                 {% embed 'project/twigIncludes/assetList/table.twig' with {"instanceid": USERDATA.instance.instances_id} %}
                     {% block tableBody %}
+                        {% if BOOKING.active %}
+                        {% include 'project/twigIncludes/assetList/sections.twig' %}
+                        {% else %}
                         {% set currentCategory = "" %}
                         {% for type in FINANCIALS.assetsAssigned %}
                             {% if type['assets'][0].assetCategories_name != currentCategory %}
@@ -192,6 +217,7 @@
                             {% endif %}
                             {% embed 'project/twigIncludes/assetList/tableItem.twig' with {"type": type,"all": FINANCIALS.assetsAssigned, "categoryid":currentCategoryID,"instanceid": USERDATA.instance.instances_id} %}{% endembed %}
                         {% endfor %}
+                        {% endif %}
                     {% endblock %}
                 {% endembed %}
             </div>
@@ -224,7 +250,7 @@
 <style>
     #assetInlineSaveBar { position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 1040; display: flex; align-items: center; padding: .6rem .8rem .6rem 1.1rem; border-radius: .5rem; background: #fff; box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .25); }
     #assetInlineSaveBar.d-none { display: none !important; }
-    .dark-mode #assetInlineSaveBar { background: #343a40; color: #f8f9fa; }
+    .dark-mode #assetInlineSaveBar { background: var(--hb-surface-3); color: var(--hb-text); box-shadow: var(--hb-overlay-shadow); }
     @media (max-width: 575.98px) { #assetInlineSaveBar { left: .75rem; right: .75rem; bottom: .75rem; justify-content: flex-end; } }
 </style>
 
@@ -280,21 +306,21 @@
         function notFilteredOut() { return !$(this).closest("tr").hasClass("d-none"); }
         $(".assetAssignmentCheckboxAll[data-instanceid]").click(function () {
             var instance = $(this).data("instanceid");
-            $(".assetAssignmentCheckbox[data-instanceid=" + instance + "]").prop('checked', false).filter(notFilteredOut).prop('checked', $(this).prop('checked'));
-            $(".assetAssignmentCheckboxType[data-instanceid=" + instance + "]").prop('checked', false).filter(notFilteredOut).prop('checked', $(this).prop('checked'));
+            $(".assetAssignmentCheckbox[data-instanceid='" + instance + "']").prop('checked', false).filter(notFilteredOut).prop('checked', $(this).prop('checked'));
+            $(".assetAssignmentCheckboxType[data-instanceid='" + instance + "']").prop('checked', false).filter(notFilteredOut).prop('checked', $(this).prop('checked'));
         });
         $(".assetAssignmentCheckboxType[data-typeid][data-instanceid]").click(function () {
             var type = $(this).data("typeid");
             var instance = $(this).data("instanceid");
-            $(".assetAssignmentCheckbox[data-typeid=" + type + "][data-instanceid=" + instance + "]").prop('checked', false).filter(notFilteredOut).prop('checked', $(this).prop('checked'));
+            $(".assetAssignmentCheckbox[data-typeid='" + type + "'][data-instanceid='" + instance + "']").prop('checked', false).filter(notFilteredOut).prop('checked', $(this).prop('checked'));
         });
         $(".assetAssignmentCheckbox[data-typeid][data-instanceid]").click(function () {
             var type = $(this).data("typeid");
             var instance = $(this).data("instanceid");
-            if ($(".assetAssignmentCheckbox[data-typeid=" + type + "][data-instanceid=" + instance + "]:checked").length == $(".assetAssignmentCheckbox[data-typeid=" + type + "][data-instanceid=" + instance + "]").length) {
-                $(".assetAssignmentCheckboxType[data-typeid=" + type + "][data-instanceid=" + instance + "]").prop('checked', true);
+            if ($(".assetAssignmentCheckbox[data-typeid='" + type + "'][data-instanceid='" + instance + "']:checked").length == $(".assetAssignmentCheckbox[data-typeid='" + type + "'][data-instanceid='" + instance + "']").length) {
+                $(".assetAssignmentCheckboxType[data-typeid='" + type + "'][data-instanceid='" + instance + "']").prop('checked', true);
             } else {
-                $(".assetAssignmentCheckboxType[data-typeid=" + type + "][data-instanceid=" + instance + "]").prop('checked', false);
+                $(".assetAssignmentCheckboxType[data-typeid='" + type + "'][data-instanceid='" + instance + "']").prop('checked', false);
             }
         });
 
@@ -346,11 +372,11 @@
             $("tbody, table").has(".assetListAssetRow").each(function () {
                 var $table = $(this);
                 $table.find(".assetListTypeRow").each(function () {
-                    var anyShown = $table.find(".assetListAssetRow[data-typeid=" + $(this).data("typeid") + "]:not(.d-none)").length > 0;
+                    var anyShown = $table.find(".assetListAssetRow[data-typeid='" + $(this).data("typeid") + "']:not(.d-none)").length > 0;
                     $(this).toggleClass("d-none", !anyShown).show();
                 });
                 $table.find(".assetListCategoryRow").each(function () {
-                    var anyShown = $table.find(".assetListAssetRow[data-categoryid=" + $(this).data("categoryid") + "]:not(.d-none)").length > 0;
+                    var anyShown = $table.find(".assetListAssetRow[data-categoryid='" + $(this).data("categoryid") + "']:not(.d-none)").length > 0;
                     $(this).toggleClass("d-none", !anyShown);
                 });
             });
@@ -371,14 +397,28 @@
         // the selected assets (and the assets linked to them) without saving.
         var $inlineFields = $(".assetInlineField");
         var $saveBar = $("#assetInlineSaveBar");
+        // An asset's fields are keyed by its assignment, a free text line's (fork) by "fl" and the line
+        function rowKey($field) { return $field.data("freelineid") ? "fl" + $field.data("freelineid") : String($field.data("assignmentid")); }
+        // A free text line's total and discounted total, worked out as you type
+        function previewFreeLine(id) {
+            if (!id) return;
+            var field = function (name) { return $('.freeLineInlineField[data-field="' + name + '"][data-freelineid="' + id + '"]'); };
+            var $total = $('.freeLineInlineTotal[data-freelineid="' + id + '"]'), $discounted = $('.freeLineInlineDiscounted[data-freelineid="' + id + '"]');
+            if (!validInline(field("quantity")) || !validInline(field("unitPrice")) || !validInline(field("discount"))) { $total.text("–"); $discounted.text("–"); return; }
+            var number = function (name, fallback) { var v = parseFloat(String(field(name).val() || "").replace(",", ".")); return isNaN(v) ? fallback : v; };
+            var price = Math.round(number("quantity", 1) * number("unitPrice", 0) * 100) / 100;
+            $total.text(currencyFormat.format(price));
+            $discounted.text(currencyFormat.format(price * (1 - number("discount", 0) / 100)));
+        }
         function inlineChanged($field) { return String($field.val()) !== ($field.attr("data-original") || ""); } // attr, not data(): data() would turn "12.50" into 12.5
         function refreshInlineState() {
             var changed = $inlineFields.filter(function () { return inlineChanged($(this)); });
             $inlineFields.each(function () { $(this).toggleClass("is-changed", inlineChanged($(this))); });
             var rows = {};
-            changed.each(function () { rows[$(this).data("assignmentid")] = true; });
+            changed.each(function () { rows[rowKey($(this))] = true; });
             var count = Object.keys(rows).length;
-            $("#assetInlineSaveCount").text(count + " asset" + (count === 1 ? "" : "s") + " changed");
+            var lines = Object.keys(rows).filter(function (key) { return key.indexOf("fl") === 0; }).length;
+            $("#assetInlineSaveCount").text(lines === 0 ? count + " asset" + (count === 1 ? "" : "s") + " changed" : count + " item" + (count === 1 ? "" : "s") + " changed");
             $saveBar.toggleClass("d-none", count === 0);
             return count;
         }
@@ -398,7 +438,8 @@
         }
         $inlineFields.on("input change", function () {
             $(this).removeClass("is-invalid");
-            previewDiscounted($(this).data("assignmentid"));
+            if ($(this).data("freelineid")) previewFreeLine($(this).data("freelineid"));
+            else previewDiscounted($(this).data("assignmentid"));
             refreshInlineState();
         });
         $inlineFields.on("keydown", function (event) {
@@ -457,31 +498,53 @@
             if (!$field.length) return true;
             var value = String($field.val()).trim().replace(",", ".");
             if ($field.data("field") === "customPrice") return value === "" || /^\d{1,9}(\.\d{1,4})?$/.test(value);
+            // Free text lines (fork)
+            if ($field.data("field") === "name") return value !== "" && value.length <= 200;
+            if ($field.data("field") === "quantity") return /^\d{1,8}(\.\d{1,2})?$/.test(value) && parseFloat(value) > 0;
+            if ($field.data("field") === "unitPrice") return value === "" || /^-?\d{1,9}(\.\d{1,2})?$/.test(value);
             if ($field.data("field") === "discount") return value === "" || (/^\d{1,3}(\.\d{1,2})?$/.test(value) && parseFloat(value) <= 100);
             return value.length <= 500;
         }
         var savingInline = false;
         function saveInline() {
             if (savingInline || refreshInlineState() === 0) return;
-            var byAssignment = {}, invalid = $();
+            var byAssignment = {}, byLine = {}, invalid = $();
             $inlineFields.filter(function () { return inlineChanged($(this)); }).each(function () {
                 var $field = $(this);
                 if (!validInline($field)) { invalid = invalid.add($field); return; }
-                var id = $field.data("assignmentid");
-                if (!byAssignment[id]) byAssignment[id] = {id: id};
-                byAssignment[id][$field.data("field")] = String($field.val());
+                var lineId = $field.data("freelineid");
+                var target = lineId ? byLine : byAssignment, id = lineId || $field.data("assignmentid");
+                if (!target[id]) target[id] = {id: id};
+                target[id][$field.data("field")] = String($field.val());
             });
             if (invalid.length) {
                 invalid.addClass("is-invalid");
                 // Show where the problem is, even inside a collapsed category
                 invalid.closest("tr").removeClass("d-none").show();
                 invalid.first().trigger("focus");
-                Toast.fire({type: 'error', title: 'Check the highlighted fields: prices like 12.50, discounts from 0 to 100'});
+                Toast.fire({type: 'error', title: 'Check the highlighted fields: prices like 12.50, discounts from 0 to 100, amounts above 0, a text for each line'});
                 return;
             }
             savingInline = true;
             $("#assetInlineSave").prop("disabled", true).find("i").attr("class", "fas fa-spinner fa-spin");
-            ajaxcall("projects/assets/editMany.php", {"changes": JSON.stringify(Object.values(byAssignment))}, function () {
+            // Assets and free text lines are saved by their own endpoints, one after the other, then the page reloads
+            var steps = [];
+            if (Object.keys(byAssignment).length) steps.push(["projects/assets/editMany.php", byAssignment]);
+            if (Object.keys(byLine).length) steps.push(["projects/freeLines/editMany.php", byLine]);
+            function nextStep() {
+                var step = steps.shift();
+                if (!step) { saved(); return; }
+                var succeeded = false;
+                ajaxcall(step[0], {"changes": JSON.stringify(Object.values(step[1]))}, function () { succeeded = true; nextStep(); }, false);
+                // ajaxcall shows its own message on an error; then let the user try again
+                $(document).one("ajaxComplete", function () {
+                    if (succeeded) return;
+                    savingInline = false;
+                    $("#assetInlineSave").prop("disabled", false).find("i").attr("class", "fas fa-save");
+                });
+            }
+            nextStep();
+            function saved() {
                 $inlineFields.each(function () { $(this).attr("data-original", $(this).val()); }); // So leaving the page doesn't warn
                 // Come back to the same place: scroll position and the categories and types that were open
                 try {
@@ -491,16 +554,11 @@
                     }));
                 } catch (e) {}
                 location.reload(); // Totals, discounted prices and the finance tab all change with these
-            }, false);
-            // ajaxcall shows its own message on an error; let the user try again
-            $(document).one("ajaxComplete", function () {
-                savingInline = false;
-                $("#assetInlineSave").prop("disabled", false).find("i").attr("class", "fas fa-save");
-            });
+            }
         }
         $("#assetInlineSave").on("click", saveInline);
         $("#assetInlineDiscard").on("click", function () {
-            $inlineFields.each(function () { $(this).val($(this).attr("data-original") || "").removeClass("is-invalid"); previewDiscounted($(this).data("assignmentid")); });
+            $inlineFields.each(function () { $(this).val($(this).attr("data-original") || "").removeClass("is-invalid"); if ($(this).data("freelineid")) previewFreeLine($(this).data("freelineid")); else previewDiscounted($(this).data("assignmentid")); });
             refreshInlineState();
         });
         $(window).on("beforeunload", function () {
@@ -512,7 +570,7 @@
                 sessionStorage.removeItem("adamrms.projectAssetScroll.{{ project.projects_id }}");
                 (savedPlace.rows || []).forEach(function (key) {
                     if (/^assetRow\d+$/.test(key)) $("#" + key).show();
-                    else if (/^typeFilter\d+$/.test(key)) $('tr.assetListTypeRow[data-filter="' + key + '"]').show();
+                    else if (/^typeFilter[a-z0-9]+$/.test(key)) $('tr.assetListTypeRow[data-filter="' + key + '"]').show();
                 });
                 var restoreScroll = function () { window.scrollTo(0, parseInt(savedPlace.y, 10) || 0); };
                 setTimeout(restoreScroll, 0);
@@ -660,3 +718,175 @@
         {% endif %}
     });
 </script>
+{% if "PROJECTS:PROJECT_ASSETS:EDIT:FREE_LINES_AND_GROUPS"|instancePermissions %}
+{# Free text lines and booking groups (fork) #}
+{% set finance = project.projectsTypes_config_finance == 1 %}
+<div class="modal fade" id="freeLineModal" tabindex="-1" role="dialog" aria-labelledby="freeLineModalTitle" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <form class="modal-content" id="freeLineForm" autocomplete="off">
+            <div class="modal-header">
+                <h5 class="modal-title" id="freeLineModalTitle">Add free text line</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="projectsFreeLines_id">
+                <div class="form-group">
+                    <label for="freeLineName">Text</label>
+                    <input type="text" class="form-control" name="projectsFreeLines_name" id="freeLineName" maxlength="200" required placeholder="e.g. Cable package, Delivery, Rigging point">
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-sm-4">
+                        <label for="freeLineQuantity">Amount</label>
+                        <input type="text" inputmode="decimal" class="form-control" name="projectsFreeLines_quantity" id="freeLineQuantity" value="1" required>
+                    </div>
+                    {% if finance %}
+                    <div class="form-group col-sm-4">
+                        <label for="freeLineUnitPrice">Price each</label>
+                        <div class="input-group">
+                            <div class="input-group-prepend"><span class="input-group-text">{{ moneySymbol() }}</span></div>
+                            <input type="text" inputmode="decimal" class="form-control" name="projectsFreeLines_unitPrice" id="freeLineUnitPrice" placeholder="0.00">
+                        </div>
+                    </div>
+                    <div class="form-group col-sm-4">
+                        <label for="freeLineDiscount">Discount</label>
+                        <div class="input-group">
+                            <input type="text" inputmode="decimal" class="form-control" name="projectsFreeLines_discount" id="freeLineDiscount" placeholder="0">
+                            <div class="input-group-append"><span class="input-group-text">%</span></div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+                {% if finance %}<p class="small text-muted mt-n2" id="freeLineTotal"></p>{% endif %}
+                <div class="form-row">
+                    <div class="form-group col-sm-6">
+                        <label for="freeLineGroup">Group</label>
+                        <select class="form-control" name="projectsBookingGroups_id" id="freeLineGroup">
+                            <option value="">No group</option>
+                            {% for group in BOOKING.groups %}<option value="{{ group.projectsBookingGroups_id }}">{{ group.projectsBookingGroups_name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-sm-6">
+                        <label for="freeLineMass">Mass each <span class="text-muted font-weight-normal">(optional)</span></label>
+                        <div class="input-group">
+                            <input type="text" inputmode="decimal" class="form-control" name="projectsFreeLines_mass" id="freeLineMass">
+                            <div class="input-group-append"><span class="input-group-text">kg</span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-group mb-0">
+                    <label for="freeLineComment">Comment <span class="text-muted font-weight-normal">(optional)</span></label>
+                    <input type="text" class="form-control" name="projectsFreeLines_comment" id="freeLineComment" maxlength="500">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="freeLineSave">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    $(function () {
+        var projectId = {{ project.projects_id }};
+        var groups = {{ BOOKING.groups|map(g => {"id": g.projectsBookingGroups_id, "name": g.projectsBookingGroups_name})|json_encode|raw }};
+        var $form = $("#freeLineForm");
+        var symbol = {{ moneySymbol()|json_encode|raw }};
+        function number(value) { var n = parseFloat(String(value || "").replace(",", ".")); return isNaN(n) ? 0 : n; }
+        function showTotal() {
+            var $total = $("#freeLineTotal");
+            if (!$total.length) return;
+            var price = number($("#freeLineQuantity").val()) * number($("#freeLineUnitPrice").val());
+            var after = price * (1 - Math.min(100, number($("#freeLineDiscount").val())) / 100);
+            $total.text("Line total: " + symbol + price.toFixed(2) + (after !== price ? ", " + symbol + after.toFixed(2) + " after the discount" : ""));
+        }
+        function openLine(line, groupId) {
+            $form[0].reset();
+            line = line || {};
+            $.each(["projectsFreeLines_id", "projectsFreeLines_name", "projectsFreeLines_quantity", "projectsFreeLines_unitPrice", "projectsFreeLines_discount", "projectsFreeLines_comment", "projectsFreeLines_mass", "projectsBookingGroups_id"], function (i, key) {
+                if (line[key] !== undefined && line[key] !== null) $form.find('[name="' + key + '"]').val(line[key]);
+            });
+            if (!line.projectsFreeLines_id) $form.find('[name="projectsFreeLines_id"]').val("");
+            if (groupId) $("#freeLineGroup").val(groupId);
+            $("#freeLineModalTitle").text(line.projectsFreeLines_id ? "Change free text line" : "Add free text line");
+            showTotal();
+            $("#freeLineModal").modal("show");
+        }
+        $("#freeLineQuantity, #freeLineUnitPrice, #freeLineDiscount").on("input", showTotal);
+        $("#addFreeLine").on("click", function () { openLine(); });
+        $(document).on("click", ".bookingGroupAddLine", function () { openLine(null, $(this).closest("tr").data("groupid")); });
+        $(document).on("click", ".freeLineEdit", function () {
+            // The dialog starts from what's typed in the row, so it doesn't undo unsaved edits there
+            var line = JSON.parse($(this).closest("tr").attr("data-line"));
+            var map = {name: "projectsFreeLines_name", quantity: "projectsFreeLines_quantity", unitPrice: "projectsFreeLines_unitPrice", discount: "projectsFreeLines_discount", comment: "projectsFreeLines_comment"};
+            $('.freeLineInlineField[data-freelineid="' + line.projectsFreeLines_id + '"]').each(function () { line[map[$(this).data("field")]] = $(this).val(); });
+            openLine(line);
+        });
+        $form.on("submit", function (event) {
+            event.preventDefault();
+            var data = {"projects_id": projectId};
+            $.each($form.serializeArray(), function (i, field) { data[field.name] = field.value; });
+            $("#freeLineSave").prop("disabled", true);
+            $(document).one("ajaxComplete", function () { $("#freeLineSave").prop("disabled", false); });
+            ajaxcall("projects/freeLines/save.php", data, function () {
+                // This line's row fields were saved by the dialog; other rows' unsaved edits still warn
+                $('.freeLineInlineField[data-freelineid="' + data.projectsFreeLines_id + '"]').each(function () { $(this).attr("data-original", $(this).val()); });
+                location.reload();
+            }, false);
+        });
+        $(document).on("click", ".freeLineDelete", function () {
+            var id = $(this).closest("tr").data("freelineid");
+            bootbox.confirm({
+                message: "Remove this free text line from the project?",
+                buttons: {confirm: {label: "Remove", className: "btn-danger"}, cancel: {label: "Cancel"}},
+                callback: function (yes) { if (yes) ajaxcall("projects/freeLines/delete.php", {"projectsFreeLines_id": id}, function () { location.reload(); }); }
+            });
+        });
+
+        $("#addBookingGroup").on("click", function () {
+            bootbox.prompt({title: "New booking group", placeholder: "e.g. Stage, FOH, Backline", callback: function (name) {
+                if (name && $.trim(name)) ajaxcall("projects/bookingGroups/save.php", {"projects_id": projectId, "projectsBookingGroups_name": $.trim(name)}, function () { location.reload(); }, false);
+            }});
+        });
+        $(document).on("click", ".bookingGroupRename", function () {
+            var id = $(this).closest("tr").data("groupid");
+            bootbox.prompt({title: "Rename the group", value: $(this).closest("tr").find(".bookingGroupName").text(), callback: function (name) {
+                if (name && $.trim(name)) ajaxcall("projects/bookingGroups/save.php", {"projects_id": projectId, "projectsBookingGroups_id": id, "projectsBookingGroups_name": $.trim(name)}, function () { location.reload(); }, false);
+            }});
+        });
+        $(document).on("click", ".bookingGroupDelete", function () {
+            var id = $(this).closest("tr").data("groupid");
+            bootbox.confirm({
+                message: "Remove this group? Its assets and free text lines stay on the project, without a group.",
+                buttons: {confirm: {label: "Remove", className: "btn-danger"}, cancel: {label: "Cancel"}},
+                callback: function (yes) { if (yes) ajaxcall("projects/bookingGroups/delete.php", {"projectsBookingGroups_id": id}, function () { location.reload(); }); }
+            });
+        });
+        $(document).on("click", ".bookingGroupMove", function () {
+            var order = groups.map(function (g) { return g.id; });
+            var index = order.indexOf($(this).closest("tr").data("groupid"));
+            var target = index + parseInt($(this).data("move"), 10);
+            if (index < 0 || target < 0 || target >= order.length) return;
+            order.splice(target, 0, order.splice(index, 1)[0]);
+            ajaxcall("projects/bookingGroups/sort.php", {"projects_id": projectId, "order": order}, function () { location.reload(); });
+        });
+        $("#moveToBookingGroup").on("click", function () {
+            var selected = $(".assetAssignmentCheckbox:checked").map(function () { return $(this).data("assetassignmentid"); }).get();
+            if (selected.length === 0) { bootbox.alert("Select the assets to move first."); return; }
+            bootbox.prompt({
+                title: "Move " + selected.length + " asset" + (selected.length === 1 ? "" : "s") + " to",
+                inputType: "select",
+                inputOptions: [{text: "No group", value: ""}].concat(groups.map(function (g) { return {text: g.name, value: String(g.id)}; })),
+                callback: function (group) {
+                    if (group === null) return;
+                    ajaxcall("projects/assets/setGroup.php", {"projects_id": projectId, "assetsAssignments": selected, "projectsBookingGroups_id": group}, function () { location.reload(); });
+                }
+            });
+        });
+    });
+</script>
+<style>
+    .bookingGroupRow td { background: var(--hb-surface-2, #f1f3f5); border-top: 2px solid var(--hb-border-strong, #ced4da); }
+    .bookingGroupRow.bookingGroupNone td { background: transparent; }
+    .freeLineRow .badge { font-weight: 500; }
+</style>
+{% endif %}

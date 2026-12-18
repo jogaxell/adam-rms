@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="496 254 1108 1594" role="img" aria-label="H&amp;B Branch">
+  <title>H&amp;B Branch</title>
+  <g fill="currentColor">
+    <path d="M506 264H610V880H1042V984H610V1462H506Z"/>
+    <path d="M1086 264H1190V1496A342 342 0 0 1 506 1496H610A238 238 0 0 0 1086 1496Z"/>
+    <path d="M1234 264A360 360 0 0 1 1416.5 934.3A334 334 0 0 1 1234 1548V1444A230 230 0 0 0 1234 984V880A256 256 0 0 0 1234 368Z"/>
+  </g>
+</svg>

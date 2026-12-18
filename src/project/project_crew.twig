@@ -1,12 +1,104 @@
+{# Crew (fork): booked as resources - a role and a number of people, priced at the role's day rate for each person and
+   day the booking spans - and then filled with people #}
+{% set canViewResources = "PROJECTS:RESOURCES:VIEW"|instancePermissions %}
+{% set canEditCrew = "PROJECTS:RESOURCES:EDIT"|instancePermissions %}
+{% set crewType = (RESOURCETYPES ?? [])|filter(t => t.resourceTypes_kind == 'crew')|first %}
+{% set showCrewPrices = project.projectsTypes_config_finance == 1 and "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions %}
 <div class="row">
-    <div class="col">
-        <div class="card">
+    <div class="col-12">
+        <div class="card" id="crewBookingsCard">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h3 class="card-title">Crew</h3>
-                    <div class="btn-group ml-auto">
-                    {% if "PROJECTS:PROJECT_CREW:CREATE"|instancePermissions %}
-                        <button type="button" class="btn btn-default btn-small" data-toggle="modal" data-target="#addCrewModal">Add Crew</button>
+                <div class="btn-group ml-auto">
+                    {% if canEditCrew and crewType %}
+                        <button type="button" class="btn btn-primary btn-sm" id="bookCrewButton" data-typeid="{{ crewType.resourceTypes_id }}"><i class="fas fa-plus mr-1"></i>Book crew</button>
                     {% endif %}
+                    {% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}
+                        <a href="{{ CONFIG.ROOTURL }}/instances/crewRoles.php" class="btn btn-default btn-sm"><i class="fas fa-cog mr-1"></i>Crew roles</a>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="card-body p-0">
+                {% if not canViewResources %}
+                    <p class="text-muted p-3 mb-0">Crew is booked as resources, which your role can't see.</p>
+                {% elseif CREWBOOKINGS|length == 0 %}
+                    <p class="text-muted p-3 mb-0" id="crewEmpty">No crew booked yet.{% if canEditCrew and crewType %} Book a role and how many people, then assign who does it.{% endif %}</p>
+                {% else %}
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0" id="crewBookingsTable">
+                            <thead>
+                                <tr>
+                                    <th>Role</th>
+                                    <th>When</th>
+                                    <th>People</th>
+                                    {% if showCrewPrices %}<th class="text-right">Price</th>{% endif %}
+                                    {% if canEditCrew %}<th></th>{% endif %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for booking in CREWBOOKINGS %}
+                                    {% set open = booking.projectsResources_quantity - booking.people|length %}
+                                    <tr data-resourceid="{{ booking.projectsResources_id }}" data-quantity="{{ booking.projectsResources_quantity }}" data-people="{{ booking.people|map(p => p.key)|json_encode }}" class="crewBookingRow{{ booking.projectsResources_status == 'cancelled' ? ' text-muted' }}">
+                                        <td>
+                                            <b>{{ booking.projectsResources_quantity }}&times; {{ booking.crewRoles_name ?: booking.resourceTypes_name }}</b>
+                                            {% if booking.crewRoles_deleted %}<span class="badge badge-light border" title="This role has since been deleted">old role</span>{% endif %}
+                                            {% if booking.projectsResources_status == 'cancelled' %}<span class="badge badge-secondary">Cancelled</span>{% elseif booking.projectsResources_status == 'confirmed' %}<span class="badge badge-success">Confirmed</span>{% endif %}
+                                            {% if booking.projectsResources_title %}<span class="d-block small text-muted">{{ booking.projectsResources_title }}</span>{% endif %}
+                                            {% if not booking.crewRoles_id %}<span class="d-block small text-warning">No role - not priced</span>{% endif %}
+                                        </td>
+                                        <td class="text-nowrap">
+                                            {% set sameDay = booking.projectsResources_start|date("Y-m-d") == booking.projectsResources_end|date("Y-m-d") %}
+                                            {{ booking.projectsResources_start|date("D d M H:i") }} &ndash; {% if sameDay %}{{ booking.projectsResources_end|date("H:i") }}{% else %}<br>{{ booking.projectsResources_end|date("D d M H:i") }}{% endif %}
+                                            <span class="d-block small text-muted">{{ booking.days }} day{{ booking.days == 1 ? '' : 's' }}</span>
+                                        </td>
+                                        <td>
+                                            {% for person in booking.people %}
+                                                <span class="badge badge-light border crewPerson mr-1 mb-1" style="font-size: .85rem; font-weight: 500;" title="{{ person.external ? 'External crew (no account)' : 'User' }}"><i class="fas {{ person.external ? 'fa-user-tag' : 'fa-user' }} fa-fw text-muted"></i> {{ person.users_name1 }} {{ person.users_name2 }}{% if person.company %} <span class="text-muted font-weight-normal">&middot; {{ person.company }}</span>{% endif %}</span>
+                                            {% endfor %}
+                                            {% if open > 0 %}<span class="badge badge-warning crewOpen mb-1" style="font-size: .85rem;">{{ open }} still to assign</span>{% endif %}
+                                            {% for conflict in booking.conflicts|filter(c => c.with == 'person') %}
+                                                <div class="text-danger small"><i class="fas fa-exclamation-triangle"></i> {{ conflict.who }} also booked on <a href="{{ CONFIG.ROOTURL }}/project/?id={{ conflict.projects_id }}" class="text-danger"><u>#{{ conflict|jobNumber }} {{ conflict.projects_name }}</u></a>, {{ conflict.start|date("d M H:i") }} &ndash; {{ conflict.end|date("d M H:i") }}</div>
+                                            {% endfor %}
+                                        </td>
+                                        {% if showCrewPrices %}
+                                            <td class="text-right text-nowrap">
+                                                {{ booking.price|money }}
+                                                {% if booking.crewRoles_id %}<span class="d-block small text-muted">{{ booking.projectsResources_quantity }} &times; {{ booking.days }} &times; {{ booking.projectsResources_dayRate|money }}</span>{% endif %}
+                                            </td>
+                                        {% endif %}
+                                        {% if canEditCrew %}
+                                            <td class="text-right text-nowrap">
+                                                <button type="button" class="btn btn-default btn-sm crewAssignButton" title="Assign people"><i class="fas fa-user-plus"></i></button>
+                                                <button type="button" class="btn btn-default btn-sm crewEditButton" title="Change role, number, times or day rate"><i class="fas fa-pen"></i></button>
+                                                <button type="button" class="btn btn-danger btn-sm crewDeleteButton" title="Remove"><i class="fas fa-trash"></i></button>
+                                            </td>
+                                        {% endif %}
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                            {% if showCrewPrices %}
+                                <tfoot>
+                                    <tr>
+                                        <th colspan="3" class="text-right">Crew total</th>
+                                        <th class="text-right text-nowrap">{{ FINANCIALS.payments.staff.crewTotal|money }}</th>
+                                        {% if canEditCrew %}<th></th>{% endif %}
+                                    </tr>
+                                </tfoot>
+                            {% endif %}
+                        </table>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% if project.crewAssignments|length > 0 %}
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h3 class="card-title">Earlier crew list <small class="text-muted">from before crew roles - book new crew above</small></h3>
+                    <div class="btn-group ml-auto">
                     {% if "PROJECTS:PROJECT_CREW:VIEW:EMAIL_CREW"|instancePermissions and project.crewAssignments|length > 0 %}
                         <button type="button" class="btn btn-default btn-small" data-toggle="modal" data-target="#emailCrewModal">Email Crew</button>
                     {% endif %}
@@ -61,7 +153,10 @@
             </div>
         </div>
     </div>
-    <div class="col">
+</div>
+{% endif %}
+<div class="row">
+    <div class="col-12 col-lg-6">
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h3 class="card-title">Crew Role Vacancies</h3>
@@ -118,4 +213,125 @@
             </div>
         {% endfor %}
     </div>
+</div>{% if canEditCrew and canViewResources %}
+<div class="modal fade" id="crewPeopleModal" tabindex="-1" role="dialog" aria-labelledby="crewPeopleTitle" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <form class="modal-content" id="crewPeopleForm" autocomplete="off">
+            <div class="modal-header">
+                <h5 class="modal-title" id="crewPeopleTitle">Assign people</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted mb-2" id="crewPeopleHint"></p>
+                <input type="search" class="form-control form-control-sm mb-2" id="crewPeopleSearch" placeholder="Search people" aria-label="Search people">
+                <div class="border rounded p-2" style="max-height: 18rem; overflow-y: auto;">
+{% for person in CREWCANDIDATES %}
+                                    <div class="custom-control custom-checkbox crewPeopleOption" data-name="{{ (person.name ~ ' ' ~ person.company)|lower }}">
+                                        <input type="checkbox" class="custom-control-input crewPeoplePerson" id="crewPeoplePerson{{ person.key }}" value="{{ person.key }}">
+                                        <label class="custom-control-label font-weight-normal" for="crewPeoplePerson{{ person.key }}">{{ person.name }}{% if person.company %} <span class="text-muted">&middot; {{ person.company }}</span>{% endif %}{% if person.external %} <span class="badge badge-light border" title="No account: external crew">external</span>{% endif %}</label>
+                                    </div>
+                                {% endfor %}
+                </div>
+                {% if "BUSINESS:EXTERNAL_CREW:EDIT"|instancePermissions %}
+                    {# Someone without an account (fork): added to the business's external crew and ticked here #}
+                    <button type="button" class="btn btn-link btn-sm px-0 mt-2" id="crewExternalToggle"><i class="fas fa-user-plus mr-1"></i>Add someone without an account</button>
+                    <div class="border rounded p-2 mt-1 d-none" id="crewExternalForm">
+                        <div class="form-row">
+                            <div class="form-group col-6 mb-2"><label class="small mb-0" for="crewExternalName1">First name</label><input type="text" class="form-control form-control-sm" id="crewExternalName1" maxlength="100"></div>
+                            <div class="form-group col-6 mb-2"><label class="small mb-0" for="crewExternalName2">Last name</label><input type="text" class="form-control form-control-sm" id="crewExternalName2" maxlength="100"></div>
+                            <div class="form-group col-12 mb-2"><label class="small mb-0" for="crewExternalCompany">Company</label><input type="text" class="form-control form-control-sm" id="crewExternalCompany" maxlength="100" placeholder="e.g. the hire company or agency"></div>
+                            <div class="form-group col-6 mb-2"><label class="small mb-0" for="crewExternalPhone">Phone</label><input type="tel" class="form-control form-control-sm" id="crewExternalPhone" maxlength="50"></div>
+                            <div class="form-group col-6 mb-2"><label class="small mb-0" for="crewExternalEmail">Email</label><input type="email" class="form-control form-control-sm" id="crewExternalEmail" maxlength="200"></div>
+                        </div>
+                        <button type="button" class="btn btn-default btn-sm" id="crewExternalAdd">Add and assign</button>
+                    </div>
+                {% endif %}
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="crewPeopleSave">Save</button>
+            </div>
+        </form>
+    </div>
 </div>
+<script>
+    $(function () {
+        $("#crewPeopleModal").appendTo("body");
+        var crewId = null, crewQuantity = 1;
+        function crewPeopleState() {
+            var checked = $(".crewPeoplePerson:checked").length;
+            $(".crewPeoplePerson").each(function () { $(this).prop("disabled", !this.checked && checked >= crewQuantity); });
+            $("#crewPeopleHint").text(checked + " of " + crewQuantity + " assigned" + (checked >= crewQuantity ? " - raise the number on the booking to add more" : ""));
+        }
+        $(".crewAssignButton").on("click", function () {
+            var $row = $(this).closest("tr");
+            crewId = $row.data("resourceid");
+            crewQuantity = parseInt($row.data("quantity"), 10) || 1;
+            $(".crewPeoplePerson").prop("checked", false);
+            $.each($row.data("people") || [], function (i, id) { $("#crewPeoplePerson" + id).prop("checked", true); });
+            $("#crewPeopleSearch").val("").trigger("input");
+            $("#crewPeopleTitle").text("Assign people: " + $.trim($row.find("td:first b").text()));
+            crewPeopleState();
+            $("#crewPeopleModal").modal("show");
+        });
+        $(document).on("change", ".crewPeoplePerson", crewPeopleState);
+        // Someone without an account (fork): saved to the business's external crew, then listed and ticked here (and
+        // in the resource dialog's list) so the Save below assigns them
+        $("#crewExternalToggle").on("click", function () { $("#crewExternalForm").toggleClass("d-none"); $("#crewExternalName1").trigger("focus"); });
+        $("#crewExternalAdd").on("click", function () {
+            var data = {crewExternal_name1: $("#crewExternalName1").val(), crewExternal_name2: $("#crewExternalName2").val(), crewExternal_company: $("#crewExternalCompany").val(), crewExternal_phone: $("#crewExternalPhone").val(), crewExternal_email: $("#crewExternalEmail").val()};
+            if ($.trim(data.crewExternal_name1) === "") { $("#crewExternalName1").addClass("is-invalid").trigger("focus"); return; }
+            $("#crewExternalName1").removeClass("is-invalid");
+            ajaxcall("crewExternal/save.php", data, function (response) {
+                var key = "e" + response.response.crewExternal_id, name = $.trim(data.crewExternal_name1 + " " + data.crewExternal_name2);
+                $.each([["crewPeoplePerson", "crewPeopleOption", "#crewPeopleModal .border.rounded:first"], ["resourcePerson", "resourcePersonOption", ".resourcePeopleList"]], function (i, list) {
+                    var $label = $("<label>").addClass("custom-control-label font-weight-normal").attr("for", list[0] + key).text(name);
+                    if (data.crewExternal_company) $label.append(" ", $("<span>").addClass("text-muted").text("· " + data.crewExternal_company));
+                    $label.append(" ", $("<span>").addClass("badge badge-light border").text("external"));
+                    $("<div>").addClass("custom-control custom-checkbox " + list[1]).attr("data-name", (name + " " + data.crewExternal_company).toLowerCase())
+                        .append($("<input>").attr({type: "checkbox", id: list[0] + key, value: key}).addClass("custom-control-input " + list[0]), $label)
+                        .appendTo($(list[2]).first());
+                });
+                $("#crewPeoplePerson" + key).prop("checked", true);
+                crewPeopleState();
+                $("#crewExternalForm").addClass("d-none").find("input").val("");
+            }, false);
+        });
+        $("#crewPeopleSearch").on("input", function () {
+            var term = $.trim($(this).val()).toLowerCase();
+            $(".crewPeopleOption").each(function () { $(this).toggle(term === "" || String($(this).data("name")).indexOf(term) !== -1); });
+        });
+        $("#crewPeopleForm").on("submit", function (event) {
+            event.preventDefault();
+            var people = $(".crewPeoplePerson:checked").map(function () { return this.value; }).get();
+            $("#crewPeopleSave").prop("disabled", true);
+            $(document).one("ajaxComplete", function () { $("#crewPeopleSave").prop("disabled", false); });
+            ajaxcall("projects/resources/people.php", {"projectsResources_id": crewId, "people": people.join(",")}, function (response) {
+                var conflicts = (response.response && response.response.conflicts) || [];
+                if (conflicts.length === 0) { location.reload(); return; }
+                $("#crewPeopleModal").modal("hide");
+                var list = $.map(conflicts, function (c) {
+                    return "<li>" + $("<div>").text((c.who || "Someone") + " is also booked on " + (c.projects_name || "another project") + ", " + c.start.substr(0, 16) + " – " + c.end.substr(0, 16)).html() + "</li>";
+                }).join("");
+                bootbox.alert({title: "Saved, but there's a clash", message: "<ul class='mb-0 pl-3'>" + list + "</ul>", callback: function () { location.reload(); }});
+            }, false);
+        });
+        $("#bookCrewButton").on("click", function () {
+            if (window.hbOpenResource) window.hbOpenResource(null, $(this).data("typeid"), "Book crew");
+        });
+        $(".crewEditButton").on("click", function () {
+            var id = $(this).closest("tr").data("resourceid");
+            var data = $('#resourcesTable tr[data-resourceid="' + id + '"] .editResourceButton').attr("data-resource");
+            if (data && window.hbOpenResource) window.hbOpenResource(JSON.parse(data), null, "Change crew booking");
+        });
+        $(".crewDeleteButton").on("click", function () {
+            var id = $(this).closest("tr").data("resourceid");
+            bootbox.confirm({
+                message: "Remove this crew booking? Its price leaves the job's staff costs.",
+                buttons: {confirm: {label: "Remove", className: "btn-danger"}, cancel: {label: "Cancel"}},
+                callback: function (yes) { if (yes) ajaxcall("projects/resources/delete.php", {"projectsResources_id": id}, function () { location.reload(); }); }
+            });
+        });
+    });
+</script>
+{% endif %}

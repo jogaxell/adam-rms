@@ -158,7 +158,7 @@ function tenant(string $letter): array {
     $t['assetTypeId'] = upsert("assetTypes", "assetTypes_id", ["instances_id" => $instance, "assetTypes_productLink" => "https://example.com/e2e-$lower"], [
         "assetTypes_name" => "$marker asset type", "assetTypes_description" => "$marker asset type description",
         "assetCategories_id" => $t['categoryId'], "manufacturers_id" => $t['manufacturerId'], "assetTypes_definableFields" => ",,,,,,,,,",
-        "assetTypes_mass" => 1, "assetTypes_value" => 10000, "assetTypes_dayRate" => 1000, "assetTypes_weekRate" => 3000, "assetTypes_inserted" => "2024-01-01 00:00:00",
+        "assetTypes_mass" => 1, "assetTypes_value" => 10000, "assetTypes_dayRate" => 1000, "assetTypes_weekRate" => 3000, "assetTypes_inserted" => "2024-01-01 00:00:00", "assetTypes_quantityBooking" => 0,
     ], $remembered['assetTypeId'] ?? null);
     $t['assetGroupId'] = upsert("assetGroups", "assetGroups_id", ["instances_id" => $instance, "assetGroups_description" => "e2e-$lower"], [
         "assetGroups_name" => "$marker asset group", "assetGroups_deleted" => 0, "users_userid" => null,
@@ -197,6 +197,12 @@ function tenant(string $letter): array {
             "projectsStatuses_rank" => $rank, "projectsStatuses_assetsReleased" => 0, "projectsStatuses_deleted" => 0,
         ], $remembered['projectStatusIds'][$name] ?? null);
     }
+    // The default resource types (fork), as a business gets them (bCMS::RESOURCE_TYPE_DEFAULTS), not deleted
+    foreach ([["Crew", "crew"], ["Vehicle", "vehicle"], ["Appointment", "appointment"], ["Material delivery", "delivery"], ["Pick-up", "delivery"]] as $rank => [$name, $kind]) {
+        upsert("resourceTypes", "resourceTypes_id", ["instances_id" => $instance, "resourceTypes_name" => $name], ["resourceTypes_kind" => $kind, "resourceTypes_rank" => $rank, "resourceTypes_deleted" => 0]);
+    }
+    // No crew roles to start with (fork): crew can then be booked without one, as the older resource tests do
+    $db->prepare("UPDATE crewRoles SET crewRoles_deleted = 1 WHERE instances_id = ?")->execute([$instance]);
     $t['assignmentStatusId'] = upsert("assetsAssignmentsStatus", "assetsAssignmentsStatus_id", ["instances_id" => $instance, "assetsAssignmentsStatus_name" => "$marker picked"], [
         "assetsAssignmentsStatus_order" => 0, "assetsAssignmentsStatus_deleted" => 0,
     ], $remembered['assignmentStatusId'] ?? null);

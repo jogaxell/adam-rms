@@ -91,8 +91,12 @@
                                 {% if project.projectsTypes_config_assets == 1 and project.projects_dates_deliver_start and project.projects_archived != 1 and "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
                                     <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/assets.php?project={{project.projects_id}}&project_referer={{project.projects_id}}"><i class="fas fa-plus"></i> Add Assets</a></li>
                                 {% endif %}
-                                {% if (FINANCIALS['assetsAssigned'] or FINANCIALS['assetsAssignedSUB']) and project.projectsTypes_config_assets == 1 %}
+                                {# The list also opens with only free text lines or groups, or none yet for who can add them (fork) #}
+                                {% set showAssetList = project.projectsTypes_config_assets == 1 and (FINANCIALS['assetsAssigned'] or FINANCIALS['assetsAssignedSUB'] or BOOKING.active or "PROJECTS:PROJECT_ASSETS:EDIT:FREE_LINES_AND_GROUPS"|instancePermissions) %}
+                                {% if showAssetList %}
                                     <li class="nav-item"><a class="nav-link" href="#assets-view" data-toggle="tab"><i class="fas fa-list"></i> Assets List</a></li>
+                                {% endif %}
+                                {% if (FINANCIALS['assetsAssigned'] or FINANCIALS['assetsAssignedSUB']) and project.projectsTypes_config_assets == 1 %}
                                     <li class="nav-item"><a class="nav-link" href="#assets-board" data-toggle="tab"><i class="fas fa-shipping-fast"></i> Asset Dispatch</a></li>
                                 {% endif %}
                                 <li class="nav-item"><a class="nav-link" href="#file-view" data-toggle="tab"><i class="fas fa-file-alt"></i> {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and project.projectsTypes_config_files == 1 %}Files, {% endif %}{% if project.projectsTypes_config_notes == 1 %}Notes, {% endif %} Invoices & Quotes</a></li>
@@ -101,6 +105,9 @@
                                 {% endif %}
                                 {% if "PROJECTS:PROJECT_CREW:VIEW"|instancePermissions and project.projectsTypes_config_crew == 1 %}
                                     <li class="nav-item"><a class="nav-link" href="#crew-view" data-toggle="tab"><i class="fas fa-users"></i> Crew</a></li>
+                                {% endif %}
+                                {% if "PROJECTS:RESOURCES:VIEW"|instancePermissions %}
+                                    <li class="nav-item"><a class="nav-link" href="#resources-view" data-toggle="tab"><i class="fas fa-stream"></i> Resources{% if RESOURCES|length > 0 %} <span class="badge badge-light">{{ RESOURCES|length }}</span>{% endif %}</a></li>
                                 {% endif %}
                                 {% if project.subProjects %}
                                     <li class="nav-item"><a class="nav-link" href="#calendar-view" data-toggle="tab"><i class="fas fa-calendar-alt"></i> Sub Projects</a></li>
@@ -184,6 +191,13 @@
                                                         </div>
                                                     {% endif %}
                                                     <h3 class="text-primary{{ "PROJECTS:EDIT:NAME"|instancePermissions ? ' projectNameEditable' }}" {% if "PROJECTS:EDIT:NAME"|instancePermissions %}title="Click to rename" role="button" tabindex="0"{% endif %}>{{project.projects_name}}</h3>
+                                                    {# Job number (fork): the custom number, or the ID until one is set #}
+                                                    {% set canJobNumber = "PROJECTS:EDIT:JOB_NUMBER"|instancePermissions %}
+                                                    <p class="mb-2 small text-muted projectJobNumber">
+                                                        Job <b class="text-reset" id="projectJobNumberValue">#{{ project|jobNumber }}</b>
+                                                        {% if not project.projects_number %}<span class="ml-1">(automatic)</span>{% endif %}
+                                                        {% if canJobNumber %}<a href="#" class="ml-2" id="editProjectJobNumber" title="Set a custom job number"><i class="fas fa-pen"></i><span class="sr-only">Change job number</span></a>{% endif %}
+                                                    </p>
                                                     {% if not project.projects_description and "PROJECTS:EDIT:DESCRIPTION_AND_SUB_PROJECTS"|instancePermissions %}
                                                         <p><a href="#" class="small text-muted projectAddDescription"><i class="fas fa-plus mr-1"></i>Add a description</a></p>
                                                     {% endif %}
@@ -396,11 +410,14 @@
                                                 </div>
                                                 {% endif %}
                                                 {% if glanceCrew %}
-                                                {% set crewOpen = project.crewAssignments|filter(c => not c.users_userid and not c.crewAssignments_personName)|length %}
+                                                {# Crew (fork): the people booked crew roles need, and the earlier crew list's roles #}
+                                                {% set liveCrew = (CREWBOOKINGS ?? [])|filter(b => b.projectsResources_status != 'cancelled') %}
+                                                {% set crewNeeded = liveCrew|reduce((sum, b) => sum + b.projectsResources_quantity, 0) + project.crewAssignments|length %}
+                                                {% set crewOpen = liveCrew|reduce((sum, b) => sum + max(0, b.projectsResources_quantity - b.people|length), 0) + project.crewAssignments|filter(c => not c.users_userid and not c.crewAssignments_personName)|length %}
                                                 <div class="col-sm-6 col-xl-3 mb-2">
                                                     <div class="projectGlanceLabel"><i class="fas fa-users mr-1"></i>Crew</div>
-                                                    <div class="projectGlanceValue"><a href="#crew-view" class="projectGlanceTab text-reset">{{ project.crewAssignments|length }} role{{ project.crewAssignments|length != 1 ? 's' }}</a></div>
-                                                    {% if crewOpen > 0 %}<div class="small text-warning">{{ crewOpen }} still to fill</div>{% elseif project.crewAssignments|length > 0 %}<div class="small text-success">All filled</div>{% endif %}
+                                                    <div class="projectGlanceValue"><a href="#crew-view" class="projectGlanceTab text-reset">{{ crewNeeded }} {{ crewNeeded == 1 ? 'person' : 'people' }}</a></div>
+                                                    {% if crewOpen > 0 %}<div class="small text-warning">{{ crewOpen }} still to fill</div>{% elseif crewNeeded > 0 %}<div class="small text-success">All filled</div>{% endif %}
                                                 </div>
                                                 {% endif %}
                                             </div>
@@ -475,7 +492,7 @@
                             </div>
                         </div>
                         <div class="tab-pane" id="assets-view">
-                            {% if (FINANCIALS['assetsAssigned'] or FINANCIALS['assetsAssignedSUB']) and project.projectsTypes_config_assets == 1 %}
+                            {% if showAssetList %}
                                 {% embed 'project/project_assets.twig' %}{% endembed %}
                             {% endif %}
                         </div>
@@ -495,6 +512,11 @@
                         <div class="tab-pane" id="crew-view">
                             {% if "PROJECTS:PROJECT_CREW:VIEW"|instancePermissions and project.projectsTypes_config_crew == 1 %}
                                 {% embed 'project/project_crew.twig' %}{% endembed %}
+                            {% endif %}
+                        </div>
+                        <div class="tab-pane" id="resources-view">
+                            {% if "PROJECTS:RESOURCES:VIEW"|instancePermissions %}
+                                {% include 'project/project_resources.twig' %}
                             {% endif %}
                         </div>
                         <div class="tab-pane" id="calendar-view">
@@ -555,6 +577,12 @@
                     <div class="custom-control custom-checkbox">
                         <input type="checkbox" class="custom-control-input" id="duplicateProjectPayments" checked>
                         <label class="custom-control-label" for="duplicateProjectPayments">Sales items, hires and staff costs <span class="text-muted">&ndash; not payments received</span></label>
+                    </div>
+                    {% endif %}
+                    {% if "PROJECTS:RESOURCES:EDIT"|instancePermissions %}
+                    <div class="custom-control custom-checkbox">
+                        <input type="checkbox" class="custom-control-input" id="duplicateProjectResources" checked>
+                        <label class="custom-control-label" for="duplicateProjectResources">Resources <span class="text-muted">&ndash; moved with the dates; people only if kept above</span></label>
                     </div>
                     {% endif %}
                     <p class="text-muted small mt-2 mb-0">Client, venue, description, notes and discounts are always copied. The copy starts with the first project status.</p>
@@ -929,6 +957,14 @@
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" name="staff" checked>
                                     <label class="form-check-label">Staff</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="transport" checked>
+                                    <label class="form-check-label">Transport</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="subJobs" checked>
+                                    <label class="form-check-label">Jobs (sub-jobs)</label>
                                 </div>
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" name="paymentTerms" checked>
@@ -1344,6 +1380,26 @@
                 setFinanceDurationMathsWeeks("-1", "-1");
             });
 
+            {% endif %}
+            {% if "PROJECTS:EDIT:JOB_NUMBER"|instancePermissions %}
+            $("#editProjectJobNumber").click(function (event) {
+                event.preventDefault();
+                bootbox.prompt({
+                    title: "Job number",
+                    message: "Shown instead of the project ID on invoices, quotes, delivery notes and project lists, and used to sort the sidebar. Letters, digits and - _ / . only. Leave empty to use the automatic number (#{{ project.projects_id }}).",
+                    inputType: 'text',
+                    value: `{{ (project.projects_number ?? '')|escape("js") }}`,
+                    callback: function (result) {
+                        if (result === null) return;
+                        ajaxcall("projects/changeJobNumber.php", {
+                            "projects_number": result,
+                            "projects_id": "{{ project.projects_id }}"
+                        }, function () {
+                            location.reload();
+                        }, false);
+                    }
+                });
+            });
             {% endif %}
             {% if "PROJECTS:EDIT:NAME"|instancePermissions %}
             $("#editProjectName").click(function () {
@@ -1837,14 +1893,23 @@
                     "copyAssets": $("#duplicateProjectAssets").is(":checked") ? 1 : 0,
                     "copyCrew": $("#duplicateProjectCrew").is(":checked") ? 1 : 0,
                     "copyCrewPeople": $("#duplicateProjectCrewPeople").is(":checked") ? 1 : 0,
-                    "copyPayments": $("#duplicateProjectPayments").is(":checked") ? 1 : 0
+                    "copyPayments": $("#duplicateProjectPayments").is(":checked") ? 1 : 0,
+                    "copyResources": $("#duplicateProjectResources").is(":checked") ? 1 : 0
                 }, function (data) {
                     var newId = data.response.projects_id;
                     var kit = data.response.assets;
                     var quantities = data.response.quantities;
                     var notBooked = [];
                     var newUrl = "{{ CONFIG.ROOTURL }}/project/?id=" + newId;
+                    var groupsCopied = data.response.bookingGroupsCopied || 0;
                     function finish() {
+                        // Booking groups (fork): the booked kit goes back into the groups it was in
+                        if (groupsCopied > 0) {
+                            groupsCopied = 0;
+                            $status.text("Sorting kit into its groups…");
+                            $.post("{{ CONFIG.ROOTURL }}/api/projects/bookingGroups/copyFromProject.php", {"projects_id": newId, "from_projects_id": {{ project.projects_id }}}, null, "json").always(finish);
+                            return;
+                        }
                         if (notBooked.length === 0) {
                             window.location.href = newUrl;
                             return;

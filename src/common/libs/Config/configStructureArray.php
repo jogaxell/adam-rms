@@ -587,6 +587,79 @@ $configStructureArray = [
     "default" => "AdamRMS",
     "envFallback" => "CONFIG_PROJECT_NAME",
   ],
+  // Branding (fork): server-wide, for every business. Empty keeps the AdamRMS look
+  "BRANDING_TITLE" => [
+    "form" => [
+      "type" => "text",
+      "default" => function () {
+        return "";
+      },
+      "name" => "Branding: header title",
+      "description" => "The name shown in the header, the browser tab and the login page. Leave empty to use the project name.",
+      "group" => "Customisation",
+      "required" => false,
+      "maxlength" => 40,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $value = trim(preg_replace('/[\x00-\x1F\x7F]/u', '', (string) $value));
+        return ["valid" => true, "value" => $value, "error" => ''];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "",
+    "envFallback" => "CONFIG_BRANDING_TITLE",
+  ],
+  "BRANDING_ACCENT_COLOUR" => [
+    "form" => [
+      "type" => "text",
+      "default" => function () {
+        return "";
+      },
+      "name" => "Branding: accent colour",
+      "description" => "The interface's accent colour - the active menu item, primary buttons, links and highlights - as a hex colour like #f998b1. Leave empty for the AdamRMS colours.",
+      "group" => "Customisation",
+      "required" => false,
+      "maxlength" => 7,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $value = strtolower(trim((string) $value));
+        if (preg_match('/^#?([0-9a-f]{3})$/', $value, $short)) $value = "#" . $short[1][0] . $short[1][0] . $short[1][1] . $short[1][1] . $short[1][2] . $short[1][2];
+        elseif (preg_match('/^#?([0-9a-f]{6})$/', $value, $long)) $value = "#" . $long[1];
+        else return ["valid" => false, "value" => null, "error" => "Please give a hex colour like #f998b1"];
+        return ["valid" => true, "value" => $value, "error" => ''];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "",
+    "envFallback" => "CONFIG_BRANDING_ACCENT_COLOUR",
+  ],
+  "BRANDING_LOGO" => [
+    "form" => [
+      "type" => "text",
+      "default" => function () {
+        return "";
+      },
+      "name" => "Branding: logo",
+      "description" => "The logo in the header and on the login page: an https:// link to an image, a path on this server starting with /, or a data:image/... URL. Square images look best in the header. Leave empty for the AdamRMS logo.",
+      "group" => "Customisation",
+      "required" => false,
+      "maxlength" => 60000,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $value = trim((string) $value);
+        if (preg_match('#^data:image/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/]+=*$#', $value)) return ["valid" => true, "value" => $value, "error" => ''];
+        if (preg_match('#^/(?!/)[^\s"\'<>\\\\]*$#', $value)) return ["valid" => true, "value" => $value, "error" => ''];
+        if (filter_var($value, FILTER_VALIDATE_URL) and preg_match('#^https://[^\s"\'<>\\\\]+$#i', $value)) return ["valid" => true, "value" => $value, "error" => ''];
+        return ["valid" => false, "value" => null, "error" => "Please give an https:// link, a path starting with /, or a base64 data:image URL"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "",
+    "envFallback" => "CONFIG_BRANDING_LOGO",
+  ],
   "LINKS_USERGUIDEURL" => [
     "form" => [
       "type" => "url",

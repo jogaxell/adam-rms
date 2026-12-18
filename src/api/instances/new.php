@@ -148,6 +148,8 @@ foreach (["Pending pick", "Picked", "Prepping", "Tested", "Packed", "Dispatched"
 
 
 
+$bCMS->resourceTypes($instance); // The default resource types (fork)
+
 finish(true, null, ["instanceid" => $instance]);
 
 /** @OA\Post(

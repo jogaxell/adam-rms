@@ -1,6 +1,8 @@
+{# typekey (fork): in a booking group's section a type is keyed by section and type, so each section's rows stay separate #}
+{% set typeKey = typekey ?? type['assets'][0].assetTypes_id %}
 {% if type['assets']|length > 1 %}{# If there's just one item then just display it on its own #}
-<tr class="categoryFilter categoryFilter{{ categoryid }} showHideFilter assetListTypeRow" data-filter="typeFilter{{ type['assets'][0].assetTypes_id }}" data-typeid="{{ type['assets'][0].assetTypes_id }}">
-    <td><input type="checkbox" class="assetAssignmentCheckboxType" data-instanceid="{{ instanceid }}"  data-typeid="{{ type['assets'][0].assetTypes_id }}" /></td>
+<tr class="categoryFilter categoryFilter{{ categoryid }} showHideFilter assetListTypeRow" data-filter="typeFilter{{ typeKey }}" data-typeid="{{ typeKey }}">
+    <td><input type="checkbox" class="assetAssignmentCheckboxType" data-instanceid="{{ instanceid }}"  data-typeid="{{ typeKey }}" /></td>
     <td colspan="4">{{ type['assets']|length }}x <b>{{ type['assets'][0].manufacturers_id != 1 ? type['assets'][0].manufacturers_name ~ " - " : "" }}{{ type['assets'][0].assetTypes_name }}</b>
         {% if type['totals']['quantityBooking'] is defined and type['totals']['quantityBooking'] %}
             <span class="badge {{ type['totals']['picked'] < type['totals']['count'] ? 'badge-warning' : 'badge-success' }}" title="Booked by quantity - assets are picked when they are scanned">{{ type['totals']['picked'] }} of {{ type['totals']['count'] }} picked</span>
@@ -23,9 +25,9 @@
 </tr>
 {% endif %}
 {% for assetAssignment in type['assets'] %}
-<tr id="assetRow{{ assetAssignment.assetsAssignments_id }}" data-assignmentid="{{ assetAssignment.assetsAssignments_id }}" data-linkedto="{{ assetAssignment.assetsAssignments_linkedTo ?: '' }}" data-statusid="{{ assetAssignment.assetsAssignmentsStatus_id ?: 0 }}" data-typeid="{{ type['assets'][0].assetTypes_id }}" data-categoryid="{{ categoryid }}" class="assetListAssetRow {% if type['assets']|length > 1 %}typeFilter typeFilter{{ type['assets'][0].assetTypes_id }} categoryFilterClose{{ categoryid }}{% else %}categoryFilter categoryFilter{{ categoryid }}{% endif %}">
+<tr id="assetRow{{ assetAssignment.assetsAssignments_id }}" data-assignmentid="{{ assetAssignment.assetsAssignments_id }}" data-linkedto="{{ assetAssignment.assetsAssignments_linkedTo ?: '' }}" data-statusid="{{ assetAssignment.assetsAssignmentsStatus_id ?: 0 }}" data-typeid="{{ typeKey }}" data-categoryid="{{ categoryid }}" class="assetListAssetRow {% if type['assets']|length > 1 %}typeFilter typeFilter{{ typeKey }} categoryFilterClose{{ categoryid }}{% else %}categoryFilter categoryFilter{{ categoryid }}{% endif %}">
     <td>
-        <input type="checkbox" class="assetAssignmentCheckbox" data-typeid="{{ type['assets'][0].assetTypes_id }}" data-instanceid="{{ instanceid }}" data-assetassignmentid="{{ assetAssignment.assetsAssignments_id }}" />
+        <input type="checkbox" class="assetAssignmentCheckbox" data-typeid="{{ typeKey }}" data-instanceid="{{ instanceid }}" data-assetassignmentid="{{ assetAssignment.assetsAssignments_id }}" />
     </td>
     {# Inline editing (fork): with permission, the comment is a field that is always there; saved with the others by the Save bar #}
     {% set editComment = "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT"|instancePermissions %}

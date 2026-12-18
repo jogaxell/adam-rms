@@ -1,0 +1,123 @@
+{% extends "assets/template.twig" %}
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <ul class="nav nav-pills">
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/navigation.php"><i class="fas fa-arrow-left"></i> Back to Settings</a></li>
+                    {% if "PROJECTS:PROJECT_TYPES:VIEW"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectTypes.php">Project Types</a></li>
+                    {% endif %}
+                    {% if "PROJECTS:PROJECT_STATUSES:VIEW"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectStatuses.php">Project Statuses</a></li>
+                    {% endif %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/resourceTypes.php">Resource Types</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/crewRoles.php">Crew Roles</a></li>
+                    <li class="nav-item"><a class="nav-link active" href="{{CONFIG.ROOTURL}}/instances/externalCrew.php">External Crew</a></li>
+                    {% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/asset-status.php">Asset Statuses</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/invoices.php">Invoices</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/pricing.php">Pricing</a></li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">External Crew</h3>
+                <div class="card-tools">
+                    <button type="button" class="btn btn-primary btn-sm" id="newPersonButton"><i class="fas fa-plus mr-1"></i>Add person</button>
+                </div>
+            </div>
+            <div class="card-body p-0 table-responsive">
+                <p class="text-muted px-3 pt-3 mb-2">People without an account - freelancers, hired-in crew - who can be assigned to crew bookings like the business's users. They can also be added straight from a job's <i>Crew</i> tab.</p>
+                <table class="table table-sm mb-0" id="externalCrewTable">
+                    <thead>
+                        <tr><th>Name</th><th>Company</th><th>Contact</th><th>Bookings</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        {% for person in people %}
+                            <tr data-personid="{{ person.crewExternal_id }}">
+                                <td>{{ person.crewExternal_name1 }} {{ person.crewExternal_name2 }}{% if person.crewExternal_notes %}<span class="d-block small text-muted" style="white-space: pre-line">{{ person.crewExternal_notes }}</span>{% endif %}</td>
+                                <td>{{ person.crewExternal_company }}</td>
+                                <td class="small">
+                                    {% if person.crewExternal_phone %}<a href="tel:{{ person.crewExternal_phone|replace({' ': ''}) }}">{{ person.crewExternal_phone }}</a><br>{% endif %}
+                                    {% if person.crewExternal_email %}<a href="mailto:{{ person.crewExternal_email }}">{{ person.crewExternal_email }}</a>{% endif %}
+                                </td>
+                                <td>{{ person.uses }}</td>
+                                <td class="text-right text-nowrap">
+                                    <button type="button" class="btn btn-default btn-sm editPersonButton" title="Edit" data-person='{{ {"crewExternal_id": person.crewExternal_id, "crewExternal_name1": person.crewExternal_name1, "crewExternal_name2": person.crewExternal_name2, "crewExternal_company": person.crewExternal_company, "crewExternal_email": person.crewExternal_email, "crewExternal_phone": person.crewExternal_phone, "crewExternal_notes": person.crewExternal_notes}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
+                                    <button type="button" class="btn btn-danger btn-sm deletePersonButton" title="Remove"><i class="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="5" class="text-muted">No external crew yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="personModal" tabindex="-1" role="dialog" aria-labelledby="personModalTitle" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <form class="modal-content" id="personForm" autocomplete="off">
+            <div class="modal-header">
+                <h5 class="modal-title" id="personModalTitle">Add person</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="crewExternal_id">
+                <div class="form-row">
+                    <div class="form-group col-6"><label for="personName1">First name</label><input type="text" class="form-control" name="crewExternal_name1" id="personName1" maxlength="100" required></div>
+                    <div class="form-group col-6"><label for="personName2">Last name</label><input type="text" class="form-control" name="crewExternal_name2" id="personName2" maxlength="100"></div>
+                </div>
+                <div class="form-group"><label for="personCompany">Company</label><input type="text" class="form-control" name="crewExternal_company" id="personCompany" maxlength="100"></div>
+                <div class="form-row">
+                    <div class="form-group col-6"><label for="personPhone">Phone</label><input type="tel" class="form-control" name="crewExternal_phone" id="personPhone" maxlength="50"></div>
+                    <div class="form-group col-6"><label for="personEmail">Email</label><input type="email" class="form-control" name="crewExternal_email" id="personEmail" maxlength="200"></div>
+                </div>
+                <div class="form-group mb-0"><label for="personNotes">Notes <span class="text-muted font-weight-normal">(optional)</span></label><textarea class="form-control" name="crewExternal_notes" id="personNotes" rows="2" maxlength="2000"></textarea></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    $(function () {
+        var $form = $("#personForm");
+        var fields = ["crewExternal_id", "crewExternal_name1", "crewExternal_name2", "crewExternal_company", "crewExternal_email", "crewExternal_phone", "crewExternal_notes"];
+        function open(person) {
+            $form[0].reset();
+            person = person || {};
+            $.each(fields, function (i, key) { $form.find('[name="' + key + '"]').val(person[key] || ""); });
+            $("#personModalTitle").text(person.crewExternal_id ? "Edit person" : "Add person");
+            $("#personModal").modal("show");
+        }
+        $("#newPersonButton").on("click", function () { open(); });
+        $(".editPersonButton").on("click", function () { open(JSON.parse($(this).attr("data-person"))); });
+        $form.on("submit", function (event) {
+            event.preventDefault();
+            var data = {};
+            $.each($form.serializeArray(), function (i, field) { data[field.name] = field.value; });
+            ajaxcall("crewExternal/save.php", data, function () { location.reload(); }, false);
+        });
+        $(".deletePersonButton").on("click", function () {
+            var id = $(this).closest("tr").data("personid");
+            bootbox.confirm({
+                message: "Remove this person from the external crew? Bookings they already fill keep them.",
+                buttons: {confirm: {label: "Remove", className: "btn-danger"}, cancel: {label: "Cancel"}},
+                callback: function (yes) { if (yes) ajaxcall("crewExternal/delete.php", {"crewExternal_id": id}, function () { location.reload(); }); }
+            });
+        });
+    });
+</script>
+{% endblock %}

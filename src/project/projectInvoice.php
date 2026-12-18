@@ -27,6 +27,28 @@ switch ($_GET['type']) {
         break;
 }
 
+// The business's own texts for this kind of document (fork), placeholders filled in
+$textsType = array_key_exists($_GET['type'] ?? '', bCMS::PROJECT_DOCUMENT_TYPES) ? $_GET['type'] : 'invoice';
+$texts = $bCMS->projectDocumentTexts($AUTH->data['instance'])[$textsType];
+$placeholderValues = [
+    "job_number" => $PAGEDATA['project']['projects_number'] ?: $PAGEDATA['project']['projects_id'],
+    "project" => $PAGEDATA['project']['projects_name'],
+    "client" => $PAGEDATA['project']['clients_name'] ?? '',
+    "business" => $AUTH->data['instance']['instances_name'],
+    "date" => date("j M Y"),
+    "document" => $texts['title'],
+];
+foreach ($texts as $field => $text) $texts[$field] = bCMS::fillDocumentText($text, $placeholderValues);
+$PAGEDATA['TEXTS'] = $texts;
+// Booking groups and free text lines (fork): the equipment list is printed in the same sections as on the project
+$PAGEDATA['BOOKING'] = [
+    "groups" => $PAGEDATA['FINANCIALS']['bookingGroups'],
+    "freeLines" => $PAGEDATA['FINANCIALS']['freeLines'],
+    "active" => count($PAGEDATA['FINANCIALS']['bookingGroups']) > 0 or count($PAGEDATA['FINANCIALS']['freeLines']) > 0,
+    "sections" => projectFinance::bookingSections($PAGEDATA['FINANCIALS']['assetsAssigned'], $PAGEDATA['FINANCIALS']['bookingGroups'], $PAGEDATA['FINANCIALS']['freeLines'], $AUTH->data['instance']['instances_config_currency']),
+];
+$PAGEDATA['GET']['fileType'] = $texts['title'];
+
 $DBLIB->where("s3files_meta_type", $typeId);
 $DBLIB->where("instances_id",$AUTH->data['instance']['instances_id']);
 $DBLIB->where("s3files_meta_subType",$_GET['id']);
@@ -45,7 +67,7 @@ if (isset($_GET['preview'])) {
     $documentType = array_key_exists($_GET['type'] ?? '', bCMS::PROJECT_DOCUMENT_TYPES) ? $_GET['type'] : 'invoice';
     $applies = $bCMS->projectDocumentDefaults($AUTH->data['instance'])[$documentType];
     $assetOptions = ["totalmass", "totalvalue", "assets", "showAll", "flagsBlocks", "checkboxes", "comments", "masses", "prices", "discounts"];
-    $financeOptions = ["finance", "prices", "discounts", "subHires", "sales", "staff", "paymentTerms"];
+    $financeOptions = ["finance", "prices", "discounts", "subHires", "sales", "staff", "transport", "subJobs", "paymentTerms"];
     $showFinance = $AUTH->instancePermissionCheck("PROJECTS:PROJECT_PAYMENTS:VIEW") && $PAGEDATA['project']['projectsTypes_config_finance'] == 1;
     $PAGEDATA['PREVIEWOPTIONS'] = [];
     foreach ($bCMS->projectDocumentOptions() as $key => $option) {
