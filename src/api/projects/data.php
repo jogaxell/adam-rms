@@ -105,11 +105,12 @@ function projectFinancials($project) {
         $asset['value'] = new Money(($asset['assets_value'] != null ? $asset['assets_value'] : $asset['assetTypes_value']), new Currency($AUTH->data['instance']['instances_config_currency']));
         $return['value'] = $return['value']->add($asset['value']);
 
+        //The actual pricing calculator. autoPrice (fork) is kept even when a custom price overrides it, so the asset list can show it
+        $asset['autoPrice'] = new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']));
+        $asset['autoPrice'] = $asset['autoPrice']->add((new Money(($asset['assets_dayRate'] !== null ? $asset['assets_dayRate'] : $asset['assetTypes_dayRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($return['priceMaths']['days']));
+        $asset['autoPrice'] = $asset['autoPrice']->add((new Money(($asset['assets_weekRate'] !== null ? $asset['assets_weekRate'] : $asset['assetTypes_weekRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($return['priceMaths']['weeks']));
         if ($asset['assetsAssignments_customPrice'] == null) {
-            //The actual pricing calculator
-            $asset['price'] = new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']));
-            $asset['price'] = $asset['price']->add((new Money(($asset['assets_dayRate'] !== null ? $asset['assets_dayRate'] : $asset['assetTypes_dayRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($return['priceMaths']['days']));
-            $asset['price'] = $asset['price']->add((new Money(($asset['assets_weekRate'] !== null ? $asset['assets_weekRate'] : $asset['assetTypes_weekRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($return['priceMaths']['weeks']));
+            $asset['price'] = $asset['autoPrice'];
         } else $asset['price'] = new Money($asset['assetsAssignments_customPrice'],new Currency($AUTH->data['instance']['instances_config_currency']));
 
         $return['prices']['subTotal'] = $asset['price']->add($return['prices']['subTotal']);

@@ -24,15 +24,15 @@
             <li class="pt-2 px-3">
                 <div class="card-tools">
                     {% if "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT"|instancePermissions %}
-                        <button type="button" class="btn btn-tool" title="Set comment for assignment" id="setAssetAssignmentComment">
+                        <button type="button" class="btn btn-tool" title="Fill in a comment for the selected assets" id="setAssetAssignmentComment">
                             <i class="far fa-comment"></i></button>
                     {% endif %}
                     {% if "PROJECTS:PROJECT_ASSETS:EDIT:DISCOUNT"|instancePermissions and project.projectsTypes_config_finance == 1 %}
-                        <button type="button" class="btn btn-tool" title="Set discount" id="setAssetAssignmentDiscount">
+                        <button type="button" class="btn btn-tool" title="Fill in a discount for the selected assets" id="setAssetAssignmentDiscount">
                             <i class="fas fa-percent"></i></button>
                     {% endif %}
                     {% if "PROJECTS:PROJECT_ASSETS:EDIT:CUSTOM_PRICE"|instancePermissions and project.projectsTypes_config_finance == 1 %}
-                        <button type="button" class="btn btn-tool" title="Set custom price" id="setAssetAssignmentPrice">
+                        <button type="button" class="btn btn-tool" title="Fill in a custom price for the selected assets" id="setAssetAssignmentPrice">
                             <i class="fas fa-coins"></i></button>
                     {% endif %}
                     {% if "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS"|instancePermissions %}
@@ -215,6 +215,18 @@
         </div>
     </div>
 </div>
+{# Inline editing (fork): appears once a comment, price or discount field has been changed #}
+<div id="assetInlineSaveBar" class="d-none" role="region" aria-label="Unsaved asset changes">
+    <span id="assetInlineSaveCount" class="mr-3"></span>
+    <button type="button" class="btn btn-sm btn-outline-secondary mr-2" id="assetInlineDiscard">Discard</button>
+    <button type="button" class="btn btn-sm btn-primary" id="assetInlineSave"><i class="fas fa-save"></i> Save</button>
+</div>
+<style>
+    #assetInlineSaveBar { position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 1040; display: flex; align-items: center; padding: .6rem .8rem .6rem 1.1rem; border-radius: .5rem; background: #fff; box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .25); }
+    #assetInlineSaveBar.d-none { display: none !important; }
+    .dark-mode #assetInlineSaveBar { background: #343a40; color: #f8f9fa; }
+    @media (max-width: 575.98px) { #assetInlineSaveBar { left: .75rem; right: .75rem; bottom: .75rem; justify-content: flex-end; } }
+</style>
 
 <script>
     // Total tab (fork): its rows open a business's list, and the last tab used on this project is opened again
@@ -354,77 +366,160 @@
         });
         if ($(".assetStatusFilterOption:not(:checked)").length) applyStatusFilter();
 
-        {% if "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT"|instancePermissions %}
-        $("#setAssetAssignmentComment").click(function () {
-            var selected = getSelected();
-            if (selected.length > 0) {
-                bootbox.prompt({
-                    title: "Set Comment",
-                    message: "This will override any existing comments set in this project for the assets selected",
-                    inputType: 'text',
-                    callback: function (result) {
-                        if (result) {
-                            ajaxcall("projects/assets/setComment.php", {
-                                "assetsAssignments": selected,
-                                "assetsAssignments_comment": result
-                            }, function (data) {
-                                location.reload();
-                            });
-                        }
-                    }
+        // Inline editing (fork): comments, custom prices and discounts are fields in the list. Changed fields are
+        // highlighted and saved together by the Save bar, in one request; the toolbar buttons fill in the fields of
+        // the selected assets (and the assets linked to them) without saving.
+        var $inlineFields = $(".assetInlineField");
+        var $saveBar = $("#assetInlineSaveBar");
+        function inlineChanged($field) { return String($field.val()) !== ($field.attr("data-original") || ""); } // attr, not data(): data() would turn "12.50" into 12.5
+        function refreshInlineState() {
+            var changed = $inlineFields.filter(function () { return inlineChanged($(this)); });
+            $inlineFields.each(function () { $(this).toggleClass("is-changed", inlineChanged($(this))); });
+            var rows = {};
+            changed.each(function () { rows[$(this).data("assignmentid")] = true; });
+            var count = Object.keys(rows).length;
+            $("#assetInlineSaveCount").text(count + " asset" + (count === 1 ? "" : "s") + " changed");
+            $saveBar.toggleClass("d-none", count === 0);
+            return count;
+        }
+        // The price after the discount, worked out as you type (the saved figures come from the server after Save)
+        var currencyFormat = new Intl.NumberFormat("en-GB", {style: "currency", currency: "{{ USERDATA.instance.instances_config_currency|e('js') }}"});
+        function previewDiscounted(id) {
+            var $out = $('.assetInlineDiscounted[data-assignmentid="' + id + '"]');
+            if (!$out.length) return;
+            var $price = $('.assetInlineField[data-field="customPrice"][data-assignmentid="' + id + '"]');
+            var $discount = $('.assetInlineField[data-field="discount"][data-assignmentid="' + id + '"]');
+            var priceText = $price.length ? (String($price.val()).trim() || $price.attr("placeholder")) : $out.attr("data-price");
+            var discountText = String($discount.val()).trim() || "0";
+            if (!validInline($price.length ? $price : $()) || !validInline($discount)) { $out.text("–"); return; }
+            var price = parseFloat(String(priceText).replace(",", ".")), discount = parseFloat(discountText.replace(",", "."));
+            if (isNaN(price) || isNaN(discount)) { $out.text("–"); return; }
+            $out.text(currencyFormat.format(price * (1 - discount / 100)));
+        }
+        $inlineFields.on("input change", function () {
+            $(this).removeClass("is-invalid");
+            previewDiscounted($(this).data("assignmentid"));
+            refreshInlineState();
+        });
+        $inlineFields.on("keydown", function (event) {
+            if (event.key === "Enter") { event.preventDefault(); saveInline(); }
+            if (event.key === "Escape") { $(this).val($(this).attr("data-original") || "").trigger("change"); }
+        });
+        function fillSelected(field, value) {
+            var selected = getSelected().map(String);
+            // Assets linked to a selected one follow it, as they did when these buttons saved straight away
+            var grew = true;
+            while (grew) {
+                grew = false;
+                $(".assetListAssetRow[data-linkedto]").each(function () {
+                    var id = String($(this).data("assignmentid")), parent = String($(this).data("linkedto"));
+                    if (parent && selected.indexOf(parent) !== -1 && selected.indexOf(id) === -1) { selected.push(id); grew = true; }
                 });
             }
+            selected.forEach(function (id) {
+                $('.assetInlineField[data-field="' + field + '"][data-assignmentid="' + id + '"]').val(value);
+                previewDiscounted(id);
+            });
+            refreshInlineState();
+            if (selected.length) Toast.fire({type: 'info', title: 'Filled in for ' + selected.length + ' asset' + (selected.length === 1 ? '' : 's') + ' - press Save'});
+        }
+        function promptFill(field, title, message, inputType) {
+            if (getSelected().length < 1) {
+                Toast.fire({type: 'info', title: 'Tick the assets first, or type straight into their fields'});
+                return;
+            }
+            bootbox.prompt({
+                title: title,
+                message: message,
+                inputType: inputType,
+                callback: function (result) {
+                    if (result === null) return;
+                    fillSelected(field, result);
+                }
+            });
+        }
+        {% if "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT"|instancePermissions %}
+        $("#setAssetAssignmentComment").click(function () {
+            promptFill("comment", "Comment", "Fills in this comment for the selected assets. Leave empty to clear their comments.", "text");
         });
         {% endif %}
         {% if "PROJECTS:PROJECT_ASSETS:EDIT:CUSTOM_PRICE"|instancePermissions %}
         $("#setAssetAssignmentPrice").click(function () {
-            var selected = getSelected();
-            if (selected.length > 0) {
-                bootbox.prompt({
-                    title: "Set Custom Price",
-                    message: "This will override the automatic calculation of the hire cost normally based on the length of the project and instead fix it to value set here<br/>Setting a custom price of 0 will remove any custom prices set<br/><br/>This will override any existing custom prices set in this project for the assets selected",
-                    inputType: 'number',
-                    min: 0,
-                    step: 0.01,
-                    callback: function (result) {
-                        if (result) {
-                            ajaxcall("projects/assets/setPrice.php", {
-                                "assetsAssignments": selected,
-                                "assetsAssignments_customPrice": result
-                            }, function (data) {
-                                location.reload();
-                            });
-                        }
-                    }
-                });
-            }
+            promptFill("customPrice", "Custom price", "Fills in a fixed price for the selected assets, instead of pricing them by the project's length. Leave empty to go back to the automatic price.", "text");
         });
         {% endif %}
         {% if "PROJECTS:PROJECT_ASSETS:EDIT:DISCOUNT"|instancePermissions %}
         $("#setAssetAssignmentDiscount").click(function () {
-            var selected = getSelected();
-            if (selected.length > 0) {
-                bootbox.prompt({
-                    title: "Set Discount",
-                    message: "Discounts the selected assets by a percentage.<br /><br />E.g. Inputting 20 would multiply the price by 0.8, inputting 100 would set the price to 0, or inputting 0 would be full price.<br />This will override any existing discounts set in this project for the assets selected.",
-                    inputType: 'number',
-                    min: 0,
-                    max: 100,
-                    step: 1,
-                    callback: function (result) {
-                        if (result) {
-                            ajaxcall("projects/assets/setDiscount.php", {
-                                "assetsAssignments": selected,
-                                "assetsAssignments_discount": result
-                            }, function (data) {
-                                location.reload();
-                            });
-                        }
-                    }
-                });
-            }
+            promptFill("discount", "Discount", "Fills in a discount in percent for the selected assets: 20 takes 20% off, 100 makes them free, empty or 0 is full price.", "text");
         });
         {% endif %}
+        function validInline($field) {
+            if (!$field.length) return true;
+            var value = String($field.val()).trim().replace(",", ".");
+            if ($field.data("field") === "customPrice") return value === "" || /^\d{1,9}(\.\d{1,4})?$/.test(value);
+            if ($field.data("field") === "discount") return value === "" || (/^\d{1,3}(\.\d{1,2})?$/.test(value) && parseFloat(value) <= 100);
+            return value.length <= 500;
+        }
+        var savingInline = false;
+        function saveInline() {
+            if (savingInline || refreshInlineState() === 0) return;
+            var byAssignment = {}, invalid = $();
+            $inlineFields.filter(function () { return inlineChanged($(this)); }).each(function () {
+                var $field = $(this);
+                if (!validInline($field)) { invalid = invalid.add($field); return; }
+                var id = $field.data("assignmentid");
+                if (!byAssignment[id]) byAssignment[id] = {id: id};
+                byAssignment[id][$field.data("field")] = String($field.val());
+            });
+            if (invalid.length) {
+                invalid.addClass("is-invalid");
+                // Show where the problem is, even inside a collapsed category
+                invalid.closest("tr").removeClass("d-none").show();
+                invalid.first().trigger("focus");
+                Toast.fire({type: 'error', title: 'Check the highlighted fields: prices like 12.50, discounts from 0 to 100'});
+                return;
+            }
+            savingInline = true;
+            $("#assetInlineSave").prop("disabled", true).find("i").attr("class", "fas fa-spinner fa-spin");
+            ajaxcall("projects/assets/editMany.php", {"changes": JSON.stringify(Object.values(byAssignment))}, function () {
+                $inlineFields.each(function () { $(this).attr("data-original", $(this).val()); }); // So leaving the page doesn't warn
+                // Come back to the same place: scroll position and the categories and types that were open
+                try {
+                    sessionStorage.setItem("adamrms.projectAssetScroll.{{ project.projects_id }}", JSON.stringify({
+                        y: window.scrollY,
+                        rows: $("tr.assetListAssetRow:visible, tr.assetListTypeRow:visible").map(function () { return this.id || $(this).data("filter"); }).get()
+                    }));
+                } catch (e) {}
+                location.reload(); // Totals, discounted prices and the finance tab all change with these
+            }, false);
+            // ajaxcall shows its own message on an error; let the user try again
+            $(document).one("ajaxComplete", function () {
+                savingInline = false;
+                $("#assetInlineSave").prop("disabled", false).find("i").attr("class", "fas fa-save");
+            });
+        }
+        $("#assetInlineSave").on("click", saveInline);
+        $("#assetInlineDiscard").on("click", function () {
+            $inlineFields.each(function () { $(this).val($(this).attr("data-original") || "").removeClass("is-invalid"); previewDiscounted($(this).data("assignmentid")); });
+            refreshInlineState();
+        });
+        $(window).on("beforeunload", function () {
+            if (refreshInlineState() > 0) return "You have unsaved changes to this project's assets";
+        });
+        try {
+            var savedPlace = JSON.parse(sessionStorage.getItem("adamrms.projectAssetScroll.{{ project.projects_id }}") || "null");
+            if (savedPlace) {
+                sessionStorage.removeItem("adamrms.projectAssetScroll.{{ project.projects_id }}");
+                (savedPlace.rows || []).forEach(function (key) {
+                    if (/^assetRow\d+$/.test(key)) $("#" + key).show();
+                    else if (/^typeFilter\d+$/.test(key)) $('tr.assetListTypeRow[data-filter="' + key + '"]').show();
+                });
+                var restoreScroll = function () { window.scrollTo(0, parseInt(savedPlace.y, 10) || 0); };
+                setTimeout(restoreScroll, 0);
+                $(window).on("load", restoreScroll);
+                Toast.fire({type: 'success', title: 'Saved'});
+            }
+        } catch (e) {}
         {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
         $("#setAssetAssignmentDelete").click(function () {
             var selected = getSelected();

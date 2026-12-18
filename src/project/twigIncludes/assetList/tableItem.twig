@@ -23,11 +23,13 @@
 </tr>
 {% endif %}
 {% for assetAssignment in type['assets'] %}
-<tr id="assetRow{{ assetAssignment.assetsAssignments_id }}" data-statusid="{{ assetAssignment.assetsAssignmentsStatus_id ?: 0 }}" data-typeid="{{ type['assets'][0].assetTypes_id }}" data-categoryid="{{ categoryid }}" class="assetListAssetRow {% if type['assets']|length > 1 %}typeFilter typeFilter{{ type['assets'][0].assetTypes_id }} categoryFilterClose{{ categoryid }}{% else %}categoryFilter categoryFilter{{ categoryid }}{% endif %}">
+<tr id="assetRow{{ assetAssignment.assetsAssignments_id }}" data-assignmentid="{{ assetAssignment.assetsAssignments_id }}" data-linkedto="{{ assetAssignment.assetsAssignments_linkedTo ?: '' }}" data-statusid="{{ assetAssignment.assetsAssignmentsStatus_id ?: 0 }}" data-typeid="{{ type['assets'][0].assetTypes_id }}" data-categoryid="{{ categoryid }}" class="assetListAssetRow {% if type['assets']|length > 1 %}typeFilter typeFilter{{ type['assets'][0].assetTypes_id }} categoryFilterClose{{ categoryid }}{% else %}categoryFilter categoryFilter{{ categoryid }}{% endif %}">
     <td>
         <input type="checkbox" class="assetAssignmentCheckbox" data-typeid="{{ type['assets'][0].assetTypes_id }}" data-instanceid="{{ instanceid }}" data-assetassignmentid="{{ assetAssignment.assetsAssignments_id }}" />
     </td>
-    <td colspan="{{ assetAssignment.assetsAssignments_comment ? '1' : (assetAssignment.assetTypes_definableFields_ARRAY|length > 0 ? '2' : '3') }}">
+    {# Inline editing (fork): with permission, the comment is a field that is always there; saved with the others by the Save bar #}
+    {% set editComment = "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT"|instancePermissions %}
+    <td colspan="{{ (editComment or assetAssignment.assetsAssignments_comment) ? '1' : (assetAssignment.assetTypes_definableFields_ARRAY|length > 0 ? '2' : '3') }}">
         {% if type['assets']|length == 1 %}
             <b>{{ assetAssignment.manufacturers_id != 1 ? assetAssignment.manufacturers_name ~ " - " : "" }}{{ assetAssignment.assetTypes_name }}</b>
         {% endif %}
@@ -39,7 +41,7 @@
                 <button type="button" class="btn btn-xs btn-outline-secondary ml-1 quantityPickTag" data-assignmentid="{{ assetAssignment.assetsAssignments_id }}" title="Enter the tag of the asset you have taken">Pick tag&hellip;</button>
             {% endif %}
         {% else %}
-        <a target="_blank" href="{{ CONFIG.ROOTURL }}/asset.php?id={{assetAssignment.assetTypes_id}}&asset={{assetAssignment.assets_id}}&instance={{ instanceid }}">{{ assetAssignment.assets_tag|aTag }}</a>
+        <a target="_blank" class="text-nowrap" href="{{ CONFIG.ROOTURL }}/asset.php?id={{assetAssignment.assetTypes_id}}&asset={{assetAssignment.assets_id}}&instance={{ instanceid }}">{{ assetAssignment.assets_tag|aTag }}</a>
         {% for flag in assetAssignment.flagsblocks.FLAG %}
             <a  target="_blank" href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ flag.maintenanceJobs_id }}" class="btn btn-sm btn-warning" title="Flagged: {{ flag.maintenanceJobs_title }}"><i class="far fa-flag"></i></a>
         {% endfor %}
@@ -52,7 +54,11 @@
         {% endif %}
 
     </td>
-    {% if assetAssignment.assetsAssignments_comment %}
+    {% if editComment %}
+    <td colspan="{{ assetAssignment.assetTypes_definableFields_ARRAY|length > 0 ? '1' : '2' }}">
+        <input type="text" class="form-control form-control-sm assetInlineField" data-field="comment" data-assignmentid="{{ assetAssignment.assetsAssignments_id }}" maxlength="500" placeholder="Comment" aria-label="Comment for {{ assetAssignment.assets_tag|aTag }}" value="{{ assetAssignment.assetsAssignments_comment }}" data-original="{{ assetAssignment.assetsAssignments_comment }}">
+    </td>
+    {% elseif assetAssignment.assetsAssignments_comment %}
     <td colspan="{{ assetAssignment.assetTypes_definableFields_ARRAY|length > 0 ? '1' : '2' }}">
         {{ assetAssignment.assetsAssignments_comment }}
     </td>
@@ -82,8 +88,29 @@
     </td>
     <td>{{ assetAssignment.assets_mass != null ? assetAssignment.assets_mass|mass : (assetAssignment.assetTypes_mass != null and assetAssignment.assetTypes_mass != 0 ? assetAssignment.assetTypes_mass|mass : "") }}</td>
     {% if project.projectsTypes_config_finance == 1 %}
+        {% if "PROJECTS:PROJECT_ASSETS:EDIT:CUSTOM_PRICE"|instancePermissions %}
+        {% set customPrice = assetAssignment.assetsAssignments_customPrice > 0 ? assetAssignment.assetsAssignments_customPrice|moneyDecimal : '' %}
+        <td>
+            <div class="input-group input-group-sm assetInlineMoney" title="Empty: priced by the project's length ({{ assetAssignment.autoPrice|money }})">
+                <div class="input-group-prepend"><span class="input-group-text">{{ moneySymbol() }}</span></div>
+                <input type="text" inputmode="decimal" class="form-control assetInlineField" data-field="customPrice" data-assignmentid="{{ assetAssignment.assetsAssignments_id }}" placeholder="{{ assetAssignment.autoPrice|moneyDecimal }}" aria-label="Custom price for {{ assetAssignment.assets_tag|aTag }}" value="{{ customPrice }}" data-original="{{ customPrice }}">
+            </div>
+        </td>
+        {% else %}
         <td>{{ assetAssignment.price|money }}{{ assetAssignment.assetsAssignments_customPrice > 0 ? '&nbsp;<span class="badge badge-info" title="Custom price set"><i class="fas fa-coins"></i></span>' :'' }}</td>
+        {% endif %}
+        {% if "PROJECTS:PROJECT_ASSETS:EDIT:DISCOUNT"|instancePermissions %}
+        {% set discount = assetAssignment.assetsAssignments_discount > 0 ? assetAssignment.assetsAssignments_discount + 0 : '' %}
+        <td>
+            <div class="input-group input-group-sm assetInlinePercent">
+                <input type="text" inputmode="decimal" class="form-control assetInlineField" data-field="discount" data-assignmentid="{{ assetAssignment.assetsAssignments_id }}" placeholder="0" aria-label="Discount for {{ assetAssignment.assets_tag|aTag }} in percent" value="{{ discount }}" data-original="{{ discount }}">
+                <div class="input-group-append"><span class="input-group-text">%</span></div>
+            </div>
+            <div class="small text-muted text-nowrap mt-1 assetInlineDiscounted" data-assignmentid="{{ assetAssignment.assetsAssignments_id }}" data-price="{{ assetAssignment.price|moneyDecimal }}">{{ assetAssignment.discountPrice|money }}</div>
+        </td>
+        {% else %}
         <td>{{ assetAssignment.discountPrice|money }}{{  assetAssignment.assetsAssignments_discount > 0 ? " ("~assetAssignment.assetsAssignments_discount ~ "%)" : "" }}</td>
+        {% endif %}
     {% endif %}
 </tr>
 {% endfor %}
