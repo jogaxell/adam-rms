@@ -1,0 +1,82 @@
+<?php
+require_once __DIR__ . '/../apiHeadSecure.php';
+
+if (!$AUTH->instancePermissionCheck("ASSETS:EDIT")) die("404");
+
+// Links a by-quantity type to another by-quantity type: whenever one of the first is booked, that many of the second
+// are booked with it as unpicked placeholders. A quantity of 0 removes the link.
+$assetTypesId = intval($_POST['assetTypes_id'] ?? 0);
+$linkedAssetTypesId = intval($_POST['linkedAssetTypes_id'] ?? 0);
+$quantity = filter_var($_POST['quantity'] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0, "max_range" => 100]]);
+if ($assetTypesId < 1 or $linkedAssetTypesId < 1) finish(false, ["code" => "PARAM-ERROR", "message" => "No data for action"]);
+if ($quantity === false) finish(false, ["code" => "PARAM-ERROR", "message" => "Please enter a quantity between 0 and 100"]);
+if ($assetTypesId == $linkedAssetTypesId) finish(false, ["code" => "PARAM-ERROR", "message" => "A type can't come with itself"]);
+
+$types = [];
+foreach ([$assetTypesId, $linkedAssetTypesId] as $typeId) {
+    $DBLIB->where("assetTypes.assetTypes_id", $typeId);
+    $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?)", [$AUTH->data['instance']['instances_id']]);
+    $DBLIB->where("assetTypes.assetTypes_deleted", 0);
+    $type = $DBLIB->getOne("assetTypes", ["assetTypes_id", "assetTypes_name", "assetTypes_quantityBooking"]);
+    if (!$type) finish(false, ["code" => "PARAM-ERROR", "message" => "Asset type not found"]);
+    if ($type['assetTypes_quantityBooking'] != 1) finish(false, ["code" => "PARAM-ERROR", "message" => $type['assetTypes_name'] . " isn't booked by quantity"]);
+    $types[] = $type;
+}
+[$assetType, $linkedType] = $types;
+
+$DBLIB->where("assetTypesLinkedTypes.assetTypes_id", $assetTypesId);
+$DBLIB->where("assetTypesLinkedTypes.linkedAssetTypes_id", $linkedAssetTypesId);
+$DBLIB->where("assetTypesLinkedTypes.instances_id", $AUTH->data['instance']['instances_id']);
+$DBLIB->where("assetTypesLinkedTypes.assetTypesLinkedTypes_deleted", 0);
+$existing = $DBLIB->getOne("assetTypesLinkedTypes", ["assetTypesLinkedTypes_id"]);
+
+$auditText = $assetType['assetTypes_name'] . " comes with " . $quantity . "× " . $linkedType['assetTypes_name'];
+if ($quantity == 0) {
+    if (!$existing) finish(true, null, ["assetTypesLinkedTypes_id" => null]);
+    $DBLIB->where("assetTypesLinkedTypes_id", $existing['assetTypesLinkedTypes_id']);
+    if (!$DBLIB->update("assetTypesLinkedTypes", ["assetTypesLinkedTypes_deleted" => 1])) finish(false, ["code" => "UPDATE-FAIL", "message" => "Could not remove the link"]);
+    $bCMS->auditLog("UNLINK-TYPE", "assetTypes", $assetType['assetTypes_name'] . " no longer comes with " . $linkedType['assetTypes_name'], $AUTH->data['users_userid'], null, null, $assetTypesId);
+    finish(true, null, ["assetTypesLinkedTypes_id" => null]);
+}
+if ($existing) {
+    $DBLIB->where("assetTypesLinkedTypes_id", $existing['assetTypesLinkedTypes_id']);
+    if (!$DBLIB->update("assetTypesLinkedTypes", ["assetTypesLinkedTypes_quantity" => $quantity])) finish(false, ["code" => "UPDATE-FAIL", "message" => "Could not update the link"]);
+    $linkId = $existing['assetTypesLinkedTypes_id'];
+} else {
+    // Refuse a loop (A comes with B, B comes with A): it would book along until the depth limit
+    $reached = [$linkedAssetTypesId];
+    $queue = [$linkedAssetTypesId];
+    while (count($queue) > 0) {
+        $DBLIB->where("assetTypesLinkedTypes.assetTypes_id", $queue, "IN");
+        $DBLIB->where("assetTypesLinkedTypes.instances_id", $AUTH->data['instance']['instances_id']);
+        $DBLIB->where("assetTypesLinkedTypes.assetTypesLinkedTypes_deleted", 0);
+        $next = array_diff(array_unique(array_column($DBLIB->get("assetTypesLinkedTypes", null, ["linkedAssetTypes_id"]), "linkedAssetTypes_id")), $reached);
+        if (in_array($assetTypesId, $next)) finish(false, ["code" => "PARAM-ERROR", "message" => $linkedType['assetTypes_name'] . " already comes with " . $assetType['assetTypes_name']]);
+        $reached = array_merge($reached, $next);
+        $queue = array_values($next);
+    }
+    $linkId = $DBLIB->insert("assetTypesLinkedTypes", [
+        "instances_id" => $AUTH->data['instance']['instances_id'],
+        "assetTypes_id" => $assetTypesId,
+        "linkedAssetTypes_id" => $linkedAssetTypesId,
+        "assetTypesLinkedTypes_quantity" => $quantity
+    ]);
+    if (!$linkId) finish(false, ["code" => "INSERT-FAIL", "message" => "Could not link the type"]);
+}
+$bCMS->auditLog("LINK-TYPE", "assetTypes", $auditText, $AUTH->data['users_userid'], null, null, $assetTypesId);
+finish(true, null, ["assetTypesLinkedTypes_id" => $linkId]);
+
+/** @OA\Post(
+ *     path="/assets/linkTypeToType.php",
+ *     summary="Link a by-quantity type to another",
+ *     description="Makes every asset of a type booked by quantity come with a number of another such type: whenever one is booked on a project, that many of the other are booked with it. A quantity of 0 removes the link.
+Requires Instance Permission ASSETS:EDIT
+",
+ *     operationId="linkTypeToType",
+ *     tags={"assets"},
+ *     @OA\Response(response="200", description="Success: assetTypesLinkedTypes_id (null once removed)"),
+ *     @OA\Parameter(name="assetTypes_id", in="query", description="The by-quantity type that comes with the other", required="true", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="linkedAssetTypes_id", in="query", description="The by-quantity type booked with it", required="true", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="quantity", in="query", description="How many (0-100, 0 removes the link)", required="true", @OA\Schema(type="number")),
+ * )
+ */

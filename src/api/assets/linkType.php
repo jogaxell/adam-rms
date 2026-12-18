@@ -15,8 +15,10 @@ $DBLIB->where("assets.assets_id", $assetsId);
 $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("assets.assets_deleted", 0);
 $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-$asset = $DBLIB->getOne("assets", ["assets.assets_id", "assets.assets_tag", "assets.assetTypes_id"]);
+$asset = $DBLIB->getOne("assets", ["assets.assets_id", "assets.assets_tag", "assets.assetTypes_id", "assetTypes.assetTypes_quantityBooking"]);
 if (!$asset) finish(false, ["code" => "PARAM-ERROR", "message" => "Asset not found"]);
+// A by-quantity asset is never booked on its own, so a link on it would do nothing - its type is linked instead (linkTypeToType.php)
+if ($asset['assetTypes_quantityBooking'] == 1 and $quantity > 0) finish(false, ["code" => "PARAM-ERROR", "message" => "This asset is booked by quantity - link its type instead"]);
 
 $DBLIB->where("assetTypes.assetTypes_id", $assetTypesId);
 $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?)", [$AUTH->data['instance']['instances_id']]);

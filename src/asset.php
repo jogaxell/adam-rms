@@ -151,10 +151,21 @@ if (count($PAGEDATA['assets']) == 1) {
         $DBLIB->where("assets.assets_deleted", 0);
         $DBLIB->orderBy("assets.assets_tag", "ASC");
         $PAGEDATA['assets'][0]['typeLinkedTo'] = $DBLIB->get("assetsLinkedTypes", null, ["assetsLinkedTypes.assetsLinkedTypes_quantity", "assets.assets_id", "assets.assets_tag", "assets.assetTypes_id", "assetTypes.assetTypes_name"]);
+        // Type to type: what every one of this type comes with, and the by-quantity types that come with it
+        $PAGEDATA['assets'][0]['typeLinks'] = quantityTypeLinkedTypes($PAGEDATA['asset']['assetTypes_id']);
+        $DBLIB->where("assetTypesLinkedTypes.linkedAssetTypes_id", $PAGEDATA['asset']['assetTypes_id']);
+        $DBLIB->where("assetTypesLinkedTypes.instances_id", $AUTH->data['instance']['instances_id']);
+        $DBLIB->where("assetTypesLinkedTypes.assetTypesLinkedTypes_deleted", 0);
+        $DBLIB->where("assetTypes.assetTypes_quantityBooking", 1);
+        $DBLIB->where("assetTypes.assetTypes_deleted", 0);
+        $DBLIB->join("assetTypes", "assetTypes.assetTypes_id=assetTypesLinkedTypes.assetTypes_id", "INNER");
+        $DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
+        $PAGEDATA['assets'][0]['typeLinkedFrom'] = $DBLIB->get("assetTypesLinkedTypes", null, ["assetTypesLinkedTypes.assetTypesLinkedTypes_quantity", "assetTypes.assetTypes_id", "assetTypes.assetTypes_name"]);
     }
-    // The by-quantity types an asset can be linked to, for the "Comes with" picker
+    // The by-quantity types an asset (or a by-quantity type) can come with, for the "Comes with" picker
     $PAGEDATA['quantityTypes'] = [];
-    if ($AUTH->instancePermissionCheck("ASSETS:EDIT") and $PAGEDATA['asset']['assetTypes_quantityBooking'] != 1) {
+    if ($AUTH->instancePermissionCheck("ASSETS:EDIT")) {
+        $DBLIB->where("assetTypes.assetTypes_id", $PAGEDATA['asset']['assetTypes_id'], "!=");
         $DBLIB->where("assetTypes.assetTypes_quantityBooking", 1);
         $DBLIB->where("assetTypes.assetTypes_deleted", 0);
         $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?)", [$AUTH->data['instance']['instances_id']]);

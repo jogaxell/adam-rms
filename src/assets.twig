@@ -967,6 +967,16 @@ $(document).ready(function () {
     function stillShowing(project) {
         return resultsProject().id === project.id;
     }
+    // "+ 1× Generic Power Brick" for the types booked along with what was added, and what wasn't free of them
+    function linkedBookedHtml(response) {
+        var lines = ((response && response.linked) || []).filter(function (item) { return item.assigned > 0; }).map(function (item) {
+            return "+ " + item.assigned + "× " + $('<div>').text(item.assetTypes_name).html();
+        });
+        ((response && response.failed) || []).forEach(function (item) {
+            if (item.assets_id === null) lines.push(item.assets_tag + " " + $('<div>').text(item.assetTypes_name).html() + " not free");
+        });
+        return lines.length ? '<br><small>' + lines.join('<br>') + '</small>' : '';
+    }
     // Delegated so that DOM swaps from auto-search don't detach these handlers.
     $(document).on('click', '#assetSearchResults .addToBasketAssetButton', function () {
         var assetId = $(this).data("assetid");
@@ -978,7 +988,7 @@ $(document).ready(function () {
             }
             Toast.fire({
                 type: 'success',
-                title: 'Added to ' + project.name
+                title: 'Added to ' + project.name + linkedBookedHtml(data.response)
             });
         });
     });
@@ -1008,7 +1018,7 @@ $(document).ready(function () {
             }
             Toast.fire({
                 type: 'success',
-                title: 'Added to ' + project.name
+                title: 'Added to ' + project.name + linkedBookedHtml(data.response)
             });
         });
     });
@@ -1025,6 +1035,7 @@ $(document).ready(function () {
             Toast.fire({
                 type: (done < quantity ? 'warning' : 'success'),
                 title: (adding ? 'Booked ' : 'Removed ') + done + (done < quantity ? ' of ' + quantity : '') + (adding ? ' on ' : ' from ') + project.name
+                + (adding ? linkedBookedHtml(data.response) : '')
                 + ((data.response.rearranged || []).length ? '<br><small>Unpicked reservations of ' + $('<div>').text(data.response.rearranged.map(function (p) { return p.projects_name; }).join(', ')).html() + ' were re-arranged to make room</small>' : '')
             });
             if (stillShowing(project)) runSearch(new URLSearchParams(window.location.search).get('page') || 1);
@@ -1050,7 +1061,7 @@ $(document).ready(function () {
             }
             Toast.fire({
                 type: 'success',
-                title: 'Added to ' + project.name
+                title: 'Added to ' + project.name + linkedBookedHtml(data.response)
             });
         });
     });
