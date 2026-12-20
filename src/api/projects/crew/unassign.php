@@ -8,7 +8,7 @@ $DBLIB->where("crewAssignments_deleted", 0);
 $DBLIB->join("projects", "crewAssignments.projects_id=projects.projects_id", "LEFT");
 $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("projects.projects_deleted", 0);
-$assignment = $DBLIB->getone("crewAssignments", ["crewAssignments.crewAssignments_id", "crewAssignments.users_userid", "projects.projects_id", "projects.projects_name","crewAssignments.crewAssignments_role"]);
+$assignment = $DBLIB->getone("crewAssignments", ["crewAssignments.crewAssignments_id", "crewAssignments.users_userid", "projects.projects_id", "projects.projects_name","crewAssignments.crewAssignments_role", "crewAssignments.projectsVacantRolesApplications_id"]);
 if (!$assignment) finish(false);
 else {
     $bCMS->auditLog("UNASSIGN-CREW", "crewAssignments", $assignment['crewAssignments_id'], $AUTH->data['users_userid'],null, $assignment['projects_id']);
@@ -18,22 +18,24 @@ else {
     $DBLIB->where("crewAssignments_id", $assignment['crewAssignments_id']);
     if (!$DBLIB->update("crewAssignments", ["crewAssignments_deleted" => 1])) finish(false);
 
-    // If they got the role through a vacancy, free their place in it again and let them re-apply (#523)
-    if ($assignment["users_userid"]) {
+    if ($assignment["projectsVacantRolesApplications_id"]) {
+        //They got this role through a vacancy, so give the vacancy its place back
         $DBLIB->join("projectsVacantRoles", "projectsVacantRolesApplications.projectsVacantRoles_id=projectsVacantRoles.projectsVacantRoles_id", "LEFT");
+        $DBLIB->where("projectsVacantRolesApplications.projectsVacantRolesApplications_id", $assignment['projectsVacantRolesApplications_id']);
         $DBLIB->where("projectsVacantRoles.projects_id", $assignment['projects_id']);
-        $DBLIB->where("projectsVacantRoles.projectsVacantRoles_name", $assignment['crewAssignments_role']);
-        $DBLIB->where("projectsVacantRoles.projectsVacantRoles_deleted", 0);
-        $DBLIB->where("projectsVacantRolesApplications.users_userid", $assignment['users_userid']);
         $DBLIB->where("projectsVacantRolesApplications.projectsVacantRolesApplications_status", 1);
-        $DBLIB->where("projectsVacantRolesApplications.projectsVacantRolesApplications_withdrawn", 0);
-        $DBLIB->where("projectsVacantRolesApplications.projectsVacantRolesApplications_deleted", 0);
-        $application = $DBLIB->getOne("projectsVacantRolesApplications", ["projectsVacantRolesApplications.projectsVacantRolesApplications_id", "projectsVacantRoles.projectsVacantRoles_id", "projectsVacantRoles.projectsVacantRoles_slotsFilled"]);
+        $application = $DBLIB->getOne("projectsVacantRolesApplications", ["projectsVacantRolesApplications.projectsVacantRolesApplications_id", "projectsVacantRoles.projectsVacantRoles_id"]);
         if ($application) {
+            //Marking the application unsuccessful stops it giving the place back a second time, and withdrawn lets them apply again (#523)
             $DBLIB->where("projectsVacantRolesApplications_id", $application['projectsVacantRolesApplications_id']);
-            $DBLIB->update("projectsVacantRolesApplications", ["projectsVacantRolesApplications_withdrawn" => 1]);
-            $DBLIB->where("projectsVacantRoles_id", $application['projectsVacantRoles_id']);
-            $DBLIB->update("projectsVacantRoles", ["projectsVacantRoles_slotsFilled" => max(0, $application['projectsVacantRoles_slotsFilled'] - 1)], 1);
+            $DBLIB->where("projectsVacantRolesApplications_status", 1);
+            $DBLIB->update("projectsVacantRolesApplications", ["projectsVacantRolesApplications_status" => 2, "projectsVacantRolesApplications_withdrawn" => 1]);
+            if ($DBLIB->count > 0) {
+                //Decrement in the database rather than writing back a value read earlier, so concurrent changes can't overwrite each other
+                $DBLIB->where("projectsVacantRoles_id", $application['projectsVacantRoles_id']);
+                $DBLIB->where("projectsVacantRoles_slotsFilled", 0, ">");
+                $DBLIB->update("projectsVacantRoles", ["projectsVacantRoles_slotsFilled" => $DBLIB->dec(1)], 1);
+            }
         }
     }
     finish(true);

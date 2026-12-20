@@ -7,6 +7,7 @@ foreach ($_POST['formData'] as $item) {
     $array[$item['name']] = $item['value'];
 }
 if (strlen($array['assetTypes_id']) < 1) finish(false, ["code" => "PARAM-ERROR", "message" => "No data for action"]);
+if (!$bCMS->instanceHasAssetCapacity($AUTH->data['instance']['instances_id'])) finish(false, ["code" => "ASSET-LIMIT-REACHED", "message" => $bCMS->instanceLimitReachedMessage($AUTH->data['instance']['instances_id'], "asset")]);
 
 $array['instances_id'] = $AUTH->data['instance']['instances_id'];
 $array['assets_inserted'] = date('Y-m-d H:i:s');
@@ -23,6 +24,7 @@ if (isset($array['assets_quantity']) and $array['assets_quantity'] !== '') {
     $quantity = filter_var($array['assets_quantity'], FILTER_VALIDATE_INT, ["options" => ["min_range" => 1, "max_range" => 500]]);
     if ($quantity === false) finish(false, ["code" => "PARAM-ERROR", "message" => "Please enter a quantity between 1 and 500"]);
 }
+if ($quantity > 1 and !$bCMS->instanceHasAssetCapacity($AUTH->data['instance']['instances_id'], $quantity)) finish(false, ["code" => "ASSET-LIMIT-REACHED", "message" => $bCMS->instanceLimitReachedMessage($AUTH->data['instance']['instances_id'], "asset")]);
 if ($quantity > 1 and isset($array['assets_tag']) and $array['assets_tag'] != null) finish(false, ["code" => "PARAM-ERROR", "message" => "A custom tag can only be used when adding a single asset"]);
 
 if (isset($array['assets_tag']) and $array['assets_tag'] != null) {

@@ -12,11 +12,16 @@ use Phinx\Migration\AbstractMigration;
  * Existing links from assets of by-quantity types are turned into type links (one per parent and type, counting the
  * linked assets) and the assets themselves are unlinked. Rolling back drops the table but can't restore those
  * individual links.
+ *
+ * First released as 20261211120000, the version upstream gave its RemoveStripeBilling. Phinx only compares versions, so a
+ * database that ran either of them would skip the other: both were renumbered, and each does nothing where it already ran.
  */
 final class AssetsLinkedTypes extends AbstractMigration
 {
     public function up(): void
     {
+        if ($this->hasTable('assetsLinkedTypes')) return; // Already ran as 20261211120000
+
         $this->table('assetsLinkedTypes', ['id' => 'assetsLinkedTypes_id'])
             ->addColumn('instances_id', 'integer', ['null' => false])
             ->addColumn('assets_id', 'integer', ['null' => false, 'comment' => 'The asset the type comes with'])

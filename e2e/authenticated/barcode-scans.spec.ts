@@ -96,3 +96,25 @@ test("in Barcode Dispatch, scanning a location barcode mid-way records the new l
     dbQuery("UPDATE assetsAssignmentsStatus SET assetsAssignmentsStatus_deleted = 1 WHERE instances_id = ? AND assetsAssignmentsStatus_name = 'E2E dispatch status'", [a.instanceId]);
   }
 });
+
+// Browsers only give a page the camera over https (or on localhost). Reached over plain http, the scanner used to
+// say "No camera found on this device", which sent people looking at their hardware (#798)
+test("over plain http the scanner says the camera needs https, and typing a barcode still works", async ({ page, tenants: { a, password } }) => {
+  await cacheCdn(page.context());
+  await login(page, a.users.full.email, password);
+  // The test server is on 127.0.0.1, which browsers treat as secure, so pretend otherwise
+  await page.addInitScript(() => Object.defineProperty(window, "isSecureContext", { get: () => false }));
+  await page.goto("/maintenance/barcode.php");
+
+  const warning = page.locator("#errorCardContainer .alert");
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText("Camera scanning needs a secure (https) connection");
+  await expect(warning).toContainText("USB or Bluetooth barcode scanner");
+  await expect(warning).not.toContainText("No camera found");
+  await expect(page.locator("#barcodeScanStartButton")).toBeDisabled();
+
+  const before = scanCount(a);
+  await page.locator("#barcodeScanTextInput").fill(a.barcodeValue);
+  await page.locator("#barcodeScanTextInput").press("Enter");
+  await expect.poll(() => scanCount(a)).toBe(before + 1);
+});
