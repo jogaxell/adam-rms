@@ -51,6 +51,29 @@
 							{{ FINANCIALS.payments.subHire.total|money }}
 						</td>
 					</tr>
+					<tr>
+						<td style="width: 35%;"></td>
+						<td style="width: 15%;text-align: right;"></td>
+						<td style="width: 35%;">
+							Transport
+						</td>
+						<td style="width: 15%;text-align: right;" id="financeTransportTotal">
+							{{ FINANCIALS.payments.transport.total|money }}
+						</td>
+					</tr>
+					{# Sub-jobs (fork): each sub-job's total, before its payments #}
+					{% if FINANCIALS.payments.subJobs.ledger|length > 0 or not FINANCIALS.payments.subJobs.total.isZero %}
+					<tr>
+						<td style="width: 35%;"></td>
+						<td style="width: 15%;text-align: right;"></td>
+						<td style="width: 35%;">
+							<a href="#subJobsCard" class="text-reset" id="financeSubJobsLink">Jobs</a>
+						</td>
+						<td style="width: 15%;text-align: right;" id="financeSubJobsTotal">
+							{{ FINANCIALS.payments.subJobs.total|money }}
+						</td>
+					</tr>
+					{% endif %}
 					<tr style="background-color: rgba(0,0,0,.03);">
                         <td style="width: 35%;"></td>
 						<td style="width: 15%;text-align: right;"></td>
@@ -95,6 +118,7 @@
 								<a class="dropdown-item newPayment" data-type="2" href="#">Add Sales Item</a>
 								<a class="dropdown-item newPayment" data-type="3" href="#">Add Additional Hire</a>
 								<a class="dropdown-item newPayment" data-type="4" href="#">Add Staff Cost</a>
+								<a class="dropdown-item" id="newTransportButton" href="#">Add Transport</a>
 							</div>
 						</button>
 					{% endif %}
@@ -266,8 +290,8 @@
 				</div>
 			</div>
 		{% endif %}
-		{% if FINANCIALS.payments.staff.ledger %}
-			<div class="card">
+		{% if FINANCIALS.payments.staff.ledger or FINANCIALS.crew %}
+			<div class="card" id="staffCard">
 				<div class="card-header">
 					<h3 class="card-title">Staff</h3>
 				</div>
@@ -284,6 +308,21 @@
 							</tr>
 						</thead>
 						<tbody>
+							{# Crew (fork): booked on the Crew tab, a role at its day rate x the people x the days #}
+							{% for booking in FINANCIALS.crew %}
+								<tr class="crewFinanceRow{{ booking.projectsResources_status == 'cancelled' ? ' text-muted' }}" data-resourceid="{{ booking.projectsResources_id }}">
+									<td style="width: 10px;">{{ booking.projectsResources_quantity }}x</td>
+									<td>{{ booking.crewRoles_name|nbsp }}</td>
+									<td>
+										{{ booking.days }} day{{ booking.days == 1 ? '' : 's' }}, {{ booking.projectsResources_start|date("d M") }}{% if booking.days > 1 %}&ndash;{{ booking.projectsResources_end|date("d M") }}{% endif %}{% if booking.projectsResources_title %} &middot; {{ booking.projectsResources_title }}{% endif %}
+										{% if booking.projectsResources_status == 'cancelled' %}<span class="badge badge-secondary">Cancelled</span>{% endif %}
+										<div class="small text-muted">{% for person in booking.people %}{{ person.users_name1 }} {{ person.users_name2 }}{{ loop.last ? '' : ', ' }}{% else %}Nobody assigned yet{% endfor %}{% if booking.people|length > 0 and booking.people|length < booking.projectsResources_quantity %} ({{ booking.people|length }} of {{ booking.projectsResources_quantity }}){% endif %}</div>
+									</td>
+									<td style="width:100px;" class="text-nowrap">{{ booking.dayRate|money }}<div class="small text-muted">per day</div></td>
+									<td style="width:100px;text-align: right;">{{ booking.price|money }}</td>
+									<td><a href="#crew-view" class="btn btn-sm btn-default crewFinanceLink projectGlanceTab" title="Change on the Crew tab"><i class="fas fa-users"></i></a></td>
+								</tr>
+							{% endfor %}
 							{% for payment in FINANCIALS.payments.staff.ledger %}
 								<tr>
 									<td style="width: 10px;">{{ payment.payments_quantity }}x</td>
@@ -316,6 +355,192 @@
 					</table>
 				</div>
 			</div>
+		{% endif %}
+		{# Sub-jobs (fork): what each sub-job adds to this job - its total only, its kit and costs stay on its own page #}
+		{% if FINANCIALS.payments.subJobs.ledger %}
+			<div class="card" id="subJobsCard">
+				<div class="card-header">
+					<h3 class="card-title">Jobs</h3>
+				</div>
+				<div class="card-body p-0 table-responsive">
+					<table class="table table-bordered mb-0">
+						<thead>
+							<tr>
+								<th style="width: 100%;">Job</th>
+								<th>Dates</th>
+								<th>Status</th>
+								<th>Total</th>
+							</tr>
+						</thead>
+						<tbody>
+							{% for job in FINANCIALS.payments.subJobs.ledger %}
+								<tr class="subJobRow" data-projectid="{{ job.projects_id }}">
+									<td><a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}">#{{ job|jobNumber }} {{ job.projects_name }}</a></td>
+									<td class="text-nowrap">{% if job.projects_dates_deliver_start %}{{ job.projects_dates_deliver_start|date("d M") }}{% if job.projects_dates_deliver_end and job.projects_dates_deliver_end|date("Y-m-d") != job.projects_dates_deliver_start|date("Y-m-d") %}&ndash;{{ job.projects_dates_deliver_end|date("d M Y") }}{% else %} {{ job.projects_dates_deliver_start|date("Y") }}{% endif %}{% endif %}</td>
+									<td>{{ job.projectsStatuses_name }}</td>
+									<td style="width:100px;text-align: right;" class="text-nowrap">{{ job.total|money }}</td>
+								</tr>
+							{% endfor %}
+						</tbody>
+						<tfoot>
+							<tr><th colspan="3" class="text-right">Total</th><th class="text-right text-nowrap">{{ FINANCIALS.payments.subJobs.total|money }}</th></tr>
+						</tfoot>
+					</table>
+					<p class="small text-muted px-3 py-2 mb-0">Each sub-job's total before payments: its equipment after discounts, sales, additional hires, staff and transport. Payments are recorded on the job they're made for.</p>
+				</div>
+			</div>
+		{% endif %}
+		{# Transport (fork): a vehicle's price per km x the km driven #}
+		{% if FINANCIALS.payments.transport.ledger %}
+			<div class="card" id="transportCard">
+				<div class="card-header">
+					<h3 class="card-title">Transport</h3>
+				</div>
+				<div class="card-body p-0">
+					<table class="table table-bordered">
+						<thead>
+							<tr>
+								<th>Vehicle</th>
+								<th style="width: 100%;">Note</th>
+								<th class="text-right">Distance</th>
+								<th class="text-right">Per km</th>
+								<th class="text-right">Total</th>
+								<th></th>
+							</tr>
+						</thead>
+						<tbody>
+							{% for payment in FINANCIALS.payments.transport.ledger %}
+								<tr class="transportRow" data-paymentid="{{ payment.payments_id }}">
+									<td class="text-nowrap">{{ payment.vehicles_name ?: payment.payments_supplier }}{% if payment.vehicles_licensePlate %}<br/><small class="text-muted">{{ payment.vehicles_licensePlate }}</small>{% endif %}</td>
+									<td>{{ payment.payments_comment|nl2br }}</td>
+									<td class="text-right text-nowrap">{{ payment.payments_distanceKm|number_format(1, '.', ',') }}&nbsp;km</td>
+									<td class="text-right text-nowrap">{{ payment.payments_amount|money }}</td>
+									<td class="text-right text-nowrap">{{ payment.payments_amountTotal|money }}</td>
+									<td class="text-nowrap">
+										{% if "PROJECTS:PROJECT_PAYMENTS:CREATE"|instancePermissions %}
+											<button title="Edit" class="btn btn-sm btn-default editTransportButton" data-paymentid="{{ payment.payments_id }}" data-vehicle="{{ payment.payments_vehicles_id }}" data-vehiclename="{{ payment.vehicles_name ?: payment.payments_supplier }}" data-km="{{ payment.payments_distanceKm }}" data-price="{{ payment.payments_amount|moneyDecimal }}" data-comment="{{ payment.payments_comment }}">
+												<i class="fa fa-pen"></i>
+											</button>
+										{% endif %}
+										{% if "PROJECTS:PROJECT_PAYMENTS:DELETE"|instancePermissions %}
+											<button title="Delete" class="btn btn-sm btn-danger deletePaymentButton" data-paymentid="{{ payment.payments_id }}">
+												<i class="fa fa-trash"></i>
+											</button>
+										{% endif %}
+									</td>
+								</tr>
+							{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		{% endif %}
+		{% if "PROJECTS:PROJECT_PAYMENTS:CREATE"|instancePermissions %}
+			<div class="modal fade" id="transportModal" tabindex="-1" aria-labelledby="transportModalTitle">
+				<div class="modal-dialog">
+					<div class="modal-content">
+						<div class="modal-header">
+							<h4 class="modal-title" id="transportModalTitle">Add Transport</h4>
+							<button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+						</div>
+						<div class="modal-body">
+							<input type="hidden" id="transportModalId" value="">
+							{% if VEHICLES|length == 0 %}
+								<p class="text-muted mb-3" id="transportNoVehicles">This business has no vehicles yet.{% if "BUSINESS:VEHICLES:EDIT"|instancePermissions %} <a href="{{ CONFIG.ROOTURL }}/vehicles.php">Add a vehicle</a> first.{% endif %}</p>
+							{% endif %}
+							<div class="form-group">
+								<label for="transportModalVehicle">Vehicle</label>
+								<select class="form-control" id="transportModalVehicle">
+									<option value="">Choose a vehicle…</option>
+									{% for vehicle in VEHICLES %}
+										<option value="{{ vehicle.vehicles_id }}" data-price="{{ vehicle.vehicles_pricePerKm|moneyDecimal }}">{{ vehicle.vehicles_name }}{{ vehicle.vehicles_licensePlate ? ' (' ~ vehicle.vehicles_licensePlate ~ ')' }}</option>
+									{% endfor %}
+								</select>
+							</div>
+							<div class="form-row">
+								<div class="form-group col-6">
+									<label for="transportModalKm">Distance</label>
+									<div class="input-group">
+										<input type="text" inputmode="decimal" class="form-control" id="transportModalKm" placeholder="120">
+										<div class="input-group-append"><span class="input-group-text">km</span></div>
+									</div>
+								</div>
+								<div class="form-group col-6">
+									<label for="transportModalPrice">Price per km</label>
+									<div class="input-group">
+										<div class="input-group-prepend"><span class="input-group-text">{{ moneySymbol() }}</span></div>
+										<input type="text" inputmode="decimal" class="form-control" id="transportModalPrice" placeholder="from the vehicle">
+									</div>
+								</div>
+							</div>
+							<div class="form-group">
+								<label for="transportModalComment">Note <span class="text-muted font-weight-normal">(optional, e.g. the route)</span></label>
+								<input type="text" class="form-control" id="transportModalComment" maxlength="500">
+							</div>
+							<p class="mb-0">Total: <b id="transportModalTotal">–</b></p>
+						</div>
+						<div class="modal-footer justify-content-between">
+							<button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+							<button type="button" class="btn btn-primary" id="transportModalSave">Save</button>
+						</div>
+					</div>
+				</div>
+			</div>
+			<script>
+				$(function () {
+					var currencyFormat = new Intl.NumberFormat("en-GB", {style: "currency", currency: "{{ USERDATA.instance.instances_config_currency|e('js') }}"});
+					var number = function (value) { return parseFloat(String(value).trim().replace(",", ".")); };
+					function refreshTotal() {
+						var km = number($("#transportModalKm").val());
+						var priceText = String($("#transportModalPrice").val()).trim();
+						var price = priceText === "" ? number($("#transportModalVehicle option:selected").data("price")) : number(priceText);
+						$("#transportModalTotal").text(!isNaN(km) && km > 0 && !isNaN(price) ? currencyFormat.format(Math.round(km * 10) / 10 * price) : "–");
+					}
+					function openTransport(line) {
+						line = line || {};
+						$("#transportModalId").val(line.id || "");
+						$("#transportModalTitle").text(line.id ? "Edit Transport" : "Add Transport");
+						var $select = $("#transportModalVehicle");
+						// A line with an archived vehicle keeps it as a choice
+						$select.find("option.transportArchived").remove();
+						if (line.vehicle && !$select.find('option[value="' + line.vehicle + '"]').length) {
+							$("<option>", {value: line.vehicle, text: line.vehicleName + " (archived)", "class": "transportArchived"}).appendTo($select);
+						}
+						$select.val(line.vehicle || "");
+						$("#transportModalKm").val(line.km || "");
+						$("#transportModalPrice").val(line.price || "");
+						$("#transportModalComment").val(line.comment || "");
+						refreshTotal();
+						$("#transportModal").modal("show");
+					}
+					$("#newTransportButton").on("click", function (event) {
+						event.preventDefault();
+						openTransport();
+					});
+					$(".editTransportButton").on("click", function () {
+						var $b = $(this);
+						openTransport({id: $b.attr("data-paymentid"), vehicle: $b.attr("data-vehicle"), vehicleName: $b.attr("data-vehiclename"), km: $b.attr("data-km"), price: $b.attr("data-price"), comment: $b.attr("data-comment")});
+					});
+					$("#transportModalVehicle").on("change", function () {
+						// A new vehicle brings its own price per km
+						$("#transportModalPrice").val("");
+						refreshTotal();
+					});
+					$("#transportModalKm, #transportModalPrice").on("input", refreshTotal);
+					$("#transportModalSave").on("click", function () {
+						ajaxcall("projects/transport/save.php", {
+							"projects_id": "{{ project.projects_id }}",
+							"payments_id": $("#transportModalId").val(),
+							"vehicles_id": $("#transportModalVehicle").val(),
+							"distanceKm": $("#transportModalKm").val(),
+							"pricePerKm": $("#transportModalPrice").val(),
+							"payments_comment": $("#transportModalComment").val()
+						}, function () {
+							location.reload();
+						}, false);
+					});
+				});
+			</script>
 		{% endif %}
 	</div>
 	<div class="col-lg-6 col-md-6 col-sm-12">

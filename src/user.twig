@@ -16,6 +16,7 @@
                                  alt="{{ user.users_name1 }} {{ user.users_name2 }}">
                         </div>
                     <h3 class="profile-username text-center">{{ user.users_name1 }} {{ user.users_name2 }}</h3>
+                    {% if user.users_company %}<p class="text-muted text-center mb-2">{{ user.users_company }}</p>{% endif %}
                     <p class="text-muted text-center">{{ user.users_email }}</p>
 
                     <ul class="list-group list-group-unbordered mb-3">
@@ -112,6 +113,10 @@
                                     <div class="form-group">
                                         <label>Last Name:</label>
                                         <input type="text" class="form-control" name="users_name2" required  value="{{user['users_name2']}}" />
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="users_company">Company:</label>
+                                        <input type="text" class="form-control" name="users_company" id="users_company" maxlength="100" value="{{ user['users_company'] }}" placeholder="Who you work for, e.g. a hire company - shown next to your name when crew is booked" />
                                     </div>
                                     <div class="form-group">
                                         <label>Email address:</label>

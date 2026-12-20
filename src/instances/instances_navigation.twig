@@ -163,6 +163,48 @@
             </div>
         </div>
         {% endif %}
+        {% if "BUSINESS:RESOURCE_TYPES:EDIT"|instancePermissions %}
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-primary">
+                <div class="inner">
+                    <h3>Resource Types</h3>
+                    <p>Presets for booking crew, vehicles, appointments and deliveries on projects.</p>
+                </div>
+                <div class="icon">
+                    
+                </div>
+                <a href="{{ CONFIG.ROOTURL }}/instances/resourceTypes.php" class="small-box-footer">Manage Resource Types <i class="fas fa-arrow-circle-right"></i></a>
+            </div>
+        </div>
+        {% endif %}
+        {% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-primary">
+                <div class="inner">
+                    <h3>Crew Roles</h3>
+                    <p>The roles crew is booked in, each with its day rate.</p>
+                </div>
+                <div class="icon">
+                    
+                </div>
+                <a href="{{ CONFIG.ROOTURL }}/instances/crewRoles.php" class="small-box-footer">Manage Crew Roles <i class="fas fa-arrow-circle-right"></i></a>
+            </div>
+        </div>
+        {% endif %}
+        {% if "BUSINESS:EXTERNAL_CREW:EDIT"|instancePermissions %}
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-primary">
+                <div class="inner">
+                    <h3>External Crew</h3>
+                    <p>People without an account who can be booked as crew, with their company.</p>
+                </div>
+                <div class="icon">
+                    
+                </div>
+                <a href="{{ CONFIG.ROOTURL }}/instances/externalCrew.php" class="small-box-footer">Manage External Crew <i class="fas fa-arrow-circle-right"></i></a>
+            </div>
+        </div>
+        {% endif %}
         {% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
         <div class="col-lg-3 col-6">
             <div class="small-box bg-primary">

@@ -1,16 +1,16 @@
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:og="http://ogp.me/ns#" xmlns:fb="https://www.facebook.com/2008/fbml">
 	<head>
-		<title>{{ CONFIG.PROJECT_NAME }}</title>
+		<title>{{ BRANDING.title }}</title>
 		<meta
 		content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport">
 
 		<!--Facebook Link Sharing Data-->
-		<meta property="og:title" content="{{ CONFIG.PROJECT_NAME }}"/>
+		<meta property="og:title" content="{{ BRANDING.title }}"/>
 		<meta property="og:type" content="website"/>
 		<meta property="og:url" content="/login/"/>
-		<meta property="og:site_name" content="{{ CONFIG.PROJECT_NAME }}"/>
-		<meta property="og:description" content="{{ CONFIG.PROJECT_NAME }} admin login"/>
+		<meta property="og:site_name" content="{{ BRANDING.title }}"/>
+		<meta property="og:description" content="{{ BRANDING.title }} admin login"/>
 
 
 		<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js" integrity="sha512-894YE6QWD5I59HgZOGReFYm4dnWc1Qt5NtvYSaNcOP+u1T9qYdvdihz0PPSiiqn/+/3e7Jo4EaG7TubfWGUrMQ==" crossorigin="anonymous"></script>
@@ -122,7 +122,9 @@
 			#errorMessageBox p {
 				margin: 0;
 			}
+			#brandingTitle { font-weight: 300; margin: 0 0 .75rem; }
 		</style>
+		{% include 'assets/templates/brandingStyle.twig' %}
 	</head>
 	<body>
 		<div class="container">
@@ -132,7 +134,8 @@
 						                            col-sm-8 offset-sm-2
 						                            col-xs-10 offset-xs-1">
 					<div id="masterBox">
-						<a href="{{CONFIG.ROOTURL}}/login/?"><img src="{{ CONFIG.ROOTURL}}/static-assets/img/login/logo.svg" style="height:5em; margin-bottom: 15px; margin-top: 10px;" id="bCMSLogoHeader"/></a>
+						<a href="{{CONFIG.ROOTURL}}/login/?"><img src="{{ BRANDING.logo ? (BRANDING.logo starts with '/' ? CONFIG.ROOTURL ~ BRANDING.logo : BRANDING.logo) : CONFIG.ROOTURL ~ '/static-assets/img/login/logo.svg' }}" alt="{{ BRANDING.title }}" style="height:5em; max-width: 100%; object-fit: contain; margin-bottom: 15px; margin-top: 10px;" id="bCMSLogoHeader"/></a>
+						{% if BRANDING.customTitle %}<h3 id="brandingTitle">{{ BRANDING.title }}</h3>{% endif %}
 						<div class="alert alert-danger" style="border: 0px; text-align: left; display: none;" id="defaultAccountEnabledWarning">
 							<h4>The default super administrator account for {{ CONFIG.PROJECT_NAME }} is enabled</h4>
 							<p>Login to this account and change the password. Default username is <strong>username</strong> and password is <strong>password!</strong></p>
@@ -151,10 +154,10 @@
 			</div>
 			<div class="footer fixed-bottom">
 				<div class="row">
-					<div class="col-4">
-						{{ VERSION }}
+					<div class="col-6">
+						{% include 'assets/templates/hbBranch.twig' %}
 					</div>
-					<div class="col-8" style="text-align: right;">
+					<div class="col-6" style="text-align: right;">
 						<a style="margin-right: 15px;" href="https://open-source.adam-rms.com">About</a>
 {% if CONFIG.LINKS_TERMSOFSERVICEURL %}
 	<a href="{{ CONFIG.LINKS_TERMSOFSERVICEURL }}" target="_blank">Terms &amp; Privacy</a>

@@ -45,6 +45,13 @@ if (isset($_POST['locations_id']) and $_POST['locations_id'] !== "" and $AUTH->i
     if (!$locationId) finish(false, ["code" => "PARAM-ERROR", "message" => "Venue not found"]);
 }
 $hasProjectDates = isset($_POST['projects_dates_use_start']) and isset($_POST['projects_dates_use_end']);
+// Custom job number (fork): optional, needs its own permission; empty keeps the automatic number (the ID)
+$jobNumber = ["number" => null];
+if (isset($_POST['projects_number']) and trim((string) $_POST['projects_number']) !== '') {
+    if (!$AUTH->instancePermissionCheck("PROJECTS:EDIT:JOB_NUMBER")) finish(false, ["code" => "AUTH-ERROR", "message" => "You can't set job numbers"]);
+    $jobNumber = $bCMS->validateJobNumber($_POST['projects_number'], $AUTH->data['instance']['instances_id']);
+    if (isset($jobNumber['error'])) finish(false, ["code" => "PARAM-ERROR", "message" => $jobNumber['error']]);
+}
 
 $project = $DBLIB->insert("projects", [
     "projects_name" => $_POST['projects_name'],
@@ -63,8 +70,17 @@ $project = $DBLIB->insert("projects", [
 ]);
 if (!$project) finish(false, ["code" => "CREATE-PROJECT-FAIL", "message"=> "Could not create new project"]);
 
+// Its running totals start at zero (fork), so changes made before it's first opened - and, for a sub-job, its
+// parent's "Jobs" - add up from the start
+$cacheZeroes = ["projects_id" => $project, "projectsFinanceCache_timestamp" => date("Y-m-d H:i:s"), "projectsFinanceCache_timestampUpdated" => date("Y-m-d H:i:s"), "projectsFinanceCache_mass" => 0];
+foreach (["equipmentSubTotal", "equiptmentDiscounts", "equiptmentTotal", "salesTotal", "staffTotal", "externalHiresTotal", "transportTotal", "subJobsTotal", "paymentsReceived", "grandTotal", "value"] as $cacheField) $cacheZeroes["projectsFinanceCache_" . $cacheField] = 0;
+if (!$DBLIB->insert("projectsFinanceCache", $cacheZeroes)) finish(false, ["code" => "CREATE-PROJECT-FAIL", "message" => "Could not set up the new project's finances"]);
 $bCMS->auditLog("INSERT", "projects",null, $AUTH->data['users_userid'],null, $project);
 $bCMS->auditLog("UPDATE-NAME", "projects", "Set the name to ". $_POST['projects_name'], $AUTH->data['users_userid'],null, $project);
+if ($jobNumber['number'] !== null) {
+    $bCMS->saveJobNumber($project, $jobNumber);
+    $bCMS->auditLog("UPDATE-JOB-NUMBER", "projects", "Set the job number to " . $jobNumber['number'], $AUTH->data['users_userid'], null, $project);
+}
 finish(true, null, ["projects_id" => $project]);
 
 /** @OA\Post(
@@ -94,6 +110,7 @@ Requires Instance Permission PROJECTS:CREATE
  *         response="404", 
  *         description="Permission Error",
  *     ), 
+ *     @OA\Parameter(name="projects_number", in="query", description="Custom job number (optional, needs PROJECTS:EDIT:JOB_NUMBER); empty uses the project ID", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(
  *         name="projects_name",
  *         in="query",

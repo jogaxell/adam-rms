@@ -1,0 +1,15 @@
+{# H&B Branch (fork): permanent, server-wide branding next to the version number. Deliberately not a setting. #}
+{% set hbVersion = VERSION matches '/^\\d+\\.\\d+\\.\\d+/' ? 'v' ~ VERSION : VERSION %}
+<span class="hbBranch">
+    <span class="hbBranchLogo" aria-hidden="true">{{ source('static-assets/img/hb-branch.svg') }}</span>
+    <span class="hbBranchName">H&amp;B Branch</span>
+    <a class="hbBranchVersion" href="https://github.com/jogaxel/adam-rms/releases" target="_blank" rel="noopener">{{ hbVersion }}</a>
+</span>
+<style>
+    .hbBranch { display: inline-flex; align-items: center; gap: .4em; white-space: nowrap; font-size: .875rem; line-height: 1; }
+    .hbBranchLogo { display: inline-flex; width: auto; height: 1.15em; color: inherit; opacity: .85; }
+    .hbBranchLogo svg { height: 100%; width: auto; }
+    .hbBranchName { font-weight: 600; letter-spacing: .02em; }
+    .hbBranchVersion { color: inherit; opacity: .75; }
+    .hbBranchVersion:hover { opacity: 1; color: inherit; }
+</style>

@@ -47,4 +47,13 @@ if ($AUTH->data['instance']["instancePositions_id"] && $AUTH->data['instance']["
 
 $PAGEDATA['WIDGETS'] = new statsWidgets(explode(",", $AUTH->data['users_widgets']), false);
 
+// The resource view (fork): riders across the top and the next 10 days
+if ($AUTH->instancePermissionCheck("PROJECTS:VIEW")) {
+    require_once __DIR__ . '/common/libs/bCMS/dashboardTimeline.php';
+    $canResources = $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW");
+    $PAGEDATA['RIDERS'] = dashboardTimeline::riders($AUTH->data['instance']['instances_id'], $AUTH->data['users_userid'], $canResources, $AUTH->instancePermissionCheck("MAINTENANCE_JOBS:VIEW"));
+    $PAGEDATA['TIMELINE'] = dashboardTimeline::timeline($AUTH->data['instance']['instances_id'], date("Y-m-d"), 10, $canResources);
+    $PAGEDATA['TIMELINE_RESOURCES'] = $canResources;
+}
+
 echo $TWIG->render('dashboard.twig', $PAGEDATA);

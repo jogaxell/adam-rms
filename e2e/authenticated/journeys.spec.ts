@@ -163,3 +163,54 @@ test("changing the business address on Business Settings without a website", asy
     dbQuery("UPDATE instances SET instances_address = ? WHERE instances_id = ?", [`${a.marker} address`, a.instanceId]);
   }
 });
+
+// Fork: comments, custom prices and discounts are edited in the asset list itself and saved together
+test("editing comments, prices and discounts in a project's asset list and saving them in one go", async ({ page, asA, tenants: { a } }) => {
+  const project = await newProject(asA, a, a.users.full.id, { start: "2036-07-10 09:00:00", end: "2036-07-11 18:00:00" });
+  const assets = [await newAsset(asA, a), await newAsset(asA, a)];
+  for (const asset of assets) expect((await assign(asA, a, project, asset)).json).toMatchObject({ result: true });
+  const [first, second] = dbQuery<{ id: number }>("SELECT assetsAssignments_id id FROM assetsAssignments WHERE projects_id = ? ORDER BY assets_id", [project]).map((r) => r.id);
+  const field = (id: number, name: string) => page.locator(`.assetInlineField[data-assignmentid="${id}"][data-field="${name}"]`);
+
+  await page.goto(`/project/?id=${project}`);
+  await page.locator('a.nav-link[href="#assets-view"]').click();
+  await page.locator("#asset-list-tab-thisinstance").click();
+  const list = page.locator("#asset-list-tabs-thisinstance");
+  await list.locator(".assetListCategoryRow").first().click();
+  await list.locator(".assetListTypeRow").first().click();
+  await expect(field(first, "comment")).toBeVisible();
+
+  await expect(page.locator("#assetInlineSaveBar")).toBeHidden();
+  await field(first, "comment").fill("Needs a new lamp");
+  await field(first, "customPrice").fill("15.00");
+  await field(second, "discount").fill("25");
+  await expect(page.locator("#assetInlineSaveBar")).toBeVisible();
+  await expect(page.locator("#assetInlineSaveCount")).toHaveText("2 assets changed");
+  // The price after the discount follows as you type: 2 days x £10.00, less 25%
+  await expect(page.locator(`.assetInlineDiscounted[data-assignmentid="${second}"]`)).toHaveText("£15.00");
+
+  // The toolbar fills in the field of the ticked assets, without saving
+  await list.locator(`.assetAssignmentCheckbox[data-assetassignmentid="${second}"]`).check();
+  await page.locator("#setAssetAssignmentComment").click();
+  await page.locator(".bootbox-input").fill("Spare");
+  await page.locator(".bootbox-accept").click();
+  await expect(field(second, "comment")).toHaveValue("Spare");
+  expect(dbQuery("SELECT COUNT(*) n FROM assetsAssignments WHERE projects_id = ? AND assetsAssignments_comment IS NOT NULL", [project])[0].n).toBe(0);
+
+  await page.locator("#assetInlineSave").click();
+  await page.waitForLoadState("load");
+  // After saving, the same rows are open again and show what was saved
+  await expect(field(first, "comment")).toBeVisible();
+  await expect(field(first, "comment")).toHaveValue("Needs a new lamp");
+  await expect(field(first, "customPrice")).toHaveValue("15.00");
+  await expect(field(second, "discount")).toHaveValue("25");
+  await expect(page.locator("#assetInlineSaveBar")).toBeHidden();
+  expect(dbQuery("SELECT assetsAssignments_comment c, assetsAssignments_customPrice p, assetsAssignments_discount d FROM assetsAssignments WHERE projects_id = ? ORDER BY assets_id", [project]))
+    .toEqual([{ c: "Needs a new lamp", p: 1500, d: 0 }, { c: "Spare", p: 0, d: 25 }]);
+
+  // An invalid value is marked and nothing is sent
+  await field(second, "discount").fill("150");
+  await page.locator("#assetInlineSave").click();
+  await expect(field(second, "discount")).toHaveClass(/is-invalid/);
+  expect(Number(dbQuery("SELECT assetsAssignments_discount d FROM assetsAssignments WHERE assetsAssignments_id = ?", [second])[0].d)).toBe(25);
+});

@@ -415,18 +415,33 @@ class bCMS
     }
     return $return;
   }
+  /**
+   * The version shown in the footer and sent to Sentry and telemetry. H&B Branch (fork): releases are numbered
+   * MAJOR.MINOR.PATCH (VERSION file in the repo root, checked against the release tag when the image is built),
+   * so a release tag or the VERSION file wins over a commit hash. A leading "v" is dropped.
+   */
   function getVersionNumber()
   {
+    $root = __DIR__ . '/../../../';
+    $read = function ($file) {
+      return file_exists($file) ? ltrim(trim((string) file_get_contents($file)), "vV") : null;
+    };
+    $isRelease = function ($version) {
+      return is_string($version) and preg_match('/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/', $version) === 1;
+    };
+    $tag = $read($root . 'version/TAG.txt');
+    if ($isRelease($tag)) return $tag;
+    $file = $read($root . '../VERSION');
+    if ($isRelease($file)) return $file;
     if (getenv('VERSION_NUMBER')) {
-      if (strlen(getenv('VERSION_NUMBER')) > 7) return substr(getenv('VERSION_NUMBER'), 0, 7);
-      else return getenv('VERSION_NUMBER');
-    } else if (file_exists(__DIR__ . '/../../../version/TAG.txt')) {
-      return file_get_contents(__DIR__ . '/../../../version/TAG.txt');
-    } else if (file_exists(__DIR__ . '/../../../version/COMMIT.txt')) {
-      return file_get_contents(__DIR__ . '/../../../version/COMMIT.txt');
-    } else {
-      return "Version Unknown";
+      $env = ltrim(trim(getenv('VERSION_NUMBER')), "vV");
+      if ($isRelease($env)) return $env;
+      return substr($env, 0, 7);
     }
+    if ($tag) return $tag;
+    $commit = $read($root . 'version/COMMIT.txt');
+    if ($commit) return $commit;
+    return "Version Unknown";
   }
   function instanceLimitReachedMessage($instanceid, $type)
   { //What to tell someone who has hit a limit a server administrator set for the business. $type is user, asset or project
@@ -621,6 +636,249 @@ class bCMS
     return array_key_first($sorts);
   }
   /**
+   * A custom job number as typed (fork), or why it can't be used: trimmed, at most 50 characters of letters, digits
+   * and - _ / . (no spaces), and not used by another project of the same business. '' means "no custom number".
+   *
+   * @return array ["number" => string|null] or ["error" => string]
+   */
+  function validateJobNumber($number, $instanceId, $projectId = null)
+  {
+    global $DBLIB;
+    if (!is_string($number) and !is_numeric($number) and $number !== null) return ["error" => "Invalid job number"];
+    $number = trim((string) $number);
+    if ($number === '') return ["number" => null];
+    if (mb_strlen($number) > 50) return ["error" => "A job number can be at most 50 characters"];
+    if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9\-_\/.]*$/', $number)) return ["error" => "A job number can only have letters, digits and - _ / . (no spaces)"];
+    $DBLIB->where("instances_id", $instanceId);
+    $DBLIB->where("projects_number", $number);
+    if ($projectId) $DBLIB->where("projects_id", $projectId, "!=");
+    $taken = $DBLIB->getOne("projects", ["projects_id", "projects_name", "projects_deleted"]);
+    // A deleted project gives its number up (releaseFrom: the caller clears it there before saving)
+    if ($taken and $taken['projects_deleted']) return ["number" => $number, "releaseFrom" => $taken['projects_id']];
+    if ($taken) return ["error" => "Job number " . $this->sanitizeString($number) . " is already used by \"" . $this->sanitizeString($taken['projects_name']) . "\""];
+    return ["number" => $number];
+  }
+  /**
+   * Saves a project's job number checked by validateJobNumber() (fork), first taking it off a deleted project that had it.
+   */
+  function saveJobNumber($projectId, $checked)
+  {
+    global $DBLIB;
+    if (!empty($checked['releaseFrom'])) {
+      $DBLIB->where("projects_id", $checked['releaseFrom']);
+      $DBLIB->where("projects_deleted", 1);
+      $DBLIB->update("projects", ["projects_number" => null]);
+    }
+    $DBLIB->where("projects_id", $projectId);
+    return $DBLIB->update("projects", ["projects_number" => $checked['number']]);
+  }
+  /**
+   * The server's branding (fork) from its config, checked again here as values from environment variables skip
+   * the config form's checks: title (empty = project name), accent colour with the text colour that reads best
+   * on it and whether it's readable as link text on white / on black, and the logo (null = AdamRMS's).
+   */
+  static function branding($config)
+  {
+    $title = trim(preg_replace('/[\x00-\x1F\x7F]/u', '', (string) ($config['BRANDING_TITLE'] ?? '')));
+    $branding = ["title" => mb_substr($title, 0, 40) ?: ($config['PROJECT_NAME'] ?? 'AdamRMS'), "customTitle" => $title !== '', "accent" => null, "logo" => null];
+    $accent = strtolower(trim((string) ($config['BRANDING_ACCENT_COLOUR'] ?? '')));
+    if (preg_match('/^#?([0-9a-f]{6})$/', $accent, $match)) {
+      $hex = $match[1];
+      $channel = function ($i) use ($hex) {
+        $c = hexdec(substr($hex, $i * 2, 2)) / 255;
+        return $c <= 0.03928 ? $c / 12.92 : pow(($c + 0.055) / 1.055, 2.4);
+      };
+      $luminance = 0.2126 * $channel(0) + 0.7152 * $channel(1) + 0.0722 * $channel(2);
+      $onWhite = 1.05 / ($luminance + 0.05);
+      $onBlack = ($luminance + 0.05) / 0.05;
+      $branding['accent'] = [
+        "colour" => "#" . $hex,
+        "contrast" => $onBlack >= $onWhite ? "#000000" : "#ffffff",
+        "linkOnLight" => $onWhite >= 3,
+        "linkOnDark" => $onBlack >= 3,
+      ];
+    }
+    $logo = trim((string) ($config['BRANDING_LOGO'] ?? ''));
+    if (preg_match('#^data:image/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/]+=*$#', $logo) or preg_match('#^/(?!/)[^\s"\'<>\\\\]*$#', $logo) or (filter_var($logo, FILTER_VALIDATE_URL) and preg_match('#^https://[^\s"\'<>\\\\]+$#i', $logo))) {
+      $branding['logo'] = $logo;
+    }
+    return $branding;
+  }
+  /** Resource management (fork): the kinds of resource type and the presets a business starts with */
+  const RESOURCE_KINDS = ["crew" => "Crew (a person)", "vehicle" => "Vehicle", "appointment" => "Appointment", "delivery" => "Delivery / pick-up", "other" => "Other"];
+  const RESOURCE_TYPE_DEFAULTS = [
+    ["Crew", "crew", "fas fa-user", "#3498db", 480],
+    ["Vehicle", "vehicle", "fas fa-truck", "#e67e22", 240],
+    ["Appointment", "appointment", "far fa-calendar-check", "#9b59b6", 60],
+    ["Material delivery", "delivery", "fas fa-dolly", "#16a085", 60],
+    ["Pick-up", "delivery", "fas fa-truck-loading", "#2c3e50", 60],
+  ];
+  /**
+   * A business's crew roles in their order (fork), each with its day rate (minor units). $withDeleted adds the
+   * deleted ones, for showing what an older booking was made in.
+   */
+  function crewRoles($instanceId, $withDeleted = false)
+  {
+    global $DBLIB;
+    $DBLIB->where("instances_id", $instanceId);
+    if (!$withDeleted) $DBLIB->where("crewRoles_deleted", 0);
+    $DBLIB->orderBy("crewRoles_rank", "ASC");
+    $DBLIB->orderBy("crewRoles_id", "ASC");
+    return $DBLIB->get("crewRoles", null, ["crewRoles_id", "crewRoles_name", "crewRoles_dayRate", "crewRoles_rank", "crewRoles_deleted"]);
+  }
+  /**
+   * A business's resource types in their order (fork). A business that never had any (one created after the
+   * migration) gets the defaults first; one that deleted them all keeps none.
+   */
+  function resourceTypes($instanceId)
+  {
+    global $DBLIB;
+    $DBLIB->where("instances_id", $instanceId);
+    if ((int) $DBLIB->getValue("resourceTypes", "COUNT(*)") === 0) {
+      foreach (self::RESOURCE_TYPE_DEFAULTS as $rank => [$name, $kind, $icon, $colour, $minutes]) {
+        $DBLIB->insert("resourceTypes", ["instances_id" => $instanceId, "resourceTypes_name" => $name, "resourceTypes_kind" => $kind, "resourceTypes_icon" => $icon, "resourceTypes_colour" => $colour, "resourceTypes_defaultMinutes" => $minutes, "resourceTypes_rank" => $rank]);
+      }
+    }
+    $DBLIB->where("instances_id", $instanceId);
+    $DBLIB->where("resourceTypes_deleted", 0);
+    $DBLIB->orderBy("resourceTypes_rank", "ASC");
+    $DBLIB->orderBy("resourceTypes_id", "ASC");
+    return $DBLIB->get("resourceTypes");
+  }
+  /**
+   * Splits a list of people (fork) into user ids and external crew ids. A person is a user id ("12" or "u12") or an
+   * external crew member ("e5"). @return [[user ids], [external ids]], each without duplicates
+   */
+  static function splitPeople($people)
+  {
+    $users = [];
+    $externals = [];
+    foreach ((is_array($people) ? $people : [$people]) as $person) {
+      $person = strtolower(trim((string) $person));
+      if (preg_match('/^u?(\d{1,10})$/', $person, $m) and (int) $m[1] > 0) $users[(int) $m[1]] = true;
+      elseif (preg_match('/^e(\d{1,10})$/', $person, $m) and (int) $m[1] > 0) $externals[(int) $m[1]] = true;
+    }
+    return [array_keys($users), array_keys($externals)];
+  }
+  /**
+   * Other bookings of the same people or vehicle that overlap [start, end) in this business (fork): resources on
+   * any project that aren't cancelled or deleted. Overlap, not touching: one ending at 12:00 and one starting at
+   * 12:00 don't clash. $people is one person or a list (a crew booking's people: user ids, "u12" or "e5").
+   *
+   * @return array [["projectsResources_id", "projects_id", "projects_name", "projects_number", "start", "end", "with" => "person"|"vehicle", "who"], ...]
+   */
+  function resourceConflicts($instanceId, $people, $vehicleId, $start, $end, $excludeId = null)
+  {
+    global $DBLIB;
+    $conflicts = [];
+    [$userIds, $externalIds] = self::splitPeople($people);
+    $base = function () use ($DBLIB, $instanceId, $start, $end, $excludeId) {
+      $DBLIB->where("projectsResources.instances_id", $instanceId);
+      $DBLIB->where("projectsResources.projectsResources_deleted", 0);
+      $DBLIB->where("projectsResources.projectsResources_status", "cancelled", "!=");
+      $DBLIB->where("projectsResources.projectsResources_start", $end, "<");
+      $DBLIB->where("projectsResources.projectsResources_end", $start, ">");
+      $DBLIB->where("projects.projects_deleted", 0);
+      if ($excludeId) $DBLIB->where("projectsResources.projectsResources_id", $excludeId, "!=");
+      $DBLIB->join("projects", "projectsResources.projects_id=projects.projects_id", "LEFT");
+      $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
+    };
+    $fields = ["projectsResources.projectsResources_id", "projects.projects_id", "projects.projects_name", "projects.projects_number", "projectsResources.projectsResources_start AS start", "projectsResources.projectsResources_end AS end"];
+    if ($userIds) {
+      $base();
+      $DBLIB->join("projectsResourcesPeople", "projectsResourcesPeople.projectsResources_id=projectsResources.projectsResources_id", "INNER");
+      $DBLIB->join("users", "projectsResourcesPeople.users_userid=users.users_userid", "LEFT");
+      $DBLIB->where("projectsResourcesPeople.users_userid", $userIds, "IN");
+      foreach ($DBLIB->get("projectsResources", 20, array_merge($fields, ["users.users_userid", "users.users_name1", "users.users_name2"])) as $row) {
+        $row['with'] = "person";
+        $row['who'] = trim($row['users_name1'] . " " . $row['users_name2']);
+        $conflicts[] = $row;
+      }
+    }
+    if ($externalIds) {
+      $base();
+      $DBLIB->join("projectsResourcesPeople", "projectsResourcesPeople.projectsResources_id=projectsResources.projectsResources_id", "INNER");
+      $DBLIB->join("crewExternal", "projectsResourcesPeople.crewExternal_id=crewExternal.crewExternal_id", "LEFT");
+      $DBLIB->where("projectsResourcesPeople.crewExternal_id", $externalIds, "IN");
+      foreach ($DBLIB->get("projectsResources", 20, array_merge($fields, ["crewExternal.crewExternal_id", "crewExternal.crewExternal_name1", "crewExternal.crewExternal_name2"])) as $row) {
+        $row['with'] = "person";
+        $row['who'] = trim($row['crewExternal_name1'] . " " . $row['crewExternal_name2']);
+        $conflicts[] = $row;
+      }
+    }
+    if ($vehicleId) {
+      $base();
+      $DBLIB->where("projectsResources.vehicles_id", $vehicleId);
+      foreach ($DBLIB->get("projectsResources", 20, $fields) as $row) {
+        $row['with'] = "vehicle";
+        $row['who'] = null;
+        $conflicts[] = $row;
+      }
+    }
+    return $conflicts;
+  }
+  /**
+   * The people assigned to resources (fork): resource id => [person, ...] in the order they were assigned. A person
+   * is a user or an external crew member: "key" ("u12" / "e5"), "users_userid" or "crewExternal_id" (the other one
+   * null), "users_name1" and "users_name2" (the name, either way), "company" and "external".
+   */
+  function resourcePeople($resourceIds)
+  {
+    global $DBLIB;
+    $people = [];
+    $resourceIds = array_values(array_filter(array_map('intval', $resourceIds)));
+    if (!$resourceIds) return $people;
+    foreach (array_chunk($resourceIds, 500) as $chunk) {
+      $DBLIB->where("projectsResourcesPeople.projectsResources_id", $chunk, "IN");
+      $DBLIB->join("users", "projectsResourcesPeople.users_userid=users.users_userid", "LEFT");
+      $DBLIB->join("crewExternal", "projectsResourcesPeople.crewExternal_id=crewExternal.crewExternal_id", "LEFT");
+      $DBLIB->orderBy("projectsResourcesPeople.projectsResourcesPeople_id", "ASC");
+      foreach ($DBLIB->get("projectsResourcesPeople", null, ["projectsResourcesPeople.projectsResources_id", "projectsResourcesPeople.users_userid", "projectsResourcesPeople.crewExternal_id", "users.users_name1", "users.users_name2", "users.users_company", "crewExternal.crewExternal_name1", "crewExternal.crewExternal_name2", "crewExternal.crewExternal_company"]) as $row) {
+        $external = $row['users_userid'] === null;
+        $people[$row['projectsResources_id']][] = [
+          "key" => $external ? "e" . $row['crewExternal_id'] : "u" . $row['users_userid'],
+          "users_userid" => $external ? null : (int) $row['users_userid'],
+          "crewExternal_id" => $external ? (int) $row['crewExternal_id'] : null,
+          "users_name1" => $external ? $row['crewExternal_name1'] : $row['users_name1'],
+          "users_name2" => $external ? $row['crewExternal_name2'] : $row['users_name2'],
+          "company" => $external ? $row['crewExternal_company'] : $row['users_company'],
+          "external" => $external,
+        ];
+      }
+    }
+    return $people;
+  }
+  /**
+   * The people crew can be chosen from (fork): the business's current users, then its external crew, each with
+   * "key", "name", "company" and "external", by name.
+   */
+  function crewCandidates($instanceId)
+  {
+    global $DBLIB;
+    $DBLIB->where("users.users_deleted", 0);
+    $DBLIB->join("userInstances", "users.users_userid=userInstances.users_userid", "LEFT");
+    $DBLIB->join("instancePositions", "userInstances.instancePositions_id=instancePositions.instancePositions_id", "LEFT");
+    $DBLIB->where("instancePositions.instances_id", $instanceId);
+    $DBLIB->where("instancePositions.instancePositions_deleted", 0);
+    $DBLIB->where("userInstances.userInstances_deleted", 0);
+    $DBLIB->where("(userInstances.userInstances_archived IS NULL OR userInstances.userInstances_archived >= ?)", [date('Y-m-d H:i:s')]);
+    $DBLIB->groupBy("users.users_userid");
+    $DBLIB->orderBy("users.users_name1", "ASC");
+    $DBLIB->orderBy("users.users_name2", "ASC");
+    $candidates = [];
+    foreach ($DBLIB->get("users", null, ["users.users_userid", "users.users_name1", "users.users_name2", "users.users_company"]) as $user) {
+      $candidates[] = ["key" => "u" . $user['users_userid'], "name" => trim($user['users_name1'] . " " . $user['users_name2']), "company" => $user['users_company'], "external" => false];
+    }
+    $DBLIB->where("instances_id", $instanceId);
+    $DBLIB->where("crewExternal_deleted", 0);
+    $DBLIB->orderBy("crewExternal_name1", "ASC");
+    $DBLIB->orderBy("crewExternal_name2", "ASC");
+    foreach ($DBLIB->get("crewExternal", null, ["crewExternal_id", "crewExternal_name1", "crewExternal_name2", "crewExternal_company"]) as $person) {
+      $candidates[] = ["key" => "e" . $person['crewExternal_id'], "name" => trim($person['crewExternal_name1'] . " " . $person['crewExternal_name2']), "company" => $person['crewExternal_company'], "external" => true];
+    }
+    return $candidates;
+  }
+  /**
    * Add a project order (a key from projectsSortKey()) to the next $DBLIB query.
    */
   function applyProjectsSort($sortKey)
@@ -634,6 +892,89 @@ class bCMS
    * The project documents that can be printed from a project (the type= of project/projectInvoice.php).
    */
   const PROJECT_DOCUMENT_TYPES = ["invoice" => "Invoice", "quote" => "Quote", "deliveryNote" => "Delivery Note"];
+  /**
+   * The editable texts of project documents (fork): field => [group, label, default (a string, or one per
+   * document type), multi-line?, max length]. Texts may use the placeholders in PROJECT_DOCUMENT_PLACEHOLDERS.
+   */
+  const PROJECT_DOCUMENT_TEXTS = [
+    "title" => ["Headings and text", "Document title", ["invoice" => "Invoice", "quote" => "Quotation", "deliveryNote" => "Delivery Note"], false, 60],
+    "intro" => ["Headings and text", "Text before the details", "", true, 2000],
+    "closing" => ["Headings and text", "Text at the end", "", true, 2000],
+    "pageFooter" => ["Headings and text", "Page footer (from page 2)", "Generated by AdamRMS", false, 200],
+    "notes" => ["Headings and text", "Notes heading", "Notes", false, 60],
+    "deliveryNotes" => ["Headings and text", "Delivery notes heading", "Delivery Notes", false, 60],
+    "equipment" => ["Headings and text", "Equipment heading", "Equipment", false, 60],
+    "additionalHires" => ["Headings and text", "Additional hires heading", "Additional Hire Items", false, 60],
+    "sales" => ["Headings and text", "Sales heading", "Sales", false, 60],
+    "staff" => ["Headings and text", "Staff heading", "Staff", false, 60],
+    "transport" => ["Headings and text", "Transport heading", "Transport", false, 60],
+    "subJobs" => ["Headings and text", "Jobs heading (sub-jobs)", "Jobs", false, 60],
+    "total" => ["Headings and text", "Total of a list", "Total:", false, 60],
+    "reference" => ["Details", "Reference", "Our Reference:", false, 60],
+    "deliver" => ["Details", "Delivery", "Deliver:", false, 60],
+    "start" => ["Details", "Start", "Start:", false, 60],
+    "finish" => ["Details", "Finish", "Finish:", false, 60],
+    "collect" => ["Details", "Collection", "Collect:", false, 60],
+    "hireLength" => ["Details", "Hire length", "Hire Length:", false, 60],
+    "mass" => ["Details", "Mass", "Mass Estimate:", false, 60],
+    "value" => ["Details", "Value", "Value Estimate:", false, 60],
+    "venue" => ["Details", "Venue", "Venue", false, 60],
+    "equipmentSubTotal" => ["Totals", "Equipment subtotal", "Equipment SubTotal", false, 60],
+    "discounts" => ["Totals", "Discounts", "Discounts", false, 60],
+    "adjustments" => ["Totals", "No discounts", "Adjustments", false, 60],
+    "equipmentTotal" => ["Totals", "Equipment total", "Equipment Total", false, 60],
+    "salesTotal" => ["Totals", "Sales", "Sales", false, 60],
+    "staffing" => ["Totals", "Staffing", "Staffing", false, 60],
+    "subHires" => ["Totals", "Sub hires", "Sub Hires", false, 60],
+    "transportTotal" => ["Totals", "Transport", "Transport", false, 60],
+    "subJobsTotal" => ["Totals", "Jobs (sub-jobs)", "Jobs", false, 60],
+    "subTotal" => ["Totals", "Subtotal", "SubTotal", false, 60],
+    "paymentsReceived" => ["Totals", "Payments received", "Payments Received to Date", false, 60],
+    "grandTotal" => ["Totals", "Grand total", ["invoice" => "Grand Total Outstanding", "quote" => "Grand Total", "deliveryNote" => "Grand Total Outstanding"], false, 60],
+  ];
+  const PROJECT_DOCUMENT_PLACEHOLDERS = ["{job_number}" => "Job number", "{project}" => "Project name", "{client}" => "Client", "{business}" => "Business name", "{date}" => "Today's date", "{document}" => "Document title", "{page}" => "Page (page footer only)", "{pages}" => "Number of pages (page footer only)"];
+  /**
+   * A business's document texts for each document type: its own where it set one, else the default (fork).
+   * With $onlyStored, just the ones it set. Stored texts are rebuilt from the known fields, so nothing else
+   * comes through.
+   */
+  function projectDocumentTexts($instance, $onlyStored = false)
+  {
+    $stored = json_decode($instance['instances_documentTexts'] ?? '', true);
+    if (!is_array($stored)) $stored = [];
+    $texts = [];
+    foreach (array_keys(self::PROJECT_DOCUMENT_TYPES) as $type) {
+      $texts[$type] = [];
+      foreach (self::PROJECT_DOCUMENT_TEXTS as $field => [$group, $label, $default, $multiLine, $maxLength]) {
+        $value = $stored[$type][$field] ?? null;
+        $default = is_array($default) ? $default[$type] : $default;
+        // Empty means the default; a single "-" means nothing at all (not for the title)
+        if (is_string($value)) {
+          $value = self::cleanDocumentText($value, $multiLine, $maxLength);
+          if ($value === '' or $value === $default or ($value === '-' and $field === 'title')) $value = null;
+        } else $value = null;
+        if ($onlyStored) {
+          if ($value !== null) $texts[$type][$field] = $value;
+        } else $texts[$type][$field] = $value === '-' ? '' : ($value ?? $default);
+      }
+    }
+    return $texts;
+  }
+  /** One document text tidied (fork): no control characters (but line breaks where allowed), trimmed, cut to length */
+  static function cleanDocumentText($value, $multiLine, $maxLength)
+  {
+    $value = str_replace(["\r\n", "\r"], "\n", (string) $value);
+    $value = preg_replace($multiLine ? '/[\x00-\x09\x0B-\x1F\x7F]/u' : '/[\x00-\x1F\x7F]/u', '', $value) ?? '';
+    return mb_substr(trim($value), 0, $maxLength);
+  }
+  /** A document text with its placeholders filled in (fork); {page} and {pages} are left for the PDF to fill */
+  static function fillDocumentText($text, $values)
+  {
+    $replace = [];
+    foreach (["job_number", "project", "client", "business", "date", "document"] as $key) $replace["{" . $key . "}"] = (string) ($values[$key] ?? '');
+    return strtr((string) $text, $replace);
+  }
+
   /**
    * The "include" options of the project document dialog (the checkbox names projectInvoice.php reads),
    * with the defaults used before a business set its own. An option missing from a type's defaults
@@ -666,6 +1007,8 @@ class bCMS
       "subHires" => ["label" => "Additional Hires", "defaults" => $all(true)],
       "sales" => ["label" => "Sales", "defaults" => $all(true)],
       "staff" => ["label" => "Staff", "defaults" => $all(true)],
+      "transport" => ["label" => "Transport", "defaults" => ["invoice" => true, "quote" => true, "deliveryNote" => false]], // fork
+      "subJobs" => ["label" => "Jobs (sub-jobs)", "defaults" => ["invoice" => true, "quote" => true, "deliveryNote" => false]], // fork
       "paymentTerms" => ["label" => "Invoice/Quotation Footer", "defaults" => $all(true)],
     ];
   }
@@ -693,13 +1036,16 @@ class bCMS
   }
   /**
    * The project orders a business can choose for the sidebar, which is also the Projects page's starting order.
-   * The first entry is the default, and matches the sidebar order used before the setting existed.
+   * The first entry is the default (fork: the job number; businesses that chose another order keep it).
    *
    * @return array key => ["label" => string, "orderBy" => [[column, direction], ...]]
    */
   function projectsSorts()
   {
+    // Job number (fork): the custom number where there is one, otherwise the ID; by length first, so 99 comes before 100
+    $jobNumber = "COALESCE(projects.projects_number, CAST(projects.projects_id AS CHAR))";
     return [
+      "jobNumber" => ["label" => "Job number", "orderBy" => [["LENGTH(" . $jobNumber . ")", "ASC"], [$jobNumber, "ASC"], ["projects.projects_id", "ASC"]]],
       "deliverStart" => ["label" => "Delivery start date", "orderBy" => [["projects.projects_dates_deliver_start", "ASC"], ["projects.projects_name", "ASC"], ["projects.projects_created", "ASC"]]],
       "useStart" => ["label" => "Event start date", "orderBy" => [["projects.projects_dates_use_start", "ASC"], ["projects.projects_name", "ASC"], ["projects.projects_created", "ASC"]]],
       "name" => ["label" => "Project name", "orderBy" => [["projects.projects_name", "ASC"], ["projects.projects_created", "ASC"]]],

@@ -157,6 +157,8 @@ foreach ($assetStatuses as $item) {
 
 
 
+$bCMS->resourceTypes($instance); // The default resource types (fork)
+
 finish(true, null, ["instanceid" => $instance]);
 
 /** @OA\Post(

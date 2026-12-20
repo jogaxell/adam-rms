@@ -1,0 +1,199 @@
+{% extends "assets/template.twig" %}
+
+{% block content %}
+    {% set canEdit = "BUSINESS:VEHICLES:EDIT"|instancePermissions %}
+    <div class="row">
+        <div class="col-lg-12">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">{{ search ? 'Vehicles matching ' : 'Vehicles' }}{% if search %}<b>{{ search }}</b>{% endif %}</h3>
+                    <div class="card-tools listTools">
+                        <div class="dropdown">
+                            <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View{% if showArchived %} <span class="badge badge-warning">1</span>{% endif %}</button>
+                            <div class="dropdown-menu dropdown-menu-right">
+                                <a class="dropdown-item{{ not showArchived ? ' active' }}" href="?{{ toggleGet('archive', false) }}">Active vehicles</a>
+                                <a class="dropdown-item{{ showArchived ? ' active' }}" href="?{{ toggleGet('archive', true) }}">Archived vehicles</a>
+                            </div>
+                        </div>
+                        <form class="input-group input-group-sm listSearch" method="GET">
+                            <input type="text" name="q" class="form-control" placeholder="Search vehicles" aria-label="Search vehicles" value="{{ search }}" />
+                            <div class="input-group-append">
+                                <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
+                            </div>
+                        </form>
+                        {% if canEdit %}
+                            <button type="button" class="btn btn-primary btn-sm text-nowrap" id="newVehicleButton"><i class="fas fa-plus mr-1"></i>New vehicle</button>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="card-body table-responsive p-0">
+                    {% if vehicles|length > 0 %}
+                        <table class="table table-striped table-hover" id="vehiclesTable">
+                            <thead>
+                                <tr>
+                                    <th>Vehicle</th>
+                                    <th>Licence plate</th>
+                                    <th>Make &amp; model</th>
+                                    <th class="text-right">Payload</th>
+                                    <th class="text-right">Price per km</th>
+                                    <th class="text-right">Charged</th>
+                                    {% if canEdit %}<th></th>{% endif %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                            {% for vehicle in vehicles %}
+                                <tr data-vehicleid="{{ vehicle.vehicles_id }}">
+                                    <td>
+                                        <b>{{ vehicle.vehicles_name }}</b>
+                                        {% if vehicle.crewRoles_name %}<br/><small class="text-muted vehicleDriverRole"><i class="fas fa-id-card mr-1"></i>Driver: {{ vehicle.crewRoles_name }}</small>{% endif %}
+                                        {% if vehicle.vehicles_notes %}<br/><small class="text-muted">{{ vehicle.vehicles_notes|nl2br }}</small>{% endif %}
+                                    </td>
+                                    <td class="text-nowrap">{% if vehicle.vehicles_licensePlate %}<span class="vehiclePlate">{{ vehicle.vehicles_licensePlate }}</span>{% endif %}</td>
+                                    <td>{{ [vehicle.vehicles_brand, vehicle.vehicles_model]|filter(v => v)|join(' ') }}</td>
+                                    <td class="text-right text-nowrap">{{ vehicle.vehicles_payloadKg is not null ? (vehicle.vehicles_payloadKg + 0)|number_format(vehicle.vehicles_payloadKg + 0 == (vehicle.vehicles_payloadKg + 0)|round ? 0 : 1, '.', ',') ~ ' kg' : '' }}</td>
+                                    <td class="text-right text-nowrap">{{ vehicle.vehicles_pricePerKm|money }}</td>
+                                    <td class="text-right text-nowrap">
+                                        {% if vehicle.usage.jobs > 0 %}
+                                            {{ (vehicle.usage.km + 0)|number_format(1, '.', ',') }} km
+                                            <br/><small class="text-muted">{{ vehicle.usage.jobs }} line{{ vehicle.usage.jobs != 1 ? 's' }}, last {{ vehicle.usage.lastUsed|date("j M Y") }}</small>
+                                        {% else %}<span class="text-muted">–</span>{% endif %}
+                                    </td>
+                                    {% if canEdit %}
+                                        <td class="text-nowrap">
+                                            <div class="btn-group row-actions">
+                                                <button type="button" class="btn btn-outline-secondary btn-sm editVehicleButton" title="Edit"
+                                                    data-vehicle="{{ {"vehicles_id": vehicle.vehicles_id, "vehicles_name": vehicle.vehicles_name, "vehicles_licensePlate": vehicle.vehicles_licensePlate, "vehicles_brand": vehicle.vehicles_brand, "vehicles_model": vehicle.vehicles_model, "vehicles_payloadKg": vehicle.vehicles_payloadKg is not null ? (vehicle.vehicles_payloadKg + 0) : '', "vehicles_pricePerKm": vehicle.vehicles_pricePerKm|moneyDecimal, "vehicles_notes": vehicle.vehicles_notes, "crewRoles_id": vehicle.crewRoles_id, "crewRoles_name": vehicle.crewRoles_name}|json_encode|e('html_attr') }}"><i class="fas fa-edit"></i></button>
+                                                {% if showArchived %}
+                                                    <button type="button" class="btn btn-outline-success btn-sm archiveVehicleButton" data-archived="0" title="Restore from archive"><i class="fas fa-box-open"></i></button>
+                                                    <button type="button" class="btn btn-outline-danger btn-sm deleteVehicleButton" title="Delete"><i class="fas fa-trash"></i></button>
+                                                {% else %}
+                                                    <button type="button" class="btn btn-outline-warning btn-sm archiveVehicleButton" data-archived="1" title="Archive"><i class="fas fa-archive"></i></button>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                    {% endif %}
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    {% else %}
+                        <div class="text-center text-muted p-5">
+                            <i class="fas fa-truck fa-2x mb-3 d-block"></i>
+                            {% if search %}No vehicles match <b>{{ search }}</b>.{% elseif showArchived %}No archived vehicles.{% else %}No vehicles yet.{% if canEdit %} Add your vans and trucks with their price per km, then charge transport on a project's Finance tab.{% endif %}{% endif %}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <style>
+        .vehiclePlate { display: inline-block; padding: .1rem .45rem; border: 1px solid var(--hb-border-strong); border-radius: .3rem; font-family: "DIN Alternate", "Arial Narrow", sans-serif; font-weight: 600; letter-spacing: .04em; background: var(--hb-surface-2); }
+    </style>
+    {% if canEdit %}
+        <div class="modal fade" id="vehicleModal" tabindex="-1" aria-labelledby="vehicleModalTitle">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h4 class="modal-title" id="vehicleModalTitle">New vehicle</h4>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                    </div>
+                    <form id="vehicleForm" autocomplete="off">
+                        <div class="modal-body">
+                            <input type="hidden" name="vehicles_id">
+                            <div class="form-group">
+                                <label for="vehicleName">Name *</label>
+                                <input type="text" class="form-control" id="vehicleName" name="vehicles_name" maxlength="200" required placeholder="Sprinter 1">
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group col-sm-5">
+                                    <label for="vehiclePlate">Licence plate</label>
+                                    <input type="text" class="form-control" id="vehiclePlate" name="vehicles_licensePlate" maxlength="20" placeholder="H-HB 2026" style="text-transform: uppercase;">
+                                </div>
+                                <div class="form-group col-sm-7">
+                                    <label for="vehiclePayload">Carrying capacity</label>
+                                    <div class="input-group">
+                                        <input type="text" inputmode="decimal" class="form-control" id="vehiclePayload" name="vehicles_payloadKg" placeholder="1200">
+                                        <div class="input-group-append"><span class="input-group-text">kg</span></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group col-sm-6">
+                                    <label for="vehicleBrand">Make</label>
+                                    <input type="text" class="form-control" id="vehicleBrand" name="vehicles_brand" maxlength="100" placeholder="Mercedes-Benz">
+                                </div>
+                                <div class="form-group col-sm-6">
+                                    <label for="vehicleModel">Model</label>
+                                    <input type="text" class="form-control" id="vehicleModel" name="vehicles_model" maxlength="100" placeholder="Sprinter 316">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="vehiclePrice">Price per km</label>
+                                <div class="input-group">
+                                    <div class="input-group-prepend"><span class="input-group-text">{{ moneySymbol() }}</span></div>
+                                    <input type="text" inputmode="decimal" class="form-control" id="vehiclePrice" name="vehicles_pricePerKm" placeholder="0.85">
+                                </div>
+                                <small class="form-text text-muted">Charged per km driven when this vehicle is added as transport on a project.</small>
+                            </div>
+                            {# Driver role (fork): booking the vehicle can book a vacant driver in this crew role at the same times #}
+                            <div class="form-group">
+                                <label for="vehicleDriverRole">Driver role</label>
+                                <select class="form-control" id="vehicleDriverRole" name="crewRoles_id">
+                                    <option value="">No driver booked with it</option>
+                                    {% for role in crewRoles %}<option value="{{ role.crewRoles_id }}">{{ role.crewRoles_name }} ({{ role.crewRoles_dayRate|money }} per day)</option>{% endfor %}
+                                </select>
+                                <small class="form-text text-muted">When this vehicle is booked as a resource, a driver in this crew role can be booked with it, at the same times, to fill on the Crew tab.{% if crewRoles|length == 0 %} {% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/instances/crewRoles.php">Set up crew roles</a> first.{% else %}Crew roles are set up in the business settings.{% endif %}{% endif %}</small>
+                            </div>
+                            <div class="form-group mb-0">
+                                <label for="vehicleNotes">Notes</label>
+                                <textarea class="form-control" id="vehicleNotes" name="vehicles_notes" rows="2"></textarea>
+                            </div>
+                        </div>
+                        <div class="modal-footer justify-content-between">
+                            <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-primary" id="vehicleSave">Save</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <script>
+            $(function () {
+                var $form = $("#vehicleForm");
+                function open(vehicle) {
+                    $form[0].reset();
+                    vehicle = vehicle || {};
+                    $.each(["vehicles_id", "vehicles_name", "vehicles_licensePlate", "vehicles_brand", "vehicles_model", "vehicles_payloadKg", "vehicles_pricePerKm", "vehicles_notes"], function (i, key) {
+                        $form.find('[name="' + key + '"]').val(vehicle[key] === null || vehicle[key] === undefined ? "" : vehicle[key]);
+                    });
+                    // A deleted role stays on the vehicle until it's changed
+                    $("#vehicleDriverRole option.deletedRole").remove();
+                    if (vehicle.crewRoles_id && !$('#vehicleDriverRole option[value="' + vehicle.crewRoles_id + '"]').length) $("#vehicleDriverRole").append($("<option>").addClass("deletedRole").val(vehicle.crewRoles_id).text((vehicle.crewRoles_name || "Role") + " (deleted)"));
+                    $("#vehicleDriverRole").val(vehicle.crewRoles_id || "");
+                    $("#vehicleModalTitle").text(vehicle.vehicles_id ? "Edit vehicle" : "New vehicle");
+                    $("#vehicleModal").modal("show");
+                }
+                $("#vehicleModal").on("shown.bs.modal", function () { $("#vehicleName").trigger("focus"); });
+                $("#newVehicleButton").on("click", function () { open(); });
+                $(".editVehicleButton").on("click", function () { open(JSON.parse($(this).attr("data-vehicle"))); });
+                $form.on("submit", function (event) {
+                    event.preventDefault();
+                    var data = {};
+                    $.each($form.serializeArray(), function (i, field) { data[field.name] = field.value; });
+                    ajaxcall("vehicles/save.php", data, function () { location.reload(); }, false);
+                });
+                $(".archiveVehicleButton").on("click", function () {
+                    ajaxcall("vehicles/archive.php", {"vehicles_id": $(this).closest("tr").data("vehicleid"), "archived": $(this).data("archived")}, function () { location.reload(); });
+                });
+                $(".deleteVehicleButton").on("click", function () {
+                    var id = $(this).closest("tr").data("vehicleid");
+                    bootbox.confirm({
+                        message: "Delete this vehicle? Transport lines on projects keep its name.",
+                        buttons: {confirm: {label: "Delete", className: "btn-danger"}, cancel: {label: "Cancel"}},
+                        callback: function (yes) { if (yes) ajaxcall("vehicles/archive.php", {"vehicles_id": id, "delete": 1}, function () { location.reload(); }); }
+                    });
+                });
+            });
+        </script>
+    {% endif %}
+{% endblock %}

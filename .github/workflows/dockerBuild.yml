@@ -23,6 +23,15 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@v4
+      - name: Release tag matches VERSION
+        # H&B Branch: the image shows VERSION's number, so a release must be tagged with it (v2.0.0 for 2.0.0)
+        run: |
+          if [ "${TAG#v}" != "$(tr -d '[:space:]' < VERSION)" ]; then
+            echo "::error::Release tag $TAG does not match VERSION ($(cat VERSION)) - raise VERSION or tag the release v$(tr -d '[:space:]' < VERSION)"; exit 1
+          fi
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
       - name: Create Version Folder if not exists
         run: |
           test -d src/version || mkdir src/version

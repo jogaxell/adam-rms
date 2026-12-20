@@ -1,0 +1,231 @@
+/*
+ * H&B Branch theme (fork): one set of colours for every page, menu and plugin.
+ *
+ * Dark mode is true black: the page is #000, so OLED and mini-LED screens switch those pixels off, and
+ * cards, menus and fields sit a few steps above it. The sidebar is black in both modes. Pages should use
+ * these variables instead of their own greys; --hb-accent is the interface accent colour (see the
+ * server's branding settings), --hb-accent-contrast the text colour that reads on it.
+ *
+ * The block marked "generated" maps every dark grey surface and border in adminlte.css onto the
+ * variables; the rules after it cover what AdminLTE doesn't (header, sidebar, plugins, page details).
+ */
+:root {
+    --hb-accent: #f998b1; /* AdamRMS default (the sidebar pink); the server's branding settings can change it */
+    --hb-accent-contrast: #fff;
+    --hb-bg: #f4f6f9;
+    --hb-surface-1: #fff;
+    --hb-surface-2: #f8f9fa;
+    --hb-surface-3: #e9ecef;
+    --hb-border: rgba(0, 0, 0, .08);
+    --hb-border-strong: #ced4da;
+    --hb-text: #212529;
+    --hb-text-muted: #6c757d;
+    --hb-sidebar: #0b0b0c;
+    --hb-sidebar-text: #c2c7d0;
+    --hb-sidebar-hover: rgba(255, 255, 255, .07);
+    --hb-sidebar-border: rgba(255, 255, 255, .08);
+    --hb-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 2px 8px rgba(0, 0, 0, .05);
+    --hb-overlay-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .25);
+}
+.dark-mode {
+    --hb-bg: #000;
+    --hb-surface-1: #0d0d0f;
+    --hb-surface-2: #151518;
+    --hb-surface-3: #1e1e22;
+    --hb-border: #1f1f23;
+    --hb-border-strong: #2f2f35;
+    --hb-text: #e9ecef;
+    --hb-text-muted: #9aa0a6;
+    --hb-sidebar: #000;
+    --hb-sidebar-text: #c2c7d0;
+    --hb-shadow: 0 0 0 1px #1a1a1e;
+    --hb-overlay-shadow: 0 0 0 1px #2a2a30, 0 .75rem 2rem rgba(0, 0, 0, .8);
+    color-scheme: dark;
+}
+
+/* ---- generated from adminlte.css: dark greys -> variables ---- */
+.dark-mode { background-color: var(--hb-bg); }
+.dark-mode .main-footer { background-color: var(--hb-surface-1); border-color: var(--hb-border); }
+.dark-mode .content-wrapper { background-color: var(--hb-bg); }
+.dark-mode .dropdown-menu { background-color: var(--hb-surface-1); }
+.dark-mode .dropdown-item:focus, .dark-mode .dropdown-item:hover { background-color: var(--hb-surface-3); }
+.dark-mode .dropdown-divider { border-color: var(--hb-border-strong); }
+.dark-mode .navbar-nav > .user-menu > .dropdown-menu > .user-footer { background-color: var(--hb-surface-2); }
+.dark-mode .navbar-nav > .user-menu > .dropdown-menu > .user-body { border-color: var(--hb-border-strong); }
+.dark-mode .nav-tabs { border-color: var(--hb-border); }
+.dark-mode .nav-tabs .nav-link:focus, .dark-mode .nav-tabs .nav-link:hover { border-color: var(--hb-border); }
+.dark-mode .nav-tabs .nav-item.show .nav-link, .dark-mode .nav-tabs .nav-link.active { background-color: var(--hb-surface-1); }
+.dark-mode .nav-tabs.flex-column .nav-item.show .nav-link:focus, .dark-mode .nav-tabs.flex-column .nav-item.show .nav-link:hover, .dark-mode .nav-tabs.flex-column .nav-link:focus, .dark-mode .nav-tabs.flex-column .nav-link:hover { background-color: var(--hb-surface-3); }
+.dark-mode .nav-tabs.flex-column.nav-tabs-right { border-color: var(--hb-border); }
+.dark-mode .page-item.disabled a, .dark-mode .page-item.disabled .page-link { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
+.dark-mode .page-item:not(.active) .page-link { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); }
+.dark-mode .page-item:not(.active) .page-link:hover, .dark-mode .page-item:not(.active) .page-link:focus { background-color: var(--hb-surface-3); }
+.dark-mode .form-control:not(.form-control-navbar):not(.form-control-sidebar), .dark-mode .custom-select, .dark-mode .custom-file-label, .dark-mode .custom-file-label::after, .dark-mode .custom-control-label::before, .dark-mode .input-group-text { background-color: var(--hb-surface-1); }
+.dark-mode .form-control:not(.form-control-navbar):not(.form-control-sidebar):not(.is-invalid):not(:focus), .dark-mode .custom-file-label, .dark-mode .custom-file-label::after { border-color: var(--hb-border-strong); }
+.dark-mode select { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); }
+.dark-mode .input-group-text { border-color: var(--hb-border-strong); }
+.dark-mode .custom-range::-moz-range-track { background-color: var(--hb-bg); }
+.dark-mode .custom-range::-ms-track { background-color: var(--hb-bg); }
+.dark-mode .card { background-color: var(--hb-surface-1); }
+.dark-mode .card .card { background-color: var(--hb-surface-3); }
+.dark-mode .card .nav.flex-column > li { border-bottom-color: var(--hb-border-strong); }
+.dark-mode .card.card-outline-tabs .card-header a:hover { border-color: var(--hb-border-strong); }
+.dark-mode .card-comments .card-comment { border-bottom-color: var(--hb-border); }
+.dark-mode .modal-header, .dark-mode .modal-footer { border-color: var(--hb-border-strong); }
+.dark-mode .modal-content { background-color: var(--hb-surface-1); }
+.dark-mode .table-bordered, .dark-mode .table-bordered td, .dark-mode .table-bordered th { border-color: var(--hb-border-strong); }
+.dark-mode .table-hover tbody tr:hover { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
+.dark-mode .table thead th { border-bottom-color: var(--hb-border-strong); }
+.dark-mode .table th, .dark-mode .table td { border-top-color: var(--hb-border-strong); }
+.dark-mode .table.table-head-fixed thead tr:nth-child(1) th { background-color: var(--hb-surface-3); }
+.dark-mode .info-box { background-color: var(--hb-surface-1); }
+.dark-mode .lockscreen-item { background-color: var(--hb-surface-1); }
+.dark-mode .login-card-body, .dark-mode .register-card-body { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); }
+.dark-mode .invoice { background-color: var(--hb-surface-1); }
+.dark-mode .post { border-color: var(--hb-border-strong); }
+.dark-mode .jsgrid-edit-row > .jsgrid-cell, .dark-mode .jsgrid-filter-row > .jsgrid-cell, .dark-mode .jsgrid-grid-body, .dark-mode .jsgrid-grid-header, .dark-mode .jsgrid-header-row > .jsgrid-header-cell, .dark-mode .jsgrid-insert-row > .jsgrid-cell, .dark-mode .jsgrid-row > .jsgrid-cell, .dark-mode .jsgrid-alt-row > .jsgrid-cell { border-color: var(--hb-border-strong); }
+.dark-mode .jsgrid-header-row > .jsgrid-header-cell, .dark-mode .jsgrid-row > .jsgrid-cell { background-color: var(--hb-surface-1); }
+.dark-mode .jsgrid-alt-row > .jsgrid-cell { background-color: var(--hb-surface-2); }
+.dark-mode .jsgrid-selected-row > .jsgrid-cell { background-color: var(--hb-surface-3); }
+.dark-mode .attachment-block { background-color: var(--hb-surface-2); }
+.dark-mode blockquote { background-color: var(--hb-surface-3); }
+.dark-mode .tab-custom-content { border-color: var(--hb-border-strong); }
+.dark-mode .list-group-item { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); }
+/* ---- page frame ---- */
+body.dark-mode, .dark-mode .wrapper, .dark-mode .content-wrapper { background-color: var(--hb-bg); color: var(--hb-text); }
+.dark-mode .main-header,
+.dark-mode .main-header.navbar { background-color: var(--hb-bg); border-bottom: 1px solid var(--hb-border); }
+.dark-mode .main-footer { background-color: var(--hb-bg); border-top-color: var(--hb-border); color: var(--hb-text-muted); }
+.dark-mode .main-header .form-control-navbar,
+.dark-mode .main-header .btn-navbar { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); color: var(--hb-text); }
+
+/* Sidebar: black in light and dark mode, the active item in the accent colour */
+.main-sidebar[class*="sidebar-dark-"],
+.main-sidebar[class*="sidebar-dark-"] .brand-link { background-color: var(--hb-sidebar); }
+.main-sidebar .brand-link { border-bottom: 1px solid var(--hb-sidebar-border) !important; color: rgba(255, 255, 255, .85) !important; }
+.main-sidebar .brand-link.navbar-white { background-color: var(--hb-sidebar); }
+[class*="sidebar-dark-"] .sidebar a { color: var(--hb-sidebar-text); }
+[class*="sidebar-dark-"] .nav-sidebar > .nav-item > .nav-link:hover,
+[class*="sidebar-dark-"] .nav-treeview > .nav-item > .nav-link:hover { background-color: var(--hb-sidebar-hover); color: #fff; }
+[class*="sidebar-dark-"] .nav-sidebar > .nav-item > .nav-link.active,
+[class*="sidebar-dark-"] .nav-treeview > .nav-item > .nav-link.active,
+[class*="sidebar-dark-"] .nav-treeview > .nav-item > .nav-link.active:hover {
+    background-color: var(--hb-accent) !important;
+    color: var(--hb-accent-contrast) !important;
+    box-shadow: none;
+}
+[class*="sidebar-dark-"] .nav-header { color: rgba(255, 255, 255, .45); }
+[class*="sidebar-dark-"] .user-panel { border-bottom-color: var(--hb-sidebar-border); }
+
+/* ---- surfaces ---- */
+.dark-mode .card { box-shadow: var(--hb-shadow); }
+.dark-mode .card > .card-header { border-bottom-color: var(--hb-border); }
+.dark-mode .card-footer { background-color: var(--hb-surface-2); border-top-color: var(--hb-border); }
+.dark-mode .list-group-item { background-color: var(--hb-surface-1); border-color: var(--hb-border); color: var(--hb-text); }
+.dark-mode .list-group-item-action:hover,
+.dark-mode .list-group-item-action:focus { background-color: var(--hb-surface-3); color: #fff; }
+.dark-mode .list-group-item-action:active { background-color: var(--hb-surface-3); }
+.dark-mode .breadcrumb { background-color: transparent; }
+.dark-mode .jumbotron { background-color: var(--hb-surface-2); }
+.dark-mode .popover { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
+.dark-mode .popover-header { background-color: var(--hb-surface-3); border-bottom-color: var(--hb-border-strong); color: var(--hb-text); }
+.dark-mode .popover-body { color: var(--hb-text); }
+.dark-mode .bs-popover-top > .arrow::after, .dark-mode .bs-popover-auto[x-placement^="top"] > .arrow::after { border-top-color: var(--hb-surface-2); }
+.dark-mode .bs-popover-bottom > .arrow::after, .dark-mode .bs-popover-auto[x-placement^="bottom"] > .arrow::after { border-bottom-color: var(--hb-surface-3); }
+.dark-mode .bs-popover-left > .arrow::after, .dark-mode .bs-popover-auto[x-placement^="left"] > .arrow::after { border-left-color: var(--hb-surface-2); }
+.dark-mode .bs-popover-right > .arrow::after, .dark-mode .bs-popover-auto[x-placement^="right"] > .arrow::after { border-right-color: var(--hb-surface-2); }
+.dark-mode .modal-content { box-shadow: var(--hb-overlay-shadow); }
+.dark-mode .modal-backdrop.show { opacity: .7; }
+.dark-mode .dropdown-menu { border: 1px solid var(--hb-border-strong); box-shadow: var(--hb-overlay-shadow); }
+.dark-mode .dropdown-item { color: var(--hb-text); }
+.dark-mode .dropdown-header { color: var(--hb-text-muted); }
+.dark-mode .close, .dark-mode .close:hover { color: var(--hb-text); text-shadow: none; }
+.dark-mode hr { border-top-color: var(--hb-border); }
+.dark-mode .text-muted { color: var(--hb-text-muted) !important; }
+.dark-mode .border, .dark-mode .border-top, .dark-mode .border-bottom, .dark-mode .border-left, .dark-mode .border-right { border-color: var(--hb-border) !important; }
+
+/* Forms */
+.dark-mode .form-control:not(.form-control-navbar):not(.form-control-sidebar),
+.dark-mode .custom-select,
+.dark-mode .custom-file-label { background-color: var(--hb-surface-2); color: var(--hb-text); }
+.dark-mode .form-control:disabled, .dark-mode .form-control[readonly] { background-color: var(--hb-surface-1); color: var(--hb-text-muted); }
+.dark-mode .form-control::placeholder { color: #6b7078; }
+.dark-mode .input-group-text { background-color: var(--hb-surface-3); color: var(--hb-text-muted); }
+.dark-mode .custom-control-label::before { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
+
+/* Tables */
+.dark-mode .table { color: var(--hb-text); }
+.dark-mode .table-striped tbody tr:nth-of-type(odd) { background-color: rgba(255, 255, 255, .025); }
+.dark-mode .table-striped tbody tr:hover,
+.dark-mode .table-hover tbody tr:hover { background-color: rgba(255, 255, 255, .045); }
+.dark-mode .thead-light th { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); color: var(--hb-text); }
+
+/* Nav tabs and pills */
+.dark-mode .nav-tabs .nav-link.active, .dark-mode .nav-tabs .nav-item.show .nav-link { border-color: var(--hb-border-strong) var(--hb-border-strong) var(--hb-surface-1); color: #fff; }
+.dark-mode .card-outline-tabs .card-header .nav-link.active { border-top-color: var(--hb-accent); }
+
+/* ---- plugins ---- */
+/* Select2 */
+.dark-mode .select2-container--bootstrap4 .select2-selection,
+.dark-mode .select2-container--default .select2-selection,
+.dark-mode .select2-dropdown,
+.dark-mode .select2-search,
+.dark-mode .select2-search input,
+.dark-mode .select2-results { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); color: var(--hb-text); }
+.dark-mode .select2-container .select2-selection__rendered { color: var(--hb-text); }
+.dark-mode .select2-results__option[aria-selected="true"] { background-color: var(--hb-surface-3); }
+.dark-mode .select2-container--bootstrap4 .select2-selection__choice,
+.dark-mode .select2-container--default .select2-selection__choice { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); color: var(--hb-text); }
+/* Date range picker */
+.dark-mode .daterangepicker { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); color: var(--hb-text); }
+.dark-mode .daterangepicker::before { border-bottom-color: var(--hb-border-strong); }
+.dark-mode .daterangepicker::after { border-bottom-color: var(--hb-surface-2); }
+.dark-mode .daterangepicker .calendar-table { background-color: var(--hb-surface-2); border-color: var(--hb-surface-2); }
+.dark-mode .daterangepicker td.off, .dark-mode .daterangepicker td.off.in-range { background-color: var(--hb-surface-2); color: #5c6068; }
+.dark-mode .daterangepicker td.available:hover, .dark-mode .daterangepicker th.available:hover { background-color: var(--hb-surface-3); color: #fff; }
+.dark-mode .daterangepicker td.in-range { background-color: rgba(0, 123, 255, .25); color: var(--hb-text); }
+.dark-mode .daterangepicker .calendar-table .next span, .dark-mode .daterangepicker .calendar-table .prev span { border-color: var(--hb-text); }
+.dark-mode .daterangepicker select { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); color: var(--hb-text); }
+.dark-mode .daterangepicker .drp-buttons, .dark-mode .daterangepicker .ranges li:hover { border-color: var(--hb-border); background-color: var(--hb-surface-3); }
+.dark-mode .daterangepicker.show-ranges.ltr .drp-calendar.left { border-left-color: var(--hb-border); }
+/* SweetAlert2 and Bootbox */
+.dark-mode .swal2-popup { background-color: var(--hb-surface-2); color: var(--hb-text); box-shadow: var(--hb-overlay-shadow); }
+.dark-mode .swal2-title, .dark-mode .swal2-content { color: var(--hb-text); }
+.dark-mode .swal2-input, .dark-mode .swal2-textarea, .dark-mode .swal2-select { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); color: var(--hb-text); }
+/* DataTables */
+.dark-mode .dataTables_wrapper .page-link { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); }
+.dark-mode table.dataTable thead th { border-bottom-color: var(--hb-border-strong); }
+/* FullCalendar */
+.dark-mode .fc-theme-standard td, .dark-mode .fc-theme-standard th, .dark-mode .fc-theme-standard .fc-scrollgrid { border-color: var(--hb-border); }
+.dark-mode .fc .fc-col-header-cell, .dark-mode .fc-week-number, .dark-mode .fc-day-header { background-color: var(--hb-surface-2) !important; }
+.dark-mode .fc .fc-daygrid-day.fc-day-today, .dark-mode .fc-today { background-color: rgba(0, 123, 255, .14) !important; }
+.dark-mode .fc .fc-list-day-cushion, .dark-mode .fc-theme-standard .fc-list-day-cushion { background-color: var(--hb-surface-2); }
+.dark-mode .fc .fc-list-event:hover td { background-color: var(--hb-surface-3); }
+.dark-mode .fc .fc-button-primary { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); }
+/* Summernote */
+.dark-mode .note-editor.note-frame, .dark-mode .note-toolbar { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
+.dark-mode .note-editor .note-editing-area .note-editable { background-color: var(--hb-surface-1); color: var(--hb-text); }
+/* Pace loading bar in the accent colour */
+.pace .pace-progress { background: var(--hb-accent) !important; }
+
+/* ---- small screens ---- */
+@media (max-width: 575.98px) {
+    .content-wrapper > .content { padding: 0 .35rem; }
+    .card-body { padding: .9rem; }
+    .card-header { padding-left: .9rem; padding-right: .9rem; }
+    .table-responsive, .card-body.table-responsive { -webkit-overflow-scrolling: touch; }
+    .modal-dialog { margin: .5rem; }
+    .main-footer { font-size: .8rem; padding: .6rem .8rem; }
+}
+/* Wide tables scroll sideways instead of squashing or overflowing the page */
+.card-body > .table:not(.table-sm), .tab-pane > .table { min-width: 0; }
+@media (max-width: 767.98px) {
+    .card-body > .table, .tab-pane > .table, .card > .table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+
+/* A server branding logo (fork) in the header: any shape, fitted to the brand-image's height */
+.brand-link .brand-image.brandingLogo { width: auto; max-width: 2.6rem; height: 33px; max-height: 33px; object-fit: contain; border-radius: .25rem; }
+
+/* Dropping files anywhere on a page with an uploader (fork) */
+.hbDropOverlay { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .45); pointer-events: none; }
+.hbDropOverlayBox { padding: 2rem 3rem; border: 3px dashed var(--hb-accent, #f998b1); border-radius: 1rem; background: var(--hb-surface-1, #fff); color: var(--hb-text, #212529); text-align: center; font-size: 1.15rem; }

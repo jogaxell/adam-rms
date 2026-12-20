@@ -3,10 +3,11 @@
 	<head>
 		<meta charset="utf-8">
 		<meta http-equiv="X-UA-Compatible" content="IE=edge">
-		<title>{{ (pageConfig.TITLE != null ? pageConfig.TITLE  ~  " | " : "")  }}{{ CONFIG.PROJECT_NAME }}
+		<title>{{ (pageConfig.TITLE != null ? pageConfig.TITLE  ~  " | " : "")  }}{{ BRANDING.title }}
 		</title>
 
-		<meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport">
+		<meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport">
+		<meta name="theme-color" content="{{ USERDATA.users_dark_mode ? '#000000' : '#ffffff' }}">
 
 		<!-- CSS SECTION-->
 		<!--Include fonts-->
@@ -47,7 +48,16 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 };
 		</script>
 		<script src="https://cdnjs.cloudflare.com/ajax/libs/pace/1.0.2/pace.min.js" integrity="sha256-EPrkNjGEmCWyazb3A/Epj+W7Qm2pB9vnfXw+X6LImPM=" crossorigin="anonymous"></script>
-		<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/static-assets/libs/pace/pace.css">
+		<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/libs/pace/pace.css'|withFileVersion }}">
+		<script>
+			// Loading bar (fork): Pace writes the percentage onto its moving bar; copy it to the bar's container, which shows it top right
+			new MutationObserver(function (changes) {
+				changes.forEach(function (change) {
+					var pace = change.target.parentNode;
+					if (pace && pace.classList && pace.classList.contains("pace")) pace.setAttribute("data-progress-text", change.target.getAttribute("data-progress-text") || "");
+				});
+			}).observe(document.documentElement, {attributes: true, attributeFilter: ["data-progress-text"], subtree: true});
+		</script>
 
 
 		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick.min.css" integrity="sha512-yHknP1/AwR+yx26cB1y0cjvQUMvEa2PFzt1c9LlS4pRQ5NOTZFWbhBig+X9G9eYW/8m0/4OXNx8pxJ6z57x0dw==" crossorigin="anonymous" referrerpolicy="no-referrer"/>
@@ -74,6 +84,8 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 
 
 		<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/fork-modern.css'|withFileVersion }}">
+		<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/hb-theme.css'|withFileVersion }}">
+		{% include 'assets/templates/brandingStyle.twig' %}
 		{% block htmlIncludes %}{% endblock %}
 		<!--Fastclick - increases speed of response-->
 		{#<script src="https://cdnjs.cloudflare.com/ajax/libs/fastclick/1.0.6/fastclick.min.js" integrity="sha256-t6SrqvTQmKoGgi5LOl0AUy+lBRtIvEJ+++pLAsfAjWs=" crossorigin="anonymous"></script>#}
@@ -252,13 +264,12 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 				margin-right: 5px;
 			}
 
-			/*
-            Make the pink less hideous in the menu
-        */
-			.sidebar-dark-pink .nav-sidebar>.nav-item>.nav-link.active,
-			.sidebar-light-pink .nav-sidebar > .nav-item > .nav-link.active {
-				background-color: #f998b1;
-			}
+			/* Sidebar accent, FullCalendar and Select2 dark mode: see static-assets/css/hb-theme.css (fork) */
+			/* Job number in front of each project in the sidebar (fork) */
+			.sidebarJobNumber { margin-right: .4em; font-size: .75em; font-variant-numeric: tabular-nums; opacity: .6; }
+			/* One line per project: long names end in an ellipsis (the full name is in the tooltip) */
+			.nav-sidebar .nav-link > p.sidebarProject { display: inline-block; max-width: calc(100% - 2.6rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
+			.sidebar-collapse .main-sidebar:not(:hover) .nav-sidebar .nav-link > p.sidebarProject { max-width: 0; }
 
 			/*
             Make disabled buttons easier to tell apart from ones that can be pressed (Bootstrap's default is .65)
@@ -270,35 +281,6 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 			/* Small, always-disabled buttons are used as status icons (available, assigned, blocked), which have to stay readable */
 			.btn.btn-sm[title]:disabled {
 				opacity: .65;
-			}
-
-			/**
-            Styles for Full Calendar when in dark mode
-         */
-			.dark-mode .fc-week-number,
-			.dark-mode .fc-day-header {
-				background-color: #2C3E50 !important;
-			}
-			.dark-mode .fc-today {
-				background-color: #3f6791 !important;
-			}
-
-			/**
-            Styles for select2 dropdowns when in dark mode
-         */
-			.dark-mode .select2-search,
-			.dark-mode .select2-container--bootstrap4 .select2-selection,
-			.dark-mode .select2-search input,
-			.dark-mode .select2-results {
-				background-color: #343a40;
-			}
-
-			/**
-            Temporary styles for daterange picker dropdowns when in dark mode to keep it usable
-         */
-			.dark-mode .daterangepicker,
-			.dark-mode .daterangepicker select {
-				color: #000000;
 			}
 		</style>
 
@@ -408,9 +390,14 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 			</nav>
 			<!-- Left side column. contains the logo and sidebar -->
 			<aside class="main-sidebar {% if USERDATA.users_dark_mode or true %}{# Keep the sidebar dark, always (looks nicer) #}sidebar-dark-pink{% else%}sidebar-light-pink{% endif%} nav-compact elevation-4">
-				<a href="{{CONFIG.ROOTURL}}" class="brand-link {% if USERDATA.users_dark_mode %}navbar-dark{% else%}navbar-white{% endif%}" style="color: {% if USERDATA.users_dark_mode %}rgba(255,255,255,.8);{% else %}rgba(0,0,0,.8);{% endif %}">
-					<img src="{% if USERDATA.users_dark_mode %}{{ CONFIG.ROOTURL }}/static-assets/img/logoicon-white.png{% else %}{{ CONFIG.ROOTURL }}/static-assets/img/logoicon.png{% endif %}" alt="{{ CONFIG.PROJECT_NAME }} Logo" class="brand-image img-circle elevation-3" style="opacity: .8;">
-					<span class="brand-text font-weight-light">{{ CONFIG.PROJECT_NAME }}</span>
+				{# The sidebar is black in light and dark mode (hb-theme.css), so its logo is always the white one #}
+				<a href="{{CONFIG.ROOTURL}}" class="brand-link navbar-dark">
+					{% if BRANDING.logo %}
+					<img src="{{ BRANDING.logo starts with '/' ? CONFIG.ROOTURL ~ BRANDING.logo : BRANDING.logo }}" alt="{{ BRANDING.title }} Logo" class="brand-image brandingLogo">
+					{% else %}
+					<img src="{{ CONFIG.ROOTURL }}/static-assets/img/logoicon-white.png" alt="{{ BRANDING.title }} Logo" class="brand-image img-circle elevation-3" style="opacity: .8;">
+					{% endif %}
+					<span class="brand-text font-weight-light">{{ BRANDING.title }}</span>
 				</a>
 
 				<!-- Sidebar -->
@@ -535,6 +522,16 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 														<i class="fa fa-map-marked-alt nav-icon"></i>
 														<p>
 															Locations
+														</p>
+													</a>
+												</li>
+											{% endif %}
+											{% if "BUSINESS:VEHICLES:VIEW"|instancePermissions %}
+												<li class="nav-item">
+													<a href="{{ CONFIG.ROOTURL }}/vehicles.php" class="nav-link">
+														<i class="nav-icon fas fa-truck"></i>
+														<p>
+															Vehicles
 														</p>
 													</a>
 												</li>
@@ -665,7 +662,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 																														                                        {% else %}
 																														                                        far fa-circle
 																														                                        {% endif %}" style="color: {{ project.projectsStatuses_backgroundColour }}" title="{{ project.projectsStatuses_name }}"></i>
-														<p title="{{ project.projects_name }}">{{ project.projects_name|u.truncate(19, '...') }}</p>
+														<p class="sidebarProject" title="#{{ project|jobNumber }} {{ project.projects_name }}"><span class="sidebarJobNumber">{{ project|jobNumber }}</span>{{ project.projects_name }}</p>
 														<i class="fas fa-angle-left right"></i>
 													</a>
 													<ul class="nav nav-treeview">
@@ -677,7 +674,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 																																		                                                {% else %}
 																																		                                                far fa-sun
 																																		                                                {% endif %}" style="color: {{ project.projectsStatuses_backgroundColour }}" title="{{ project.projectsStatuses_name }}"></i>
-																<p title="{{ project.projects_name }}">{{ project.projects_name|u.truncate(19, '...') }}</p>
+																<p class="sidebarProject" title="#{{ project|jobNumber }} {{ project.projects_name }}"><span class="sidebarJobNumber">{{ project|jobNumber }}</span>{{ project.projects_name }}</p>
 															</a>
 														</li>
 														{% for subProject in project.subProjects %}
@@ -691,8 +688,8 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 																																				                                        {% else %}
 																																				                                        far fa-circle
 																																				                                        {% endif %}" style="color: {{ subProject.projectsStatuses_backgroundColour }}" title="{{ subProject.projectsStatuses_name }}"></i>
-																	<p title="{{ subProject.projects_name }}">&#8627;
-																		{{ subProject.projects_name|u.truncate(19, '...') }}</p>
+																	<p class="sidebarProject" title="#{{ subProject|jobNumber }} {{ subProject.projects_name }}">&#8627;
+																		<span class="sidebarJobNumber">{{ subProject|jobNumber }}</span>{{ subProject.projects_name }}</p>
 																</a>
 															</li>
 														{% endfor %}
@@ -709,7 +706,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 																														                                        {% else %}
 																														                                        far fa-circle
 																														                                        {% endif %}" style="color: {{ project.projectsStatuses_backgroundColour }}" title="{{ project.projectsStatuses_name }}"></i>
-														<p title="{{ project.projects_name }}">{{ project.projects_name|u.truncate(24, '...') }}</p>
+														<p class="sidebarProject" title="#{{ project|jobNumber }} {{ project.projects_name }}"><span class="sidebarJobNumber">{{ project|jobNumber }}</span>{{ project.projects_name }}</p>
 													</a>
 												</li>
 											{% endif %}
@@ -852,8 +849,8 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 				</div>
 				<!-- /.content-wrapper -->
 				<footer class="main-footer" id="main-footer">
-					<div class="float-right d-none d-sm-block">
-						<a href="https://github.com/adam-rms/adam-rms/releases" target="_blank">{{ VERSION }}</a>
+					<div class="float-sm-right text-center text-sm-right mb-2 mb-sm-0">
+						{% include 'assets/templates/hbBranch.twig' %}
 					</div>
 					<strong>&copy;2018-{{ "now"|date("Y") }}
 						<a href="https://bithell.studio">Bithell Studios Ltd</a>.</strong>
@@ -872,18 +869,14 @@ $('body').addClass("dark-mode");
 $('#theme-icon').removeClass("fa-moon").addClass("fa-sun");
 $(document).trigger("themeChange", 'dark');
 $('.main-header').removeClass("navbar-white").removeClass("navbar-light").addClass("navbar-dark");
-$(".brand-link img").attr("src","{{ CONFIG.ROOTURL }}/static-assets/img/logoicon-white.png");
-$('.brand-link').removeClass("navbar-white").addClass("navbar-dark");
-$('.brand-link').css("color", "rgba(255,255,255,.8)");
+$('meta[name="theme-color"]').attr("content", "#000000");
 } else {
 $('body').removeClass("dark-mode");
 // Trigger the theme change in js so that other plugins can change their theme
 $(document).trigger("themeChange", 'light');
 $('#theme-icon').removeClass("fa-sun").addClass("fa-moon");
 $('.main-header').addClass("navbar-white").addClass("navbar-light").removeClass("navbar-dark");
-$(".brand-link img").attr("src","{{ CONFIG.ROOTURL }}/static-assets/img/logoicon.png");
-$('.brand-link').removeClass("navbar-dark").addClass("navbar-white");
-$('.brand-link').css("color", "rgba(0,0,0,.8)");
+$('meta[name="theme-color"]').attr("content", "#ffffff");
 }
 }
 

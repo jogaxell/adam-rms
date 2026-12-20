@@ -30,6 +30,13 @@
                         <input type="text" class="form-control" id="projects_name" required />
                         <p class="invalid-feedback">Project Name is required</p>
                     </div>
+                    {% if "PROJECTS:EDIT:JOB_NUMBER"|instancePermissions %}
+                    <div class="form-group">
+                        <label for="projects_number">Job Number</label>
+                        <input type="text" class="form-control" id="projects_number" maxlength="50" placeholder="Automatic" />
+                        <small class="form-text text-muted">Optional. Shown as the reference on invoices and quotes, and sorts the sidebar. Letters, digits and - _ / . only; leave empty for the automatic number.</small>
+                    </div>
+                    {% endif %}
                     <div class="form-group">
                         <label>Project Description</label>
                         <textarea type="text" class="form-control" id="projects_description"></textarea>
@@ -201,6 +208,7 @@
                     "projects_manager": $('#manager').val(),
                 }
 
+                if ($('#projects_number').length && $('#projects_number').val().trim()) data['projects_number'] = $('#projects_number').val().trim();
                 if ($('#client').length && $('#client').val()) data['clients_id'] = $('#client').val();
                 if ($('#venue').length && $('#venue').val()) data['locations_id'] = $('#venue').val();
                 if (startDate) data['projects_dates_use_start'] = startDate
