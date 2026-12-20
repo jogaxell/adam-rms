@@ -57,7 +57,7 @@ test.describe("linked assets", () => {
     const project = await newProject(asA, a, a.users.full.id, DATES);
     const response = await assign(asA, a, project, parent);
     expect(response.json).toMatchObject({ result: true });
-    expect(response.json.response.failed).toContainEqual({ assets_id: child });
+    expect(response.json.response.failed).toContainEqual(expect.objectContaining({ assets_id: child }));
     expect(bookings(parent)).toEqual([project]);
     expect(bookings(child)).toEqual([elsewhere]);
   });

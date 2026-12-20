@@ -97,8 +97,8 @@ test.describe("Content-Security-Policy", () => {
 });
 
 test.describe("the session cookie", () => {
-  const sessionCookie = async (request: import("@playwright/test").APIRequestContext) => {
-    const cookie = (await request.get("/login/", { maxRedirects: 0 })).headersArray().find((header) => header.name.toLowerCase() === "set-cookie" && header.value.startsWith("PHPSESSID="));
+  const sessionCookie = async (request: import("@playwright/test").APIRequestContext, headers: Record<string, string> = {}) => {
+    const cookie = (await request.get("/login/", { maxRedirects: 0, headers })).headersArray().find((header) => header.name.toLowerCase() === "set-cookie" && header.value.startsWith("PHPSESSID="));
     expect(cookie).toBeTruthy();
     return cookie!.value.split(";").map((part) => part.trim().toLowerCase());
   };
@@ -108,13 +108,13 @@ test.describe("the session cookie", () => {
     expect(flags).toContain("httponly");
     expect(flags).toContain("samesite=lax");
     expect(flags).toContain("path=/");
-    expect(flags).toContain("max-age=43200");
+    expect(flags).toContain("max-age=604800"); // AUTH_SESSION_LIFETIME_DAYS: 7 days unless changed
     expect(flags).not.toContain("secure"); // The tests run over plain HTTP, where a Secure cookie would never come back
   });
 
-  test("is only sent over HTTPS when the installation's address is HTTPS", async ({ request }) => {
-    setConfig({ ROOTURL: "https://rms.example.com" });
-    expect(await sessionCookie(request)).toContain("secure");
+  test("is only sent over HTTPS when the request came over HTTPS", async ({ request }) => {
+    // As a reverse proxy that ends TLS says it did. Not judged by ROOTURL: that would stop logins over direct http access
+    expect(await sessionCookie(request, { "X-Forwarded-Proto": "https" })).toContain("secure");
   });
 
   test("still carries a login", async ({ page }) => {

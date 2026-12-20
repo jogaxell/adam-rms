@@ -106,15 +106,19 @@ test("over plain http the scanner says the camera needs https, and typing a barc
   await page.addInitScript(() => Object.defineProperty(window, "isSecureContext", { get: () => false }));
   await page.goto("/maintenance/barcode.php");
 
-  const warning = page.locator("#errorCardContainer .alert");
-  await expect(warning).toBeVisible();
-  await expect(warning).toContainText("Camera scanning needs a secure (https) connection");
-  await expect(warning).toContainText("USB or Bluetooth barcode scanner");
+  // The camera button stays clickable and explains why, as a tooltip on a disabled button can't be seen on a phone
+  await page.locator("#barcodeScanCameraButton").click();
+  const warning = page.locator(".bootbox");
+  await expect(warning).toContainText("The camera only works when");
+  await expect(warning).toContainText("https://");
   await expect(warning).not.toContainText("No camera found");
-  await expect(page.locator("#barcodeScanStartButton")).toBeDisabled();
+  await warning.locator(".bootbox-accept").click();
+  await expect(warning).toHaveCount(0);
 
+  // The page only looks the asset up, so it doesn't record a scan
   const before = scanCount(a);
   await page.locator("#barcodeScanTextInput").fill(a.barcodeValue);
   await page.locator("#barcodeScanTextInput").press("Enter");
-  await expect.poll(() => scanCount(a)).toBe(before + 1);
+  await expect(page.locator(".content")).toContainText(`${a.marker} asset type`);
+  expect(scanCount(a)).toBe(before);
 });

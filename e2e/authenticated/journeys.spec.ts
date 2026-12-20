@@ -45,7 +45,7 @@ test("adding an asset to a project from the assets page", async ({ page, asA, te
 
   // ...and it's on the project's asset list
   await page.goto(`/project/?id=${project}`);
-  await page.locator('a[href="#assets-view"]').click();
+  await page.locator('a.nav-link[href="#assets-view"]').click();
   await expect(page.locator("#assets-view")).toContainText(typeName);
 });
 
@@ -81,7 +81,7 @@ test("\"Add all\" on the assets page adds only the assets the search found", asy
 test("recording a payment from the project's Finance tab", async ({ page, asA, tenants: { a } }) => {
   const project = await newProject(asA, a, a.users.full.id, { start: "2036-07-03 09:00:00", end: "2036-07-04 18:00:00" });
   await page.goto(`/project/?id=${project}`);
-  await page.locator('a[href="#payments-view"]').click();
+  await page.locator('a.nav-link[href="#payments-view"]').click();
   await page.locator('button.newPayment[data-type="1"]').click();
   const modal = page.locator("#newPaymentModal");
   await expect(modal).toBeVisible();
@@ -92,7 +92,7 @@ test("recording a payment from the project's Finance tab", async ({ page, asA, t
   await page.waitForLoadState("load");
   await expect.poll(() => dbQuery("SELECT payments_type, payments_amount, payments_reference FROM payments WHERE projects_id = ? AND payments_deleted = 0", [project]))
     .toEqual([{ payments_type: 1, payments_amount: 1250, payments_reference: "JOURNEY-REF" }]);
-  await page.locator('a[href="#payments-view"]').click();
+  await page.locator('a.nav-link[href="#payments-view"]').click();
   await expect(page.locator("#payments-view")).toContainText("£12.50");
 });
 

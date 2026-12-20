@@ -124,7 +124,7 @@ test.describe("within one business", () => {
     const second = await newProject(asA, a, a.users.full.id, BOOKED);
     const response = await asA.api("/api/projects/assets/assign.php", { instances_id: a.instanceId, projects_id: second, assetTypes_id: a.assetTypeId });
     expect(response.json.result).toBe(true);
-    expect(response.json.response.failed).toContainEqual({ assets_id: booked });
+    expect(response.json.response.failed).toContainEqual(expect.objectContaining({ assets_id: booked }));
     expect(bookings(booked)).toEqual([first]);
     expect(bookings(free)).toContain(second);
   });
