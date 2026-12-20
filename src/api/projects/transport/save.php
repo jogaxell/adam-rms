@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../../apiHeadSecure.php';
-require_once __DIR__ . '/../../../common/libs/bCMS/projectFinance.php';
+require_once __DIR__ . '/../../../common/libs/Booking/JobTotals.php';
 
 use Money\Currencies\ISOCurrencies;
 use Money\Parser\DecimalMoneyParser;
@@ -63,7 +63,6 @@ $row = [
     "payments_comment" => ($comment === '' ? null : $comment),
 ];
 
-$projectFinanceCacher = new projectFinanceCacher($project['projects_id']);
 $DBLIB->startTransaction();
 if ($existing) {
     $DBLIB->where("payments_id", $existing['payments_id']);
@@ -71,7 +70,6 @@ if ($existing) {
         $DBLIB->rollback();
         finish(false, ["code" => "SAVE-ERROR", "message" => "Could not save the transport line"]);
     }
-    $projectFinanceCacher->adjustPayment(5, projectFinance::paymentTotal($existing, $currencyCode), true);
     $paymentId = $existing['payments_id'];
     $bCMS->auditLog("UPDATE", "payments", ["payments_id" => $paymentId, "from" => array_intersect_key($existing, $row), "to" => $row], $AUTH->data['users_userid'], null, $project['projects_id'], $paymentId);
 } else {
@@ -85,11 +83,7 @@ if ($existing) {
     $bCMS->auditLog("INSERT", "payments", $paymentId, $AUTH->data['users_userid'], null, $project['projects_id'], $paymentId);
 }
 $total = projectFinance::paymentTotal($row, $currencyCode);
-$projectFinanceCacher->adjustPayment(5, $total, false);
-if (!$projectFinanceCacher->save()) {
-    $DBLIB->rollback();
-    finish(false, ["code" => "SAVE-ERROR", "message" => "Could not update the project's totals"]);
-}
+JobTotals::refresh((int) $project['projects_id']);
 $DBLIB->commit();
 finish(true, null, ["payments_id" => (int) $paymentId, "total" => $total->getAmount()]);
 

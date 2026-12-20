@@ -1,0 +1,83 @@
+{# One line of the material list, its chosen assets (shown when opened) and the lines that come with it #}
+{% set isText = line.projectsLines_kind == 'text' %}
+{% set quantityText = line.quantity + 0 %}
+<tr class="materialLine" id="materialLine{{ line.id }}" data-line="{{ line.id }}" data-kind="{{ line.projectsLines_kind }}" data-open="{{ line.open }}"{% if isText %} data-mass="{{ line.projectsLines_mass is null ? '' : line.projectsLines_mass + 0 }}"{% endif %}>
+    {% if select %}<td class="materialCheck"><input type="checkbox" class="materialLineCheck" aria-label="Select {{ line.name }}"></td>{% endif %}
+    <td class="materialQuantity">
+        {% if isText ? can.text : can.book %}
+            <input type="text" inputmode="decimal" class="form-control form-control-sm materialField" data-field="quantity" aria-label="Quantity of {{ line.name }}" value="{{ quantityText }}" data-original="{{ quantityText }}">
+        {% else %}{{ quantityText }}{% endif %}
+    </td>
+    <td class="materialItem" style="padding-left: {{ 0.75 + depth * 1.5 }}rem;">
+        {% if depth > 0 %}<i class="fas fa-level-up-alt fa-rotate-90 small text-muted mr-1" title="Comes with the item above"></i>{% endif %}
+        {% if isText %}
+            {% if can.text %}
+                <input type="text" class="form-control form-control-sm font-weight-bold materialField" data-field="name" maxlength="200" aria-label="Text" value="{{ line.name }}" data-original="{{ line.name }}">
+            {% else %}<b>{{ line.name }}</b>{% endif %}
+        {% else %}
+            <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ line.assetTypes_id }}" class="text-reset"><b>{{ line.name }}</b></a>
+        {% endif %}
+        {% if line.projectsLines_stockInstance and line.projectsLines_stockInstance != project.instances_id %}<span class="badge badge-info" title="Stock of another business">{{ line.owner_name }}</span>{% endif %}
+        {% if line.short > 0 %}<span class="badge badge-danger materialShort" title="Not enough free stock for this job's dates">{{ line.short }} short</span>{% endif %}
+        {% if line.tight %}<span class="badge badge-light border materialTight" title="{{ line.tight.units }} of these come back from another job only {{ line.tight.hours }} hours before this one starts"><i class="far fa-clock"></i> {{ line.tight.hours }} h after return</span>{% endif %}
+    </td>
+    <td class="materialComment">
+        {% if can.comment %}<input type="text" class="form-control form-control-sm materialField" data-field="comment" maxlength="500" placeholder="Comment" aria-label="Comment for {{ line.name }}" value="{{ line.projectsLines_comment }}" data-original="{{ line.projectsLines_comment }}">
+        {% else %}{{ line.projectsLines_comment }}{% endif %}
+    </td>
+    <td class="materialUnits text-nowrap">
+        {% if isText %}<span class="badge badge-light border" title="Not in stock: an item with its own quantity and price">Free text</span>
+        {% else %}
+            {% if line.units|length > 0 %}<button type="button" class="btn btn-xs btn-default materialToggle" aria-expanded="false" title="Show the chosen assets"><i class="fas fa-chevron-right fa-fw small"></i>{{ line.units|length }}{{ line.open > 0 ? ' of ' ~ (line.units|length + line.open) }}</button>{% endif %}
+            {% if line.open > 0 %}
+                {% if can.book %}<button type="button" class="btn btn-xs btn-outline-secondary materialChoose" title="Choose which assets go out. Scanning them does this too">Choose</button>
+                {% elseif line.units|length == 0 %}<span class="text-muted small">not chosen yet</span>{% endif %}
+            {% elseif can.book %}<button type="button" class="btn btn-xs btn-link text-muted materialChoose" title="Change the chosen assets"><i class="fas fa-pen"></i></button>{% endif %}
+        {% endif %}
+    </td>
+    <td class="text-right text-nowrap">{{ line.mass > 0 ? line.mass|mass }}</td>
+    {% if finance %}
+        <td class="materialMoney">
+            {% set typed = line.projectsLines_customPrice is null ? '' : line.unitPrice|moneyDecimal %}
+            {% if can.price or (isText and can.text) %}
+                <div class="input-group input-group-sm flex-nowrap"{% if not isText %} title="Empty: priced by the job's length ({{ line.autoPrice|money }})"{% endif %}>
+                    <div class="input-group-prepend"><span class="input-group-text">{{ moneySymbol() }}</span></div>
+                    <input type="text" inputmode="decimal" class="form-control materialField" data-field="customPrice" placeholder="{{ isText ? '0.00' : line.autoPrice|moneyDecimal }}" aria-label="Price each of {{ line.name }}" value="{{ typed }}" data-original="{{ typed }}">
+                </div>
+            {% else %}{{ line.unitPrice|money }}{% endif %}
+            <div class="small text-muted text-nowrap mt-1 materialPrice">{{ line.price|money }}</div>
+        </td>
+        <td class="materialPercent">
+            {% set typed = line.projectsLines_discount > 0 ? line.projectsLines_discount + 0 : '' %}
+            {% if can.discount or (isText and can.text) %}
+                <div class="input-group input-group-sm flex-nowrap">
+                    <input type="text" inputmode="decimal" class="form-control materialField" data-field="discount" placeholder="0" aria-label="Discount for {{ line.name }} in percent" value="{{ typed }}" data-original="{{ typed }}">
+                    <div class="input-group-append"><span class="input-group-text">%</span></div>
+                </div>
+            {% elseif typed %}{{ typed }}%{% endif %}
+            <div class="small text-nowrap mt-1 materialDiscountPrice">{{ line.discountPrice|money }}</div>
+        </td>
+    {% endif %}
+</tr>
+{% for unit in line.units %}
+    <tr class="materialUnit d-none" data-line="{{ line.id }}" data-unit="{{ unit.assetsAssignments_id }}" data-status="{{ unit.assetsAssignmentsStatus_id ?: 0 }}">
+        {% if select %}<td class="materialCheck"><input type="checkbox" class="materialUnitCheck" aria-label="Select {{ unit.assets_tag }}"></td>{% endif %}
+        <td></td>
+        <td style="padding-left: {{ 2 + depth * 1.5 }}rem;">
+            <a class="text-nowrap" target="_blank" href="{{ CONFIG.ROOTURL }}/asset.php?id={{ line.assetTypes_id }}&amp;asset={{ unit.assets_id }}&amp;instance={{ unit.instances_id }}">{{ unit.assets_tag }}</a>
+            {% for job in unit.flagsblocks.BLOCK %}<a target="_blank" href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="badge badge-danger" title="Blocked: {{ job.maintenanceJobs_title }}"><i class="fas fa-ban"></i> Blocked</a>{% endfor %}
+            {% for job in unit.flagsblocks.FLAG %}<a target="_blank" href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="badge badge-warning" title="Flagged: {{ job.maintenanceJobs_title }}"><i class="far fa-flag"></i> Flagged</a>{% endfor %}
+            {% if unit.taken %}<span class="badge badge-danger" title="Chosen on both jobs at the same time">Also on {{ unit.taken.projects_name }}</span>{% endif %}
+            {% if unit.assetsAssignments_missing %}<span class="badge badge-dark">Missing</span>{% endif %}
+            {% for field in (line.assetTypes_definableFields ?? '')|split(',') %}{% set value = unit['asset_definableFields_' ~ loop.index] ?? '' %}{% if field and value %}<span class="small text-muted ml-2">{{ field }}: {{ value }}</span>{% endif %}{% endfor %}
+        </td>
+        <td class="small text-muted">{% if unit.storage_name %}<i class="fas fa-warehouse mr-1"></i>{{ unit.storage_name }}{% endif %}</td>
+        <td colspan="{{ columns - (select ? 4 : 3) }}" class="small">
+            {% if unit.assetsAssignmentsStatus_name %}<span class="badge badge-secondary">{{ unit.assetsAssignmentsStatus_name }}</span>{% endif %}
+            {% set scan = unit.latestScan %}
+            {% if scan %}<span class="text-muted" title="{{ scan.assetsBarcodesScans_barcodeWasScanned == '1' ? 'Scanned' : 'Set by hand' }} by {{ scan.users_name1 ~ ' ' ~ scan.users_name2 }}, {{ scan.assetsBarcodesScans_timestamp|date('d M Y H:i') }}">{{ scan.locations_name ?: (scan.assetTypes_name ? 'Inside ' ~ scan.assetTypes_name : scan.assetsBarcodes_customLocation) }}</span>{% endif %}
+            {% if can.book %}<button type="button" class="btn btn-xs btn-link text-muted materialSwap" title="Take another one instead"><i class="fas fa-exchange-alt"></i> Swap</button>{% endif %}
+        </td>
+    </tr>
+{% endfor %}
+{% for child in line.children %}{% include 'project/material/line.twig' with {"line": child, "depth": depth + 1} %}{% endfor %}

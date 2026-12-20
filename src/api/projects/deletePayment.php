@@ -1,8 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
-require_once __DIR__ . '/../../common/libs/bCMS/projectFinance.php';
-use Money\Currency;
-use Money\Money;
+require_once __DIR__ . '/../../common/libs/Booking/JobTotals.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_PAYMENTS:DELETE") or !isset($_POST['payments_id'])) die("404");
 
@@ -12,19 +10,15 @@ $DBLIB->join("projects", "payments.projects_id=projects.projects_id", "LEFT");
 $DBLIB->where("payments.payments_id", $_POST['payments_id']);
 $project = $DBLIB->getone("payments", ["payments.payments_id", "payments.projects_id","payments_type","payments_amount","payments_quantity","payments_distanceKm"]);
 if (!$project) finish(false);
-$projectFinanceCacher = new projectFinanceCacher($project['projects_id']);
 
 $DBLIB->where("payments_id", $project['payments_id']);
 $update = $DBLIB->update("payments", ["payments_deleted" => 1]);
 if (!$update) finish(false);
 
-
-$paymentAmount = projectFinance::paymentTotal($project, $AUTH->data['instance']['instances_config_currency']); // transport lines are per km (fork)
-$projectFinanceCacher->adjustPayment($project['payments_type'],$paymentAmount,true);
 $bCMS->auditLog("DELETE", "payments", $_POST['payments_id'], $AUTH->data['users_userid'],null, $project['projects_id']);
 
-if ($projectFinanceCacher->save()) finish(true);
-else finish(false,["message"=>"Finance Cacher Save failed"]);
+JobTotals::refresh((int) $project['projects_id']);
+finish(true);
 
 /** @OA\Post(
  *     path="/projects/deletePayment.php", 

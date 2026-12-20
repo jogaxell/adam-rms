@@ -1,8 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
-require_once __DIR__ . '/../../common/libs/bCMS/projectFinance.php';
-use Money\Currency;
-use Money\Money;
+require_once __DIR__ . '/../../common/libs/Booking/JobTotals.php';
 if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_PAYMENTS:CREATE")) die("404");
 
 $array = [];
@@ -28,19 +26,14 @@ $DBLIB->where("projects.projects_deleted", 0);
 $DBLIB->where("projects.projects_id", $array['projects_id']);
 $project = $DBLIB->getone("projects", ["projects_id"]);
 if (!$project) finish(false);
-$projectFinanceCacher = new projectFinanceCacher($project['projects_id']);
 
 $insert = $DBLIB->insert("payments", $array);
 if (!$insert) finish(false);
 
-$paymentAmount = new Money($array['payments_amount'], new Currency($AUTH->data['instance']['instances_config_currency']));
-$paymentAmount = $paymentAmount->multiply($array['payments_quantity']);
-$projectFinanceCacher->adjustPayment($array['payments_type'],$paymentAmount,false);
-
 $bCMS->auditLog("INSERT", "payments", $insert, $AUTH->data['users_userid'],null, $project['projects_id']);
 
-if ($projectFinanceCacher->save()) finish(true);
-else finish(false,["message"=>"Finance Cacher Save failed"]);
+JobTotals::refresh((int) $project['projects_id']);
+finish(true);
 
 /** @OA\Post(
  *     path="/projects/newPayment.php", 

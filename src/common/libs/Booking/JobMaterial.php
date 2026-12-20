@@ -1,0 +1,214 @@
+<?php
+
+use Money\Currency;
+use Money\Money;
+
+require_once __DIR__ . '/AssetInfo.php';
+require_once __DIR__ . '/BookingAvailability.php';
+require_once __DIR__ . '/BookingTotals.php';
+
+/**
+ * A job's material list, ready to show. Screens and documents all read this one; JobMaterialEditor changes it. The
+ * number of queries doesn't depend on how much is on the job.
+ *
+ * A line: the projectsLines row with its type, category and manufacturer, and
+ *   id, name, quantity, children (lines that come with it), units (the assets chosen), open (how many still have to be chosen),
+ *   short, tight and taken (see BookingAvailability::forProject), autoPrice, unitPrice (each), price, discountPrice, mass and value (whole line)
+ */
+class JobMaterial
+{
+    private const LINE_FIELDS = ["projectsLines.*", "assetTypes.assetTypes_name", "assetTypes.assetTypes_mass", "assetTypes.assetTypes_value", "assetTypes.assetTypes_definableFields", "assetTypes.assetTypes_bufferHours",
+        "manufacturers.manufacturers_id", "manufacturers.manufacturers_name", "assetCategories.assetCategories_id", "assetCategories.assetCategories_name", "assetCategories.assetCategories_fontAwesome", "owner.instances_name AS owner_name"];
+
+    /** @var array<int, array> every line by id, also those that come with another line */
+    public array $lines = [];
+    /** @var array<int, array{id: int|null, name: string|null, lines: array, totals: array}> lines in no section first, then each section. Lines that come with another are in its children */
+    public array $sections = [];
+    public array $totals;
+    /** @var array<int, array{id: int, name: string, order: int, count: int}> how many units are in each warehouse status; 0 = none yet, -1 = not chosen yet */
+    public array $statuses = [];
+    /** @var array<int, array> sums by owning business, category and type, for the Total tab. 0 = free text */
+    public array $summary = [];
+
+    private Currency $currency;
+
+    /**
+     * @param array $project A projects row, checked to belong to the user's business
+     * @param array $maths projectFinance::durationMaths() of the job
+     */
+    public function __construct(private array $project, array $maths, string $currencyCode)
+    {
+        $this->currency = new Currency($currencyCode);
+        $units = $this->loadUnits();
+        $this->loadLines($units, $maths);
+        $this->totals = BookingTotals::sum($this->lines, $units, $maths, $this->currency);
+        $this->totals['lines'] = count(array_filter($this->lines, fn($line) => $line['projectsLines_kind'] === 'type'));
+        $this->totals['texts'] = count($this->lines) - $this->totals['lines'];
+        $this->totals['short'] = array_sum(array_column($this->lines, 'short'));
+        $this->totals['open'] = array_sum(array_column($this->lines, 'open'));
+        $this->buildSections();
+        $this->buildSummary();
+        $this->countStatuses();
+    }
+
+    /** The units chosen on this job by line, with what the lists and the warehouse show about them */
+    private function loadUnits(): array
+    {
+        global $DBLIB;
+        $DBLIB->join("assets", "assetsAssignments.assets_id=assets.assets_id", "INNER");
+        $DBLIB->join("assetsAssignmentsStatus", "assetsAssignments.assetsAssignmentsStatus_id=assetsAssignmentsStatus.assetsAssignmentsStatus_id", "LEFT");
+        $DBLIB->join("locations", "assets.assets_storageLocation=locations.locations_id AND locations.locations_deleted=0 AND locations.locations_archived=0", "LEFT");
+        $DBLIB->where("assetsAssignments.projects_id", $this->project['projects_id']);
+        $DBLIB->where("assetsAssignments.assetsAssignments_deleted", 0);
+        $DBLIB->where("assetsAssignments.projectsLines_id IS NOT NULL");
+        $DBLIB->where("assets.assets_deleted", 0);
+        $DBLIB->orderBy("assets.assets_tag", "ASC");
+        $rows = $DBLIB->get("assetsAssignments", null, ["assetsAssignments.assetsAssignments_id", "assetsAssignments.projectsLines_id", "assetsAssignments.assetsAssignments_missing", "assetsAssignments.assetsAssignmentsStatus_id",
+            "assetsAssignmentsStatus.assetsAssignmentsStatus_name", "assetsAssignmentsStatus.assetsAssignmentsStatus_order", "assetsAssignmentsStatus.assetsAssignmentsStatus_step",
+            "assets.assets_id", "assets.assets_tag", "assets.instances_id", "assets.assetTypes_id", "assets.assets_mass", "assets.assets_value", "assets.assets_notes", "assets.assets_storageLocation", "locations.locations_name AS storage_name",
+            ...array_map(fn($number) => "assets.asset_definableFields_" . $number, range(1, 10))]);
+        $ids = array_column($rows, 'assets_id');
+        $marks = AssetInfo::marks($ids);
+        $scans = AssetInfo::latestScans($ids);
+        $units = [];
+        foreach ($rows as $unit) $units[$unit['projectsLines_id']][] = $unit + ["flagsblocks" => $marks[$unit['assets_id']], "latestScan" => $scans[$unit['assets_id']] ?? null, "taken" => null];
+        return $units;
+    }
+
+    private function loadLines(array $units, array $maths): void
+    {
+        global $DBLIB;
+        $DBLIB->join("assetTypes", "projectsLines.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
+        $DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
+        $DBLIB->join("assetCategories", "assetTypes.assetCategories_id=assetCategories.assetCategories_id", "LEFT");
+        $DBLIB->join("instances AS owner", "projectsLines.projectsLines_stockInstance=owner.instances_id", "LEFT");
+        $DBLIB->where("projectsLines.projects_id", $this->project['projects_id']);
+        $DBLIB->where("projectsLines.projectsLines_deleted", 0);
+        // Free text first, as it has no category
+        $DBLIB->orderBy("assetCategories.assetCategories_rank", "ASC");
+        $DBLIB->orderBy("assetCategories.assetCategories_id", "ASC");
+        $DBLIB->orderBy("projectsLines.projectsLines_rank", "ASC");
+        $DBLIB->orderBy("projectsLines.projectsLines_id", "ASC");
+        $rows = $DBLIB->get("projectsLines", null, self::LINE_FIELDS);
+        $cover = BookingAvailability::forProject((int) $this->project['projects_id']);
+        foreach ($rows as $row) {
+            $id = (int) $row['projectsLines_id'];
+            $isText = $row['projectsLines_kind'] === 'text';
+            $chosen = $units[$id] ?? [];
+            $price = BookingTotals::linePrice($row, $maths, $this->currency);
+            $sum = BookingTotals::sum([$row], [$id => $chosen], $maths, $this->currency);
+            $state = $cover[$id] ?? ["short" => 0, "tight" => null, "taken" => []];
+            $takenBy = array_column($state['taken'], null, 'assets_id');
+            foreach ($chosen as $index => $unit) $chosen[$index]['taken'] = $takenBy[$unit['assets_id']] ?? null;
+            $this->lines[$id] = $row + [
+                "id" => $id,
+                "name" => $isText ? $row['projectsLines_name'] : self::typeName($row),
+                "quantity" => (float) $row['projectsLines_quantity'],
+                "units" => $chosen,
+                "open" => $isText ? 0 : max(0, (int) $row['projectsLines_quantity'] - count($chosen)),
+                "autoPrice" => BookingTotals::unitPrice(["projectsLines_customPrice" => null] + $row, $maths, $this->currency),
+                "unitPrice" => $price['unit'], "price" => $price['price'], "discountPrice" => $price['discountPrice'],
+                "mass" => $sum['mass'], "value" => $sum['value'],
+                "children" => [],
+            ] + $state;
+        }
+    }
+
+    /** "Shure - SM58". The manufacturer with id 1 stands for "generic" */
+    public static function typeName(array $type): string
+    {
+        return ($type['manufacturers_id'] != 1 && $type['manufacturers_name'] != '' ? $type['manufacturers_name'] . " - " : "") . $type['assetTypes_name'];
+    }
+
+    private function emptySums(): array
+    {
+        $zero = new Money(0, $this->currency);
+        return ["count" => 0, "mass" => 0.0, "value" => $zero, "price" => $zero, "discountPrice" => $zero];
+    }
+
+    private static function addTo(array &$sums, array $line): void
+    {
+        if ($line['projectsLines_kind'] === 'type') $sums['count'] += (int) $line['quantity'];
+        $sums['mass'] += $line['mass'];
+        foreach (["value", "price", "discountPrice"] as $amount) $sums[$amount] = $sums[$amount]->add($line[$amount]);
+    }
+
+    private function buildSections(): void
+    {
+        global $DBLIB;
+        $DBLIB->where("projects_id", $this->project['projects_id']);
+        $DBLIB->where("projectsSections_deleted", 0);
+        $DBLIB->orderBy("projectsSections_rank", "ASC");
+        $DBLIB->orderBy("projectsSections_id", "ASC");
+        $this->sections[0] = ["id" => null, "name" => null, "lines" => [], "totals" => $this->emptySums()];
+        foreach ($DBLIB->get("projectsSections") as $section) $this->sections[(int) $section['projectsSections_id']] = ["id" => (int) $section['projectsSections_id'], "name" => $section['projectsSections_name'], "lines" => [], "totals" => $this->emptySums()];
+
+        $children = [];
+        foreach ($this->lines as $id => $line) if (isset($this->lines[$line['projectsLines_parent']])) $children[$line['projectsLines_parent']][] = $id;
+        $tree = function (int $id, int $sectionId) use (&$tree, $children): array {
+            self::addTo($this->sections[$sectionId]['totals'], $this->lines[$id]);
+            $this->lines[$id]['section'] = $sectionId;
+            $line = $this->lines[$id];
+            foreach ($children[$id] ?? [] as $child) $line['children'][] = $tree($child, $sectionId);
+            return $line;
+        };
+        foreach ($this->lines as $id => $line) {
+            if (isset($this->lines[$line['projectsLines_parent']])) continue;
+            $sectionId = isset($this->sections[$line['projectsSections_id']]) ? (int) $line['projectsSections_id'] : 0;
+            $this->sections[$sectionId]['lines'][] = $tree($id, $sectionId);
+        }
+    }
+
+    private function buildSummary(): void
+    {
+        foreach ($this->lines as $line) {
+            $isText = $line['projectsLines_kind'] === 'text';
+            $owner = (int) ($isText ? $this->project['instances_id'] : $line['projectsLines_stockInstance']);
+            $category = $isText ? 0 : (int) $line['assetCategories_id'];
+            $type = $isText ? "text" . $line['id'] : (int) $line['assetTypes_id'];
+            $this->summary[$owner] ??= ["id" => $owner, "name" => $line['owner_name'], "categories" => []] + $this->emptySums();
+            $this->summary[$owner]['name'] ??= $line['owner_name'];
+            $this->summary[$owner]['categories'][$category] ??= ["name" => $isText ? "Free text" : $line['assetCategories_name'], "icon" => $isText ? "fas fa-i-cursor" : $line['assetCategories_fontAwesome'], "types" => []] + $this->emptySums();
+            $this->summary[$owner]['categories'][$category]['types'][$type] ??= ["name" => $line['name'], "quantity" => 0] + $this->emptySums();
+            $this->summary[$owner]['categories'][$category]['types'][$type]['quantity'] += $line['quantity'];
+            self::addTo($this->summary[$owner], $line);
+            self::addTo($this->summary[$owner]['categories'][$category], $line);
+            self::addTo($this->summary[$owner]['categories'][$category]['types'][$type], $line);
+        }
+        $own = (int) $this->project['instances_id'];
+        uksort($this->summary, fn($a, $b) => [$a !== $own, $a] <=> [$b !== $own, $b]);
+        foreach ($this->summary as $owner => $business) { // Free text at the end
+            if (!isset($business['categories'][0])) continue;
+            unset($this->summary[$owner]['categories'][0]);
+            $this->summary[$owner]['categories'][0] = $business['categories'][0];
+        }
+    }
+
+    private function countStatuses(): void
+    {
+        if ($this->totals['open']) $this->statuses[-1] = ["id" => -1, "name" => "Not chosen yet", "order" => -2, "count" => $this->totals['open']];
+        foreach ($this->units() as $unit) {
+            $id = (int) $unit['assetsAssignmentsStatus_id'];
+            $this->statuses[$id] ??= ["id" => $id, "name" => $unit['assetsAssignmentsStatus_name'] ?? "No status", "order" => $id ? (int) $unit['assetsAssignmentsStatus_order'] : -1, "count" => 0];
+            $this->statuses[$id]['count']++;
+        }
+        uasort($this->statuses, fn($a, $b) => $a['order'] <=> $b['order']);
+    }
+
+    /** Every chosen unit together with its line */
+    public function units(): array
+    {
+        $units = [];
+        foreach ($this->lines as $line) foreach ($line['units'] as $unit) $units[] = $unit + ["line" => $line['id'], "name" => $line['name'], "assetTypes_name" => $line['assetTypes_name'], "manufacturers_id" => $line['manufacturers_id'], "manufacturers_name" => $line['manufacturers_name'],
+            "assetCategories_name" => $line['assetCategories_name'], "assetTypes_mass" => $line['assetTypes_mass'], "assetTypes_definableFields" => $line['assetTypes_definableFields'], "comment" => $line['projectsLines_comment']];
+        return $units;
+    }
+
+    /** The other businesses whose stock is on this job: id => name */
+    public function otherOwners(): array
+    {
+        $owners = array_column($this->summary, 'name', 'id');
+        unset($owners[$this->project['instances_id']]);
+        return $owners;
+    }
+}

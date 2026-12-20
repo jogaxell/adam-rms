@@ -24,14 +24,19 @@ class BookingTotals
     }
 
     /**
-     * A line's price and its price after discount. Rounded per unit and then multiplied, so 3 x 0.33 is 0.99
+     * A line's price and its price after discount. Rounded per unit and then multiplied, so 3 x 0.33 is 0.99. Free text
+     * can have part quantities, so its discount is taken off the whole line
      * @return array{unit: Money, price: Money, discountPrice: Money}
      */
     public static function linePrice(array $line, array $maths, Currency $currency): array
     {
         $unit = self::unitPrice($line, $maths, $currency);
         $discounted = $line['projectsLines_discount'] > 0 ? $unit->multiply(1 - ($line['projectsLines_discount'] / 100)) : $unit;
-        $quantity = $line['projectsLines_quantity'];
+        $quantity = (string) $line['projectsLines_quantity'];
+        if ($line['projectsLines_kind'] === 'text') {
+            $price = $unit->multiply($quantity);
+            return ["unit" => $unit, "price" => $price, "discountPrice" => $line['projectsLines_discount'] > 0 ? $price->multiply(number_format(1 - $line['projectsLines_discount'] / 100, 4, '.', '')) : $price];
+        }
         return ["unit" => $unit, "price" => $unit->multiply($quantity), "discountPrice" => $discounted->multiply($quantity)];
     }
 
@@ -88,7 +93,6 @@ class BookingTotals
         $DBLIB->where("assetsAssignments.projects_id", $projectId);
         $DBLIB->where("assetsAssignments.assetsAssignments_deleted", 0);
         $DBLIB->where("assetsAssignments.projectsLines_id IS NOT NULL");
-        $DBLIB->where("assetsAssignments.assetsAssignments_bound", 1);
         $DBLIB->where("assets.assets_deleted", 0);
         $units = [];
         foreach ($DBLIB->get("assetsAssignments", null, ["assetsAssignments.projectsLines_id", "assets.assets_mass", "assets.assets_value"]) as $unit) $units[$unit['projectsLines_id']][] = $unit;

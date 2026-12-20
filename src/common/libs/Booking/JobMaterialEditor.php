@@ -1,0 +1,555 @@
+<?php
+
+require_once __DIR__ . '/AssetInfo.php';
+require_once __DIR__ . '/BookingAvailability.php';
+require_once __DIR__ . '/JobTotals.php';
+
+/** Something the user can put right. The message is shown to them */
+class BookingException extends RuntimeException
+{
+}
+
+/**
+ * Every change to a job's material list. Use run(), so a change is saved completely, with the job's totals, or not at all.
+ * The caller has checked the user's permissions, and that the job and the businesses' stock are theirs to use.
+ */
+class JobMaterialEditor
+{
+    public const MAX_QUANTITY = 10000;
+    private const PREPARED_STEPS = ["prepared", "out"];
+
+    private int $id;
+    /** @var array<int, true> Lines given more units in this run, to tell whether they are short */
+    private array $grown = [];
+    /** @var array<int, array{user: int, asset: array}> People to tell about added assets once everything is saved */
+    private array $notices = [];
+
+    /**
+     * @param array $project A projects row
+     * @param int[] $stockInstances The businesses whose stock may be booked
+     */
+    private function __construct(private array $project, private array $stockInstances, private array $instance, private string $userId)
+    {
+        $this->id = (int) $project['projects_id'];
+    }
+
+    /**
+     * Makes changes to a job in one transaction: everything $changes does with the editor is kept, or nothing
+     * @return array{result: mixed, short: array<int, int>} short = lines that got more units and aren't fully covered, with how many are missing
+     * @throws BookingException
+     */
+    public static function run(int $projectId, callable $changes): array
+    {
+        global $DBLIB, $AUTH;
+        // Reading what others saved while this waited for a lock, so two people can't book the same unit
+        $DBLIB->rawQuery("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
+        $DBLIB->startTransaction();
+        try {
+            $project = $DBLIB->rawQueryOne("SELECT * FROM projects WHERE projects_id = ? AND instances_id = ? AND projects_deleted = 0 FOR UPDATE", [$projectId, $AUTH->data['instance']['instances_id']]);
+            if (!$project) throw new BookingException("Job not found");
+            $editor = new self($project, array_map('intval', $AUTH->data['instance_ids']), $AUTH->data['instance'], (string) $AUTH->data['users_userid']);
+            $result = $changes($editor);
+            $short = $editor->shortages();
+            if ($short and $editor->instance['instances_blockOverbooking']) throw new BookingException("Not enough free: " . $editor->describe($short) . ". This business doesn't allow overbooking.");
+            JobTotals::refresh($projectId);
+            $DBLIB->commit();
+            $editor->sendNotices();
+            return ["result" => $result, "short" => $short];
+        } catch (Throwable $error) {
+            $DBLIB->rollback();
+            throw $error;
+        }
+    }
+
+    private function shortages(): array
+    {
+        if (!$this->grown) return [];
+        $short = array_map(fn($line) => $line['short'], BookingAvailability::forProject($this->id));
+        return array_filter(array_intersect_key($short, $this->grown));
+    }
+
+    private function describe(array $short): string
+    {
+        global $DBLIB;
+        $DBLIB->join("assetTypes", "projectsLines.assetTypes_id=assetTypes.assetTypes_id", "INNER");
+        $DBLIB->where("projectsLines_id", array_keys($short), "IN");
+        return implode(", ", array_map(fn($line) => $short[$line['projectsLines_id']] . "x " . $line['assetTypes_name'], $DBLIB->get("projectsLines", null, ["projectsLines_id", "assetTypes_name"])));
+    }
+
+    private function log(string $action, string $what, ?int $target = null): void
+    {
+        global $bCMS;
+        $bCMS->auditLog($action, "projectsLines", $what, $this->userId, null, $this->id, $target);
+    }
+
+    private function save(bool $saved): void
+    {
+        global $DBLIB;
+        if (!$saved) throw new RuntimeException("Could not save the material list: " . $DBLIB->getLastError());
+    }
+
+    /** @return array The line, checked to be on this job */
+    private function line(int $lineId): array
+    {
+        global $DBLIB;
+        $DBLIB->where("projectsLines_id", $lineId);
+        $DBLIB->where("projects_id", $this->id);
+        $DBLIB->where("projectsLines_deleted", 0);
+        return $DBLIB->getOne("projectsLines") ?: throw new BookingException("This line isn't on the job any more. Please reload the page.");
+    }
+
+    /** Units on lines of this job, with the step they are in */
+    private function unitsOf(array $lineIds): array
+    {
+        global $DBLIB;
+        if (!$lineIds) return [];
+        $DBLIB->join("assetsAssignmentsStatus", "assetsAssignments.assetsAssignmentsStatus_id=assetsAssignmentsStatus.assetsAssignmentsStatus_id", "LEFT");
+        $DBLIB->where("assetsAssignments.projects_id", $this->id);
+        $DBLIB->where("projectsLines_id", $lineIds, "IN");
+        $DBLIB->where("assetsAssignments_deleted", 0);
+        $DBLIB->orderBy("assetsAssignments_id", "DESC");
+        return $DBLIB->get("assetsAssignments", null, ["assetsAssignments_id", "assets_id", "projectsLines_id", "assetsAssignmentsStatus_step", "assetsAssignments_missing"]);
+    }
+
+    private static function isInUse(array $unit): bool
+    {
+        return in_array($unit['assetsAssignmentsStatus_step'], self::PREPARED_STEPS) or $unit['assetsAssignments_missing'] !== null;
+    }
+
+    private function nextRank(string $table): int
+    {
+        global $DBLIB;
+        return (int) $DBLIB->rawQueryValue("SELECT COALESCE(MAX({$table}_rank) + 1, 0) FROM $table WHERE projects_id = ? LIMIT 1", [$this->id]);
+    }
+
+    private function checkSection(?int $sectionId): void
+    {
+        global $DBLIB;
+        if ($sectionId === null) return;
+        $DBLIB->where("projectsSections_id", $sectionId);
+        $DBLIB->where("projects_id", $this->id);
+        $DBLIB->where("projectsSections_deleted", 0);
+        if (!$DBLIB->has("projectsSections")) throw new BookingException("This section isn't on the job any more. Please reload the page.");
+    }
+
+    private static function checkQuantity(float $quantity, bool $whole): void
+    {
+        if ($quantity <= 0 or $quantity > self::MAX_QUANTITY) throw new BookingException("The quantity must be between 1 and " . self::MAX_QUANTITY);
+        if ($whole and floor($quantity) != $quantity) throw new BookingException("The quantity must be a whole number");
+    }
+
+    /**
+     * Adds a number of a type, together with what comes with it. More of something already on the job with the same price goes on its line
+     * @return int The line
+     */
+    public function addType(int $typeId, int $quantity, ?int $sectionId = null, ?int $stockInstance = null): int
+    {
+        $this->checkSection($sectionId);
+        return $this->putType($typeId, $quantity, $stockInstance ?? (int) $this->project['instances_id'], $sectionId, null, null, []);
+    }
+
+    /**
+     * @param array|null $rates A unit's own day and week rate, null for the type's
+     * @param int[] $path Types being added, so types that come with each other don't go on forever
+     */
+    private function putType(int $typeId, int $quantity, int $stockInstance, ?int $sectionId, ?int $parent, ?array $rates, array $path, bool $withLinks = true): int
+    {
+        global $DBLIB;
+        self::checkQuantity($quantity, true);
+        if (!in_array($stockInstance, $this->stockInstances)) throw new BookingException("You can't book this business's stock");
+        $this->requireDates();
+        $DBLIB->where("assetTypes_id", $typeId);
+        $DBLIB->where("(instances_id IS NULL OR instances_id = ?)", [$stockInstance]);
+        $type = $DBLIB->setQueryOption("FOR UPDATE")->getOne("assetTypes", ["assetTypes_id", "assetTypes_name", "assetTypes_dayRate", "assetTypes_weekRate"]);
+        if (!$type) throw new BookingException("Asset type not found");
+        $values = [
+            "projects_id" => $this->id, "projectsLines_kind" => "type", "assetTypes_id" => $typeId, "projectsLines_stockInstance" => $stockInstance, "projectsLines_parent" => $parent, "projectsSections_id" => $sectionId,
+            "projectsLines_dayRate" => $rates[0] ?? $type['assetTypes_dayRate'], "projectsLines_weekRate" => $rates[1] ?? $type['assetTypes_weekRate'],
+            "projectsLines_discount" => (float) ($parent === null ? $this->project['projects_defaultDiscount'] : $this->instance['instances_config_linkedDefaultDiscount']),
+        ];
+        $same = $DBLIB->rawQueryOne("SELECT projectsLines_id, projectsLines_quantity FROM projectsLines WHERE projectsLines_deleted = 0 AND projectsLines_customPrice IS NULL AND projectsLines_comment IS NULL AND projectsLines_bufferHours IS NULL AND "
+            . implode(" AND ", array_map(fn($column) => "$column <=> ?", array_keys($values))) . " ORDER BY projectsLines_id LIMIT 1", array_values($values));
+        if ($same) {
+            $lineId = (int) $same['projectsLines_id'];
+            self::checkQuantity($same['projectsLines_quantity'] + $quantity, true);
+            $DBLIB->where("projectsLines_id", $lineId);
+            $this->save($DBLIB->update("projectsLines", ["projectsLines_quantity" => $DBLIB->inc($quantity)]));
+        } else {
+            $lineId = $DBLIB->insert("projectsLines", $values + ["projectsLines_quantity" => $quantity, "projectsLines_rank" => $this->nextRank("projectsLines"), "projectsLines_added" => date('Y-m-d H:i:s')]);
+            $this->save((bool) $lineId);
+        }
+        $this->grown[$lineId] = true;
+        $this->log("ADD-LINE", $quantity . "x " . $type['assetTypes_name'], $lineId);
+        if ($withLinks) {
+            $DBLIB->where("assetTypes_id", $typeId);
+            $DBLIB->where("instances_id", $this->project['instances_id']);
+            $DBLIB->where("assetTypesLinkedTypes_deleted", 0);
+            foreach ($DBLIB->get("assetTypesLinkedTypes") as $link) $this->putLinked((int) $link['linkedAssetTypes_id'], $quantity * $link['assetTypesLinkedTypes_quantity'], $stockInstance, $sectionId, $lineId, [...$path, $typeId]);
+        }
+        return $lineId;
+    }
+
+    private function putLinked(int $typeId, int $quantity, int $stockInstance, ?int $sectionId, int $parent, array $path): void
+    {
+        if (in_array($typeId, $path) or count($path) > 10) return;
+        $this->putType($typeId, $quantity, $stockInstance, $sectionId, $parent, null, $path);
+    }
+
+    private function requireDates(): void
+    {
+        if ($this->project['projects_dates_deliver_start'] === null or $this->project['projects_dates_deliver_end'] === null or $this->project['projects_dates_deliver_start'] >= $this->project['projects_dates_deliver_end']) {
+            throw new BookingException("Please set the job's dates before adding material");
+        }
+    }
+
+    /**
+     * Assets by id, checked that they can go out on this job
+     * @return array<int, array>
+     */
+    private function usableAssets(array $assetIds): array
+    {
+        global $DBLIB;
+        $assetIds = array_values(array_unique(array_map('intval', $assetIds)));
+        if (!$assetIds) return [];
+        $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "INNER");
+        $DBLIB->where("assets.assets_id", $assetIds, "IN");
+        $DBLIB->where("assets.assets_deleted", 0);
+        $DBLIB->where("assets.instances_id", $this->stockInstances, "IN");
+        $DBLIB->orderBy("assets.assets_tag", "ASC");
+        $assets = array_column($DBLIB->setQueryOption("FOR UPDATE")->get("assets", null, ["assets.assets_id", "assets.assets_tag", "assets.assetTypes_id", "assets.instances_id", "assets.assets_dayRate", "assets.assets_weekRate", "assets.assets_endDate", "assets.assets_assetGroups", "assetTypes.assetTypes_name", "assetTypes.assetTypes_dayRate", "assetTypes.assetTypes_weekRate"]), null, 'assets_id');
+        if (count($assets) < count($assetIds)) throw new BookingException("Asset not found");
+        $refused = self::unavailable($assetIds, $this->project);
+        foreach ($assets as $asset) if (isset($refused[$asset['assets_id']])) throw new BookingException($asset['assets_tag'] . " can't be used: " . $refused[$asset['assets_id']]);
+        return $assets;
+    }
+
+    /**
+     * Why assets can't be chosen for a job, for those that can't
+     * @return array<int, string> by assets_id
+     */
+    public static function unavailable(array $assetIds, array $project): array
+    {
+        global $DBLIB;
+        if (!$assetIds) return [];
+        $reasons = [];
+        foreach (AssetInfo::marks($assetIds) as $id => $marks) if ($marks['COUNT']['BLOCK']) $reasons[$id] = "blocked by maintenance (" . $marks['BLOCK'][0]['maintenanceJobs_title'] . ")";
+        $in = implode(",", array_map('intval', $assetIds));
+        foreach ($DBLIB->rawQuery("SELECT assets_id FROM assets WHERE assets_id IN ($in) AND assets_endDate IS NOT NULL AND assets_endDate < ?", [$project['projects_dates_deliver_end']]) as $asset) $reasons[$asset['assets_id']] ??= "retired before the job ends";
+        foreach ($DBLIB->rawQuery("SELECT assetsAssignments.assets_id, projects.projects_id, projects.projects_name, assetsAssignments_missing FROM assetsAssignments
+            INNER JOIN projects ON projects.projects_id = assetsAssignments.projects_id
+            INNER JOIN projectsStatuses ON projectsStatuses.projectsStatuses_id = projects.projectsStatuses_id
+            WHERE assetsAssignments.assets_id IN ($in) AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL AND projects_deleted = 0
+            AND (projects.projects_id = ? OR assetsAssignments_missing IS NOT NULL OR (projectsStatuses_stockEffect = 'book' AND projects_dates_deliver_start <= ? AND projects_dates_deliver_end >= ?))",
+            [$project['projects_id'], $project['projects_dates_deliver_end'], $project['projects_dates_deliver_start']]) as $use) {
+            $reasons[$use['assets_id']] ??= $use['projects_id'] == $project['projects_id'] ? "already on this job" : ($use['assetsAssignments_missing'] !== null ? "missing since " : "booked on ") . $use['projects_name'];
+        }
+        return $reasons;
+    }
+
+    private function assign(array $asset, int $lineId): void
+    {
+        global $DBLIB, $bCMS;
+        $id = $DBLIB->insert("assetsAssignments", ["projects_id" => $this->id, "assets_id" => $asset['assets_id'], "projectsLines_id" => $lineId, "assetsAssignments_deleted" => 0, "assetsAssignments_timestamp" => date('Y-m-d H:i:s')]);
+        $this->save((bool) $id);
+        $bCMS->auditLog("ASSIGN-ASSET", "assetsAssignments", $id, $this->userId, null, $this->id);
+        $this->noteWatchers($asset);
+    }
+
+    /** Notes people who follow a group this asset is in */
+    private function noteWatchers(array $asset): void
+    {
+        global $bCMS;
+        foreach (array_filter(explode(",", (string) $asset['assets_assetGroups']), 'is_numeric') as $group) {
+            foreach ($bCMS->usersWatchingGroup($group) ?: [] as $user) if ($user != $this->userId) $this->notices[$user . "-" . $asset['assets_id']] = ["user" => $user, "asset" => $asset];
+        }
+    }
+
+    private function sendNotices(): void
+    {
+        global $AUTH, $bCMS;
+        if (!$this->notices) return;
+        require_once __DIR__ . '/../../../api/notifications/main.php';
+        foreach ($this->notices as $notice) {
+            $tag = $bCMS->aTag($notice['asset']['assets_tag']);
+            notify(18, $notice['user'], $this->project['instances_id'], "Asset " . $tag . " assigned to project", "Asset " . $tag . " (" . $notice['asset']['assetTypes_name'] . ") has been added to the project " . $this->project['projects_name'] . " by " . $AUTH->data['users_name1'] . " " . $AUTH->data['users_name2']);
+        }
+    }
+
+    /**
+     * Adds particular units, together with what is linked to them
+     * @return int[] The lines they are on
+     */
+    public function addUnits(array $assetIds, ?int $sectionId = null): array
+    {
+        $this->checkSection($sectionId);
+        return $this->putUnits($assetIds, $sectionId, null, []);
+    }
+
+    private function putUnits(array $assetIds, ?int $sectionId, ?int $parent, array $seen): array
+    {
+        global $DBLIB;
+        $groups = [];
+        foreach ($this->usableAssets($assetIds) as $asset) $groups[json_encode([$asset['assetTypes_id'], $asset['instances_id'], $asset['assets_dayRate'] ?? $asset['assetTypes_dayRate'], $asset['assets_weekRate'] ?? $asset['assetTypes_weekRate']])][] = $asset;
+        $lines = [];
+        $seen = [...$seen, ...$assetIds];
+        foreach ($groups as $assets) {
+            $first = $assets[0];
+            $lineId = $this->putType((int) $first['assetTypes_id'], count($assets), (int) $first['instances_id'], $sectionId, $parent, [$first['assets_dayRate'] ?? $first['assetTypes_dayRate'], $first['assets_weekRate'] ?? $first['assetTypes_weekRate']], []);
+            $lines[] = $lineId;
+            foreach ($assets as $asset) {
+                $this->assign($asset, $lineId);
+                $DBLIB->where("assets_id", $asset['assets_id']);
+                $DBLIB->where("instances_id", $this->project['instances_id']);
+                $DBLIB->where("assetsLinkedTypes_deleted", 0);
+                foreach ($DBLIB->get("assetsLinkedTypes") as $link) $this->putLinked((int) $link['assetTypes_id'], (int) $link['assetsLinkedTypes_quantity'], (int) $asset['instances_id'], $sectionId, $lineId, [(int) $asset['assetTypes_id']]);
+                $DBLIB->where("assets_linkedTo", $asset['assets_id']);
+                $DBLIB->where("assets_deleted", 0);
+                $DBLIB->where("assets_id", $seen, "NOT IN");
+                $linked = array_map('intval', array_column($DBLIB->get("assets", null, ["assets_id"]), 'assets_id'));
+                // What is linked but already out somewhere is left off, as the main unit is still wanted
+                $linked = array_values(array_diff($linked, array_keys(self::unavailable($linked, $this->project))));
+                if ($linked) $this->putUnits($linked, $sectionId, $lineId, $seen);
+                $seen = [...$seen, ...$linked];
+            }
+        }
+        return $lines;
+    }
+
+    /** Chooses particular units for a line that still has some to choose */
+    public function chooseUnits(int $lineId, array $assetIds): void
+    {
+        $line = $this->line($lineId);
+        if ($line['projectsLines_kind'] !== 'type') throw new BookingException("Free text has no assets");
+        $assets = $this->usableAssets($assetIds);
+        $open = (int) $line['projectsLines_quantity'] - count($this->unitsOf([$lineId]));
+        if (count($assets) > $open) throw new BookingException($open < 1 ? "All assets of this line are chosen already" : "Only " . $open . " more can be chosen for this line");
+        foreach ($assets as $asset) {
+            if ($asset['assetTypes_id'] != $line['assetTypes_id'] or $asset['instances_id'] != $line['projectsLines_stockInstance']) throw new BookingException($asset['assets_tag'] . " is a " . $asset['assetTypes_name'] . ", not what this line books");
+            $this->assign($asset, $lineId);
+        }
+    }
+
+    /**
+     * Finds the place of a scanned or typed unit on the job, choosing it for a line of its type if it isn't on the job yet
+     * @return bool Whether it is on the job now
+     */
+    public function claim(int $assetId): bool
+    {
+        global $DBLIB;
+        if ($DBLIB->rawQueryOne("SELECT assetsAssignments_id FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL", [$this->id, $assetId])) return true;
+        $line = $DBLIB->rawQueryOne("SELECT projectsLines.projectsLines_id FROM projectsLines
+            INNER JOIN assets ON assets.assetTypes_id = projectsLines.assetTypes_id AND assets.instances_id = projectsLines.projectsLines_stockInstance
+            WHERE assets.assets_id = ? AND assets.assets_deleted = 0 AND projectsLines.projects_id = ? AND projectsLines_deleted = 0
+            AND projectsLines_quantity > (SELECT COUNT(*) FROM assetsAssignments WHERE assetsAssignments.projectsLines_id = projectsLines.projectsLines_id AND assetsAssignments_deleted = 0)
+            ORDER BY projectsLines_rank, projectsLines_id LIMIT 1", [$assetId, $this->id]);
+        if (!$line) return false;
+        $this->chooseUnits((int) $line['projectsLines_id'], [$assetId]);
+        return true;
+    }
+
+    /** Takes chosen units off their lines. The lines keep their quantity, so others can be chosen instead */
+    public function releaseUnits(array $assignmentIds): void
+    {
+        global $DBLIB;
+        if (!$assignmentIds) return;
+        $DBLIB->join("assets", "assetsAssignments.assets_id=assets.assets_id", "INNER");
+        $DBLIB->where("assetsAssignments.projects_id", $this->id);
+        $DBLIB->where("assetsAssignments_id", array_map('intval', $assignmentIds), "IN");
+        $DBLIB->where("assetsAssignments_deleted", 0);
+        $units = $DBLIB->get("assetsAssignments", null, ["assetsAssignments_id", "assets_tag"]);
+        if (count($units) < count(array_unique($assignmentIds))) throw new BookingException("An asset isn't on the job any more. Please reload the page.");
+        $DBLIB->where("assetsAssignments_id", array_column($units, 'assetsAssignments_id'), "IN");
+        $this->save($DBLIB->update("assetsAssignments", ["assetsAssignments_deleted" => 1]));
+        $this->log("RELEASE-ASSETS", implode(", ", array_column($units, 'assets_tag')));
+    }
+
+    /** Puts another unit of the same type in a unit's place, keeping the status it has in the warehouse */
+    public function swapUnit(int $assignmentId, int $assetId): void
+    {
+        global $DBLIB;
+        $DBLIB->where("assetsAssignments_id", $assignmentId);
+        $DBLIB->where("projects_id", $this->id);
+        $DBLIB->where("assetsAssignments_deleted", 0);
+        $unit = $DBLIB->getOne("assetsAssignments");
+        if (!$unit or $unit['projectsLines_id'] === null) throw new BookingException("This asset isn't on the job any more. Please reload the page.");
+        $this->releaseUnits([$assignmentId]);
+        $this->chooseUnits((int) $unit['projectsLines_id'], [$assetId]);
+        $DBLIB->where("projectsLines_id", $unit['projectsLines_id']);
+        $DBLIB->where("assets_id", $assetId);
+        $DBLIB->where("assetsAssignments_deleted", 0);
+        $this->save($DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => $unit['assetsAssignmentsStatus_id']]));
+    }
+
+    /** Changes how many a line books. What comes with it follows in the same proportion */
+    public function setQuantity(int $lineId, float $quantity): void
+    {
+        global $DBLIB;
+        $line = $this->line($lineId);
+        $isType = $line['projectsLines_kind'] === 'type';
+        self::checkQuantity($quantity, $isType);
+        $old = (float) $line['projectsLines_quantity'];
+        if ($old === $quantity) return;
+        if ($isType) {
+            $units = $this->unitsOf([$lineId]);
+            $tooMany = count($units) - (int) $quantity;
+            if ($tooMany > 0) {
+                $idle = array_filter($units, fn($unit) => !self::isInUse($unit));
+                if (count($idle) < $tooMany) throw new BookingException((count($units) - count($idle)) . " of these are packed, out or missing, so the quantity can't be lower than that");
+                $this->releaseUnits(array_column(array_slice($idle, 0, $tooMany), 'assetsAssignments_id'));
+            }
+            if ($quantity > $old) {
+                $DBLIB->rawQuery("SELECT assetTypes_id FROM assetTypes WHERE assetTypes_id = ? FOR UPDATE", [$line['assetTypes_id']]);
+                $this->grown[$lineId] = true;
+            }
+        }
+        $DBLIB->where("projectsLines_id", $lineId);
+        $this->save($DBLIB->update("projectsLines", ["projectsLines_quantity" => $quantity]));
+        $this->log("EDIT-LINE", "Quantity " . ($old + 0) . " to " . ($quantity + 0), $lineId);
+        $DBLIB->where("projectsLines_parent", $lineId);
+        $DBLIB->where("projectsLines_deleted", 0);
+        foreach ($DBLIB->get("projectsLines", null, ["projectsLines_id", "projectsLines_quantity"]) as $child) {
+            $scaled = $child['projectsLines_quantity'] / $old * $quantity;
+            if ($scaled >= 1 and floor($scaled) == $scaled) $this->setQuantity((int) $child['projectsLines_id'], $scaled);
+        }
+    }
+
+    /** @return int The line */
+    public function addText(string $name, float $quantity, int $unitPrice, float $discount = 0, ?string $comment = null, ?float $mass = null, ?int $sectionId = null): int
+    {
+        global $DBLIB;
+        $this->checkSection($sectionId);
+        self::checkQuantity($quantity, false);
+        $lineId = $DBLIB->insert("projectsLines", ["projects_id" => $this->id, "projectsLines_kind" => "text", "projectsLines_name" => $name, "projectsLines_quantity" => $quantity, "projectsLines_customPrice" => $unitPrice, "projectsLines_discount" => $discount,
+            "projectsLines_comment" => $comment, "projectsLines_mass" => $mass, "projectsSections_id" => $sectionId, "projectsLines_rank" => $this->nextRank("projectsLines"), "projectsLines_added" => date('Y-m-d H:i:s')]);
+        $this->save((bool) $lineId);
+        $this->log("ADD-LINE", $name, $lineId);
+        return $lineId;
+    }
+
+    /** @param array $values Any of name, customPrice, discount, comment, mass and bufferHours, checked by the caller; null clears a value */
+    public function editLine(int $lineId, array $values): void
+    {
+        global $DBLIB;
+        $line = $this->line($lineId);
+        $isText = $line['projectsLines_kind'] === 'text';
+        if (!$isText) unset($values['name'], $values['mass']);
+        if ($isText) unset($values['bufferHours']);
+        if ($isText and array_key_exists('customPrice', $values)) $values['customPrice'] ??= 0; // Free text has no other price to fall back on
+        if (!$values) return;
+        $DBLIB->where("projectsLines_id", $lineId);
+        $this->save($DBLIB->update("projectsLines", array_combine(array_map(fn($field) => "projectsLines_" . $field, array_keys($values)), array_values($values))));
+        $this->log("EDIT-LINE", implode(", ", array_map(fn($field) => $field . ": " . ($values[$field] ?? "none"), array_keys($values))), $lineId);
+    }
+
+    /** These lines and everything that comes with them, at any depth */
+    private function withChildren(array $lineIds): array
+    {
+        global $DBLIB;
+        for ($level = $lineIds; $level; $lineIds = [...$lineIds, ...$level]) {
+            $DBLIB->where("projectsLines_parent", $level, "IN");
+            $DBLIB->where("projectsLines_deleted", 0);
+            $level = array_diff(array_map('intval', array_column($DBLIB->get("projectsLines", null, ["projectsLines_id"]), 'projectsLines_id')), $lineIds);
+        }
+        return $lineIds;
+    }
+
+    /** Moves lines, and what comes with them, to a section, or out of every section with null */
+    public function moveLines(array $lineIds, ?int $sectionId): void
+    {
+        global $DBLIB;
+        $this->checkSection($sectionId);
+        $all = $this->withChildren(array_map(fn($id) => (int) $this->line($id)['projectsLines_id'], $lineIds));
+        $DBLIB->where("projectsLines_id", $all, "IN");
+        $this->save($DBLIB->update("projectsLines", ["projectsSections_id" => $sectionId]));
+        // A line moved without the one it came with stands on its own from now on
+        $DBLIB->where("projectsLines_id", $lineIds, "IN");
+        $DBLIB->where("projectsLines_parent", $all, "NOT IN");
+        $this->save($DBLIB->update("projectsLines", ["projectsLines_parent" => null]));
+        $this->log("MOVE-LINES", implode(", ", $lineIds) . " to section " . ($sectionId ?? "none"));
+    }
+
+    /** Removes lines with their units and everything that comes with them */
+    public function removeLines(array $lineIds): void
+    {
+        global $DBLIB;
+        $all = $this->withChildren(array_map(fn($id) => (int) $this->line($id)['projectsLines_id'], $lineIds));
+        $units = $this->unitsOf($all);
+        if (array_filter($units, fn($unit) => $unit['assetsAssignmentsStatus_step'] === 'out' or $unit['assetsAssignments_missing'] !== null)) throw new BookingException("Some of these assets are out or missing. Check them in first, then remove them.");
+        $this->releaseUnits(array_column($units, 'assetsAssignments_id'));
+        $DBLIB->where("projectsLines_id", $all, "IN");
+        $this->save($DBLIB->update("projectsLines", ["projectsLines_deleted" => 1]));
+        $this->log("REMOVE-LINES", implode(", ", $all));
+    }
+
+    /** @return int The section */
+    public function saveSection(?int $sectionId, string $name): int
+    {
+        global $DBLIB;
+        $this->checkSection($sectionId);
+        if ($sectionId === null) {
+            $sectionId = $DBLIB->insert("projectsSections", ["projects_id" => $this->id, "projectsSections_name" => $name, "projectsSections_rank" => $this->nextRank("projectsSections")]);
+            $this->save((bool) $sectionId);
+        } else {
+            $DBLIB->where("projectsSections_id", $sectionId);
+            $this->save($DBLIB->update("projectsSections", ["projectsSections_name" => $name]));
+        }
+        $this->log("SAVE-SECTION", $name, $sectionId);
+        return $sectionId;
+    }
+
+    /** Removes a section. What is in it stays on the job */
+    public function deleteSection(int $sectionId): void
+    {
+        global $DBLIB;
+        $this->checkSection($sectionId);
+        $DBLIB->where("projectsSections_id", $sectionId);
+        $this->save($DBLIB->update("projectsLines", ["projectsSections_id" => null]));
+        $DBLIB->where("projectsSections_id", $sectionId);
+        $this->save($DBLIB->update("projectsSections", ["projectsSections_deleted" => 1]));
+        $this->log("DELETE-SECTION", (string) $sectionId, $sectionId);
+    }
+
+    /** @param int[] $sectionIds All sections in their new order */
+    public function sortSections(array $sectionIds): void
+    {
+        global $DBLIB;
+        foreach (array_values($sectionIds) as $rank => $sectionId) {
+            $this->checkSection($sectionId);
+            $DBLIB->where("projectsSections_id", $sectionId);
+            $this->save($DBLIB->update("projectsSections", ["projectsSections_rank" => $rank]));
+        }
+    }
+
+    /** Copies another job's material list at today's rates: sections, lines, fixed prices and discounts, but not which units were chosen */
+    public function copyFrom(int $sourceId): int
+    {
+        global $DBLIB;
+        $sections = [];
+        $DBLIB->where("projects_id", $sourceId);
+        $DBLIB->where("projectsSections_deleted", 0);
+        $DBLIB->orderBy("projectsSections_rank", "ASC");
+        foreach ($DBLIB->get("projectsSections") as $section) $sections[$section['projectsSections_id']] = $this->saveSection(null, $section['projectsSections_name']);
+        $DBLIB->join("assetTypes", "projectsLines.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
+        $DBLIB->where("projects_id", $sourceId);
+        $DBLIB->where("projectsLines_deleted", 0);
+        $DBLIB->where("(projectsLines_stockInstance IS NULL OR projectsLines_stockInstance IN (" . implode(",", $this->stockInstances) . "))");
+        $DBLIB->orderBy("projectsLines_rank", "ASC");
+        $DBLIB->orderBy("projectsLines_id", "ASC");
+        $lines = $DBLIB->get("projectsLines", null, ["projectsLines.*", "assetTypes_dayRate AS projectsLines_dayRate", "assetTypes_weekRate AS projectsLines_weekRate"]);
+        $copies = [];
+        foreach ($lines as $line) {
+            $values = ["projects_id" => $this->id, "projectsSections_id" => $sections[$line['projectsSections_id']] ?? null, "projectsLines_parent" => null, "projectsLines_added" => date('Y-m-d H:i:s')] + $line;
+            unset($values['projectsLines_id']);
+            $copies[$line['projectsLines_id']] = $DBLIB->insert("projectsLines", $values);
+            $this->save((bool) $copies[$line['projectsLines_id']]);
+            if ($line['projectsLines_kind'] === 'type') $this->grown[$copies[$line['projectsLines_id']]] = true;
+        }
+        foreach ($lines as $line) {
+            if (!isset($copies[$line['projectsLines_parent']])) continue;
+            $DBLIB->where("projectsLines_id", $copies[$line['projectsLines_id']]);
+            $this->save($DBLIB->update("projectsLines", ["projectsLines_parent" => $copies[$line['projectsLines_parent']]]));
+        }
+        $this->log("COPY-LINES", count($lines) . " lines from job " . $sourceId);
+        return count($lines);
+    }
+}

@@ -1,0 +1,36 @@
+<?php
+require_once __DIR__ . '/common.php';
+
+/* Finds asset types to add to a job by name, with how many are free, or the asset with exactly this tag or barcode */
+materialRequire("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN");
+$term = trim((string) ($_POST['term'] ?? ''));
+if ($term === '') finish(true, null, ["types" => [], "asset" => null]);
+$DBLIB->where("projects_id", $_POST['projects_id']);
+$DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+$DBLIB->where("projects_deleted", 0);
+$project = $DBLIB->getOne("projects", ["projects_id", "projects_dates_deliver_start", "projects_dates_deliver_end"]);
+if (!$project or !$project['projects_dates_deliver_start'] or !$project['projects_dates_deliver_end']) materialFail("Please set the job's dates before adding material");
+
+$asset = null;
+$assetId = AssetInfo::byTag($term, [$AUTH->data['instance']['instances_id']]);
+if ($assetId !== null) {
+    $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "INNER");
+    $DBLIB->where("assets_id", $assetId);
+    $asset = $DBLIB->getOne("assets", ["assets_id AS id", "assets_tag AS tag", "assetTypes_name AS name"]);
+    $asset['reason'] = JobMaterialEditor::unavailable([$assetId], $project)[$assetId] ?? null;
+}
+
+$DBLIB->join("manufacturers", "assetTypes.manufacturers_id=manufacturers.manufacturers_id", "LEFT");
+$DBLIB->join("assetCategories", "assetTypes.assetCategories_id=assetCategories.assetCategories_id", "LEFT");
+foreach (array_slice(preg_split('/\s+/', $term), 0, 8) as $word) {
+    $like = "%" . addcslashes($word, '%_\\') . "%";
+    $DBLIB->where("(assetTypes.assetTypes_name LIKE ? OR manufacturers.manufacturers_name LIKE ?)", [$like, $like]);
+}
+$DBLIB->where("EXISTS (SELECT 1 FROM assets WHERE assets.assetTypes_id = assetTypes.assetTypes_id AND assets_deleted = 0 AND assets.instances_id = " . (int) $AUTH->data['instance']['instances_id'] . ")");
+$DBLIB->orderBy("(assetTypes.assetTypes_name LIKE '" . $DBLIB->escape(addcslashes($term, '%_\\')) . "%')", "DESC");
+$DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
+$types = $DBLIB->get("assetTypes", 12, ["assetTypes.assetTypes_id", "assetTypes.assetTypes_name", "manufacturers.manufacturers_id", "manufacturers.manufacturers_name", "assetCategories.assetCategories_name"]);
+$stock = BookingAvailability::forPeriod(array_column($types, 'assetTypes_id'), (int) $AUTH->data['instance']['instances_id'], $project['projects_dates_deliver_start'], $project['projects_dates_deliver_end'], (int) $project['projects_id']);
+finish(true, null, ["asset" => $asset, "types" => array_map(fn($type) => [
+    "id" => (int) $type['assetTypes_id'], "name" => JobMaterial::typeName($type), "category" => $type['assetCategories_name'],
+] + array_intersect_key($stock[$type['assetTypes_id']], ["owned" => 0, "free" => 0, "held" => 0]), $types)]);

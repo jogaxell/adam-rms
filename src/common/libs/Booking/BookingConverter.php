@@ -18,6 +18,9 @@ class BookingConverter
         "case opened" => "back", "unpacked" => "back", "stored" => "back",
     ];
 
+    /** @var array<int, int> booking group => section */
+    private array $sections = [];
+
     public function __construct(private PDO $db)
     {
     }
@@ -64,6 +67,49 @@ class BookingConverter
                 if ($step !== null and $statuses[$index]['step'] === null) $update->execute([$step, $statuses[$index]['id']]);
             }
         }
+    }
+
+    private function hasTable(string $table): bool
+    {
+        return (bool) $this->rows("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", [$table]);
+    }
+
+    /**
+     * Turns booking groups into sections and free text lines into lines, also deleted ones. Run before convertAssignments(),
+     * which looks up the section of each assignment
+     * @return int free text lines
+     * @throws RuntimeException if a line's price would change
+     */
+    public function convertGroupsAndFreeLines(): int
+    {
+        if (!$this->hasTable('projectsFreeLines')) return 0;
+        $insert = $this->db->prepare("INSERT INTO projectsSections (projects_id, projectsSections_name, projectsSections_rank, projectsSections_deleted) VALUES (?, ?, ?, ?)");
+        foreach ($this->rows("SELECT * FROM projectsBookingGroups ORDER BY projectsBookingGroups_id") as $group) {
+            $insert->execute([$group['projects_id'], $group['projectsBookingGroups_name'], $group['projectsBookingGroups_rank'], $group['projectsBookingGroups_deleted']]);
+            $this->sections[$group['projectsBookingGroups_id']] = (int) $this->db->lastInsertId();
+        }
+        $insert = $this->db->prepare("INSERT INTO projectsLines (projects_id, projectsSections_id, projectsLines_kind, projectsLines_name, projectsLines_quantity, projectsLines_customPrice, projectsLines_discount,
+            projectsLines_mass, projectsLines_comment, projectsLines_rank, projectsLines_added, projectsLines_deleted) VALUES (?, ?, 'text', ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $lines = $this->rows("SELECT projectsFreeLines.*, instances.instances_config_currency FROM projectsFreeLines INNER JOIN projects ON projects.projects_id = projectsFreeLines.projects_id
+            INNER JOIN instances ON instances.instances_id = projects.instances_id ORDER BY projectsFreeLines_rank, projectsFreeLines_id");
+        foreach ($lines as $line) {
+            $insert->execute([$line['projects_id'], $this->sections[$line['projectsBookingGroups_id']] ?? null, $line['projectsFreeLines_name'], $line['projectsFreeLines_quantity'], $line['projectsFreeLines_unitPrice'], $line['projectsFreeLines_discount'],
+                $line['projectsFreeLines_mass'], $line['projectsFreeLines_comment'], $line['projectsFreeLines_rank'], $line['projectsFreeLines_created'], $line['projectsFreeLines_deleted']]);
+            $before = projectFinance::freeLineTotals($line, $line['instances_config_currency']);
+            $after = BookingTotals::linePrice($this->rows("SELECT * FROM projectsLines WHERE projectsLines_id = ?", [$this->db->lastInsertId()])[0], ["days" => 0, "weeks" => 0], new Currency($line['instances_config_currency']));
+            if (!$before['price']->equals($after['price']) or !$before['discountPrice']->equals($after['discountPrice'])) {
+                throw new RuntimeException("Job " . $line['projects_id'] . ": the price of \"" . $line['projectsFreeLines_name'] . "\" would change. The upgrade stopped and no job was converted.");
+            }
+        }
+        return count($lines);
+    }
+
+    /**
+     * Takes assets off a job that were only reserved to book a quantity: their line has the quantity now. Run after convertAssignments()
+     */
+    public function dropPlaceholders(): int
+    {
+        return $this->db->exec("UPDATE assetsAssignments SET assetsAssignments_deleted = 1 WHERE assetsAssignments_bound = 0 AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL");
     }
 
     /**
@@ -113,9 +159,10 @@ class BookingConverter
             if (isset($lineOf[$id])) return $lineOf[$id];
             $customPrice = $unit['assetsAssignments_customPrice'] != 0 ? $unit['assetsAssignments_customPrice'] : null; // 0 has always meant none
             $comment = trim((string) $unit['assetsAssignments_comment']) === '' ? null : $unit['assetsAssignments_comment'];
-            $key = json_encode([$parent, $unit['assetTypes_id'], $unit['stockInstance'], (string) $unit['dayRate'], (string) $unit['weekRate'], $customPrice === null ? null : (string) $customPrice, (string) (float) $unit['assetsAssignments_discount'], $comment]);
+            $section = $this->sections[$unit['projectsBookingGroups_id'] ?? 0] ?? null;
+            $key = json_encode([$parent, $section, $unit['assetTypes_id'], $unit['stockInstance'], (string) $unit['dayRate'], (string) $unit['weekRate'], $customPrice === null ? null : (string) $customPrice, (string) (float) $unit['assetsAssignments_discount'], $comment]);
             if (!isset($lines[$key])) $lines[$key] = [
-                "parent" => $parent, "assetTypes_id" => $unit['assetTypes_id'], "projectsLines_stockInstance" => $unit['stockInstance'], "projectsLines_kind" => "type",
+                "parent" => $parent, "section" => $section, "assetTypes_id" => $unit['assetTypes_id'], "projectsLines_stockInstance" => $unit['stockInstance'], "projectsLines_kind" => "type",
                 "projectsLines_dayRate" => $unit['dayRate'], "projectsLines_weekRate" => $unit['weekRate'], "projectsLines_customPrice" => $customPrice,
                 "projectsLines_discount" => (float) $unit['assetsAssignments_discount'], "projectsLines_comment" => $comment,
                 "assetTypes_mass" => $unit['assetTypes_mass'], "assetTypes_value" => $unit['assetTypes_value'],
@@ -126,14 +173,14 @@ class BookingConverter
         };
         foreach ($byId as $id => $unit) $place($id, []);
 
-        $insert = $this->db->prepare("INSERT INTO projectsLines (projects_id, projectsLines_parent, projectsLines_kind, assetTypes_id, projectsLines_stockInstance, projectsLines_quantity,
+        $insert = $this->db->prepare("INSERT INTO projectsLines (projects_id, projectsSections_id, projectsLines_parent, projectsLines_kind, assetTypes_id, projectsLines_stockInstance, projectsLines_quantity,
             projectsLines_dayRate, projectsLines_weekRate, projectsLines_customPrice, projectsLines_discount, projectsLines_comment, projectsLines_rank, projectsLines_added)
-            VALUES (?, NULL, 'type', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            VALUES (?, ?, NULL, 'type', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $setLine = $this->db->prepare("UPDATE assetsAssignments SET projectsLines_id = ? WHERE assetsAssignments_id = ?");
         $setParent = $this->db->prepare("UPDATE projectsLines SET projectsLines_parent = ? WHERE projectsLines_id = ?");
         $rank = (int) $this->rows("SELECT COALESCE(MAX(projectsLines_rank) + 1, 0) AS next FROM projectsLines WHERE projects_id = ?", [$project['projects_id']])[0]['next'];
         foreach ($lines as $key => $line) {
-            $insert->execute([$project['projects_id'], $line['assetTypes_id'], $line['projectsLines_stockInstance'], count($line['units']), $line['projectsLines_dayRate'], $line['projectsLines_weekRate'],
+            $insert->execute([$project['projects_id'], $line['section'], $line['assetTypes_id'], $line['projectsLines_stockInstance'], count($line['units']), $line['projectsLines_dayRate'], $line['projectsLines_weekRate'],
                 $line['projectsLines_customPrice'], $line['projectsLines_discount'], $line['projectsLines_comment'], $rank++, $line['added']]);
             $lines[$key]['id'] = (int) $this->db->lastInsertId();
             foreach ($line['units'] as $id) $setLine->execute([$lines[$key]['id'], $id]);

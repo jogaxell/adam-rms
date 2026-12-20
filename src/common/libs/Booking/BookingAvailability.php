@@ -136,15 +136,17 @@ class BookingAvailability
 
     /**
      * The stock and all its bookings for some asset types of one owning business
+     * @param string|null $start Only bookings that reach into this period, or end within the longest buffer before it
      * @return array<int, array{owned: int, units: array, lines: array, buffer: int}> by assetTypes_id
      */
-    private static function load(array $typeIds, int $stockInstance): array
+    private static function load(array $typeIds, int $stockInstance, ?string $start, ?string $end, int $longestBuffer = 0): array
     {
         global $DBLIB;
         if (!$typeIds) return [];
         $DBLIB->where("assetTypes_id", $typeIds, "IN");
         $types = [];
         foreach ($DBLIB->get("assetTypes", null, ["assetTypes_id", "assetTypes_bufferHours"]) as $type) $types[$type['assetTypes_id']] = ["owned" => 0, "units" => [], "lines" => [], "buffer" => (int) $type['assetTypes_bufferHours']];
+        if ($types) $longestBuffer = max($longestBuffer, ...array_column($types, 'buffer'));
 
         $DBLIB->where("assets.assetTypes_id", $typeIds, "IN");
         $DBLIB->where("assets.instances_id", $stockInstance);
@@ -169,6 +171,10 @@ class BookingAvailability
         $DBLIB->where("projectsStatuses.projectsStatuses_stockEffect", "release", "!=");
         $DBLIB->where("projects.projects_dates_deliver_start IS NOT NULL");
         $DBLIB->where("projects.projects_dates_deliver_end IS NOT NULL");
+        if ($start !== null and $end !== null) {
+            $DBLIB->where("projects.projects_dates_deliver_start", $end, "<=");
+            $DBLIB->where("projects.projects_dates_deliver_end", date('Y-m-d H:i:s', strtotime($start) - ($longestBuffer + 1) * 3600), ">=");
+        }
         foreach ($DBLIB->get("projectsLines", null, ["projectsLines.projectsLines_id", "projectsLines.assetTypes_id", "projectsLines.projectsLines_quantity", "projectsLines.projectsLines_rank", "projects.projects_id", "projects.projects_name",
             "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "projects.projects_booked", "projectsStatuses.projectsStatuses_stockEffect"]) as $row) {
             $types[$row['assetTypes_id']]['lines'][] = [
@@ -188,10 +194,11 @@ class BookingAvailability
      */
     public static function forPeriod(array $typeIds, int $stockInstance, string $start, string $end, ?int $projectId = null): array
     {
+        $loaded = self::load($typeIds, $stockInstance, $start, $end);
         $start = self::time($start);
         $end = self::time($end);
         $result = [];
-        foreach (self::load($typeIds, $stockInstance) as $typeId => $type) {
+        foreach ($loaded as $typeId => $type) {
             $others = array_filter($type['lines'], fn($line) => $line['project'] !== $projectId and $line['start'] <= $end and $line['end'] >= $start);
             $holding = array_filter($others, fn($line) => $line['effect'] === 'hold');
             $free = max(0, self::spare($type['units'], $type['lines'], $start, $end, $projectId));
@@ -220,9 +227,12 @@ class BookingAvailability
         $typesByOwner = [];
         foreach ($rows as $row) $typesByOwner[$row['projectsLines_stockInstance']][$row['assetTypes_id']] = $row['assetTypes_id'];
 
+        $DBLIB->where("projects_id", $projectId);
+        $dates = $DBLIB->getOne("projects", ["projects_dates_deliver_start", "projects_dates_deliver_end"]);
+        $buffers = array_filter(array_column($rows, 'projectsLines_bufferHours'));
         $result = [];
         foreach ($typesByOwner as $owner => $typeIds) {
-            foreach (self::load(array_values($typeIds), (int) $owner) as $type) {
+            foreach (self::load(array_values($typeIds), (int) $owner, $dates['projects_dates_deliver_start'], $dates['projects_dates_deliver_end'], $buffers ? (int) max($buffers) : 0) as $type) {
                 foreach (self::shortages($type['units'], $type['lines'], $projectId) as $lineId => $short) {
                     $line = $type['lines'][array_search($lineId, array_column($type['lines'], 'id'))];
                     $result[$lineId] = ["short" => $short, "tight" => self::tightReturn($type['units'], $type['lines'], $line, (int) ($rows[$lineId]['projectsLines_bufferHours'] ?? $type['buffer'])), "taken" => []];
@@ -243,8 +253,8 @@ class BookingAvailability
             INNER JOIN assetsAssignments AS other ON other.assets_id = own.assets_id AND other.projects_id != own.projects_id
             INNER JOIN projects AS otherJob ON otherJob.projects_id = other.projects_id
             INNER JOIN projectsStatuses ON projectsStatuses.projectsStatuses_id = otherJob.projectsStatuses_id
-            WHERE own.projects_id = ? AND own.projectsLines_id IS NOT NULL AND own.assetsAssignments_deleted = 0 AND own.assetsAssignments_bound = 1
-            AND other.assetsAssignments_deleted = 0 AND other.assetsAssignments_bound = 1
+            WHERE own.projects_id = ? AND own.projectsLines_id IS NOT NULL AND own.assetsAssignments_deleted = 0
+            AND other.assetsAssignments_deleted = 0 AND other.projectsLines_id IS NOT NULL
             AND otherJob.projects_deleted = 0 AND projectsStatuses.projectsStatuses_stockEffect = 'book'
             AND otherJob.projects_dates_deliver_start <= ownJob.projects_dates_deliver_end AND otherJob.projects_dates_deliver_end >= ownJob.projects_dates_deliver_start", [$projectId]);
     }

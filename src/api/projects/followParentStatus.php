@@ -10,7 +10,7 @@
  */
 
 require_once __DIR__ . '/../apiHeadSecure.php';
-require_once __DIR__ . '/../../common/libs/Booking/BookingAvailability.php';
+require_once __DIR__ . '/../../common/libs/Booking/JobPlan.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:CREATE") or !isset($_POST['projects_id']) or !isset($_POST['follow'])) finish(false);
 
@@ -22,29 +22,19 @@ if ($_POST['follow'] === 'true') {
     $DBLIB->where("projects.projects_deleted", 0);
     $DBLIB->where("projects.projects_id", $_POST['projects_id']);
     $DBLIB->where("projects.projects_parent_project_id", NULL, 'IS NOT');
-    $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
-    $project = $DBLIB->getone("projects", ["projects_parent_project_id", "projects_booked", "projectsStatuses_stockEffect"]);
+    $project = $DBLIB->getone("projects", ["projects_id", "projects_parent_project_id"]);
     if (!$project) finish(false);
 
     //get parent project status
     $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->where("projects.projects_deleted", 0);
     $DBLIB->where("projects.projects_id", $project['projects_parent_project_id']);
-    $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
-    $parentProject = $DBLIB->getone("projects", ["projects.projectsStatuses_id", "projectsStatuses_stockEffect"]);
+    $parentProject = $DBLIB->getone("projects", ["projects.projectsStatuses_id"]);
     if (!$parentProject) finish(false);
 
-    //set subproject status to parent project status
-    $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
-    $DBLIB->where("projects.projects_deleted", 0);
-    $DBLIB->where("projects.projects_id", $_POST['projects_id']);
-    $DBLIB->update("projects", [
-        "projectsStatuses_id" => $parentProject['projectsStatuses_id'],
-        "projects_booked" => BookingAvailability::bookedSince($project['projects_booked'], $project['projectsStatuses_stockEffect'], $parentProject['projectsStatuses_stockEffect']),
-        "projects_status_follow_parent" => 1,
-    ]);
-    
-    finish(true, null, ["changed" => true]);
+    // The same stock check as choosing the status by hand, with the same question if something doesn't fit
+    $result = JobPlan::change([(int) $project['projects_id'] => ["projectsStatuses_id" => $parentProject['projectsStatuses_id'], "projects_status_follow_parent" => 1]], ($_POST['confirmed'] ?? 0) == 1);
+    finish(true, null, $result);
 } else {
     //stop following parent status
     $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);

@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../../apiHeadSecure.php';
-require_once __DIR__ . '/../../../common/libs/bCMS/projectFinance.php';
+require_once __DIR__ . '/../../../common/libs/Booking/JobTotals.php';
 require_once __DIR__ . '/people.common.php';
 use Money\Currencies\ISOCurrencies;
 use Money\Parser\DecimalMoneyParser;
@@ -202,15 +202,7 @@ if (!$existing and $vehicleId and $status !== 'cancelled' and ($_POST['bookDrive
         }
     }
 }
-// The crew price moves the project's staff total by what changed
-$cacher = new projectFinanceCacher($project['projects_id']);
-$cacher->adjust('projectsFinanceCache_staffTotal', projectFinance::crewResourcePrice($data, $currencyCode));
-if ($existing) $cacher->adjust('projectsFinanceCache_staffTotal', projectFinance::crewResourcePrice($existing, $currencyCode), true);
-if ($driver) $cacher->adjust('projectsFinanceCache_staffTotal', projectFinance::crewResourcePrice($driver, $currencyCode));
-if (!$cacher->save()) {
-    $DBLIB->rollback();
-    finish(false, ["code" => "SAVE-ERROR", "message" => "Could not update the project's totals"]);
-}
+JobTotals::refresh((int) $project['projects_id']);
 $DBLIB->commit();
 $bCMS->auditLog($existing ? "EDIT-RESOURCE" : "ADD-RESOURCE", "projectsResources", ($existing ? "Changed " : "Added ") . ($title !== '' ? $title : $type['resourceTypes_name']) . ": " . date("D jS M Y H:i", strtotime($start)) . " - " . date("D jS M Y H:i", strtotime($end)), $AUTH->data['users_userid'], null, $project['projects_id'], $id);
 

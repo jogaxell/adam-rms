@@ -7,7 +7,7 @@ use Phinx\Migration\AbstractMigration;
 require_once __DIR__ . '/../../src/common/libs/Booking/BookingConverter.php';
 
 /**
- * Gives every existing assignment its booking line and sorts the asset statuses into the warehouse steps. Every job's
+ * Gives every existing assignment its booking line, turns booking groups and free text into sections and lines, and sorts the asset statuses into the warehouse steps. Every job's
  * totals are compared before and after: if one differs, nothing is kept and the message names the job.
  */
 final class ConvertAssignmentsToLines extends AbstractMigration
@@ -20,20 +20,19 @@ final class ConvertAssignmentsToLines extends AbstractMigration
         if ($ownTransaction) $db->beginTransaction();
         try {
             $converter->assignSteps();
+            $texts = $converter->convertGroupsAndFreeLines();
             $result = $converter->convertAssignments();
+            $converter->dropPlaceholders();
             if ($ownTransaction) $db->commit();
         } catch (Throwable $e) {
             if ($ownTransaction and $db->inTransaction()) $db->rollBack();
             throw $e;
         }
-        $this->output->writeln("<info>" . $result['assignments'] . " assignments on " . $result['projects'] . " jobs are now on " . $result['lines'] . " lines, all totals unchanged</info>");
+        $this->output->writeln("<info>" . $result['assignments'] . " assignments on " . $result['projects'] . " jobs are now on " . $result['lines'] . " lines, with " . $texts . " lines of free text, all totals unchanged</info>");
     }
 
     public function down(): void
     {
-        $this->execute("UPDATE assetsAssignments SET projectsLines_id = NULL WHERE projectsLines_id IS NOT NULL");
-        $this->execute("UPDATE projectsLines SET projectsLines_parent = NULL");
-        $this->execute("DELETE FROM projectsLines");
-        $this->execute("UPDATE assetsAssignmentsStatus SET assetsAssignmentsStatus_step = NULL");
+        throw new \Phinx\Migration\IrreversibleMigrationException("Bookings can't be turned back into the old format. Restore the backup made before the upgrade instead.");
     }
 }

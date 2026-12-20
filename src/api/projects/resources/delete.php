@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../../apiHeadSecure.php';
-require_once __DIR__ . '/../../../common/libs/bCMS/projectFinance.php';
+require_once __DIR__ . '/../../../common/libs/Booking/JobTotals.php';
 
 /*
  * Removes a resource from a project (fork). A crew booking's price leaves the project's staff total.
@@ -20,12 +20,7 @@ if (!$DBLIB->update("projectsResources", ["projectsResources_deleted" => 1])) {
     $DBLIB->rollback();
     finish(false, ["code" => "SAVE-ERROR", "message" => "Could not remove the resource"]);
 }
-$cacher = new projectFinanceCacher($resource['projects_id']);
-$cacher->adjust('projectsFinanceCache_staffTotal', projectFinance::crewResourcePrice($resource, $AUTH->data['instance']['instances_config_currency']), true);
-if (!$cacher->save()) {
-    $DBLIB->rollback();
-    finish(false, ["code" => "SAVE-ERROR", "message" => "Could not update the project's totals"]);
-}
+JobTotals::refresh((int) $resource['projects_id']);
 $DBLIB->commit();
 $bCMS->auditLog("DELETE-RESOURCE", "projectsResources", "Removed " . ($resource['projectsResources_title'] ?: $resource['resourceTypes_name']), $AUTH->data['users_userid'], null, $resource['projects_id'], $resource['projectsResources_id']);
 finish(true);

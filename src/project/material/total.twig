@@ -1,0 +1,64 @@
+{# The Total tab: where the material is in the job, and what each business, category and type adds up to #}
+{% set sum = MATERIAL.totals %}
+{% if MATERIAL.lines|length == 0 %}
+    <p class="text-muted mb-0">Nothing on this job yet.</p>
+{% else %}
+<div class="materialTiles d-flex flex-wrap mb-3">
+    <div class="materialTile"><div class="materialTileValue">{{ sum.units }}</div><div class="materialTileLabel">asset{{ sum.units != 1 ? 's' }}{% if sum.open > 0 %} &middot; {{ sum.open }} to choose{% endif %}</div></div>
+    <div class="materialTile"><div class="materialTileValue">{{ sum.mass|mass }}</div><div class="materialTileLabel">mass</div></div>
+    <div class="materialTile"><div class="materialTileValue">{{ sum.value|money }}</div><div class="materialTileLabel">replacement value</div></div>
+    {% if finance %}
+        <div class="materialTile"><div class="materialTileValue">{{ sum.subTotal|money }}</div><div class="materialTileLabel">price</div></div>
+        <div class="materialTile"><div class="materialTileValue text-primary">{{ sum.total|money }}</div><div class="materialTileLabel">after discounts</div></div>
+    {% endif %}
+</div>
+{% if sum.units > 0 %}
+    {% set colours = ['secondary', 'info', 'primary', 'warning', 'success', 'teal', 'indigo', 'orange', 'pink', 'olive'] %}
+    <div class="mb-1 small text-muted">Status</div>
+    <div class="progress mb-1" style="height: 1.1rem;">
+        {% for status in MATERIAL.statuses %}<div class="progress-bar bg-{{ colours[loop.index0 % 10] }}" style="width: {{ (status.count / sum.units * 100)|round(2) }}%" title="{{ status.name }}: {{ status.count }}">{{ status.count / sum.units >= 0.08 ? status.count }}</div>{% endfor %}
+    </div>
+    <div class="d-flex flex-wrap small mb-3">
+        {% for status in MATERIAL.statuses %}<span class="mr-3 text-nowrap"><i class="fas fa-square mr-1 text-{{ colours[loop.index0 % 10] }}"></i>{{ status.name }} <b>{{ status.count }}</b></span>{% endfor %}
+    </div>
+{% endif %}
+<table class="table table-sm table-hover mb-2 materialTotals">
+    <thead>
+        <tr>
+            <th>{{ MATERIAL.summary|length > 1 ? 'Business / category' : 'Category' }} <button type="button" class="btn btn-link btn-sm p-0 ml-2" id="materialTotalsAll">show all</button></th>
+            <th class="text-right">Quantity</th><th class="text-right">Mass</th><th class="text-right">Value</th>
+            {% if finance %}<th class="text-right">Price</th><th class="text-right">Discounted</th>{% endif %}
+        </tr>
+    </thead>
+    {% for business in MATERIAL.summary %}
+        <tbody>
+        {% if MATERIAL.summary|length > 1 %}
+            <tr class="materialTotalsBusiness"><th>{{ business.name ?? USERDATA.instance.instances_name }}</th><th class="text-right">{{ business.count }}</th><th class="text-right text-nowrap">{{ business.mass|mass }}</th><th class="text-right text-nowrap">{{ business.value|money }}</th>
+            {% if finance %}<th class="text-right text-nowrap">{{ business.price|money }}</th><th class="text-right text-nowrap">{{ business.discountPrice|money }}</th>{% endif %}</tr>
+        {% endif %}
+        {% for categoryId, category in business.categories %}
+            {% set key = business.id ~ '-' ~ categoryId %}
+            <tr class="materialTotalsCategory" data-key="{{ key }}" role="button" tabindex="0" aria-expanded="false">
+                <td><i class="fas fa-chevron-right fa-fw small text-muted mr-1"></i><i class="{{ category.icon }} fa-fw text-muted mr-2"></i>{{ category.name }} <span class="text-muted small">({{ category.types|length }})</span></td>
+                <td class="text-right">{{ category.count ?: '' }}</td><td class="text-right text-nowrap">{{ category.mass > 0 ? category.mass|mass }}</td><td class="text-right text-nowrap">{{ categoryId ? category.value|money }}</td>
+                {% if finance %}<td class="text-right text-nowrap">{{ category.price|money }}</td><td class="text-right text-nowrap">{{ category.discountPrice|money }}</td>{% endif %}
+            </tr>
+            {% for type in category.types %}
+                <tr class="materialTotalsType d-none" data-key="{{ key }}">
+                    <td class="pl-5">{{ type.name }}</td><td class="text-right">{{ type.quantity + 0 }}</td><td class="text-right text-nowrap">{{ type.mass > 0 ? type.mass|mass }}</td><td class="text-right text-nowrap">{{ categoryId ? type.value|money }}</td>
+                    {% if finance %}<td class="text-right text-nowrap">{{ type.price|money }}</td><td class="text-right text-nowrap">{{ type.discountPrice|money }}</td>{% endif %}
+                </tr>
+            {% endfor %}
+        {% endfor %}
+        </tbody>
+    {% endfor %}
+    <tfoot>
+        <tr><th>Total</th><th class="text-right">{{ sum.units }}</th><th class="text-right text-nowrap">{{ sum.mass|mass }}</th><th class="text-right text-nowrap">{{ sum.value|money }}</th>
+        {% if finance %}<th class="text-right text-nowrap">{{ sum.subTotal|money }}</th><th class="text-right text-nowrap text-primary">{{ sum.total|money }}</th>{% endif %}</tr>
+    </tfoot>
+</table>
+{% endif %}
+{% if finance %}
+    {% set maths = FINANCIALS.priceMaths %}
+    <p class="small text-muted mb-0">Priced as {% if not USERDATA.instance.instances_hideWeekRates or maths.weeks > 0 %}{{ maths.weeks }} week{{ maths.weeks != 1 ? 's' }} and {% endif %}{{ maths.days }} day{{ maths.days != 1 ? 's' }}{% if maths.dayRateMultiplier is defined %} (day rate multiplier for {{ maths.durationDays }} days){% endif %}.</p>
+{% endif %}

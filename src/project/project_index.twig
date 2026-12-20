@@ -91,12 +91,11 @@
                                 {% if project.projectsTypes_config_assets == 1 and project.projects_dates_deliver_start and project.projects_archived != 1 and "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
                                     <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/assets.php?project={{project.projects_id}}&project_referer={{project.projects_id}}"><i class="fas fa-plus"></i> Add Assets</a></li>
                                 {% endif %}
-                                {# The list also opens with only free text lines or groups, or none yet for who can add them (fork) #}
-                                {% set showAssetList = project.projectsTypes_config_assets == 1 and (FINANCIALS['assetsAssigned'] or FINANCIALS['assetsAssignedSUB'] or BOOKING.active or "PROJECTS:PROJECT_ASSETS:EDIT:FREE_LINES_AND_GROUPS"|instancePermissions) %}
+                                                                {% set showAssetList = project.projectsTypes_config_assets == 1 %}
                                 {% if showAssetList %}
-                                    <li class="nav-item"><a class="nav-link" href="#assets-view" data-toggle="tab"><i class="fas fa-list"></i> Assets List</a></li>
+                                    <li class="nav-item"><a class="nav-link" href="#assets-view" data-toggle="tab"><i class="fas fa-list"></i> Material</a></li>
                                 {% endif %}
-                                {% if (FINANCIALS['assetsAssigned'] or FINANCIALS['assetsAssignedSUB']) and project.projectsTypes_config_assets == 1 %}
+                                {% if MATERIAL.totals.lines > 0 and project.projectsTypes_config_assets == 1 %}
                                     <li class="nav-item"><a class="nav-link" href="#assets-board" data-toggle="tab"><i class="fas fa-shipping-fast"></i> Asset Dispatch</a></li>
                                 {% endif %}
                                 <li class="nav-item"><a class="nav-link" href="#file-view" data-toggle="tab"><i class="fas fa-file-alt"></i> {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and project.projectsTypes_config_files == 1 %}Files, {% endif %}{% if project.projectsTypes_config_notes == 1 %}Notes, {% endif %} Invoices & Quotes</a></li>
@@ -367,7 +366,7 @@
                                     </div>
                                 </div>
                                 <div class="col-lg-8 hidden-md-down">
-                                    {% set glanceAssets = project.projectsTypes_config_assets == 1 and ASSETLISTSUMMARY.total.count > 0 %}
+                                    {% set glanceAssets = project.projectsTypes_config_assets == 1 and MATERIAL.totals.units > 0 %}
                                     {% set glanceMoney = "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 %}
                                     {% set glanceCrew = "PROJECTS:PROJECT_CREW:VIEW"|instancePermissions and project.projectsTypes_config_crew == 1 %}
                                     {% set glanceStart = project.projects_dates_deliver_start ?: project.projects_dates_use_start %}
@@ -390,11 +389,11 @@
                                                 <div class="col-sm-6 col-xl-3 mb-2">
                                                     <div class="projectGlanceLabel"><i class="fas fa-boxes mr-1"></i>Kit</div>
                                                     {% if glanceAssets %}
-                                                        <div class="projectGlanceValue"><a href="#assets-view" class="projectGlanceTab text-reset">{{ ASSETLISTSUMMARY.total.count }} asset{{ ASSETLISTSUMMARY.total.count != 1 ? 's' }}</a></div>
-                                                        <div class="small text-muted">{{ ASSETLISTSUMMARY.total.mass|mass }}</div>
-                                                        <div class="progress mt-1" style="height: .35rem;" title="{% for status in ASSETLISTSUMMARY.total.statuses %}{{ status.name }}: {{ status.count }}{{ not loop.last ? ', ' }}{% endfor %}">
+                                                        <div class="projectGlanceValue"><a href="#assets-view" class="projectGlanceTab text-reset">{{ MATERIAL.totals.units }} asset{{ MATERIAL.totals.units != 1 ? 's' }}</a></div>
+                                                        <div class="small text-muted">{{ MATERIAL.totals.mass|mass }}</div>
+                                                        <div class="progress mt-1" style="height: .35rem;" title="{% for status in MATERIAL.statuses %}{{ status.name }}: {{ status.count }}{{ not loop.last ? ', ' }}{% endfor %}">
                                                             {% set glanceColours = ['bg-secondary', 'bg-info', 'bg-primary', 'bg-warning', 'bg-success', 'bg-teal', 'bg-indigo', 'bg-orange', 'bg-pink', 'bg-olive'] %}
-                                                            {% for status in ASSETLISTSUMMARY.total.statuses %}<div class="progress-bar {{ glanceColours[loop.index0 % glanceColours|length] }}" style="width: {{ (status.count / ASSETLISTSUMMARY.total.count * 100)|round(2) }}%"></div>{% endfor %}
+                                                            {% for status in MATERIAL.statuses %}<div class="progress-bar {{ glanceColours[loop.index0 % glanceColours|length] }}" style="width: {{ (status.count / MATERIAL.totals.units * 100)|round(2) }}%"></div>{% endfor %}
                                                         </div>
                                                     {% else %}
                                                         <div class="projectGlanceValue text-muted">None yet</div>
@@ -493,11 +492,12 @@
                         </div>
                         <div class="tab-pane" id="assets-view">
                             {% if showAssetList %}
-                                {% embed 'project/project_assets.twig' %}{% endembed %}
+                                {% include 'project/material/assets.twig' %}
+                                {% include 'project/material/material.twig' %}
                             {% endif %}
                         </div>
                         <div class="tab-pane" id="assets-board">
-                            {% if (FINANCIALS['assetsAssigned'] or FINANCIALS['assetsAssignedSUB']) and project.projectsTypes_config_assets == 1 %}
+                            {% if MATERIAL.totals.lines > 0 and project.projectsTypes_config_assets == 1 %}
                                 {% embed 'project/project_assetsBoard.twig' %}{% endembed %}
                             {% endif %}
                         </div>

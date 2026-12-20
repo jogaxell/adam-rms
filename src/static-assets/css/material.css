@@ -1,0 +1,37 @@
+/* The material list of a job (project/material) */
+.materialTools .btn-tool { font-size: .875rem; }
+.materialAdd { border-bottom: 1px solid var(--hb-border); }
+#materialAddResults { max-height: 60vh; overflow-y: auto; }
+#materialAddResults .dropdown-item { white-space: normal; }
+#materialSelection { position: sticky; top: 0; z-index: 5; background: var(--hb-surface-2); border-bottom: 1px solid var(--hb-border); }
+.materialTable td, .materialTable th { padding: .45rem .75rem; vertical-align: top; border-color: var(--hb-border); }
+.materialTable thead th { border-top: 0; font-size: .8rem; color: var(--hb-text-muted); white-space: nowrap; }
+.materialTable .materialCheck { width: 1px; padding-right: 0; }
+.materialQuantity { width: 5.5rem; }
+.materialQuantity .form-control { text-align: right; }
+.materialItem { min-width: 15rem; }
+.materialComment { min-width: 11rem; width: 24%; }
+.materialUnits { width: 1px; }
+.materialMoney { width: 8.5rem; min-width: 8.5rem; }
+.materialPercent { width: 7rem; min-width: 7rem; }
+.materialTable .materialField:not(:focus):not(.is-changed):not(.is-invalid) { background-color: transparent; border-color: transparent; }
+.materialTable tr:hover .materialField:not(:focus):not(.is-changed):not(.is-invalid) { border-color: var(--hb-border-strong); }
+.materialTable .input-group-text { background: transparent; border-color: transparent; color: var(--hb-text-muted); padding: 0 .25rem; }
+.materialTable .materialField.is-changed { border-color: #ffc107; box-shadow: 0 0 0 .15rem rgba(255, 193, 7, .35); }
+.materialTable .materialField.is-invalid { border-color: #dc3545; box-shadow: 0 0 0 .15rem rgba(220, 53, 69, .35); }
+.materialSectionRow td { background: var(--hb-surface-3); border-top-width: 2px; }
+.materialCategoryRow td { background: var(--hb-surface-2); font-size: .8rem; font-weight: 600; color: var(--hb-text-muted); padding-top: .3rem; padding-bottom: .3rem; }
+.materialUnit td { background: var(--hb-surface-2); border-top-style: dashed; }
+.materialToggle i, .materialTotalsCategory .fa-chevron-right { transition: transform .15s ease-in-out; }
+[aria-expanded="true"] > .fa-chevron-right, .materialTotalsCategory[aria-expanded="true"] .fa-chevron-right { transform: rotate(90deg); }
+.materialTable tfoot td { border-top: 2px solid var(--hb-border-strong); }
+#materialSaveBar { position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 1040; display: flex; align-items: center; padding: .6rem .8rem .6rem 1.1rem; border-radius: .5rem; background: var(--hb-surface-3); color: var(--hb-text); box-shadow: var(--hb-overlay-shadow); }
+.materialTiles { gap: .75rem; }
+.materialTile { border: 1px solid var(--hb-border-strong); border-radius: .5rem; padding: .6rem .9rem; min-width: 9rem; }
+.materialTileValue { font-size: 1.35rem; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.materialTileLabel { font-size: .8rem; color: var(--hb-text-muted); }
+.materialTotals .materialTotalsCategory { cursor: pointer; }
+.materialTotals .materialTotalsType td { font-size: .875rem; border-top-style: dashed; }
+.materialTotals tfoot th { border-top: 2px solid var(--hb-border-strong); }
+.materialUnitsDialog { max-height: 55vh; overflow-y: auto; }
+@media (max-width: 575.98px) { #materialSaveBar { left: .75rem; right: .75rem; bottom: .75rem; justify-content: flex-end; } }

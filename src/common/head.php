@@ -123,127 +123,27 @@ function generateNewTag()
     } else
         return "A-0001";
 }
-function assetFlagsAndBlocks($assetid)
-{
-    global $DBLIB;
-    $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
-    $DBLIB->where("(maintenanceJobs.maintenanceJobs_blockAssets = 1 OR maintenanceJobs.maintenanceJobs_flagAssets = 1)");
-    $DBLIB->where("(FIND_IN_SET(?, maintenanceJobs.maintenanceJobs_assets) > 0)", [$assetid]);
-    $DBLIB->where("(FIND_IN_SET(?, IFNULL(maintenanceJobs.maintenanceJobs_assetsResolved, '')) = 0)", [$assetid]); // Fixed on this asset, though the job is still open for others
-    $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
-    //$DBLIB->join("users AS userCreator", "userCreator.users_userid=maintenanceJobs.maintenanceJobs_user_creator", "LEFT");
-    //$DBLIB->join("users AS userAssigned", "userAssigned.users_userid=maintenanceJobs.maintenanceJobs_user_assignedTo", "LEFT");
-    $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_priority", "DESC");
-    $jobs = $DBLIB->get('maintenanceJobs', null, ["maintenanceJobs.maintenanceJobs_id", "maintenanceJobs.maintenanceJobs_faultDescription", "maintenanceJobs.maintenanceJobs_title", "maintenanceJobs.maintenanceJobs_faultDescription", "maintenanceJobs.maintenanceJobs_flagAssets", "maintenanceJobs.maintenanceJobs_blockAssets", "maintenanceJobsStatuses.maintenanceJobsStatuses_name"]);
-    $return = ["BLOCK" => [], "FLAG" => [], "COUNT" => ["BLOCK" => 0, "FLAG" => 0]];
-    if (!$jobs)
-        return $return;
-    foreach ($jobs as $job) {
-        if ($job["maintenanceJobs_blockAssets"] == 1) {
-            $return['BLOCK'][] = $job;
-            $return['COUNT']['BLOCK'] += 1;
-        }
-        if ($job["maintenanceJobs_flagAssets"] == 1) {
-            $return['FLAG'][] = $job;
-            $return['COUNT']['FLAG'] += 1;
-        }
-    }
-    return $return;
-}
-function assetLatestScan($assetid)
-{
-    if ($assetid == null)
-        return false;
-    global $DBLIB;
-    $DBLIB->orderBy("assetsBarcodesScans.assetsBarcodesScans_timestamp", "DESC");
-    $DBLIB->where("assetsBarcodes.assets_id", $assetid);
-    $DBLIB->where("assetsBarcodes.assetsBarcodes_deleted", 0);
-    $DBLIB->join("assetsBarcodes", "assetsBarcodes.assetsBarcodes_id=assetsBarcodesScans.assetsBarcodes_id");
-    $DBLIB->join("locationsBarcodes", "locationsBarcodes.locationsBarcodes_id=assetsBarcodesScans.locationsBarcodes_id", "LEFT");
-    $DBLIB->join("assets", "assets.assets_id=assetsBarcodesScans.location_assets_id", "LEFT");
-    $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-    $DBLIB->join("locations", "locations.locations_id=locationsBarcodes.locations_id", "LEFT");
-    $DBLIB->join("users", "users.users_userid=assetsBarcodesScans.users_userid");
-    return $DBLIB->getone("assetsBarcodesScans", ["assetsBarcodesScans.*", "users.users_name1", "users.users_name2", "locations.locations_name", "locations.locations_id", "assets.assetTypes_id", "assetTypes.assetTypes_name", "assets.assets_tag"]);
-}
 /**
- * Build the asset dispatch board columns for an instance.
- * Asset assignment statuses are soft-deleted, so a status that's been deleted can still be referenced
- * by assets that were assigned to it before deletion (matched here by ID, so a later reorder of the
- * active statuses can never collide with a deleted one). An asset with no status at all (NULL) is
- * always shown in whichever status currently has order 0 - if that status has been deleted, it's
- * included here too, so those assets aren't lost from the board.
- * Columns are keyed by assetsAssignmentsStatus_id.
- * @param int $instancesId The instance that owns the statuses
- * @param array $assetsList The assigned assets to place onto the board, grouped by assetType (as built in projects/data.php)
- * @return array Board columns keyed by assetsAssignmentsStatus_id, each including an "assets" key
+ * The columns of the dispatch board for a business's units on a job: its statuses in order, and any deleted status that
+ * units still have. Units without a status are in the first column.
+ * @param array $units JobMaterial::units() of that business
+ * @return array<int, array> the statuses by id, each with its units in "assets"
  */
-function buildAssetsAssignmentsBoard($instancesId, $assetsList)
+function buildAssetsAssignmentsBoard($instancesId, $units)
 {
     global $DBLIB;
-
     $DBLIB->where("instances_id", $instancesId);
-    $DBLIB->where("assetsAssignmentsStatus_deleted", 0);
     $DBLIB->orderBy("assetsAssignmentsStatus_order", "ASC");
-    $statuses = $DBLIB->get("assetsAssignmentsStatus");
-    $statusIds = array_column($statuses, 'assetsAssignmentsStatus_id');
-    $defaultStatusId = null; //the single column NULL-status assets are placed into
-    foreach ($statuses as $status) {
-        if ((int)$status['assetsAssignmentsStatus_order'] === 0) {
-            $defaultStatusId = $status['assetsAssignmentsStatus_id'];
-            break;
-        }
-    }
-
-    $missingIds = [];
-    $needsDefaultColumn = false;
-    foreach ($assetsList as $assetType) {
-        foreach ($assetType['assets'] as $asset) {
-            $statusId = $asset['assetsAssignmentsStatus_id'];
-            if ($statusId !== null) {
-                if (!in_array($statusId, $statusIds)) $missingIds[$statusId] = true;
-            } elseif ($defaultStatusId === null) {
-                $needsDefaultColumn = true;
-            }
-        }
-    }
-
-    if (!empty($missingIds)) {
-        $DBLIB->where("instances_id", $instancesId);
-        $DBLIB->where("assetsAssignmentsStatus_id", array_keys($missingIds), "IN");
-        foreach ($DBLIB->get("assetsAssignmentsStatus") as $deletedStatus) {
-            $statuses[] = $deletedStatus;
-            $statusIds[] = $deletedStatus['assetsAssignmentsStatus_id'];
-        }
-    }
-    if ($needsDefaultColumn) {
-        $DBLIB->where("instances_id", $instancesId);
-        $DBLIB->where("assetsAssignmentsStatus_order", 0);
-        $DBLIB->orderBy("assetsAssignmentsStatus_id", "ASC");
-        $defaultStatus = $DBLIB->getOne("assetsAssignmentsStatus");
-        if ($defaultStatus) {
-            $defaultStatusId = $defaultStatus['assetsAssignmentsStatus_id'];
-            if (!in_array($defaultStatusId, $statusIds)) $statuses[] = $defaultStatus;
-        }
-    }
-    usort($statuses, function ($a, $b) {
-        return $a['assetsAssignmentsStatus_order'] <=> $b['assetsAssignmentsStatus_order'];
-    });
-
-    $board = [];
-    foreach ($statuses as $status) {
-        $tempAssets = [];
-        foreach ($assetsList as $assetType) {
-            foreach ($assetType['assets'] as $asset) {
-                if ($asset['assetsAssignmentsStatus_id'] !== null) {
-                    if ($asset['assetsAssignmentsStatus_id'] == $status['assetsAssignmentsStatus_id']) $tempAssets[] = $asset;
-                } elseif ($status['assetsAssignmentsStatus_id'] == $defaultStatusId) { //assets with no status at all go in the one default column
-                    $tempAssets[] = $asset;
-                }
-            }
-        }
-        $status['assets'] = $tempAssets;
-        $board[$status['assetsAssignmentsStatus_id']] = $status;
+    $DBLIB->orderBy("assetsAssignmentsStatus_id", "ASC");
+    $statuses = array_column($DBLIB->get("assetsAssignmentsStatus"), null, 'assetsAssignmentsStatus_id');
+    $used = array_flip(array_filter(array_column($units, 'assetsAssignmentsStatus_id')));
+    $board = array_filter($statuses, fn($status) => $status['assetsAssignmentsStatus_deleted'] == 0 or isset($used[$status['assetsAssignmentsStatus_id']]));
+    $first = array_key_first(array_filter($board, fn($status) => $status['assetsAssignmentsStatus_deleted'] == 0)) ?? array_key_first($board) ?? array_key_first($statuses);
+    if ($first !== null) $board += [$first => $statuses[$first]];
+    foreach ($board as $id => $status) $board[$id]['assets'] = [];
+    foreach ($units as $unit) {
+        $id = isset($board[$unit['assetsAssignmentsStatus_id']]) ? $unit['assetsAssignmentsStatus_id'] : $first;
+        if ($id !== null) $board[$id]['assets'][] = $unit;
     }
     return $board;
 }

@@ -3,73 +3,10 @@ require_once __DIR__ . '/../common/headSecure.php';
 if (!$AUTH->instancePermissionCheck("PROJECTS:VIEW") or !isset($_GET['id'])) die($TWIG->render('404.twig', $PAGEDATA));
 $PAGEDATA['USE_TWIG_404'] = true;
 require_once __DIR__ . '/../api/projects/data.php'; //Where most of the data comes from
-
-/*
- * Asset list summary (fork): per business, per category and per status - how many assets, their mass, price,
- * discounted price and value - for the Total tab and the subtotal rows of each business's list.
- * Built here rather than in api/projects/data.php so the API's response stays as it is.
- */
-function projectAssetListSummary($types, $currency)
-{
-    $zero = new Money\Money(0, new Money\Currency($currency));
-    $blank = ["count" => 0, "mass" => 0.0, "price" => $zero, "discountPrice" => $zero, "value" => $zero];
-    $summary = $blank + ["types" => 0, "categories" => [], "statuses" => []];
-    foreach ($types as $type) {
-        $summary['types']++;
-        foreach ($type['assets'] as $asset) {
-            $mass = (float) ($asset['assets_mass'] ?? $asset['assetTypes_mass'] ?? 0);
-            $value = new Money\Money((int) ($asset['assets_value'] ?? $asset['assetTypes_value'] ?? 0), new Money\Currency($currency));
-            $categoryId = $asset['assetCategories_id'];
-            if (!isset($summary['categories'][$categoryId])) $summary['categories'][$categoryId] = $blank + ["name" => $asset['assetCategories_name'], "icon" => $asset['assetCategories_fontAwesome'], "types" => []];
-            $typeId = $asset['assetTypes_id'];
-            if (!isset($summary['categories'][$categoryId]['types'][$typeId])) $summary['categories'][$categoryId]['types'][$typeId] = $blank + ["assetTypes_id" => $typeId, "name" => ($asset['manufacturers_id'] != 1 ? $asset['manufacturers_name'] . " - " : "") . $asset['assetTypes_name']];
-            $statusKey = $asset['assetsAssignmentsStatus_id'] ?: 0;
-            if (!isset($summary['statuses'][$statusKey])) $summary['statuses'][$statusKey] = ["name" => $asset['assetsAssignmentsStatus_name'] ?: "No status", "order" => $statusKey ? (int) $asset['assetsAssignmentsStatus_order'] : -1, "count" => 0];
-            $summary['statuses'][$statusKey]['count']++;
-            foreach ([&$summary, &$summary['categories'][$categoryId], &$summary['categories'][$categoryId]['types'][$typeId]] as &$bucket) {
-                $bucket['count']++;
-                $bucket['mass'] += $mass;
-                $bucket['value'] = $bucket['value']->add($value);
-                if (isset($asset['price'])) $bucket['price'] = $bucket['price']->add($asset['price']);
-                if (isset($asset['discountPrice'])) $bucket['discountPrice'] = $bucket['discountPrice']->add($asset['discountPrice']);
-            }
-            unset($bucket);
-        }
-    }
-    uasort($summary['statuses'], fn($a, $b) => $a['order'] <=> $b['order']);
-    return $summary;
+if (($_GET['part'] ?? '') === 'material') { // The material list on its own, fetched again after each change to it
+    if ($PAGEDATA['project']['projectsTypes_config_assets'] == 1) echo $TWIG->render('project/material/material.twig', $PAGEDATA);
+    exit;
 }
-$assetListCurrency = $AUTH->data['instance']['instances_config_currency'];
-// Booking groups and free text lines (fork): with either, this business's list is shown in sections
-$PAGEDATA['BOOKING'] = [
-    "groups" => $PAGEDATA['FINANCIALS']['bookingGroups'],
-    "freeLines" => $PAGEDATA['FINANCIALS']['freeLines'],
-    "active" => count($PAGEDATA['FINANCIALS']['bookingGroups']) > 0 or count($PAGEDATA['FINANCIALS']['freeLines']) > 0,
-    "sections" => projectFinance::bookingSections($PAGEDATA['FINANCIALS']['assetsAssigned'], $PAGEDATA['FINANCIALS']['bookingGroups'], $PAGEDATA['FINANCIALS']['freeLines'], $assetListCurrency),
-];
-/** Adds the free text lines to a list summary (fork): their own count, and their mass and prices in the sums */
-function projectAssetListSummaryFreeLines($summary, $freeLines, $currency)
-{
-    $zero = new Money\Money(0, new Money\Currency($currency));
-    $summary['freeLines'] = ["count" => count($freeLines), "mass" => 0.0, "price" => $zero, "discountPrice" => $zero];
-    foreach ($freeLines as $line) {
-        foreach (['price', 'discountPrice'] as $key) {
-            $summary['freeLines'][$key] = $summary['freeLines'][$key]->add($line[$key]);
-            $summary[$key] = $summary[$key]->add($line[$key]);
-        }
-        $summary['freeLines']['mass'] += $line['mass'];
-        $summary['mass'] += $line['mass'];
-    }
-    return $summary;
-}
-$PAGEDATA['ASSETLISTSUMMARY'] = ["lists" => [], "total" => null];
-if (count($PAGEDATA['FINANCIALS']['assetsAssigned']) > 0 or $PAGEDATA['BOOKING']['active']) $PAGEDATA['ASSETLISTSUMMARY']['lists'][] = ["instance" => ["instances_id" => $AUTH->data['instance']['instances_id'], "instances_name" => $AUTH->data['instance']['instances_name']], "tab" => "asset-list-tab-thisinstance", "summary" => projectAssetListSummaryFreeLines(projectAssetListSummary($PAGEDATA['FINANCIALS']['assetsAssigned'], $assetListCurrency), $PAGEDATA['FINANCIALS']['freeLines'], $assetListCurrency)];
-foreach ($PAGEDATA['FINANCIALS']['assetsAssignedSUB'] as $subInstance) $PAGEDATA['ASSETLISTSUMMARY']['lists'][] = ["instance" => $subInstance['instance'], "tab" => "asset-list-tab-instance" . $subInstance['instance']['instances_id'], "summary" => projectAssetListSummary($subInstance['assets'], $assetListCurrency)];
-$allTypes = $PAGEDATA['FINANCIALS']['assetsAssigned'];
-foreach ($PAGEDATA['FINANCIALS']['assetsAssignedSUB'] as $subInstance) foreach ($subInstance['assets'] as $type) $allTypes[] = $type;
-$PAGEDATA['ASSETLISTSUMMARY']['total'] = projectAssetListSummaryFreeLines(projectAssetListSummary($allTypes, $assetListCurrency), $PAGEDATA['FINANCIALS']['freeLines'], $assetListCurrency);
-foreach ($PAGEDATA['ASSETLISTSUMMARY']['lists'] as $list) $PAGEDATA['ASSETLISTSUMMARY']['byInstance'][$list['instance']['instances_id']] = $list['summary'];
-unset($allTypes);
 
 //AuditLog
 $DBLIB->where("auditLog.auditLog_deleted", 0);
@@ -197,11 +134,13 @@ if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FO
  */
 $PAGEDATA['BOARDASSETS'] = [];
 $PAGEDATA['BOARDSTATUSES'] = []; //A slimmer version of the above for loading into Javascript!
-$PAGEDATA['BOARDASSETS'][$AUTH->data['instance']['instances_id']] = buildAssetsAssignmentsBoard($AUTH->data['instance']['instances_id'], $PAGEDATA['FINANCIALS']['assetsAssigned']);
-$PAGEDATA['BOARDSTATUSES'][$AUTH->data['instance']['instances_id']] = stripBoardAssets($PAGEDATA['BOARDASSETS'][$AUTH->data['instance']['instances_id']]); //For the JS Array
-foreach ($PAGEDATA['FINANCIALS']['assetsAssignedSUB'] as $instance) { //Go through the sub projects
-    $PAGEDATA['BOARDASSETS'][$instance['instance']['instances_id']] = buildAssetsAssignmentsBoard($instance['instance']['instances_id'], $instance['assets']);
-    $PAGEDATA['BOARDSTATUSES'][$instance['instance']['instances_id']] = stripBoardAssets($PAGEDATA['BOARDASSETS'][$instance['instance']['instances_id']]); //for the JS Array
+$otherOwners = $PAGEDATA['MATERIAL']->otherOwners();
+$PAGEDATA['OTHEROWNERS'] = $otherOwners; // Businesses whose stock is on this job too: id => name
+$unitsByOwner = [];
+foreach ($PAGEDATA['MATERIAL']->units() as $unit) $unitsByOwner[$unit['instances_id']][] = $unit;
+foreach ([$AUTH->data['instance']['instances_id'], ...array_keys($otherOwners)] as $owner) {
+    $PAGEDATA['BOARDASSETS'][$owner] = buildAssetsAssignmentsBoard($owner, $unitsByOwner[$owner] ?? []);
+    $PAGEDATA['BOARDSTATUSES'][$owner] = stripBoardAssets($PAGEDATA['BOARDASSETS'][$owner]);
 }
 
 // Locations for Location Dispatch modal "Other Location" dropdown (current instance)
@@ -244,8 +183,7 @@ if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STAT
 
 // Locations for each sub-instance present in this project
 $PAGEDATA['locationDispatchSubLocations'] = [];
-foreach ($PAGEDATA['FINANCIALS']['assetsAssignedSUB'] as $subInstance) {
-    $subInstanceId = $subInstance['instance']['instances_id'];
+foreach ($otherOwners as $subInstanceId => $name) {
     $DBLIB->where("instances_id", $subInstanceId);
     $DBLIB->where("locations_deleted", 0);
     $DBLIB->where("locations_archived", 0);
@@ -285,6 +223,5 @@ $PAGEDATA['canCreateSubProjects'] = $bCMS->instanceHasProjectCapacity($AUTH->dat
 
 $PAGEDATA['DOCUMENTDEFAULTS'] = $bCMS->projectDocumentDefaults($AUTH->data['instance']); //Ticks preselected in the invoice/quote/delivery note dialog
 
-if (isset($_GET['list']) and $PAGEDATA['project']['projectsTypes_config_assets'] == 1 and (count($PAGEDATA['FINANCIALS']['assetsAssigned'])>0 or count($PAGEDATA['FINANCIALS']['assetsAssignedSUB'])>0)) echo $TWIG->render('project/project_assetsPage.twig', $PAGEDATA);
-else echo $TWIG->render('project/project_index.twig', $PAGEDATA);
+echo $TWIG->render(isset($_GET['list']) && $PAGEDATA['project']['projectsTypes_config_assets'] == 1 ? 'project/project_assetsPage.twig' : 'project/project_index.twig', $PAGEDATA);
 ?>

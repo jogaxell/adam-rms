@@ -1,15 +1,10 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
-require_once __DIR__ . '/../../common/libs/Booking/BookingAvailability.php';
-require_once __DIR__ . '/../../common/libs/bCMS/projectFinance.php';
-use Money\Currency;
-use Money\Money;
+require_once __DIR__ . '/../../common/libs/Booking/JobMaterialEditor.php';
 
 /*
- * Duplicate a project for a repeat job (#949): its details, crew roles and sales items / hires / staff costs are
- * copied here, with every date moved by the same amount. The kit list is NOT booked here - the response lists it
- * and the page books it through projects/assets/assign.php, so availability, linked assets, quantity booking and
- * finances work exactly as when booking by hand, and whatever isn't free on the new dates is reported.
+ * Duplicate a project for a repeat job (#949): its details, material list, crew roles and sales items / hires / staff costs are
+ * copied, with every date moved by the same amount. What isn't free on the new dates is on the list too, marked as short.
  */
 if (!$AUTH->instancePermissionCheck("PROJECTS:CREATE") or !isset($_POST['projects_id'])) die("404");
 if (!$bCMS->instanceHasProjectCapacity($AUTH->data['instance']['instances_id'])) finish(false, ["code" => "PROJECT-LIMIT-REACHED", "message" => $bCMS->instanceLimitReachedMessage($AUTH->data['instance']['instances_id'], "project")]);
@@ -73,11 +68,6 @@ $projectId = $DBLIB->insert("projects", [
 ]);
 if (!$projectId) finish(false, ["code" => "CREATE-PROJECT-FAIL", "message" => "Could not create the new project"]);
 $bCMS->auditLog("INSERT", "projects", "Duplicated from project " . $source['projects_id'], $AUTH->data['users_userid'], null, $projectId);
-// An empty finance cache for the new project, so the copied lines and bookings below can be added to it
-// (projects/data.php would otherwise only create it on the first visit)
-$cacheZeroes = ["projects_id" => $projectId, "projectsFinanceCache_timestamp" => date("Y-m-d H:i:s"), "projectsFinanceCache_timestampUpdated" => date("Y-m-d H:i:s"), "projectsFinanceCache_mass" => 0];
-foreach (["equipmentSubTotal", "equiptmentDiscounts", "equiptmentTotal", "salesTotal", "staffTotal", "externalHiresTotal", "transportTotal", "paymentsReceived", "grandTotal", "value"] as $cacheField) $cacheZeroes["projectsFinanceCache_" . $cacheField] = 0;
-if (!$DBLIB->insert("projectsFinanceCache", $cacheZeroes)) finish(false, ["code" => "CREATE-PROJECT-FAIL", "message" => "Could not set up the new project's finances"]);
 
 $crewCopied = 0;
 if ($copyCrew) {
@@ -103,7 +93,6 @@ if ($copyCrew) {
 $paymentsCopied = 0;
 if ($copyPayments and $AUTH->instancePermissionCheck("PROJECTS:PROJECT_PAYMENTS:CREATE")) {
     // Sales items, additional hires, staff costs and transport (fork) - not payments received, which belong to the old job
-    $projectFinanceCacher = new projectFinanceCacher($projectId);
     $DBLIB->where("projects_id", $source['projects_id']);
     $DBLIB->where("payments_deleted", 0);
     $DBLIB->where("payments_type", [2, 3, 4, 5], "IN");
@@ -122,11 +111,8 @@ if ($copyPayments and $AUTH->instancePermissionCheck("PROJECTS:PROJECT_PAYMENTS:
             "projects_id" => $projectId,
         ]);
         if (!$insert) finish(false, ["code" => "PAYMENT-FAIL", "message" => "Could not copy the sales items"]);
-        $amount = projectFinance::paymentTotal($payment, $AUTH->data['instance']['instances_config_currency']);
-        $projectFinanceCacher->adjustPayment($payment['payments_type'], $amount, false);
         $paymentsCopied++;
     }
-    if (!$projectFinanceCacher->save()) finish(false, ["code" => "PAYMENT-FAIL", "message" => "Could not update the project's finances"]);
 }
 
 // Resources (fork), moved by the same amount as every other date. People stay only with copyCrewPeople (and only
@@ -141,7 +127,6 @@ if ($copyResources) {
     $DBLIB->orderBy("projectsResources.projectsResources_id", "ASC");
     $resources = $DBLIB->get("projectsResources", null, ["projectsResources.*", "vehicles.vehicles_id AS keptVehicle"]);
     $resourcePeople = $copyCrewPeople ? $bCMS->resourcePeople(array_column($resources, 'projectsResources_id')) : [];
-    $resourceCacher = new projectFinanceCacher($projectId);
     foreach ($resources as $resource) {
         $copy = [
             "projects_id" => $projectId,
@@ -171,80 +156,37 @@ if ($copyResources) {
             } elseif (!$bCMS->userIsInInstance($person['users_userid'], $AUTH->data['instance']['instances_id'])) continue;
             if (!$DBLIB->insert("projectsResourcesPeople", ["projectsResources_id" => $insert, "users_userid" => $person['users_userid'], "crewExternal_id" => $person['crewExternal_id']])) finish(false, ["code" => "RESOURCE-FAIL", "message" => "Could not copy the resources' people"]);
         }
-        $resourceCacher->adjust('projectsFinanceCache_staffTotal', projectFinance::crewResourcePrice($copy, $AUTH->data['instance']['instances_config_currency']));
         $resourcesCopied++;
     }
-    if (!$resourceCacher->save()) finish(false, ["code" => "RESOURCE-FAIL", "message" => "Could not update the project's finances"]);
 }
 
-// Booking groups and free text lines (fork), with the kit list. The assets the caller books afterwards are put
-// back into their groups by projects/bookingGroups/copyFromProject.php
-$bookingGroupsCopied = 0;
-$freeLinesCopied = 0;
-if ($copyAssets) {
-    $groupMap = [];
-    $DBLIB->where("projects_id", $source['projects_id']);
-    $DBLIB->where("projectsBookingGroups_deleted", 0);
-    $DBLIB->orderBy("projectsBookingGroups_rank", "ASC");
-    $DBLIB->orderBy("projectsBookingGroups_id", "ASC");
-    foreach ($DBLIB->get("projectsBookingGroups") as $group) {
-        $newGroup = $DBLIB->insert("projectsBookingGroups", ["projects_id" => $projectId, "instances_id" => $AUTH->data['instance']['instances_id'], "projectsBookingGroups_name" => $group['projectsBookingGroups_name'], "projectsBookingGroups_rank" => $group['projectsBookingGroups_rank']]);
-        if (!$newGroup) finish(false, ["code" => "GROUP-FAIL", "message" => "Could not copy the booking groups"]);
-        $groupMap[$group['projectsBookingGroups_id']] = $newGroup;
-        $bookingGroupsCopied++;
-    }
-    $freeLineCacher = new projectFinanceCacher($projectId);
-    $DBLIB->where("projects_id", $source['projects_id']);
-    $DBLIB->where("projectsFreeLines_deleted", 0);
-    $DBLIB->orderBy("projectsFreeLines_rank", "ASC");
-    $DBLIB->orderBy("projectsFreeLines_id", "ASC");
-    foreach ($DBLIB->get("projectsFreeLines") as $line) {
-        $copy = $line;
-        unset($copy['projectsFreeLines_id'], $copy['projectsFreeLines_created']);
-        $copy['projects_id'] = $projectId;
-        $copy['instances_id'] = $AUTH->data['instance']['instances_id'];
-        $copy['projectsBookingGroups_id'] = $line['projectsBookingGroups_id'] ? ($groupMap[$line['projectsBookingGroups_id']] ?? null) : null;
-        if (!$DBLIB->insert("projectsFreeLines", $copy)) finish(false, ["code" => "FREE-LINE-FAIL", "message" => "Could not copy the free text lines"]);
-        $totals = projectFinance::freeLineTotals($line, $AUTH->data['instance']['instances_config_currency']);
-        $freeLineCacher->adjust('projectsFinanceCache_equipmentSubTotal', $totals['price']);
-        $freeLineCacher->adjust('projectsFinanceCache_equiptmentDiscounts', $totals['price']->subtract($totals['discountPrice']));
-        $freeLineCacher->adjust('projectsFinanceCache_mass', $line['projectsFreeLines_mass'] === null ? 0.0 : round((float) $line['projectsFreeLines_mass'] * (float) $line['projectsFreeLines_quantity'], 2));
-        $freeLinesCopied++;
-    }
-    if ($freeLinesCopied > 0 and !$freeLineCacher->save()) finish(false, ["code" => "FREE-LINE-FAIL", "message" => "Could not update the project's finances"]);
-}
+JobTotals::refresh($projectId);
 $DBLIB->commit();
 
-// The kit list for the page to book: single assets (linked assets follow their parent by themselves) and, for
-// types booked by quantity, how many - only from this business's assets, as assign.php books for this business
-$assets = [];
-$quantities = [];
-if ($copyAssets) {
-    $DBLIB->join("assets", "assetsAssignments.assets_id=assets.assets_id", "LEFT");
-    $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-    $DBLIB->where("assetsAssignments.projects_id", $source['projects_id']);
-    $DBLIB->where("assetsAssignments.assetsAssignments_deleted", 0);
-    $DBLIB->where("assetsAssignments.assetsAssignments_linkedTo", null, "IS");
-    $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
-    foreach ($DBLIB->get("assetsAssignments", null, ["assets.assets_id", "assets.assetTypes_id", "assetTypes.assetTypes_quantityBooking"]) as $row) {
-        if ($row['assetTypes_quantityBooking'] == 1) $quantities[$row['assetTypes_id']] = ($quantities[$row['assetTypes_id']] ?? 0) + 1;
-        else $assets[] = (int) $row['assets_id'];
+// The material last and on its own: if the business doesn't allow overbooking and it isn't free, there is still the job to add other material to
+$linesCopied = 0;
+$short = 0;
+$materialError = null;
+if ($copyAssets and $AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN")) {
+    try {
+        $copied = JobMaterialEditor::run($projectId, fn($job) => $job->copyFrom((int) $source['projects_id']));
+        $linesCopied = $copied['result'];
+        $short = array_sum($copied['short']);
+    } catch (BookingException $error) {
+        $materialError = $bCMS->sanitizeString($error->getMessage());
     }
 }
-$quantityList = [];
-foreach ($quantities as $typeId => $quantity) $quantityList[] = ["assetTypes_id" => $typeId, "quantity" => $quantity];
-
-finish(true, null, ["projects_id" => $projectId, "crewCopied" => $crewCopied, "paymentsCopied" => $paymentsCopied, "resourcesCopied" => $resourcesCopied, "bookingGroupsCopied" => $bookingGroupsCopied, "freeLinesCopied" => $freeLinesCopied, "assets" => $assets, "quantities" => $quantityList]);
+finish(true, null, ["projects_id" => $projectId, "crewCopied" => $crewCopied, "paymentsCopied" => $paymentsCopied, "resourcesCopied" => $resourcesCopied, "linesCopied" => $linesCopied, "short" => $short, "materialError" => $materialError]);
 
 /** @OA\Post(
  *     path="/projects/clone.php",
  *     summary="Duplicate Project",
- *     description="Creates a copy of a project with every date moved so it starts at newStart. Copies crew roles (and the people with copyCrewPeople=1) and sales items, hires and staff costs (copyPayments). Returns the kit list (assets, and quantities for types booked by quantity) for the caller to book with projects/assets/assign.php.
+ *     description="Creates a copy of a project with every date moved so it starts at newStart. Copies crew roles (and the people with copyCrewPeople=1) and sales items, hires and staff costs (copyPayments). Copies the material list (copyAssets). Answers with the new job and how much of it is short.
 Requires Instance Permission PROJECTS:CREATE
 ",
  *     operationId="cloneProject",
  *     tags={"projects"},
- *     @OA\Response(response="200", description="Success: projects_id, crewCopied, paymentsCopied, assets (array of assets_id), quantities (array of assetTypes_id + quantity)"),
+ *     @OA\Response(response="200", description="Success: projects_id, crewCopied, paymentsCopied, resourcesCopied, linesCopied, short (units that are not free), materialError"),
  *     @OA\Parameter(name="projects_id", in="query", description="The project to duplicate", required="true", @OA\Schema(type="number")),
  *     @OA\Parameter(name="projects_name", in="query", description="Name of the new project (default: Copy of ...)", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="newStart", in="query", description="New start (delivery start, or use start) - all dates move by the same amount", required="false", @OA\Schema(type="string")),
@@ -252,6 +194,6 @@ Requires Instance Permission PROJECTS:CREATE
  *     @OA\Parameter(name="copyCrewPeople", in="query", description="1 to also keep the people in those roles", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="copyPayments", in="query", description="1 (default) to copy sales items, hires and staff costs", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="copyResources", in="query", description="1 (default) to copy resources (needs PROJECTS:RESOURCES:EDIT), moved like the dates", required="false", @OA\Schema(type="number")),
- *     @OA\Parameter(name="copyAssets", in="query", description="1 (default) to return the kit list", required="false", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="copyAssets", in="query", description="1 (default) to copy the material list", required="false", @OA\Schema(type="number")),
  * )
  */

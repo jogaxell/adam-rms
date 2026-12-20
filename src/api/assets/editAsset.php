@@ -1,8 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
-require_once __DIR__ . '/../../common/libs/bCMS/projectFinance.php';
-use Money\Currency;
-use Money\Money;
+require_once __DIR__ . '/../../common/libs/Booking/JobTotals.php';
 use Money\Currencies\ISOCurrencies;
 use Money\Parser\DecimalMoneyParser;
 
@@ -40,8 +38,6 @@ if (isset($array['assets_linkedTo'])) {
     $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->where("assets_id", $array['assets_linkedTo']);
     if (!$DBLIB->getOne("assets", ["assets_id"])) finish(false, ["code" => "PARAM-ERROR", "message"=> "Linked asset not found"]);
-    // Any asset of a by-quantity type can be picked, so for those the type is linked (assets/linkType.php), not one asset
-    if ($asset['assetTypes_quantityBooking'] == 1) finish(false, ["code" => "PARAM-ERROR", "message"=> "This asset's type is booked by quantity, so its type is linked to the other asset rather than this one asset"]);
 }
 
 if (isset($array['assets_tag']) and $array['assets_tag'] != $asset['assets_tag']) {
@@ -79,46 +75,11 @@ else {
             ]);
         }
     }
-    $DBLIB->where("assets_id",$array['assets_id']);
-    $DBLIB->where("assetsAssignments_deleted",0);
-    $DBLIB->join("projects","assetsAssignments.projects_id=projects.projects_id","LEFT");
-    $assetAssignments = $DBLIB->get("assetsAssignments",null,['projects.projects_id','assetsAssignments_id','assetsAssignments_customPrice','assetsAssignments_discount']);
-    foreach ($assetAssignments as $assignment) {
-        $projectFinanceHelper = new projectFinance();
-        $priceMaths = $projectFinanceHelper->durationMaths($assignment['projects_id']);
-        $projectFinanceCacher = new projectFinanceCacher($assignment['projects_id']);
-
-        //Remove current mass and value
-        $projectFinanceCacher->adjust('projectsFinanceCache_mass',($asset['assets_mass'] !== null ? $asset['assets_mass'] : $asset['assetTypes_mass']),true);
-        $projectFinanceCacher->adjust('projectsFinanceCache_value',new Money(($asset['assets_value'] !== null ? $asset['assets_value'] : $asset['assetTypes_value']), new Currency($AUTH->data['instance']['instances_config_currency'])),true);
-
-        //Add new mass and value
-        $projectFinanceCacher->adjust('projectsFinanceCache_mass',($array['assets_mass'] !== null ? $array['assets_mass'] : $asset['assetTypes_mass']),false);
-        $projectFinanceCacher->adjust('projectsFinanceCache_value',new Money(($array['assets_value'] !== null ? $array['assets_value'] : $asset['assetTypes_value']), new Currency($AUTH->data['instance']['instances_config_currency'])),false);
-
-        if ($assignment['assetsAssignments_customPrice'] > 0) {
-            //Old price stands so ignore it
-        } else {
-            $oldPrice = new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']));
-            $oldPrice = $oldPrice->add((new Money(($asset['assets_dayRate'] !== null ? $asset['assets_dayRate'] : $asset['assetTypes_dayRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($priceMaths['days']));
-            $oldPrice = $oldPrice->add((new Money(($asset['assets_weekRate'] !== null ? $asset['assets_weekRate'] : $asset['assetTypes_weekRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($priceMaths['weeks']));
-            //Price is now manually calculated
-            $price = new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']));
-            $price = $price->add((new Money(($array['assets_dayRate'] !== null ? $array['assets_dayRate'] : $asset['assetTypes_dayRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($priceMaths['days']));
-            $price = $price->add((new Money(($array['assets_weekRate'] !== null ? $array['assets_weekRate'] : $asset['assetTypes_weekRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($priceMaths['weeks']));
-
-            //Remove the old price
-            $projectFinanceCacher->adjust('projectsFinanceCache_equipmentSubTotal', $oldPrice,true);
-            $projectFinanceCacher->adjust('projectsFinanceCache_equipmentSubTotal', $price,false);
-
-            if ($assignment['assetsAssignments_discount'] > 0) {
-                //If there was already a discount, remove it, then add it again
-                $projectFinanceCacher->adjust('projectsFinanceCache_equiptmentDiscounts', $oldPrice->subtract($oldPrice->multiply(1 - ($assignment['assetsAssignments_discount'] / 100))),true);
-                $projectFinanceCacher->adjust('projectsFinanceCache_equiptmentDiscounts', $price->subtract($price->multiply(1 - ($assignment['assetsAssignments_discount'] / 100))), false);
-            }
-        }
-        $projectFinanceCacher->save();
-    }
+    // Jobs keep the price they were booked at, but weigh and are worth what the asset is now
+    $DBLIB->where("assets_id", $array['assets_id']);
+    $DBLIB->where("assetsAssignments_deleted", 0);
+    $jobs = array_map('intval', array_column($DBLIB->get("assetsAssignments", null, ["projects_id"]), 'projects_id'));
+    JobTotals::refresh(...$jobs);
     $bCMS->auditLog("EDIT-ASSET", "assets", json_encode($array), $AUTH->data['users_userid'],null, $array['assets_id']);
     finish(true);
 }

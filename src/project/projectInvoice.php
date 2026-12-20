@@ -40,13 +40,6 @@ $placeholderValues = [
 ];
 foreach ($texts as $field => $text) $texts[$field] = bCMS::fillDocumentText($text, $placeholderValues);
 $PAGEDATA['TEXTS'] = $texts;
-// Booking groups and free text lines (fork): the equipment list is printed in the same sections as on the project
-$PAGEDATA['BOOKING'] = [
-    "groups" => $PAGEDATA['FINANCIALS']['bookingGroups'],
-    "freeLines" => $PAGEDATA['FINANCIALS']['freeLines'],
-    "active" => count($PAGEDATA['FINANCIALS']['bookingGroups']) > 0 or count($PAGEDATA['FINANCIALS']['freeLines']) > 0,
-    "sections" => projectFinance::bookingSections($PAGEDATA['FINANCIALS']['assetsAssigned'], $PAGEDATA['FINANCIALS']['bookingGroups'], $PAGEDATA['FINANCIALS']['freeLines'], $AUTH->data['instance']['instances_config_currency']),
-];
 $PAGEDATA['GET']['fileType'] = $texts['title'];
 
 $DBLIB->where("s3files_meta_type", $typeId);

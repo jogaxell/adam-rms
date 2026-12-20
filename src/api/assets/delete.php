@@ -1,10 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
-require_once __DIR__ . '/../../common/libs/bCMS/projectFinance.php';
-use Money\Currency;
-use Money\Money;
-use Money\Currencies\ISOCurrencies;
-use Money\Parser\DecimalMoneyParser;
+require_once __DIR__ . '/../../common/libs/Booking/JobTotals.php';
 if (!$AUTH->instancePermissionCheck("ASSETS:DELETE")) die("Sorry - you can't access this page");
 
 if (!isset($_POST['assets_id'])) finish(false, ["code" => "PARAM-ERROR", "message"=> "No data for action"]);
@@ -22,36 +18,13 @@ $DBLIB->where("assets_id", $_POST['assets_id']);
 $result = $DBLIB->update("assets", ["assets_deleted" => 1]);
 if (!$result) finish(false, ["code" => "DELETE-FAIL", "message"=> "Could not delete asset"]);
 else {
-    $currencies = new ISOCurrencies();
-    $moneyParser = new DecimalMoneyParser($currencies);
-
-    $DBLIB->where("assets_id",$asset['assets_id']);
-    $DBLIB->where("assetsAssignments_deleted",0);
-    $DBLIB->join("projects","assetsAssignments.projects_id=projects.projects_id","LEFT");
-    $assetAssignments = $DBLIB->get("assetsAssignments",null,['projects.projects_id','assetsAssignments_id','assetsAssignments_customPrice','assetsAssignments_discount']);
-    foreach ($assetAssignments as $assignment) {
-        $projectFinanceHelper = new projectFinance();
-        $priceMaths = $projectFinanceHelper->durationMaths($assignment['projects_id']);
-        $projectFinanceCacher = new projectFinanceCacher($assignment['projects_id']);
-
-        //Remove current mass and value
-        $projectFinanceCacher->adjust('projectsFinanceCache_mass',($asset['assets_mass'] !== null ? $asset['assets_mass'] : $asset['assetTypes_mass']),true);
-        $projectFinanceCacher->adjust('projectsFinanceCache_value',new Money(($asset['assets_value'] !== null ? $asset['assets_value'] : $asset['assetTypes_value']), new Currency($AUTH->data['instance']['instances_config_currency'])),true);
-
-        if ($assignment['assetsAssignments_customPrice'] > 0) {
-            $projectFinanceCacher->adjust('projectsFinanceCache_equipmentSubTotal', new Money($assignment['assetsAssignments_customPrice'], new Currency($AUTH->data['instance']['instances_config_currency'])), true);
-        } else {
-            $oldPrice = new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']));
-            $oldPrice = $oldPrice->add((new Money(($asset['assets_dayRate'] !== null ? $asset['assets_dayRate'] : $asset['assetTypes_dayRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($priceMaths['days']));
-            $oldPrice = $oldPrice->add((new Money(($asset['assets_weekRate'] !== null ? $asset['assets_weekRate'] : $asset['assetTypes_weekRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($priceMaths['weeks']));
-            $projectFinanceCacher->adjust('projectsFinanceCache_equipmentSubTotal', $oldPrice,true);
-            if ($assignment['assetsAssignments_discount'] > 0) {
-                //If there was already a discount, remove it
-                $projectFinanceCacher->adjust('projectsFinanceCache_equiptmentDiscounts', $oldPrice->subtract($oldPrice->multiply(1 - ($assignment['assetsAssignments_discount'] / 100))),true);
-            }
-        }
-        $projectFinanceCacher->save();
-    }
+    $DBLIB->where("assets_id", $asset['assets_id']);
+    $DBLIB->where("assetsAssignments_deleted", 0);
+    $jobs = array_map('intval', array_column($DBLIB->get("assetsAssignments", null, ["projects_id"]), 'projects_id'));
+    // Its lines keep their quantity, so another asset can be chosen
+    $DBLIB->where("assets_id", $asset['assets_id']);
+    $DBLIB->update("assetsAssignments", ["assetsAssignments_deleted" => 1]);
+    JobTotals::refresh(...$jobs);
     $bCMS->auditLog("DELETE", "assets", $asset['assets_id'], $AUTH->data['users_userid']);
     finish(true);
 }
