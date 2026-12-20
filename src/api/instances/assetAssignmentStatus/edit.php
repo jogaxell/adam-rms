@@ -1,14 +1,23 @@
 <?php
 require_once __DIR__ . '/../../apiHeadSecure.php';
 
-if (!$AUTH->instancePermissionCheck("BUSINESS:BUSINESS_SETTINGS:EDIT") or !isset($_POST['statusName']) or !isset($_POST['statusId'])) finish(false);
+if (!$AUTH->instancePermissionCheck("BUSINESS:BUSINESS_SETTINGS:EDIT") or !isset($_POST['statusId'])) finish(false);
+
+$update = [];
+if (isset($_POST['statusName'])) {
+    if (trim($_POST['statusName']) === '') finish(false, ["code" => "PARAM-ERROR", "message" => "Please give the status a name"]);
+    $update["assetsAssignmentsStatus_name"] = trim($_POST['statusName']);
+}
+if (isset($_POST['statusStep'])) {
+    if (!in_array($_POST['statusStep'], ['', 'pick', 'prepared', 'out', 'back'], true)) finish(false, ["code" => "PARAM-ERROR", "message" => "Unknown warehouse step"]);
+    $update["assetsAssignmentsStatus_step"] = $_POST['statusStep'] ?: null;
+}
+if (!$update) finish(false, ["code" => "PARAM-ERROR", "message" => "Nothing to change"]);
 
 $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("assetsAssignmentsStatus_deleted", 0);
 $DBLIB->where("assetsAssignmentsStatus_id", $_POST['statusId']);
-$updateQuery = $DBLIB->update("assetsAssignmentsStatus", ["assetsAssignmentsStatus_name" => $_POST['statusName']]);
-
-if (!$updateQuery) finish(false, ["code" => "UPDATE-STATUS-FAIL", "message"=> "Could not Update asset status"]);
+if (!$DBLIB->update("assetsAssignmentsStatus", $update)) finish(false, ["code" => "UPDATE-STATUS-FAIL", "message" => "Could not Update asset status"]);
 finish(true);
 
 /** @OA\Post(
@@ -63,10 +72,16 @@ Requires Instance Permission BUSINESS:BUSINESS_SETTINGS:EDIT
  *             type="integer"), 
  *         ), 
  *     @OA\Parameter(
+ *         name="statusStep",
+ *         in="query",
+ *         description="Warehouse step: pick, prepared, out, back or empty for none",
+ *         @OA\Schema(
+ *             type="string"), 
+ *         ), 
+ *     @OA\Parameter(
  *         name="statusName",
  *         in="query",
  *         description="The status name",
- *         required="true", 
  *         @OA\Schema(
  *             type="string"), 
  *         ), 

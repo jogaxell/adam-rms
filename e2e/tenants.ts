@@ -36,6 +36,7 @@ export type Tenant = {
   assignmentStatusId: number;
   projectId: number;
   subProjectId: number;
+  lineId: number;
   assignmentId: number;
   noteId: number;
   paymentId: number;

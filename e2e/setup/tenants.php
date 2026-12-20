@@ -158,7 +158,7 @@ function tenant(string $letter): array {
     $t['assetTypeId'] = upsert("assetTypes", "assetTypes_id", ["instances_id" => $instance, "assetTypes_productLink" => "https://example.com/e2e-$lower"], [
         "assetTypes_name" => "$marker asset type", "assetTypes_description" => "$marker asset type description",
         "assetCategories_id" => $t['categoryId'], "manufacturers_id" => $t['manufacturerId'], "assetTypes_definableFields" => ",,,,,,,,,",
-        "assetTypes_mass" => 1, "assetTypes_value" => 10000, "assetTypes_dayRate" => 1000, "assetTypes_weekRate" => 3000, "assetTypes_inserted" => "2024-01-01 00:00:00", "assetTypes_quantityBooking" => 0,
+        "assetTypes_mass" => 1, "assetTypes_value" => 10000, "assetTypes_dayRate" => 1000, "assetTypes_weekRate" => 3000, "assetTypes_inserted" => "2024-01-01 00:00:00",
     ], $remembered['assetTypeId'] ?? null);
     $t['assetGroupId'] = upsert("assetGroups", "assetGroups_id", ["instances_id" => $instance, "assetGroups_description" => "e2e-$lower"], [
         "assetGroups_name" => "$marker asset group", "assetGroups_deleted" => 0, "users_userid" => null,
@@ -229,11 +229,15 @@ function tenant(string $letter): array {
             "projectsFinanceCache_paymentsReceived" => 0, "projectsFinanceCache_grandTotal" => 0, "projectsFinanceCache_value" => 0, "projectsFinanceCache_mass" => 0,
         ]);
     }
+    $t['lineId'] = upsert("projectsLines", "projectsLines_id", ["projects_id" => $t['projectId'], "projectsLines_comment" => "$marker assignment comment"], [
+        "assetTypes_id" => $t['assetTypeId'], "projectsLines_stockInstance" => $instance, "projectsLines_kind" => "type", "projectsLines_quantity" => 1, "projectsLines_dayRate" => 1000, "projectsLines_weekRate" => 3000,
+        "projectsLines_customPrice" => null, "projectsLines_discount" => 0, "projectsLines_deleted" => 0,
+    ]);
     $t['assignmentId'] = upsert("assetsAssignments", "assetsAssignments_id", ["assets_id" => $t['assetId'], "projects_id" => $t['projectId']], [
         "assetsAssignments_comment" => "$marker assignment comment", "assetsAssignments_customPrice" => 0, "assetsAssignments_discount" => 0,
-        "assetsAssignments_deleted" => 0, "assetsAssignmentsStatus_id" => null, "assetsAssignments_linkedTo" => null,
+        "assetsAssignments_deleted" => 0, "assetsAssignmentsStatus_id" => null, "assetsAssignments_linkedTo" => null, "projectsLines_id" => $t['lineId'],
     ], $remembered['assignmentId'] ?? null);
-    // Tests assign the spare asset (assign.php); it starts off free
+    // Tests assign the spare asset (material/add.php); it starts off free
     $db->prepare("UPDATE assetsAssignments SET assetsAssignments_deleted = 1 WHERE assets_id = ? AND assetsAssignments_id != ?")->execute([$t['spareAssetId'], $t['assignmentId']]);
     // Quick comments are stored in the audit log
     upsert("auditLog", "auditLog_id", ["projects_id" => $t['projectId'], "auditLog_actionType" => "QUICKCOMMENT", "auditLog_actionData" => "$marker quick comment"], [

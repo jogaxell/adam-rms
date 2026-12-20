@@ -17,18 +17,6 @@ class projectFinance
     return $amount->multiply($payment['payments_quantity']);
   }
   /**
-   * A free text line's prices (fork): "price" is the unit price x the quantity, "discountPrice" that less the
-   * discount, each rounded to the currency's smallest unit (half away from zero). The quantity and discount are
-   * exact decimals (2 places), so data.php, the finance cache and the migration's rollback all agree.
-   */
-  public static function freeLineTotals($line, $currencyCode)
-  {
-    $price = (new Money((int) $line['projectsFreeLines_unitPrice'], new Currency($currencyCode)))->multiply(number_format((float) $line['projectsFreeLines_quantity'], 2, '.', ''));
-    $discountHundredths = (int) round(((float) $line['projectsFreeLines_discount']) * 100);
-    $discountPrice = $discountHundredths > 0 ? $price->multiply(number_format((10000 - $discountHundredths) / 10000, 4, '.', '')) : $price;
-    return ["price" => $price, "discountPrice" => $discountPrice];
-  }
-  /**
    * What a job adds to its parent's "Jobs" (fork): from its latest finance cache row, the equipment total after
    * discounts plus sales, staff, additional hires and transport - before payments received, and without its own
    * sub-jobs. The migration works this out the same way in SQL.

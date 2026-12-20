@@ -13,7 +13,7 @@ require_once __DIR__ . '/BookingTotals.php';
  *
  * A line: the projectsLines row with its type, category and manufacturer, and
  *   id, name, quantity, children (lines that come with it), units (the assets chosen), open (how many still have to be chosen),
- *   short, tight and taken (see BookingAvailability::forProject), autoPrice, unitPrice (each), price, discountPrice, mass and value (whole line)
+ *   short, others, tight and taken (see BookingAvailability::forProject), autoPrice, unitPrice (each), price, discountPrice, mass and value (whole line)
  */
 class JobMaterial
 {
@@ -97,7 +97,7 @@ class JobMaterial
             $chosen = $units[$id] ?? [];
             $price = BookingTotals::linePrice($row, $maths, $this->currency);
             $sum = BookingTotals::sum([$row], [$id => $chosen], $maths, $this->currency);
-            $state = $cover[$id] ?? ["short" => 0, "tight" => null, "taken" => []];
+            $state = $cover[$id] ?? ["short" => 0, "others" => 0, "tight" => null, "taken" => []];
             $takenBy = array_column($state['taken'], null, 'assets_id');
             foreach ($chosen as $index => $unit) $chosen[$index]['taken'] = $takenBy[$unit['assets_id']] ?? null;
             $this->lines[$id] = $row + [

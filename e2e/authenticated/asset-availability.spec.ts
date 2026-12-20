@@ -1,13 +1,14 @@
 import { BASE_URL } from "../env";
-import { assign, bookings, type Dates, newAsset, newProject, releasedStatus } from "../projects";
+import { assign, book, bookings, type Dates, newAsset, newProject, newType, effectStatus, releasedStatus, unassign } from "../projects";
 import { dbQuery, expect, formData, newSession, Session, test, type Tenant } from "../tenants";
 
 /**
  * An asset can only be in one place at a time: it mustn't end up booked on two projects whose delivery
  * dates overlap, whichever business each project belongs to. There are three ways a project can come to
- * hold an asset on some dates — assigning it (assets/assign.php), moving the project's dates
- * (changeProjectDeliverDates.php) and moving the project out of a status that releases its assets
+ * hold an asset on some dates — choosing it for a line (material/add.php), moving the project's dates
+ * (changeProjectDeliverDates.php) and moving the project into a status that books stock
  * (changeStatus.php) — and each one has its own clash check, so each is tested here.
+ * Only jobs whose status books stock count: the quantity of a line can be short, a particular asset can't be on two of them.
  *
  * Every test books a new asset, so bookings left by other tests can't get in the way.
  */
@@ -36,7 +37,8 @@ test.describe("within one business", () => {
 
       const second = await newProject(asA, a, a.users.full.id, c.dates);
       const response = await assign(asA, a, second, asset);
-      expect(response.json).toMatchObject({ result: false, error: { message: "Asset wanted not available" } });
+      expect(response.json).toMatchObject({ result: false });
+      expect(response.json.error.message).toContain("booked on");
       expect(bookings(asset)).toEqual([first]);
     });
   }
@@ -57,10 +59,7 @@ test.describe("within one business", () => {
     const asset = await newAsset(asA, a);
     const first = await newProject(asA, a, a.users.full.id, BOOKED);
     await assign(asA, a, first, asset);
-    const [{ id: assignment }] = dbQuery<{ id: number }>(
-      "SELECT assetsAssignments_id id FROM assetsAssignments WHERE assets_id = ? AND projects_id = ?", [asset, first],
-    );
-    expect(await asA.api("/api/projects/assets/unassign.php", { instances_id: a.instanceId, assetsAssignments: [assignment] })).toMatchObject({ json: { result: true } });
+    expect(await unassign(asA, a, first, [asset])).toMatchObject({ json: { result: true } });
 
     const second = await newProject(asA, a, a.users.full.id, BOOKED);
     expect(await assign(asA, a, second, asset)).toMatchObject({ json: { result: true } });
@@ -77,7 +76,7 @@ test.describe("within one business", () => {
     expect(await assign(asA, a, second, asset)).toMatchObject({ json: { result: true } });
   });
 
-  test("an asset is free while the project it's booked on is in a status that releases assets", async ({ asA, tenants: { a } }) => {
+  test("an asset is free while the project it's booked on is in a status that releases stock", async ({ asA, tenants: { a } }) => {
     const released = releasedStatus(a);
     const asset = await newAsset(asA, a);
     const first = await newProject(asA, a, a.users.full.id, BOOKED);
@@ -88,13 +87,16 @@ test.describe("within one business", () => {
     const second = await newProject(asA, a, a.users.full.id, BOOKED);
     expect(await assign(asA, a, second, asset)).toMatchObject({ json: { result: true } });
 
-    // ...and the first project can't then take its assets back, because that would double-book it
-    const back = await asA.api("/api/projects/changeStatus.php", { instances_id: a.instanceId, projects_id: first, projectsStatuses_id: a.projectStatusIds.first });
-    expect(back.json).toMatchObject({ result: true, response: { changed: false, assets: [{ assets_id: asset, projects_id: second }] } });
+    // ...and the first project can't then take its assets back without being asked, because that would double-book it
+    const back = { instances_id: a.instanceId, projects_id: first, projectsStatuses_id: a.projectStatusIds.first };
+    const asked = await asA.api("/api/projects/changeStatus.php", back);
+    expect(asked.json).toMatchObject({ result: true, response: { changed: false, blocked: false } });
+    expect(asked.json.response.problems.join()).toContain("is on");
     expect(dbQuery("SELECT projectsStatuses_id FROM projects WHERE projects_id = ?", [first])).toEqual([{ projectsStatuses_id: released }]);
+    expect((await asA.api("/api/projects/changeStatus.php", { ...back, confirmed: 1 })).json).toMatchObject({ result: true, response: { changed: true } });
   });
 
-  test("a project's dates can't be moved onto dates its assets are booked elsewhere", async ({ asA, tenants: { a } }) => {
+  test("a project's dates can't be moved onto dates its assets are booked elsewhere, unless the change is confirmed", async ({ asA, tenants: { a } }) => {
     const asset = await newAsset(asA, a);
     const first = await newProject(asA, a, a.users.full.id, BOOKED);
     await assign(asA, a, first, asset);
@@ -105,7 +107,8 @@ test.describe("within one business", () => {
     const moved = await asA.api("/api/projects/changeProjectDeliverDates.php", {
       instances_id: a.instanceId, projects_id: second, projects_dates_deliver_start: "2035-03-14 09:00:00", projects_dates_deliver_end: "2035-03-20 18:00:00",
     });
-    expect(moved.json).toMatchObject({ result: true, response: { changed: false, assets: [{ assets_id: asset, projects_id: first }] } });
+    expect(moved.json).toMatchObject({ result: true, response: { changed: false, blocked: false } });
+    expect(moved.json.response.problems.join()).toContain("is on");
     expect(dbQuery("SELECT projects_dates_deliver_start start FROM projects WHERE projects_id = ?", [second])).toEqual([{ start: "2035-04-01 09:00:00" }]);
 
     // Control: moving it to other free dates works
@@ -115,18 +118,36 @@ test.describe("within one business", () => {
     expect(control.json).toMatchObject({ result: true, response: { changed: true } });
   });
 
-  test("assigning every asset of a type skips the ones already booked and reports them", async ({ asA, tenants: { a } }) => {
-    const booked = await newAsset(asA, a);
-    const free = await newAsset(asA, a);
+  test("booking a type by quantity doesn't take assets another job has booked, and reports what is short", async ({ asA, tenants: { a } }) => {
+    const type = newType(a, "Avail", 2);
     const first = await newProject(asA, a, a.users.full.id, BOOKED);
-    await assign(asA, a, first, booked);
+    await assign(asA, a, first, type.assets[0]);
 
     const second = await newProject(asA, a, a.users.full.id, BOOKED);
-    const response = await asA.api("/api/projects/assets/assign.php", { instances_id: a.instanceId, projects_id: second, assetTypes_id: a.assetTypeId });
-    expect(response.json.result).toBe(true);
-    expect(response.json.response.failed).toContainEqual(expect.objectContaining({ assets_id: booked }));
-    expect(bookings(booked)).toEqual([first]);
-    expect(bookings(free)).toContain(second);
+    const response = await book(asA, a, second, type.id, 2);
+    expect(response.json).toMatchObject({ result: true, response: { short: [{ short: 1 }] } });
+    expect(bookings(type.assets[0])).toEqual([first]);
+    // Choosing the assets for that line: the booked one is refused with its reason, the free one is taken
+    const line = response.json.response.lines[0];
+    const units = (await asA.api("/api/projects/material/units.php", { instances_id: a.instanceId, projects_id: second, projectsLines_id: line })).json.response.units;
+    expect(units.map((unit: any) => [unit.assets_id, !!unit.reason])).toEqual([[type.assets[0], true], [type.assets[1], false]]);
+    expect(await asA.api("/api/projects/material/setUnits.php", { instances_id: a.instanceId, projects_id: second, projectsLines_id: line, choose: [type.assets[0]] } as any)).toMatchObject({ json: { result: false } });
+    expect(await asA.api("/api/projects/material/setUnits.php", { instances_id: a.instanceId, projects_id: second, projectsLines_id: line, choose: [type.assets[1]] } as any)).toMatchObject({ json: { result: true } });
+    expect(bookings(type.assets[1])).toEqual([second]);
+  });
+
+  test("a job that only holds stock doesn't keep its assets from other jobs", async ({ asA, tenants: { a } }) => {
+    const hold = effectStatus(a, "hold");
+    const asset = await newAsset(asA, a);
+    const first = await newProject(asA, a, a.users.full.id, BOOKED);
+    await assign(asA, a, first, asset);
+    expect((await asA.api("/api/projects/changeStatus.php", { instances_id: a.instanceId, projects_id: first, projectsStatuses_id: hold, confirmed: 1 })).json).toMatchObject({ response: { changed: true } });
+
+    const second = await newProject(asA, a, a.users.full.id, BOOKED);
+    expect(await assign(asA, a, second, asset)).toMatchObject({ json: { result: true } });
+    expect(bookings(asset)).toEqual([first, second]);
+    // The holding job is told that the other one has the asset too
+    expect((await asA.page(`/project/?id=${first}`)).body).toContain("Also on");
   });
 });
 
@@ -147,7 +168,9 @@ test.describe("maintenance", () => {
     const asset = await newAsset(asA, a);
     const job = await newJob(asA, a, asset, "changeBlock");
     const project = await newProject(asA, a, a.users.full.id, BOOKED);
-    expect((await assign(asA, a, project, asset)).json).toMatchObject({ result: false, error: { message: "Asset wanted not available" } });
+    const refused = (await assign(asA, a, project, asset)).json;
+    expect(refused).toMatchObject({ result: false });
+    expect(refused.error.message).toContain("blocked by maintenance");
 
     await expect(asA.api("/api/maintenance/job/changeJobStatus.php", { instances_id: a.instanceId, maintenanceJobs_id: job, maintenanceJobsStatuses_id: 2 }))
       .resolves.toMatchObject({ json: { result: true } });
@@ -181,7 +204,8 @@ test.describe("across businesses", () => {
 
       const inB = await newProject(asShared, b, sharedUser.id, c.dates);
       const response = await assign(asShared, b, inB, asset);
-      expect(response.json).toMatchObject({ result: false, error: { message: "Asset wanted not available" } });
+      expect(response.json).toMatchObject({ result: false });
+      expect(response.json.error.message).toContain("booked on");
       expect(bookings(asset)).toEqual([inA]);
     });
   }
@@ -192,7 +216,7 @@ test.describe("across businesses", () => {
     expect(await assign(asShared, b, inB, asset)).toMatchObject({ json: { result: true } });
 
     const inA = await newProject(asShared, a, sharedUser.id, BOOKED);
-    expect((await assign(asShared, a, inA, asset)).json).toMatchObject({ result: false, error: { message: "Asset wanted not available" } });
+    expect((await assign(asShared, a, inA, asset)).json).toMatchObject({ result: false });
     expect(bookings(asset)).toEqual([inB]);
   });
 
@@ -216,7 +240,8 @@ test.describe("across businesses", () => {
     const moved = await asShared.api("/api/projects/changeProjectDeliverDates.php", {
       instances_id: b.instanceId, projects_id: inB, projects_dates_deliver_start: BOOKED.start, projects_dates_deliver_end: BOOKED.end,
     });
-    expect(moved.json).toMatchObject({ result: true, response: { changed: false, assets: [{ assets_id: asset, projects_id: inA }] } });
+    expect(moved.json).toMatchObject({ result: true, response: { changed: false, blocked: false } });
+    expect(moved.json.response.problems.join()).toContain("is on");
   });
 
   test("a user only in business A can't assign business B's asset at all", async ({ asA, tenants: { a, b } }) => {

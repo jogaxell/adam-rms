@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/Booking/AssetInfo.php';
 if (isset($_POST['csv'])) {
     header("Content-type: text/csv");
     header("Content-Disposition: attachment; filename=assets.csv");
@@ -33,26 +34,20 @@ $DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufac
 $DBLIB->join("assetCategories", "assetCategories.assetCategories_id=assetTypes.assetCategories_id", "LEFT");
 $DBLIB->join("assetCategoriesGroups", "assetCategoriesGroups.assetCategoriesGroups_id=assetCategories.assetCategoriesGroups_id", "LEFT");
 $assets = $DBLIB->get('assets', null, [
-    "assets.assets_id", "assets.assets_tag", "assets.assets_mass", "assets.assets_dayRate", "assets.assets_weekRate", "assets.assets_value", "assets.assets_notes", "assets.asset_definableFields_1", "assets.asset_definableFields_2", "assets.asset_definableFields_3", "assets.asset_definableFields_4", "assets.asset_definableFields_5", "assets.asset_definableFields_6", "assets.asset_definableFields_7", "assets.asset_definableFields_8", "assets.asset_definableFields_9", "assets.asset_definableFields_10", "assetTypes.assetTypes_name", "assetTypes.assetTypes_mass", "assetTypes.assetTypes_dayRate", "assetTypes.assetTypes_weekRate", "assetTypes.assetTypes_value", "assetTypes_definableFields", "manufacturers.manufacturers_name", "assetCategories.assetCategories_name", "assetCategoriesGroups.assetCategoriesGroups_name"
+    "assets.assets_id", "assets.assets_inserted", "assets.assets_tag", "assets.assets_mass", "assets.assets_dayRate", "assets.assets_weekRate", "assets.assets_value", "assets.assets_notes", "assets.asset_definableFields_1", "assets.asset_definableFields_2", "assets.asset_definableFields_3", "assets.asset_definableFields_4", "assets.asset_definableFields_5", "assets.asset_definableFields_6", "assets.asset_definableFields_7", "assets.asset_definableFields_8", "assets.asset_definableFields_9", "assets.asset_definableFields_10", "assetTypes.assetTypes_name", "assetTypes.assetTypes_mass", "assetTypes.assetTypes_dayRate", "assetTypes.assetTypes_weekRate", "assetTypes.assetTypes_value", "assetTypes_definableFields", "manufacturers.manufacturers_id", "manufacturers.manufacturers_name", "assetCategories.assetCategories_name", "assetCategoriesGroups.assetCategoriesGroups_name"
 ]);
-//Get first asset added to give a created date
-$DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
-$DBLIB->where("assets_deleted", 0);
-$DBLIB->where("(assets.assets_endDate IS NULL OR assets.assets_endDate >= CURRENT_TIMESTAMP())");
-$DBLIB->orderBy("assets.assets_inserted", "ASC");
-$created = $DBLIB->getValue("assets", "assets_inserted");
+$created = $assets ? min(array_column($assets, 'assets_inserted')) : null; // the first asset added gives a created date
+$latestScans = AssetInfo::latestScans(array_column($assets, 'assets_id'));
 
-// Gather the data for the rows.
 $spreadsheetRows = [];
 foreach ($assets as $asset) {
     $asset['definableFields'] = explode(",", $asset['assetTypes_definableFields']);
     if (count($asset['definableFields']) != 10) $asset['definableFields'] = ["", "", "", "", "", "", "", "", "", "", ""];
 
-    $latestScan = assetLatestScan($asset['assets_id']);
-
-    if ($latestScan['locations_name']) $assetLocation = $latestScan['locations_name'];
-    else if ($latestScan['assetTypes_name']) $assetLocation = "Inside asset " . $latestScan['assetTypes_name']; //TODO improve this to mean something a bit more
-    else if ($latestScan['assetsBarcodes_customLocation']) $assetLocation = $latestScan['assetsBarcodes_customLocation'];
+    $latestScan = $latestScans[$asset['assets_id']] ?? [];
+    if (!empty($latestScan['locations_name'])) $assetLocation = $latestScan['locations_name'];
+    elseif (!empty($latestScan['assetTypes_name'])) $assetLocation = "Inside asset " . $latestScan['assetTypes_name'];
+    else $assetLocation = $latestScan['assetsBarcodes_customLocation'] ?? "";
 
     $array = [
         $asset['assets_tag'],

@@ -13,7 +13,10 @@
 .materialComment { min-width: 11rem; width: 24%; }
 .materialUnits { width: 1px; }
 .materialMoney { width: 8.5rem; min-width: 8.5rem; }
-.materialPercent { width: 7rem; min-width: 7rem; }
+.materialPercent { width: 8rem; min-width: 8rem; }
+/* Plain text at the height of the fields next to it */
+.materialLine > .materialItem > a, .materialLine > td.text-right, .materialLine > .materialUnits { line-height: 1.9rem; }
+.materialLine > .materialCheck input { margin-top: .5rem; }
 .materialTable .materialField:not(:focus):not(.is-changed):not(.is-invalid) { background-color: transparent; border-color: transparent; }
 .materialTable tr:hover .materialField:not(:focus):not(.is-changed):not(.is-invalid) { border-color: var(--hb-border-strong); }
 .materialTable .input-group-text { background: transparent; border-color: transparent; color: var(--hb-text-muted); padding: 0 .25rem; }
@@ -35,3 +38,5 @@
 .materialTotals tfoot th { border-top: 2px solid var(--hb-border-strong); }
 .materialUnitsDialog { max-height: 55vh; overflow-y: auto; }
 @media (max-width: 575.98px) { #materialSaveBar { left: .75rem; right: .75rem; bottom: .75rem; justify-content: flex-end; } }
+/* Bootstrap's .small sets a normal weight, which the solid icons don't have */
+#material .fas.small { font-weight: 900; }

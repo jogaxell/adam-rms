@@ -74,6 +74,14 @@ class BookingConverter
         return (bool) $this->rows("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", [$table]);
     }
 
+    /** What version 2.0.0 of the fork charged for a free text line: each step rounded to the currency's smallest unit */
+    private static function freeLineTotals(array $line, string $currencyCode): array
+    {
+        $price = (new Money((int) $line['projectsFreeLines_unitPrice'], new Currency($currencyCode)))->multiply(number_format((float) $line['projectsFreeLines_quantity'], 2, '.', ''));
+        $discount = (int) round(((float) $line['projectsFreeLines_discount']) * 100);
+        return ["price" => $price, "discountPrice" => $discount > 0 ? $price->multiply(number_format((10000 - $discount) / 10000, 4, '.', '')) : $price];
+    }
+
     /**
      * Turns booking groups into sections and free text lines into lines, also deleted ones. Run before convertAssignments(),
      * which looks up the section of each assignment
@@ -95,7 +103,7 @@ class BookingConverter
         foreach ($lines as $line) {
             $insert->execute([$line['projects_id'], $this->sections[$line['projectsBookingGroups_id']] ?? null, $line['projectsFreeLines_name'], $line['projectsFreeLines_quantity'], $line['projectsFreeLines_unitPrice'], $line['projectsFreeLines_discount'],
                 $line['projectsFreeLines_mass'], $line['projectsFreeLines_comment'], $line['projectsFreeLines_rank'], $line['projectsFreeLines_created'], $line['projectsFreeLines_deleted']]);
-            $before = projectFinance::freeLineTotals($line, $line['instances_config_currency']);
+            $before = self::freeLineTotals($line, $line['instances_config_currency']);
             $after = BookingTotals::linePrice($this->rows("SELECT * FROM projectsLines WHERE projectsLines_id = ?", [$this->db->lastInsertId()])[0], ["days" => 0, "weeks" => 0], new Currency($line['instances_config_currency']));
             if (!$before['price']->equals($after['price']) or !$before['discountPrice']->equals($after['discountPrice'])) {
                 throw new RuntimeException("Job " . $line['projects_id'] . ": the price of \"" . $line['projectsFreeLines_name'] . "\" would change. The upgrade stopped and no job was converted.");

@@ -37,7 +37,7 @@ test("a sub-job's total counts towards its parent as Jobs, and follows every cha
 
   const sub = (await ok(api("/api/projects/new.php", { projects_name: `Stage A ${run}`, projects_manager: a.users.full.id, projectsType_id: a.projectTypeId, projects_parent_project_id: parent }), "sub-job")).response.projects_id;
   // A line and a discount on the sub-job: 2 x 60.00 less 25% = 90.00
-  const line = (await ok(api("/api/projects/freeLines/save.php", { projects_id: sub, projectsFreeLines_name: "PA", projectsFreeLines_quantity: "2", projectsFreeLines_unitPrice: "60", projectsFreeLines_discount: "25" }), "line")).response.projectsFreeLines_id;
+  const line = (await ok(api("/api/projects/material/addText.php", { projects_id: sub, name: "PA", quantity: "2", customPrice: "60", discount: "25" }), "line")).response.line;
   let parentNow = await finances(asA, a, parent);
   expect(parentNow.jobs).toBe(9000);
   expect(parentNow.ledger).toMatchObject([{ projects_id: sub, projects_name: `Stage A ${run}`, total: { amount: "9000" } }]);
@@ -47,7 +47,7 @@ test("a sub-job's total counts towards its parent as Jobs, and follows every cha
   expect(subJobsCache(parent)).toBe(9000);
 
   // A change on the sub-job reaches the parent's running totals straight away
-  await ok(api("/api/projects/freeLines/editMany.php", { changes: JSON.stringify([{ id: line, quantity: "4" }]) }), "changing");
+  await ok(api("/api/projects/material/edit.php", { projects_id: sub, changes: JSON.stringify([{ id: line, quantity: "4" }]) }), "changing");
   await expectFinances(asA, a, parent, withJobs(base, 18000));
   // A payment received on the sub-job stays the sub-job's
   await ok(api("/api/projects/newPayment.php", { formData: formData({ projects_id: sub, payments_amount: "50.00", payments_type: 1, payments_date: "2037-06-01" }) }), "payment");
@@ -56,7 +56,7 @@ test("a sub-job's total counts towards its parent as Jobs, and follows every cha
 
   // A second sub-job adds to it; the invoice and the Finance tab show Jobs
   const sub2 = (await ok(api("/api/projects/new.php", { projects_name: `Stage B ${run}`, projects_manager: a.users.full.id, projectsType_id: a.projectTypeId, projects_parent_project_id: parent }), "second sub-job")).response.projects_id;
-  await ok(api("/api/projects/freeLines/save.php", { projects_id: sub2, projectsFreeLines_name: "Lights", projectsFreeLines_unitPrice: "100" }), "line 2");
+  await ok(api("/api/projects/material/addText.php", { projects_id: sub2, name: "Lights", customPrice: "100" }), "line 2");
   await expectFinances(asA, a, parent, withJobs(base, 28000));
   expect((await documentSummary(asA, parent, "invoice"))["Jobs"]).toBe("£280.00");
   const page = (await asA.page(`/project/?id=${parent}`)).body;

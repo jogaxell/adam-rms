@@ -26,7 +26,7 @@ $array['assets_weekRate'] = ($array['assets_weekRate'] == null ? null : $moneyPa
 $DBLIB->where("assets_id", $array['assets_id']);
 $DBLIB->where("assets.instances_id",$AUTH->data['instance']["instances_id"]);
 $DBLIB->join("assetTypes","assets.assetTypes_id=assetTypes.assetTypes_id","LEFT");
-$asset = $DBLIB->getone("assets", ['assetTypes.assetTypes_quantityBooking','assets.assets_dayRate','assets.assets_tag','assets.assets_weekRate','assets.assets_mass','assets.assets_value','assetTypes.assetTypes_mass','assetTypes.assetTypes_value',"assetTypes.assetTypes_dayRate","assetTypes.assetTypes_weekRate"]);
+$asset = $DBLIB->getone("assets", ['assets.assets_dayRate','assets.assets_tag','assets.assets_weekRate','assets.assets_mass','assets.assets_value','assetTypes.assetTypes_mass','assetTypes.assetTypes_value',"assetTypes.assetTypes_dayRate","assetTypes.assetTypes_weekRate"]);
 if (!$asset) finish(false, ["code" => "NOT-FOUND", "message"=> "Asset not found"]); //Otherwise the finance updates below would still run for its projects
 if (isset($array['assetTypes_id'])) { //Shared asset types, or this business's own
     $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?)", [$AUTH->data['instance']['instances_id']]);

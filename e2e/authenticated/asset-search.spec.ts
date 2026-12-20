@@ -1,6 +1,6 @@
 import { cacheCdn } from "../cdn";
 import { login } from "../fixtures";
-import { bookings, newProject } from "../projects";
+import { bookings, linesOf, newProject } from "../projects";
 import { dbQuery, expect, formData, test, type Session, type Tenant } from "../tenants";
 
 /**
@@ -143,8 +143,8 @@ test("choosing a project after the page has loaded, then adding an asset to it",
   await expect(page.locator('#assetSearchScopeBar label[for="assetSearchProject"]')).toBeVisible();
   // Choosing a project searches again, drawing the add-to-project buttons
   await page.locator('#assetSearchForm select[name="project"]').selectOption(String(project), { force: true });
-  await page.locator(`.addToBasketAssetButton[data-assetid="${alpha.asset}"]`).click();
-  await expect(page.locator(`.removeFromBasketAssetButton[data-assetid="${alpha.asset}"]`)).toBeVisible();
+  await page.locator(`.assetAdd[data-asset="${alpha.asset}"]`).click();
+  await expect(page.locator(`.assetTake[data-asset="${alpha.asset}"]`)).toBeVisible();
   expect(bookings(alpha.asset)).toEqual([project]);
 });
 
@@ -157,8 +157,8 @@ test("switching project while an add is in flight books the first project and le
   // Hold the add back until the results have been swapped for the second project
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/api/projects/assets/assign.php", async (route) => { await held; await route.continue(); });
-  await page.locator(`.addToBasketAssetButton[data-assetid="${alpha.asset}"]`).click();
+  await page.route("**/api/projects/material/add.php", async (route) => { await held; await route.continue(); });
+  await page.locator(`.assetAdd[data-asset="${alpha.asset}"]`).click();
   await page.locator('#assetSearchForm select[name="project"]').selectOption(String(second), { force: true });
   await expect(page.locator("#assetSearchResultsProject")).toHaveAttribute("data-project-id", String(second));
   release();
@@ -166,29 +166,30 @@ test("switching project while an add is in flight books the first project and le
   await expect.poll(() => bookings(alpha.asset)).toEqual([first]);
   await expect(page.locator(".swal2-title")).toHaveText("Added to Booking test 2036-09-01 09:00:00");
   // The second project's results still offer to add the asset
-  await expect(page.locator(`.addToBasketAssetButton[data-assetid="${alpha.asset}"]`)).toBeVisible();
-  await expect(page.locator(`.removeFromBasketAssetButton[data-assetid="${alpha.asset}"]`)).toBeHidden();
+  await expect(page.locator(`.assetAdd[data-asset="${alpha.asset}"]`)).toBeVisible();
+  await expect(page.locator(`.assetTake[data-asset="${alpha.asset}"]`)).toBeHidden();
 });
 
 test("adding a whole asset type while the results refresh disables the redrawn button", async ({ page, asA, tenants: { a } }) => {
-  // A type with two assets, so its card opens a details dialog with an "add all" button
+  // A type with two assets, so its card has an "All" button next to the quantity
   const { alpha } = await twoTypes(asA, a);
   const [{ type }] = dbQuery<{ type: number }>("SELECT assetTypes_id type FROM assets WHERE assets_id = ?", [alpha.asset]);
-  const second = (await asA.api("/api/assets/newAssetFromType.php", { instances_id: a.instanceId, formData: formData({ assetTypes_id: type }) })).json.response.assets_id as number;
+  await asA.api("/api/assets/newAssetFromType.php", { instances_id: a.instanceId, formData: formData({ assetTypes_id: type }) });
   const project = await newProject(asA, a, a.users.full.id, { start: "2036-11-01 09:00:00", end: "2036-11-02 18:00:00" });
   await page.goto(`/assets.php?project=${project}&simple=1&simple_keyword=${encodeURIComponent(alpha.name)}`);
 
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/api/projects/assets/assign.php", async (route) => { await held; await route.continue(); });
-  await page.locator(`[data-target="#assetDetailsModal${type}"]`).first().click();
-  await page.locator(`#assetDetailsModal${type} .addToBasketAssetTypeButton`).click();
-  // The results refresh (same project) while the add is held back, redrawing the dialog and its button
+  await page.route("**/api/projects/material/add.php", async (route) => { await held; await route.continue(); });
+  const all = page.locator(`.assetQuantity[data-type="${type}"] .assetQuantityAll`);
+  await expect(all).toBeEnabled();
+  await all.click();
+  // The results refresh (same project) while the add is held back, redrawing the button
   await page.locator("#assetSearchSort").selectOption("alphabet-d", { force: true });
   await expect.poll(() => new URL(page.url()).searchParams.get("sort")).toBe("alphabet-d");
-  await expect(page.locator(".modal-backdrop")).toHaveCount(0);
   release();
 
-  await expect.poll(() => [...bookings(alpha.asset), ...bookings(second)]).toEqual([project, project]);
-  await expect(page.locator(`#assetDetailsModal${type} .addToBasketAssetTypeButton`)).toBeDisabled();
+  // Both assets are booked, as one line of 2, and nothing is free to add any more
+  await expect.poll(() => linesOf(project).map((line) => [line.type, line.quantity])).toEqual([[type, 2]]);
+  await expect(all).toBeDisabled();
 });

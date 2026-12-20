@@ -3,8 +3,7 @@ require_once __DIR__ . '/../apiHeadSecure.php';
 
 if (!$AUTH->instancePermissionCheck("ASSETS:EDIT")) die("404");
 
-// Links a by-quantity type to another by-quantity type: whenever one of the first is booked, that many of the second
-// are booked with it as unpicked placeholders. A quantity of 0 removes the link.
+// Makes every asset of a type come with a number of another type. A quantity of 0 removes the link.
 $assetTypesId = intval($_POST['assetTypes_id'] ?? 0);
 $linkedAssetTypesId = intval($_POST['linkedAssetTypes_id'] ?? 0);
 $quantity = filter_var($_POST['quantity'] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0, "max_range" => 100]]);
@@ -17,9 +16,8 @@ foreach ([$assetTypesId, $linkedAssetTypesId] as $typeId) {
     $DBLIB->where("assetTypes.assetTypes_id", $typeId);
     $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?)", [$AUTH->data['instance']['instances_id']]);
     $DBLIB->where("assetTypes.assetTypes_deleted", 0);
-    $type = $DBLIB->getOne("assetTypes", ["assetTypes_id", "assetTypes_name", "assetTypes_quantityBooking"]);
+    $type = $DBLIB->getOne("assetTypes", ["assetTypes_id", "assetTypes_name"]);
     if (!$type) finish(false, ["code" => "PARAM-ERROR", "message" => "Asset type not found"]);
-    if ($type['assetTypes_quantityBooking'] != 1) finish(false, ["code" => "PARAM-ERROR", "message" => $type['assetTypes_name'] . " isn't booked by quantity"]);
     $types[] = $type;
 }
 [$assetType, $linkedType] = $types;
@@ -68,15 +66,15 @@ finish(true, null, ["assetTypesLinkedTypes_id" => $linkId]);
 
 /** @OA\Post(
  *     path="/assets/linkTypeToType.php",
- *     summary="Link a by-quantity type to another",
- *     description="Makes every asset of a type booked by quantity come with a number of another such type: whenever one is booked on a project, that many of the other are booked with it. A quantity of 0 removes the link.
+ *     summary="Link an asset type to another",
+ *     description="Makes every asset of a type come with a number of another type: whenever one is added to a project, that many of the other are added with it. A quantity of 0 removes the link.
 Requires Instance Permission ASSETS:EDIT
 ",
  *     operationId="linkTypeToType",
  *     tags={"assets"},
  *     @OA\Response(response="200", description="Success: assetTypesLinkedTypes_id (null once removed)"),
- *     @OA\Parameter(name="assetTypes_id", in="query", description="The by-quantity type that comes with the other", required="true", @OA\Schema(type="number")),
- *     @OA\Parameter(name="linkedAssetTypes_id", in="query", description="The by-quantity type booked with it", required="true", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="assetTypes_id", in="query", description="The type that comes with the other", required="true", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="linkedAssetTypes_id", in="query", description="The type added with it", required="true", @OA\Schema(type="number")),
  *     @OA\Parameter(name="quantity", in="query", description="How many (0-100, 0 removes the link)", required="true", @OA\Schema(type="number")),
  * )
  */

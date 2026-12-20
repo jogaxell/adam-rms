@@ -1,0 +1,13 @@
+<div class="form-group mb-1">
+    <label class="mb-0">What it does with the stock</label>
+    <select class="form-control" name="projectsStatuses_stockEffect">
+        <option value="hold"{{ status.projectsStatuses_stockEffect == 'hold' ? ' selected' }}>Reserves it (other jobs can still book it)</option>
+        <option value="book"{{ status.projectsStatuses_stockEffect == 'book' ? ' selected' }}>Books it (it's taken)</option>
+        <option value="release"{{ status.projectsStatuses_stockEffect == 'release' ? ' selected' }}>Gives it back (not counted)</option>
+    </select>
+</div>
+<div class="form-check mb-1">
+    <input type="hidden" name="projectsStatuses_assetsReleased" value="0">
+    <input type="checkbox" class="form-check-input" id="released{{ status.projectsStatuses_id }}" name="projectsStatuses_assetsReleased" value="1"{{ status.projectsStatuses_assetsReleased ? ' checked' }}>
+    <label class="form-check-label" for="released{{ status.projectsStatuses_id }}">These jobs are closed or cancelled: leave them out of calendars, the dashboard, crew clashes and client totals</label>
+</div>

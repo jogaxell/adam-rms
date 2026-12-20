@@ -29,7 +29,7 @@ function maintenanceAssetDetails(array $assetIds): array
 
 /**
  * The next project each of these assets is booked on (one that hasn't ended and whose status doesn't release
- * its assets), keyed by asset id. Project names are left out for people who can't view projects.
+ * stock), keyed by asset id. Project names are left out for people who can't view projects.
  */
 function maintenanceNextBookings(array $assetIds): array
 {
@@ -43,7 +43,7 @@ function maintenanceNextBookings(array $assetIds): array
     $DBLIB->where("projects.projects_archived", 0);
     $DBLIB->where("projects.projects_dates_deliver_start IS NOT NULL");
     $DBLIB->where("projects.projects_dates_deliver_end", date("Y-m-d H:i:s"), ">=");
-    $DBLIB->where("(projectsStatuses.projectsStatuses_assetsReleased = 0 OR projectsStatuses.projectsStatuses_assetsReleased IS NULL)");
+    $DBLIB->where("(projectsStatuses.projectsStatuses_stockEffect IS NULL OR projectsStatuses.projectsStatuses_stockEffect != 'release')");
     $DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "LEFT");
     $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
     $DBLIB->orderBy("projects.projects_dates_deliver_start", "ASC");

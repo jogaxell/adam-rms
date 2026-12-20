@@ -49,16 +49,17 @@ class JobPlan
     private static function problems(int $projectId): array
     {
         global $DBLIB;
-        $cover = array_filter(BookingAvailability::forProject($projectId), fn($line) => $line['short'] or $line['taken']);
+        $cover = array_filter(BookingAvailability::forProject($projectId), fn($line) => $line['short'] or $line['others'] or $line['taken']);
         if (!$cover) return [];
         $DBLIB->join("assetTypes", "projectsLines.assetTypes_id=assetTypes.assetTypes_id", "INNER");
         $DBLIB->join("manufacturers", "assetTypes.manufacturers_id=manufacturers.manufacturers_id", "LEFT");
         $DBLIB->where("projectsLines_id", array_keys($cover), "IN");
         $problems = [];
-        foreach ($DBLIB->get("projectsLines", null, ["projectsLines_id", "assetTypes_name", "manufacturers.manufacturers_id", "manufacturers_name"]) as $line) {
+        foreach ($DBLIB->get("projectsLines", null, ["projectsLines_id", "projectsLines.assetTypes_id", "assetTypes_name", "manufacturers.manufacturers_id", "manufacturers_name"]) as $line) {
             $state = $cover[$line['projectsLines_id']];
             $name = JobMaterial::typeName($line);
             if ($state['short']) $problems["short" . $line['projectsLines_id']] = [$state['short'], $state['short'] . "x " . $name . " short"];
+            if ($state['others']) $problems["others" . $line['assetTypes_id']] = [$state['others'], "Other jobs are " . $state['others'] . "x " . $name . " short then, as this one was booked first"];
             foreach ($state['taken'] as $taken) $problems["taken" . $taken['assets_id']] = [1, $name . ": an asset chosen for this job is on " . $taken['projects_name'] . " then"];
         }
         return $problems;

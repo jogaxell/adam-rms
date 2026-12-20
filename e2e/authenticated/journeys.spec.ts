@@ -1,6 +1,6 @@
 import { cacheCdn } from "../cdn";
 import { login } from "../fixtures";
-import { assign, bookings, newAsset, newProject } from "../projects";
+import { assign, bookings, linesOf, newAsset, newProject, newType } from "../projects";
 import { dbQuery, expect, formData, test } from "../tenants";
 
 /**
@@ -39,8 +39,8 @@ test("adding an asset to a project from the assets page", async ({ page, asA, te
   const project = await newProject(asA, a, a.users.full.id, { start: "2036-07-01 09:00:00", end: "2036-07-02 18:00:00" });
 
   await page.goto(`/assets.php?project=${project}&keyword[]=${encodeURIComponent(typeName)}`);
-  await page.locator(`.addToBasketAssetButton[data-assetid="${asset}"]`).click();
-  await expect(page.locator(`.removeFromBasketAssetButton[data-assetid="${asset}"]`)).toBeVisible();
+  await page.locator(`.assetAdd[data-asset="${asset}"]`).click();
+  await expect(page.locator(`.assetTake[data-asset="${asset}"]`)).toBeVisible();
   expect(bookings(asset)).toEqual([project]);
 
   // ...and it's on the project's asset list
@@ -50,7 +50,7 @@ test("adding an asset to a project from the assets page", async ({ page, asA, te
 });
 
 // Issue #1074: "add all" booked every asset of the type, not just the ones the search found
-test("\"Add all\" on the assets page adds only the assets the search found", async ({ page, asA, tenants: { a } }) => {
+test("adding the assets a search found on the assets page doesn't add the others of their type", async ({ page, asA, tenants: { a } }) => {
   const typeName = `Journey add-all type ${Date.now()}`;
   const type = await asA.api("/api/assets/newAssetType.php", { instances_id: a.instanceId, formData: formData({
     manufacturers_id: a.manufacturerId, assetCategories_id: a.categoryId, assetTypes_name: typeName, assetTypes_dayRate: "1.00",
@@ -69,11 +69,17 @@ test("\"Add all\" on the assets page adds only the assets the search found", asy
 
   // Search for two of the three by tag, as scanning their barcodes into the tag search does
   await page.goto(`/assets.php?project=${project}&tags[]=${tags[0]}&tags[]=${tags[1]}`);
-  await page.locator(`button[data-target="#assetDetailsModal${typeId}"]`).click();
-  const addAll = page.locator(`.addToBasketAssetTypeButton[data-assetTypeId="${typeId}"]`);
-  await expect(addAll).toHaveAttribute("title", "Add all of these assets to the project");
-  await addAll.click();
-  await expect(page.locator(`.removeFromBasketAssetButton[data-assetid="${assets[1]}"]`)).toBeVisible();
+  // The type's dialog lists the two assets found, and the third isn't there to add
+  const dialog = page.locator(`#assetModal${typeId}`);
+  await page.locator(`button[data-target="#assetModal${typeId}"]`).click();
+  await expect(dialog.locator(".assetAdd")).toHaveCount(2);
+  await expect(dialog.locator(`.assetAdd[data-asset="${assets[2]}"]`)).toHaveCount(0);
+  for (const asset of [assets[0], assets[1]]) {
+    await dialog.locator(`.assetAdd[data-asset="${asset}"]`).click();
+    // The dialog stays open, and shows the asset on the job
+    await expect(dialog.locator(`.assetTake[data-asset="${asset}"]`)).toBeVisible();
+    expect(bookings(asset)).toEqual([project]);
+  }
 
   expect(assets.map((id) => bookings(id))).toEqual([[project], [project], []]);
 });
@@ -164,53 +170,47 @@ test("changing the business address on Business Settings without a website", asy
   }
 });
 
-// Fork: comments, custom prices and discounts are edited in the asset list itself and saved together
-test("editing comments, prices and discounts in a project's asset list and saving them in one go", async ({ page, asA, tenants: { a } }) => {
+// Fork: comments, custom prices and discounts are edited in the material list itself and saved together
+test("editing comments, prices and discounts in a project's material list and saving them in one go", async ({ page, asA, tenants: { a } }) => {
   const project = await newProject(asA, a, a.users.full.id, { start: "2036-07-10 09:00:00", end: "2036-07-11 18:00:00" });
-  const assets = [await newAsset(asA, a), await newAsset(asA, a)];
-  for (const asset of assets) expect((await assign(asA, a, project, asset)).json).toMatchObject({ result: true });
-  const [first, second] = dbQuery<{ id: number }>("SELECT assetsAssignments_id id FROM assetsAssignments WHERE projects_id = ? ORDER BY assets_id", [project]).map((r) => r.id);
-  const field = (id: number, name: string) => page.locator(`.assetInlineField[data-assignmentid="${id}"][data-field="${name}"]`);
+  // Two types of their own, so there are two lines (10.00 a day each)
+  const types = [newType(a, "Journey lamp", 1), newType(a, "Journey desk", 1)];
+  for (const type of types) expect((await assign(asA, a, project, type.assets[0])).json).toMatchObject({ result: true });
+  const [first, second] = linesOf(project).map((line) => line.id);
+  const field = (id: number, name: string) => page.locator(`#materialLine${id} [data-field="${name}"]`);
 
   await page.goto(`/project/?id=${project}`);
   await page.locator('a.nav-link[href="#assets-view"]').click();
-  await page.locator("#asset-list-tab-thisinstance").click();
-  const list = page.locator("#asset-list-tabs-thisinstance");
-  await list.locator(".assetListCategoryRow").first().click();
-  await list.locator(".assetListTypeRow").first().click();
   await expect(field(first, "comment")).toBeVisible();
 
-  await expect(page.locator("#assetInlineSaveBar")).toBeHidden();
+  await expect(page.locator("#materialSaveBar")).toBeHidden();
   await field(first, "comment").fill("Needs a new lamp");
   await field(first, "customPrice").fill("15.00");
   await field(second, "discount").fill("25");
-  await expect(page.locator("#assetInlineSaveBar")).toBeVisible();
-  await expect(page.locator("#assetInlineSaveCount")).toHaveText("2 assets changed");
-  // The price after the discount follows as you type: 2 days x £10.00, less 25%
-  await expect(page.locator(`.assetInlineDiscounted[data-assignmentid="${second}"]`)).toHaveText("£15.00");
+  await expect(page.locator("#materialSaveBar")).toBeVisible();
+  await expect(page.locator("#materialSaveCount")).toHaveText("2 lines changed");
 
-  // The toolbar fills in the field of the ticked assets, without saving
-  await list.locator(`.assetAssignmentCheckbox[data-assetassignmentid="${second}"]`).check();
-  await page.locator("#setAssetAssignmentComment").click();
+  // The toolbar fills in the field of the ticked lines, without saving
+  await page.locator(`#materialLine${second} .materialLineCheck`).check();
+  await page.locator('.materialFill[data-field="comment"]').click();
   await page.locator(".bootbox-input").fill("Spare");
   await page.locator(".bootbox-accept").click();
   await expect(field(second, "comment")).toHaveValue("Spare");
-  expect(dbQuery("SELECT COUNT(*) n FROM assetsAssignments WHERE projects_id = ? AND assetsAssignments_comment IS NOT NULL", [project])[0].n).toBe(0);
+  expect(linesOf(project).filter((line) => line.comment !== null)).toEqual([]);
 
-  await page.locator("#assetInlineSave").click();
-  await page.waitForLoadState("load");
-  // After saving, the same rows are open again and show what was saved
-  await expect(field(first, "comment")).toBeVisible();
+  await page.locator("#materialSave").click();
+  // After saving, the list shows what was saved
+  await expect(page.locator("#materialSaveBar")).toBeHidden();
   await expect(field(first, "comment")).toHaveValue("Needs a new lamp");
   await expect(field(first, "customPrice")).toHaveValue("15.00");
   await expect(field(second, "discount")).toHaveValue("25");
-  await expect(page.locator("#assetInlineSaveBar")).toBeHidden();
-  expect(dbQuery("SELECT assetsAssignments_comment c, assetsAssignments_customPrice p, assetsAssignments_discount d FROM assetsAssignments WHERE projects_id = ? ORDER BY assets_id", [project]))
-    .toEqual([{ c: "Needs a new lamp", p: 1500, d: 0 }, { c: "Spare", p: 0, d: 25 }]);
+  // 2 days x 10.00, less 25%
+  await expect(page.locator(`#materialLine${second} .materialDiscountPrice`)).toContainText("15.00");
+  expect(linesOf(project).map((line) => [line.comment, line.price, line.discount])).toEqual([["Needs a new lamp", 1500, 0], ["Spare", null, 25]]);
 
   // An invalid value is marked and nothing is sent
   await field(second, "discount").fill("150");
-  await page.locator("#assetInlineSave").click();
+  await page.locator("#materialSave").click();
   await expect(field(second, "discount")).toHaveClass(/is-invalid/);
-  expect(Number(dbQuery("SELECT assetsAssignments_discount d FROM assetsAssignments WHERE assetsAssignments_id = ?", [second])[0].d)).toBe(25);
+  expect(linesOf(project)[1].discount).toBe(25);
 });

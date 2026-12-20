@@ -19,6 +19,7 @@
         {% endif %}
         {% if line.projectsLines_stockInstance and line.projectsLines_stockInstance != project.instances_id %}<span class="badge badge-info" title="Stock of another business">{{ line.owner_name }}</span>{% endif %}
         {% if line.short > 0 %}<span class="badge badge-danger materialShort" title="Not enough free stock for this job's dates">{{ line.short }} short</span>{% endif %}
+        {% if line.others > 0 %}<span class="badge badge-warning" title="Jobs booked later than this one are missing {{ line.others }} of these on these dates">Others {{ line.others }} short</span>{% endif %}
         {% if line.tight %}<span class="badge badge-light border materialTight" title="{{ line.tight.units }} of these come back from another job only {{ line.tight.hours }} hours before this one starts"><i class="far fa-clock"></i> {{ line.tight.hours }} h after return</span>{% endif %}
     </td>
     <td class="materialComment">

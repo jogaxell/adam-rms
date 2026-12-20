@@ -26,8 +26,35 @@ export async function newAsset(session: Session, t: Tenant) {
   return created.json.response.assets_id as number;
 }
 
+/** Books one particular asset */
 export function assign(session: Session, t: Tenant, projectId: number, assetId: number) {
-  return session.api("/api/projects/assets/assign.php", { instances_id: t.instanceId, projects_id: projectId, assets_id: assetId });
+  return session.api("/api/projects/material/add.php", { instances_id: t.instanceId, projects_id: projectId, assets_id: assetId });
+}
+
+const run = Date.now().toString(36).toUpperCase();
+
+/** A type of its own with some assets (10.00 a day, 2 kg, worth 50.00), so its stock isn't shared with other tests */
+export function newType(t: Tenant, name: string, assets: number) {
+  dbQuery("INSERT INTO assetTypes (assetTypes_name, assetCategories_id, manufacturers_id, instances_id, assetTypes_dayRate, assetTypes_weekRate, assetTypes_mass, assetTypes_value) VALUES (?, ?, ?, ?, 1000, 0, 2, 5000)", [`${name} ${run}`, t.categoryId, t.manufacturerId, t.instanceId]);
+  const id = dbQuery<{ id: number }>("SELECT MAX(assetTypes_id) id FROM assetTypes WHERE assetTypes_name = ?", [`${name} ${run}`])[0].id;
+  for (let i = 1; i <= assets; i++) dbQuery("INSERT INTO assets (assets_tag, assetTypes_id, instances_id) VALUES (?, ?, ?)", [`${name}-${run}-${i}`, id, t.instanceId]);
+  return { id, assets: dbQuery<{ assets_id: number }>("SELECT assets_id FROM assets WHERE assetTypes_id = ? ORDER BY assets_id", [id]).map((row) => row.assets_id) };
+}
+
+/** Books a number of a type, as a line */
+export function book(session: Session, t: Tenant, projectId: number, typeId: number, quantity: number, extra: Record<string, unknown> = {}) {
+  return session.api("/api/projects/material/add.php", { instances_id: t.instanceId, projects_id: projectId, assetTypes_id: typeId, quantity, ...extra } as any);
+}
+
+/** Takes particular assets off a job, and lowers the quantity of their lines by as many */
+export function unassign(session: Session, t: Tenant, projectId: number, assetIds: number[]) {
+  return session.api("/api/projects/material/removeUnits.php", { instances_id: t.instanceId, projects_id: projectId, assets_id: assetIds } as any);
+}
+
+/** The lines of a job */
+export function linesOf(projectId: number) {
+  return dbQuery<any>("SELECT projectsLines_id id, assetTypes_id type, projectsLines_kind kind, projectsLines_quantity + 0 quantity, projectsLines_parent parent, projectsSections_id section, projectsLines_customPrice price, projectsLines_discount + 0 discount, projectsLines_dayRate dayRate, projectsLines_weekRate weekRate, projectsLines_comment comment FROM projectsLines WHERE projects_id = ? AND projectsLines_deleted = 0 ORDER BY projectsLines_rank, projectsLines_id", [projectId])
+    .map((row) => ({ ...row, quantity: Number(row.quantity), discount: Number(row.discount) }));
 }
 
 /** The projects `assetId` is booked on */
@@ -38,12 +65,23 @@ export function bookings(assetId: number) {
   ).map((row) => row.projects_id);
 }
 
-/** Adds a status to `t` that releases its projects' assets (like "Completed" or "Cancelled") */
+/** Adds a status to `t` with the given stock effect */
+export function effectStatus(t: Tenant, effect: "hold" | "book" | "release") {
+  dbQuery(
+    `INSERT INTO projectsStatuses (instances_id, projectsStatuses_name, projectsStatuses_description, projectsStatuses_foregroundColour,
+      projectsStatuses_backgroundColour, projectsStatuses_rank, projectsStatuses_assetsReleased, projectsStatuses_stockEffect, projectsStatuses_deleted)
+     VALUES (?, ?, '', '#000000', '#ffffff', 98, ?, ?, 0)`,
+    [t.instanceId, `${effect} by e2e`, effect === "release" ? 1 : 0, effect],
+  );
+  return dbQuery<{ id: number }>("SELECT MAX(projectsStatuses_id) id FROM projectsStatuses WHERE instances_id = ? AND projectsStatuses_stockEffect = ?", [t.instanceId, effect])[0].id;
+}
+
+/** Adds a status to `t` that releases its projects' stock (like "Completed" or "Cancelled") */
 export function releasedStatus(t: Tenant) {
   dbQuery(
     `INSERT INTO projectsStatuses (instances_id, projectsStatuses_name, projectsStatuses_description, projectsStatuses_foregroundColour,
-      projectsStatuses_backgroundColour, projectsStatuses_rank, projectsStatuses_assetsReleased, projectsStatuses_deleted)
-     VALUES (?, 'Released by e2e', 'Assets released', '#000000', '#ffffff', 99, 1, 0)`,
+      projectsStatuses_backgroundColour, projectsStatuses_rank, projectsStatuses_assetsReleased, projectsStatuses_stockEffect, projectsStatuses_deleted)
+     VALUES (?, 'Released by e2e', 'Assets released', '#000000', '#ffffff', 99, 1, 'release', 0)`,
     [t.instanceId],
   );
   return dbQuery<{ id: number }>(

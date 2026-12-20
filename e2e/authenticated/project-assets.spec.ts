@@ -1,5 +1,5 @@
-import { assign, bookings, type Dates, expectFinances, newAsset, newProject } from "../projects";
-import { dbQuery, expect, formData, test } from "../tenants";
+import { assign, book, bookings, type Dates, expectFinances, linesOf, newAsset, newProject, unassign } from "../projects";
+import { dbQuery, expect, formData, test, type Session, type Tenant } from "../tenants";
 
 /**
  * How assets behave once they're on a project: linked assets travel with the asset they're linked to,
@@ -7,11 +7,19 @@ import { dbQuery, expect, formData, test } from "../tenants";
  * parent's status. Every test makes its own projects and assets.
  */
 
+/** Changes fields of lines, as typed into the material list */
+const edit = (session: Session, t: Tenant, project: number, ...changes: Record<string, unknown>[]) =>
+  session.api("/api/projects/material/edit.php", { instances_id: t.instanceId, projects_id: project, changes: JSON.stringify(changes) });
+
+/** The assignment (chosen asset) of an asset on a project */
+const assignmentOf = (project: number, asset: number) =>
+  dbQuery<{ id: number }>("SELECT assetsAssignments_id id FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0", [project, asset])[0].id;
+
 const DATES: Dates = { start: "2036-06-01 09:00:00", end: "2036-06-03 18:00:00" }; // 3 days
 
 function assignmentsOn(projectId: number) {
-  return dbQuery<{ assets_id: number; linkedTo: number | null; discount: number; status: number | null }>(
-    `SELECT assets_id, assetsAssignments_linkedTo linkedTo, assetsAssignments_discount discount, assetsAssignmentsStatus_id status
+  return dbQuery<{ assets_id: number; status: number | null }>(
+    `SELECT assets_id, assetsAssignmentsStatus_id status
      FROM assetsAssignments WHERE projects_id = ? AND assetsAssignments_deleted = 0 ORDER BY assets_id`,
     [projectId],
   );
@@ -27,12 +35,11 @@ test.describe("linked assets", () => {
 
     const project = await newProject(asA, a, a.users.full.id, DATES);
     expect(await assign(asA, a, project, parent)).toMatchObject({ json: { result: true } });
-    const [parentRow, childRow] = assignmentsOn(project);
-    expect(parentRow).toMatchObject({ assets_id: parent, linkedTo: null, discount: 0 });
-    const [{ id: parentAssignment }] = dbQuery<{ id: number }>(
-      "SELECT assetsAssignments_id id FROM assetsAssignments WHERE projects_id = ? AND assets_id = ?", [project, parent],
-    );
-    expect(childRow).toMatchObject({ assets_id: child, linkedTo: parentAssignment, discount: Number(discount) });
+    // The linked asset is on a line of its own that comes with the one it's linked to, at the linked-asset discount
+    const [parentLine, childLine] = linesOf(project);
+    expect(parentLine).toMatchObject({ quantity: 1, parent: null, discount: 0 });
+    expect(childLine).toMatchObject({ quantity: 1, parent: parentLine.id, discount: Number(discount) });
+    expect(assignmentsOn(project).map((row) => row.assets_id)).toEqual([parent, child]);
 
     // Two assets at 3 x £10.00, the linked one discounted
     const childDiscount = 3000 * Number(discount) / 100;
@@ -41,9 +48,9 @@ test.describe("linked assets", () => {
       received: 0, sales: 0, subHire: 0, staff: 0, value: 20000, mass: 2,
     });
 
-    await expect(asA.api("/api/projects/assets/unassign.php", { instances_id: a.instanceId, assetsAssignments: [parentAssignment] }))
-      .resolves.toMatchObject({ json: { result: true } });
+    await expect(unassign(asA, a, project, [parent])).resolves.toMatchObject({ json: { result: true } });
     expect(assignmentsOn(project)).toEqual([]);
+    expect(linesOf(project)).toEqual([]);
     await expectFinances(asA, a, project, { subTotal: 0, discounts: 0, total: 0, grandTotal: 0, received: 0, sales: 0, subHire: 0, staff: 0, value: 0, mass: 0 });
   });
 
@@ -57,7 +64,7 @@ test.describe("linked assets", () => {
     const project = await newProject(asA, a, a.users.full.id, DATES);
     const response = await assign(asA, a, project, parent);
     expect(response.json).toMatchObject({ result: true });
-    expect(response.json.response.failed).toContainEqual(expect.objectContaining({ assets_id: child }));
+    expect(linesOf(project)).toHaveLength(1);
     expect(bookings(parent)).toEqual([project]);
     expect(bookings(child)).toEqual([elsewhere]);
   });
@@ -69,9 +76,9 @@ test.describe("swapping an asset", () => {
     const free = await newAsset(asA, a);
     const project = await newProject(asA, a, a.users.full.id, DATES);
     await assign(asA, a, project, booked);
-    const [{ id }] = dbQuery<{ id: number }>("SELECT assetsAssignments_id id FROM assetsAssignments WHERE projects_id = ?", [project]);
+    const id = assignmentOf(project, booked);
 
-    await expect(asA.api("/api/projects/assets/swap.php", { instances_id: a.instanceId, assetsAssignments_id: id, assets_id: free }))
+    await expect(asA.api("/api/projects/material/swapUnit.php", { instances_id: a.instanceId, projects_id: project, assetsAssignments_id: id, assets_id: free }))
       .resolves.toMatchObject({ json: { result: true } });
     expect(bookings(free)).toEqual([project]);
     expect(bookings(booked)).toEqual([]);
@@ -84,15 +91,15 @@ test.describe("swapping an asset", () => {
     const other = await newProject(asA, a, a.users.full.id, DATES);
     await assign(asA, a, project, mine);
     await assign(asA, a, other, theirs);
-    const [{ id }] = dbQuery<{ id: number }>("SELECT assetsAssignments_id id FROM assetsAssignments WHERE projects_id = ?", [project]);
+    const id = assignmentOf(project, mine);
 
-    await expect(asA.api("/api/projects/assets/swap.php", { instances_id: a.instanceId, assetsAssignments_id: id, assets_id: theirs }))
+    await expect(asA.api("/api/projects/material/swapUnit.php", { instances_id: a.instanceId, projects_id: project, assetsAssignments_id: id, assets_id: theirs }))
       .resolves.toMatchObject({ json: { result: false } });
     expect(bookings(theirs)).toEqual([other]);
     expect(bookings(mine)).toEqual([project]);
   });
 
-  test("keeps the project's running totals right when the new asset has its own rates, value and mass", async ({ asA, tenants: { a } }) => {
+  test("keeps the project's running totals right when the new asset has its own value and mass, and its line keeps the rate it was booked at", async ({ asA, tenants: { a } }) => {
     const booked = await newAsset(asA, a);
     const pricier = await newAsset(asA, a);
     await expect(asA.api("/api/assets/editAsset.php", {
@@ -100,16 +107,16 @@ test.describe("swapping an asset", () => {
     })).resolves.toMatchObject({ json: { result: true } });
     const project = await newProject(asA, a, a.users.full.id, DATES);
     await assign(asA, a, project, booked);
-    const [{ id }] = dbQuery<{ id: number }>("SELECT assetsAssignments_id id FROM assetsAssignments WHERE projects_id = ?", [project]);
-    await asA.api("/api/projects/assets/setDiscount.php", { instances_id: a.instanceId, assetsAssignments: [id], assetsAssignments_discount: 50 });
+    const id = assignmentOf(project, booked);
+    expect(await edit(asA, a, project, { id: linesOf(project)[0].id, discount: "50" })).toMatchObject({ json: { result: true } });
     const none = { received: 0, sales: 0, subHire: 0, staff: 0 };
     // 3 days at £10.00, half off
     await expectFinances(asA, a, project, { ...none, subTotal: 3000, discounts: 1500, total: 1500, grandTotal: 1500, value: 10000, mass: 1 });
 
-    await expect(asA.api("/api/projects/assets/swap.php", { instances_id: a.instanceId, assetsAssignments_id: id, assets_id: pricier }))
+    await expect(asA.api("/api/projects/material/swapUnit.php", { instances_id: a.instanceId, projects_id: project, assetsAssignments_id: id, assets_id: pricier }))
       .resolves.toMatchObject({ json: { result: true } });
-    // 3 days at £20.00, still half off
-    await expectFinances(asA, a, project, { ...none, subTotal: 6000, discounts: 3000, total: 3000, grandTotal: 3000, value: 25000, mass: 3 });
+    // Still 3 days at £10.00, half off: the line keeps its rate. The value and mass are the new asset's
+    await expectFinances(asA, a, project, { ...none, subTotal: 3000, discounts: 1500, total: 1500, grandTotal: 1500, value: 25000, mass: 3 });
   });
 
   test("keeps a custom price when swapping", async ({ asA, tenants: { a } }) => {
@@ -118,12 +125,12 @@ test.describe("swapping an asset", () => {
     await asA.api("/api/assets/editAsset.php", { instances_id: a.instanceId, formData: formData({ assets_id: pricier, assets_dayRate: "20.00" }) });
     const project = await newProject(asA, a, a.users.full.id, DATES);
     await assign(asA, a, project, booked);
-    const [{ id }] = dbQuery<{ id: number }>("SELECT assetsAssignments_id id FROM assetsAssignments WHERE projects_id = ?", [project]);
-    await asA.api("/api/projects/assets/setPrice.php", { instances_id: a.instanceId, assetsAssignments: [id], assetsAssignments_customPrice: "15.00" });
+    const id = assignmentOf(project, booked);
+    expect(await edit(asA, a, project, { id: linesOf(project)[0].id, customPrice: "15.00" })).toMatchObject({ json: { result: true } });
     const custom = { discounts: 0, received: 0, sales: 0, subHire: 0, staff: 0, subTotal: 1500, total: 1500, grandTotal: 1500, value: 10000, mass: 1 };
     await expectFinances(asA, a, project, custom);
 
-    await asA.api("/api/projects/assets/swap.php", { instances_id: a.instanceId, assetsAssignments_id: id, assets_id: pricier });
+    expect(await asA.api("/api/projects/material/swapUnit.php", { instances_id: a.instanceId, projects_id: project, assetsAssignments_id: id, assets_id: pricier })).toMatchObject({ json: { result: true } });
     await expectFinances(asA, a, project, custom);
   });
 });
@@ -134,7 +141,7 @@ test.describe("dispatch statuses", () => {
     const [{ tag }] = dbQuery<{ tag: string }>("SELECT assets_tag tag FROM assets WHERE assets_id = ?", [asset]);
     const project = await newProject(asA, a, a.users.full.id, DATES);
     await assign(asA, a, project, asset);
-    const [{ id }] = dbQuery<{ id: number }>("SELECT assetsAssignments_id id FROM assetsAssignments WHERE projects_id = ?", [project]);
+    const id = assignmentOf(project, asset);
     expect(assignmentsOn(project)[0].status).toBeNull();
 
     await expect(asA.api("/api/projects/assets/setStatus.php", { instances_id: a.instanceId, assetsAssignments_id: id, assetsAssignments_status: a.assignmentStatusId }))
@@ -183,9 +190,9 @@ test.describe("sub-projects", () => {
   });
 });
 
-// Issue #1074: the assets page's "add all" button sends the assets its search found, as assets_ids
-test.describe("assigning by asset type", () => {
-  test("assets_ids narrows the assets assigned to the ones listed, and never widens them", async ({ asA, tenants: { a, b } }) => {
+// Issue #1074: the assets page's "add" buttons send the assets its search found, as assets_id
+test.describe("adding assets by id", () => {
+  test("adds the assets listed, all or none of them, and booking a type by quantity chooses no assets", async ({ asA, tenants: { a, b } }) => {
     const type = await asA.api("/api/assets/newAssetType.php", { instances_id: a.instanceId, formData: formData({
       manufacturers_id: a.manufacturerId, assetCategories_id: a.categoryId, assetTypes_name: `Add-all type ${Date.now()}`, assetTypes_dayRate: "1.00",
     }) });
@@ -195,20 +202,21 @@ test.describe("assigning by asset type", () => {
       assets.push((await asA.api("/api/assets/newAssetFromType.php", { instances_id: a.instanceId, formData: formData({ assetTypes_id: typeId }) })).json.response.assets_id);
     }
     const project = await newProject(asA, a, a.users.full.id, DATES);
-    const assignType = (ids?: string) => asA.api("/api/projects/assets/assign.php", {
-      instances_id: a.instanceId, projects_id: project, assetTypes_id: typeId, ...(ids === undefined ? {} : { assets_ids: ids }),
-    });
+    const add = (ids: unknown) => asA.api("/api/projects/material/add.php", { instances_id: a.instanceId, projects_id: project, assets_id: ids } as any);
 
-    // An asset of another type, and another business's asset, aren't added by being listed
-    expect((await assignType(`${assets[0]},${assets[1]},${a.spareAssetId},${b.spareAssetId}`)).json).toMatchObject({ result: true });
+    expect((await add([assets[0], assets[1]])).json).toMatchObject({ result: true });
+    expect(assignmentsOn(project).map((row) => row.assets_id)).toEqual([assets[0], assets[1]]);
+    expect(linesOf(project).map((line) => [line.type, line.quantity])).toEqual([[typeId, 2]]);
+
+    // Another business's asset isn't added by being listed, and takes the others of its call with it
+    expect((await add([assets[2], b.spareAssetId])).json).toMatchObject({ result: false });
+    expect((await add("nonsense")).json).toMatchObject({ result: false });
     expect(assignmentsOn(project).map((row) => row.assets_id)).toEqual([assets[0], assets[1]]);
     expect(bookings(b.spareAssetId)).not.toContain(project);
 
-    expect((await assignType("nonsense")).json).toMatchObject({ result: false });
+    // Booking the type by quantity adds to the line without choosing the rest
+    expect((await book(asA, a, project, typeId, 1)).json).toMatchObject({ result: true });
+    expect(linesOf(project).map((line) => [line.type, line.quantity])).toEqual([[typeId, 3]]);
     expect(assignmentsOn(project).map((row) => row.assets_id)).toEqual([assets[0], assets[1]]);
-
-    // Without assets_ids it's every asset of the type, as before
-    expect((await assignType()).json).toMatchObject({ result: true });
-    expect(assignmentsOn(project).map((row) => row.assets_id)).toEqual(assets);
   });
 });

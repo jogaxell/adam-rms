@@ -1,0 +1,10 @@
+{# The button of one asset: add it to the job, take it off, or why it can't be added. Pass: unit, sr #}
+{% if sr.BOOKABLE and unit.mine %}
+    <button type="button" class="btn btn-sm btn-warning assetTake" data-asset="{{ unit.assets_id }}" title="Take off the job"><i class="fas fa-minus"></i></button>
+{% elseif sr.BOOKABLE and not unit.why and not unit.flagsblocks.COUNT.BLOCK %}
+    <button type="button" class="btn btn-sm btn-success assetAdd" data-asset="{{ unit.assets_id }}" title="Add to the job"><i class="fas fa-plus"></i></button>
+{% elseif unit.why or unit.flagsblocks.COUNT.BLOCK %}
+    <button type="button" class="btn btn-sm btn-danger" disabled style="pointer-events:auto" title="{{ unit.why ?: 'Blocked by a maintenance job' }}"><i class="fas {{ sr.BOOKABLE ? 'fa-ban' : 'fa-times' }}"></i></button>
+{% else %}
+    <button type="button" class="btn btn-sm btn-success" disabled style="pointer-events:auto" title="Free for these dates"><i class="fas fa-check"></i></button>
+{% endif %}

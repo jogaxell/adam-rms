@@ -3,11 +3,12 @@ require_once __DIR__ . '/../../apiHeadSecure.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_STATUSES:EDIT")) die("404");
 
-foreach ($_POST['order'] as $count=>$item) {
-    if ($item == "") continue;
-    $DBLIB->where("projectsStatuses_id",$item);
-    $DBLIB->where("instances_id",$AUTH->data['instance']['instances_id']);
-    if (!$DBLIB->update("projectsStatuses", ["projectsStatuses_rank" => $count], 1)) finish(false);
+$ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['order'] ?? [])))));
+if ($ids) {
+    $cases = implode(" ", array_map(fn($position) => "WHEN ? THEN $position", array_keys($ids)));
+    $marks = implode(",", array_fill(0, count($ids), "?"));
+    $DBLIB->rawQuery("UPDATE projectsStatuses SET projectsStatuses_rank = CASE projectsStatuses_id $cases END WHERE projectsStatuses_id IN ($marks) AND instances_id = ?", array_merge($ids, $ids, [$AUTH->data['instance']['instances_id']]));
+    if ($DBLIB->getLastErrno()) finish(false);
 }
 $bCMS->auditLog("RANK-PROJECTSTATUSES", "projectsStatuses", "Set the order of project statuses", $AUTH->data['users_userid']);
 finish(true);

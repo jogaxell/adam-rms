@@ -117,7 +117,7 @@ class BookingAvailability
     }
 
     /**
-     * Assets of the given businesses that maintenance blocks. The same rule as assetFlagsAndBlocks(), for all at once
+     * Assets of the given businesses that maintenance blocks. The same rule as AssetInfo::marks()
      * @return array<int, true>
      */
     public static function blockedAssets(array $instanceIds): array
@@ -214,7 +214,8 @@ class BookingAvailability
 
     /**
      * How a job's lines are covered
-     * @return array<int, array{short: int, tight: array|null, taken: array}> by projectsLines_id. taken = chosen units another job
+     * @return array<int, array{short: int, others: int, tight: array|null, taken: array}> by projectsLines_id. others = how many units of the
+     *   type jobs booked later are short of because of this job, which was booked first. taken = chosen units another job
      *   has booked at the same time: [["assets_id", "projects_id", "projects_name"], ...]. Empty without delivery dates or once its status releases the stock
      */
     public static function forProject(int $projectId): array
@@ -233,9 +234,12 @@ class BookingAvailability
         $result = [];
         foreach ($typesByOwner as $owner => $typeIds) {
             foreach (self::load(array_values($typeIds), (int) $owner, $dates['projects_dates_deliver_start'], $dates['projects_dates_deliver_end'], $buffers ? (int) max($buffers) : 0) as $type) {
-                foreach (self::shortages($type['units'], $type['lines'], $projectId) as $lineId => $short) {
+                $shortages = self::shortages($type['units'], $type['lines'], $projectId);
+                $others = null;
+                foreach ($shortages as $lineId => $short) {
                     $line = $type['lines'][array_search($lineId, array_column($type['lines'], 'id'))];
-                    $result[$lineId] = ["short" => $short, "tight" => self::tightReturn($type['units'], $type['lines'], $line, (int) ($rows[$lineId]['projectsLines_bufferHours'] ?? $type['buffer'])), "taken" => []];
+                    $others ??= $line['effect'] === 'book' ? max(0, -self::spare($type['units'], $type['lines'], $line['start'], $line['end'], $projectId) - array_sum($shortages)) : 0;
+                    $result[$lineId] = ["short" => $short, "others" => $others, "tight" => self::tightReturn($type['units'], $type['lines'], $line, (int) ($rows[$lineId]['projectsLines_bufferHours'] ?? $type['buffer'])), "taken" => []];
                 }
             }
         }

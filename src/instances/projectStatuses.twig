@@ -58,7 +58,8 @@
                             <th style="width:40px;">Icon</th>
                             <th style="width:40px;">Projects</th>
                             <th>Name &amp; Style</th>
-                            <th style="width:40px;">Assets Released</th>
+                            <th style="width:130px;">Stock</th>
+                            <th style="width:40px;">Closed</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -86,9 +87,10 @@
                                     <br/><span class="badge badge-info">Status deleted, but used by {{ status.project_count ~ " project" ~ (status.project_count != 1 ? 's': '') }}</span>
                                 {% endif %}
                             </td>
+                            <td>{{ {'hold': 'Reserves it', 'book': 'Books it', 'release': 'Gives it back'}[status.projectsStatuses_stockEffect] }}</td>
                             <td class="text-center">
                                 {% if status.projectsStatuses_assetsReleased %}
-                                    <i class="fas fa-check"></i>
+                                    <span title="Closed: left out of calendars, the dashboard and client totals"><i class="fas fa-eye-slash"></i></span>
                                 {% endif %}
                             </td>
                             <td style="width:70px;">
@@ -151,24 +153,7 @@
                                                 </div>
                                                 <input type="color" class="form-control" name="projectsStatuses_backgroundColour" value="{{ status.projectsStatuses_backgroundColour }}">
                                             </div>
-                                            {% if status.projectsStatuses_assetsReleased != true and status.project_count < 1 %}
-                                                <div class="input-group" style="margin-bottom: 5px;">
-                                                    <div class="input-group-prepend">
-                                                        <span class="input-group-text">Release Assets?</span>
-                                                    </div>
-                                                    <input type="checkbox" class="form-control" name="projectsStatuses_assetsReleased"  aria-describedby="assetsReleased" {{status.projectsStatuses_assetsReleased ? "checked": ""}}>
-                                                    <small class="form-text text-muted">If a project's status is "release assets", then assets assigned to those projects can be used by other projects, the project doesn't show in calendars, and crew are released from the project. This is intended for projects that are cancelled.</small>
-                                                </div>
-                                            {% else %}
-                                                <div class="input-group" style="margin-bottom: 5px;">
-                                                    <div class="input-group-prepend">
-                                                        <span class="input-group-text">Release Assets?</span>
-                                                    </div>
-                                                    <input type="hidden" name="projectsStatuses_assetsReleased" value="{{status.projectsStatuses_assetsReleased ? "on": "off"}}">
-                                                    <input type="checkbox" class="form-control" aria-describedby="assetsReleased" {{status.projectsStatuses_assetsReleased ? "checked": ""}} disabled>
-                                                    <small class="form-text text-muted">Assets assigned to projects with this status can be used by other projects, the project doesn't show in calendars, and crew are released from the project. You can't modify this setting as the status has already been used by projects, or because assets have already been released.</small>
-                                                </div>
-                                            {% endif %}
+                                            {% include 'instances/projectStatusStock.twig' with {status: status} %}
                                         </form>
                                     </div>
                                     <div class="modal-footer justify-content-between">
@@ -227,13 +212,7 @@
                             </div>
                             <input type="color" class="form-control" name="projectsStatuses_backgroundColour" value="#F5F5F5">
                         </div>
-                        <div class="input-group" style="margin-bottom: 5px;">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text">Release Assets?</span>
-                            </div>
-                            <input type="checkbox" class="form-control" name="projectsStatuses_assetsReleased"  aria-describedby="assetsReleased">
-                            <small class="form-text text-muted">If a project's status is "release assets", then assets assigned to those projects can be used by other projects, the project doesn't show in calendars, and crew are released from the project. This is intended for projects that are cancelled.</small>
-                        </div>
+                        {% include 'instances/projectStatusStock.twig' with {status: {projectsStatuses_stockEffect: 'hold', projectsStatuses_assetsReleased: 0}} %}
                     </form>
                 </div>
                 <div class="modal-footer justify-content-between">
@@ -296,9 +275,19 @@
             {% endif %}
             {% if "PROJECTS:PROJECT_STATUSES:EDIT"|instancePermissions %}
             $(".saveEdit-button").click(function () {
-                var formData = $(".edit-form[data-id=" + $(this).data("id") + "]").serializeArray();
+                var form = $(".edit-form[data-id=" + $(this).data("id") + "]");
+                var formData = form.serializeArray();
                 ajaxcall("instances/projectStatus/edit.php", {formData}, function (data) {
-                    location.reload();
+                    if (!data.response.needsConfirm) return location.reload();
+                    var n = data.response.needsConfirm;
+                    var book = form.find("[name=projectsStatuses_stockEffect]").val() == "book";
+                    bootbox.confirm({
+                        title: "Change " + n + " job" + (n == 1 ? "" : "s") + "?",
+                        message: book ? "This status now books the material. " + n + " job" + (n == 1 ? "" : "s") + " with it will be booked from now on." : "This status no longer books the material. " + n + " job" + (n == 1 ? "" : "s") + " with it will no longer be booked.",
+                        callback: function (ok) {
+                            if (ok) ajaxcall("instances/projectStatus/edit.php", {formData, confirmed: 1}, function () { location.reload(); });
+                        }
+                    });
                 });
             });
             $('#pageListSortable').sortable({

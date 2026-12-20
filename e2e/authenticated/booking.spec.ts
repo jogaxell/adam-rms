@@ -2,7 +2,7 @@ import { execFileSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import { APP_ENV, PHP_BINARY } from "../env";
-import { assign, newProject, type Dates } from "../projects";
+import { newProject, type Dates } from "../projects";
 import { dbQuery, expect, test, type Session, type Tenant } from "../tenants";
 
 /**
@@ -246,7 +246,7 @@ test.describe("stock from the database", () => {
     const lineA = newLine(a, jobA, typeId, 1);
     const lineB = newLine(a, jobB, typeId, 1);
     for (const [job, lineId] of [[jobA, lineA], [jobB, lineB]]) {
-      dbQuery("INSERT INTO assetsAssignments (projects_id, projectsLines_id, assets_id, assetsAssignments_deleted, assetsAssignments_bound, assetsAssignments_timestamp) VALUES (?, ?, ?, 0, 1, NOW())", [job, lineId, assets[0]]);
+      dbQuery("INSERT INTO assetsAssignments (projects_id, projectsLines_id, assets_id, assetsAssignments_deleted, assetsAssignments_timestamp) VALUES (?, ?, ?, 0, NOW())", [job, lineId, assets[0]]);
     }
 
     expect(project(jobA).lines[lineA].taken).toEqual([{ assets_id: assets[0], projects_id: jobB, projects_name: "Job B" }]);
@@ -276,19 +276,14 @@ test.describe("converting assignments to lines", () => {
 
     const dates = { start: "2036-05-01 09:00:00", end: "2036-05-03 18:00:00" };
     const job = await newJob(asA, a, "Conversion", newStatus(a, "book"), "2036-01-01 10:00:00", dates);
-    for (const asset of [t1, t2, t3, t4, t5, t6]) {
-      expect(await assign(asA, a, job, asset), `assigning ${asset}`).toMatchObject({ json: { result: true } });
-    }
+    // Assignments as older versions kept them: one row per unit, with its own price, discount and comment, and what comes with a unit pointing at it
     const assignmentOf = (asset: number) => dbQuery<{ id: number }>("SELECT assetsAssignments_id id FROM assetsAssignments WHERE projects_id = ? AND assets_id = ?", [job, asset])[0].id;
-    const accessoryAssignment = assignmentOf(accessory.assets[0]);
-    expect(dbQuery<{ linked: number }>("SELECT assetsAssignments_linkedTo linked FROM assetsAssignments WHERE assetsAssignments_id = ?", [accessoryAssignment])[0].linked).toBe(assignmentOf(t2));
-
-    const custom = await asA.api("/api/projects/assets/setPrice.php", { instances_id: a.instanceId, assetsAssignments: [assignmentOf(t4)], assetsAssignments_customPrice: "12.50" });
-    expect(custom.json).toMatchObject({ result: true });
-    const discount = await asA.api("/api/projects/assets/setDiscount.php", { instances_id: a.instanceId, assetsAssignments: [assignmentOf(t5)], assetsAssignments_discount: 33.3333 });
-    expect(discount.json).toMatchObject({ result: true });
-    const comment = await asA.api("/api/projects/assets/setComment.php", { instances_id: a.instanceId, assetsAssignments: [assignmentOf(t6)], assetsAssignments_comment: "Needs a case" });
-    expect(comment.json).toMatchObject({ result: true });
+    const old = (asset: number, customPrice = 0, discount = 0, comment: string | null = null, linkedTo: number | null = null) =>
+      dbQuery("INSERT INTO assetsAssignments (projects_id, assets_id, assetsAssignments_customPrice, assetsAssignments_discount, assetsAssignments_comment, assetsAssignments_linkedTo, assetsAssignments_deleted, assetsAssignments_timestamp) VALUES (?, ?, ?, ?, ?, ?, 0, NOW())",
+        [job, asset, customPrice, discount, comment, linkedTo]);
+    old(t1); old(t2); old(t3); old(t4, 1250); old(t5, 0, 33.3333); old(t6, 0, 0, "Needs a case");
+    old(accessory.assets[0], 0, 0, null, assignmentOf(t2));
+    expect(dbQuery("SELECT 1 FROM assetsAssignments WHERE projects_id = ? AND projectsLines_id IS NULL", [job])).toHaveLength(7);
 
     const converted = booking("convert");
     expect(converted).toEqual({ projects: 1, assignments: 7, lines: 6 });

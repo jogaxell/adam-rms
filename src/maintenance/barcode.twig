@@ -234,7 +234,6 @@
             if (asset.projects !== undefined) {
                 var projectSection = lookupEl("div", "lookup-section").appendTo(body);
                 lookupEl("div", "lookup-section-title", "Projects").appendTo(projectSection);
-                if (!asset.projects.length) lookupEl("div", "small text-muted", "Not on any project.").appendTo(projectSection);
                 asset.projects.forEach(function (project) {
                     var badge = lookupEl("span", "badge ml-1", project.projectsStatuses_name);
                     if (project.projectsStatuses_backgroundColour) badge.css({"background-color": project.projectsStatuses_backgroundColour, "color": project.projectsStatuses_foregroundColour || "#000"});
@@ -248,6 +247,16 @@
                         lookupEl("div", "small " + (project.ended ? "text-muted" : ""), details)
                     ]));
                 });
+                (asset.lines || []).forEach(function (line) {
+                    var badge = lookupEl("span", "badge ml-1", line.projectsStatuses_name);
+                    if (line.projectsStatuses_backgroundColour) badge.css({"background-color": line.projectsStatuses_backgroundColour, "color": line.projectsStatuses_foregroundColour || "#000"});
+                    projectSection.append(lookupRow("fa-list", [
+                        $("<a>").attr("href", "{{ CONFIG.ROOTURL }}/project/?id=" + encodeURIComponent(line.projects_id)).append(lookupEl("strong", null, line.projects_name)),
+                        line.projectsStatuses_name ? badge : null,
+                        lookupEl("div", "small", "Booked as " + parseInt(line.quantity, 10) + "× " + asset.assetTypes_name + " · " + lookupDate(line.projects_dates_deliver_start) + " - " + lookupDate(line.projects_dates_deliver_end))
+                    ]));
+                });
+                if (!asset.projects.length && !(asset.lines || []).length) lookupEl("div", "small text-muted", "Not on any project.").appendTo(projectSection);
             }
 
             if (asset.maintenance !== undefined) {

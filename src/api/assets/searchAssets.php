@@ -8,7 +8,6 @@ $DBLIB->join("assetCategories", "assetCategories.assetCategories_id=assetTypes.a
 $DBLIB->join("assetCategoriesGroups", "assetCategoriesGroups.assetCategoriesGroups_id=assetCategories.assetCategoriesGroups_id", "LEFT");
 $DBLIB->where("assets_deleted", 0);
 $DBLIB->where("(assets.assets_endDate IS NULL OR assets.assets_endDate >= CURRENT_TIMESTAMP())");
-if (isset($_POST['notQuantity']) and $_POST['notQuantity'] == "1") $DBLIB->where("assetTypes.assetTypes_quantityBooking", 0); // Only assets booked one by one
 if (isset($_POST['term'])) {
     $DBLIB->where("(
         manufacturers_name LIKE '%" . $bCMS->sanitizeStringMYSQL($_POST['term']) . "%' OR
@@ -115,14 +114,6 @@ finish(true, null, $assetsReturn);
  *         required="false",
  *         @OA\Schema(
  *             type="boolean"),
- *         ),
- *     @OA\Parameter(
- *         name="notQuantity",
- *         in="query",
- *         description="1 to leave out assets of types booked by quantity",
- *         required="false",
- *         @OA\Schema(
- *             type="string"),
  *         ),
  *
  * )

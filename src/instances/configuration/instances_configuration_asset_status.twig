@@ -40,10 +40,11 @@
             <form id="asstStatuses">
                 <div class="card-header">
                     <h3 class="card-title">Asset Status</h3>
+                    <small class="d-block text-muted">The warehouse step tells the job what the status means: to pick, prepared, out or back.</small>
                 </div>
                 <div class="card-body">
                     <table class="table table-borderless" id="statusTable">
-                        {% for status in USERDATA.instance['assetStatus'] %}
+                        {% for status in STATUSES %}
                             <tbody value="{{ status.assetsAssignmentsStatus_id }}">
                                 <tr class="row border">
                                     {% if "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
@@ -54,8 +55,15 @@
                                         </span>
                                     </td>
                                     {% endif %}
-                                    <td class="w-75">
-                                        <input type="text" class="assetStatusName form-control" name="{{ status.assetsAssignmentsStatus_id }}" value="{{ status.assetsAssignmentsStatus_name }}" />
+                                    <td class="w-50">
+                                        <input type="text" class="assetStatusName form-control" data-id="{{ status.assetsAssignmentsStatus_id }}" value="{{ status.assetsAssignmentsStatus_name }}" />
+                                    </td>
+                                    <td>
+                                        <select class="assetStatusStep form-control" data-id="{{ status.assetsAssignmentsStatus_id }}" title="Warehouse step">
+                                            {% for key, label in STEPS %}
+                                            <option value="{{ key }}"{{ (status.assetsAssignmentsStatus_step ?? '') == key ? ' selected' }}>{{ label }}</option>
+                                            {% endfor %}
+                                        </select>
                                     </td>
                                     <td class="text-right border-left">
                                         <button type="button" class="btn btn-danger" onclick="removeStatus({{ status.assetsAssignmentsStatus_id }})"><i class="fa fa-trash"></i></button>
@@ -84,30 +92,21 @@
                         }
                     });
                     $("#newStatus").on("click", function () {
-                        bootbox.prompt({
+                        var options = {{ STEPS|map((label, key) => '<option value="' ~ key ~ '">' ~ label|e ~ '</option>')|join|json_encode|raw }};
+                        bootbox.confirm({
                             title: "Create New Asset Status",
-                            inputType: "text",
-                            callback: function (result) {
-                                ajaxcall(
-                                    "instances/assetAssignmentStatus/new.php",
-                                    {"statusName": result, "statusOrder": {{ (USERDATA.instance['assetStatus']|last).assetsAssignmentsStatus_order + 1 }}},
-                                    function (returned) {
-                                        if (returned['result']) {
-                                            window.location.reload();
-                                        }
-                                    },
-                                    true
-                                );
+                            message: '<input type="text" class="form-control mb-2" id="newStatusName" placeholder="Name"><select class="form-control" id="newStatusStep">' + options + '</select>',
+                            callback: function (ok) {
+                                if (!ok) return;
+                                ajaxcall("instances/assetAssignmentStatus/new.php", {"statusName": $("#newStatusName").val(), "statusStep": $("#newStatusStep").val()}, function () { location.reload(); }, true);
                             }
                         });
                     });
                     $(".assetStatusName").on("focusout", function () {
-                        ajaxcall(
-                            "instances/assetAssignmentStatus/edit.php",
-                            {"statusName": $(this)[0].value, "statusId": $(this)[0].name},
-                            null,
-                            true
-                        );
+                        ajaxcall("instances/assetAssignmentStatus/edit.php", {"statusName": this.value, "statusId": $(this).data("id")}, null, true);
+                    });
+                    $(".assetStatusStep").on("change", function () {
+                        ajaxcall("instances/assetAssignmentStatus/edit.php", {"statusStep": this.value, "statusId": $(this).data("id")}, null, true);
                     });
                 });
                 function removeStatus(statusID){

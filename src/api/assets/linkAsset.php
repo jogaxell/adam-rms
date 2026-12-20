@@ -14,11 +14,8 @@ foreach (array_filter([$assetsId, $parentId]) as $id) {
     $DBLIB->where("assets.assets_id", $id);
     $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->where("assets.assets_deleted", 0);
-    $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-    $asset = $DBLIB->getOne("assets", ["assets.assets_id", "assets.assets_tag", "assets.assets_linkedTo", "assetTypes.assetTypes_name", "assetTypes.assetTypes_quantityBooking"]);
+    $asset = $DBLIB->getOne("assets", ["assets.assets_id", "assets.assets_tag", "assets.assets_linkedTo"]);
     if (!$asset) finish(false, ["code" => "PARAM-ERROR", "message" => "Asset not found"]);
-    // A by-quantity asset is never booked on its own, so links go through its type (linkType.php, linkTypeToType.php)
-    if ($asset['assetTypes_quantityBooking'] == 1) finish(false, ["code" => "PARAM-ERROR", "message" => $asset['assetTypes_name'] . " is booked by quantity - add the type instead"]);
     $assets[] = $asset;
 }
 $asset = $assets[0];
@@ -43,7 +40,7 @@ finish(true);
 /** @OA\Post(
  *     path="/assets/linkAsset.php",
  *     summary="Link an asset to another",
- *     description="Adds an asset to what another comes with: whenever the other is added to a project, this one is added too. Neither may be of a type booked by quantity.
+ *     description="Adds an asset to what another comes with: whenever the other is added to a project, this one is added too.
 Requires Instance Permission ASSETS:EDIT
 ",
  *     operationId="linkAsset",

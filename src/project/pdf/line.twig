@@ -1,0 +1,31 @@
+{# One line of the equipment table for the PDF, its chosen assets (showAll) and the lines that come with it. Needs lead, prices, discounts, cols from pdf/material.twig #}
+{% set isText = line.projectsLines_kind == 'text' %}
+{% set stockOwner = line.projectsLines_stockInstance and line.projectsLines_stockInstance != project.instances_id ? line.owner_name %}
+[
+    {% if GET.checkboxes and not GET.showAll %}"[  ]",{% endif %}
+    { text: {{ ((line.quantity + 0) ~ 'x')|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },
+    { margin: [ {{ depth * 12 }}, 0, 0, 0 ], stack: [
+        { text: [
+            { text: {{ ((depth > 0 ? '+ ' : '') ~ (isText and GET.checkboxes and GET.showAll ? '[  ] ' : '') ~ line.name)|json_encode(constant('JSON_HEX_TAG'))|raw }}, bold: {{ depth == 0 ? 'true' : 'false' }} }
+            {% if stockOwner %}, { text: {{ (' ' ~ stockOwner)|json_encode(constant('JSON_HEX_TAG'))|raw }}, fontSize: 7, color: '#777777' }{% endif %}
+        ] },
+        {% if GET.showAll and not isText and (line.units|length > 0 or line.open > 0) %}
+            {% set parts = [] %}
+            {% for unit in line.units %}{% set parts = parts|merge([(GET.checkboxes ? '[  ] ' : '') ~ (unit.assets_tag|aTag) ~ (GET.flagsBlocks ? (unit.flagsblocks.FLAG|length ? ' [F]') ~ (unit.flagsblocks.BLOCK|length ? ' [B]')) ]) %}{% endfor %}
+            {% if line.open > 0 and GET.checkboxes %}{% for i in 1..line.open %}{% set parts = parts|merge(['[  ]']) %}{% endfor %}
+            {% elseif line.open > 0 %}{% set parts = parts|merge([line.open ~ ' not chosen yet']) %}{% endif %}
+            { text: {{ parts|join(GET.checkboxes ? '    ' : ', ')|json_encode(constant('JSON_HEX_TAG'))|raw }}, fontSize: 7, color: '#777777' },
+        {% endif %}
+    ] },
+    {% if GET.comments %}{ text: {{ (line.projectsLines_comment ?? '')|json_encode(constant('JSON_HEX_TAG'))|raw }}, fontSize: 9 },{% endif %}
+    {% if GET.masses %}{ text: {{ (line.mass > 0 ? line.mass|mass : '')|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },{% endif %}
+    {% if prices %}
+        { text: {{ line.unitPrice|money|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },
+        { text: {{ line.price|money|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },
+    {% endif %}
+    {% if discounts %}
+        { text: {{ (line.projectsLines_discount > 0 ? (line.projectsLines_discount + 0) ~ '%' : '')|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },
+        { text: {{ line.discountPrice|money|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },
+    {% endif %}
+],
+{% for child in line.children %}{% include 'project/pdf/line.twig' with {"line": child, "depth": depth + 1} %}{% endfor %}

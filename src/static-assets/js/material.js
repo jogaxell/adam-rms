@@ -31,6 +31,7 @@ $(function () {
 
     function shortNote(response) {
         const short = (response.short || []).reduce((sum, line) => sum + line.short, 0);
+        if (!short && response.othersShort) return {type: "warning", title: "Saved. Other jobs are " + response.othersShort + " short now"};
         return short ? {type: "warning", title: "Saved, but " + short + " short"} : {type: "success", title: "Saved"};
     }
 

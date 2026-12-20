@@ -89,20 +89,29 @@
         }
     }
 </style>
+{% set ownerIds = [USERDATA.instance.instances_id]|merge(OTHEROWNERS|keys) %}
+{% set ownerNames = {(USERDATA.instance.instances_id): USERDATA.instance.instances_name} %}
+{% for id, name in OTHEROWNERS %}{% set ownerNames = ownerNames|merge({(id): name}) %}{% endfor %}
+{% set openLines = MATERIAL.lines|filter(line => line.open > 0) %}
+{% set canDispatch = MATERIAL.units()|length > 0 and "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS"|instancePermissions %}
+{% if openLines %}
+<div class="card card-warning card-outline">
+    <div class="card-body py-2">
+        <b>Still to choose:</b>
+        {% for line in openLines %}{{ line.open }}x {{ line.name }}{% if line.projectsLines_stockInstance != USERDATA.instance.instances_id %} ({{ ownerNames[line.projectsLines_stockInstance] ?? line.owner_name }}){% endif %}{{ loop.last ? '' : ', ' }}{% endfor %}.
+        <span class="text-muted small">Scanning an asset of that type chooses it.</span>
+    </div>
+</div>
+{% endif %}
 <div class="card card-primary card-outline card-outline-tabs">
     <div class="card-header p-0 border-bottom-0 card-tabs">
         <ul class="nav nav-tabs" id="asset-list-tabs-tab" role="tablist">
-            {% if FINANCIALS.assetsAssigned|length > 0 %}
+            {% for id in ownerIds %}
                 <li class="nav-item">
-                    <a class="nav-link active assetsBoardToggle" id="asset-board-tab-thisinstance" data-toggle="pill" href="#asset-board-thisinstance" role="tab" aria-controls="asset-board-thisinstance" aria-selected="false">{{ USERDATA.instance.instances_name }}</a>
-                </li>
-            {% endif %}
-            {% for instance in FINANCIALS.assetsAssignedSUB %}
-                <li class="nav-item">
-                    <a class="nav-link assetsBoardToggle" id="asset-board-tab-instance{{ instance['instance'].instances_id }}" data-toggle="pill" href="#asset-board-instance{{ instance['instance'].instances_id }}" role="tab" aria-controls="asset-board-instance{{ instance['instance'].instances_id }}" aria-selected="false">{{  instance['instance'].instances_name }} Assets</a>
+                    <a class="nav-link{{ loop.first ? ' active' }} assetsBoardToggle" data-toggle="pill" href="#asset-board-{{ id }}" role="tab" aria-controls="asset-board-{{ id }}" aria-selected="false">{{ ownerNames[id] }}{{ loop.first ? '' : ' Assets' }}</a>
                 </li>
             {% endfor %}
-            {% if (FINANCIALS.assetsAssigned|length > 0 or FINANCIALS.assetsAssignedSUB|length > 0) and "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS"|instancePermissions %}
+            {% if canDispatch %}
                 <li class="nav-item" id="navItemQuickDispatch">
                     <button type="button" class="nav-link" title="Quick Dispatch" data-toggle="modal" data-target="#quickDispatchModal">
                         <i class="fas fas fa-shipping-fast"></i>
@@ -123,13 +132,9 @@
     </div>
     <div class="card-body p-0">
         <div class="tab-content" id="asset-board-tabs-tabContent">
-            <div class="tab-pane show active p2" id="asset-board-thisinstance" role="tabpanel" aria-labelledby="asset-list-tabs-profile-tab">
-                {% embed 'project/twigIncludes/assetBoard/board.twig' with {"instanceAssets": BOARDASSETS[USERDATA.instance["instances_id"]], "instanceid":USERDATA.instance["instances_id"] } %}
-                {% endembed %}
-            </div>
-            {% for instance in FINANCIALS.assetsAssignedSUB %}
-            <div class="tab-pane p2" id="asset-board-instance{{ instance['instance']['instances_id'] }}">
-                {% embed 'project/twigIncludes/assetBoard/board.twig' with {"instanceAssets": BOARDASSETS[instance['instance']['instances_id']], "instanceid":instance['instance']['instances_id'] } %}
+            {% for id in ownerIds %}
+            <div class="tab-pane p2{{ loop.first ? ' show active' }}" id="asset-board-{{ id }}" role="tabpanel">
+                {% embed 'project/twigIncludes/assetBoard/board.twig' with {"instanceAssets": BOARDASSETS[id], "instanceid": id} %}
                 {% endembed %}
             </div>
             {% endfor %}
@@ -148,44 +153,28 @@
             </div>
             <div class="modal-body p-0">
                 <ul class="nav nav-tabs" role="tablist">
-                    {% if FINANCIALS.assetsAssigned|length > 0 %}
+                    {% for id in ownerIds %}
                         <li class="nav-item">
-                            <a class="nav-link active" data-toggle="pill" href="#quick-dispatch-modal-board-thisinstance" role="tab" aria-controls="quick-dispatch-modal-board-thisinstance" aria-selected="false">{{ USERDATA.instance.instances_name }}</a>
-                        </li>
-                    {% endif %}
-                    {% for instance in FINANCIALS.assetsAssignedSUB %}
-                        <li class="nav-item">
-                            <a class="nav-link" data-toggle="pill" href="#quick-dispatch-modal-board-instance{{ instance['instance'].instances_id }}" role="tab" aria-controls="quick-dispatch-modal-board-instance{{ instance['instance'].instances_id }}" aria-selected="false">{{  instance['instance'].instances_name }}</a>
+                            <a class="nav-link{{ loop.first ? ' active' }}" data-toggle="pill" href="#quick-dispatch-modal-board-{{ id }}" role="tab" aria-selected="false">{{ ownerNames[id] }}</a>
                         </li>
                     {% endfor %}
                 </ul>
                 <div class="p-3">
                     <div class="tab-content">
-                        <div class="tab-pane show active p2" id="quick-dispatch-modal-board-thisinstance" role="tabpanel" aria-labelledby="asset-list-tabs-profile-tab">
-                            <p>Enter an asset's tag from {{ USERDATA.instance.instances_name }} to set its status.</p>
+                        {% for id in ownerIds %}
+                        <div class="tab-pane p2{{ loop.first ? ' show active' }}" id="quick-dispatch-modal-board-{{ id }}" role="tabpanel">
+                            <p>Enter an asset's tag from {{ ownerNames[id] }} to set its status.</p>
                             <div class="form-group">
                                 <label>Set Asset Status to</label>
-                                <select class="form-control assetStatusSelectorQuickDispatch" data-instanceid="{{ USERDATA.instance["instances_id"] }}">
-                                    {% for status in BOARDSTATUSES[USERDATA.instance["instances_id"]]|filter(s => not s['assetsAssignmentsStatus_deleted']) %}
-                                    <option value="{{ status['assetsAssignmentsStatus_id'] }}">{{ status['assetsAssignmentsStatus_name'] }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                        </div>
-                        {% for instance in FINANCIALS.assetsAssignedSUB %}
-                        <div class="tab-pane p2" id="quick-dispatch-modal-board-instance{{ instance['instance']['instances_id'] }}">
-                            <p>Enter an asset's tag from {{  instance['instance'].instances_name }} tag to set its status.</p>
-                            <div class="form-group">
-                                <label>Set Asset Status to</label>
-                                <select class="form-control assetStatusSelectorQuickDispatch" data-instanceid="{{ instance['instance']['instances_id'] }}">
-                                    {% for status in BOARDSTATUSES[instance['instance']['instances_id']]|filter(s => not s['assetsAssignmentsStatus_deleted']) %}
+                                <select class="form-control assetStatusSelectorQuickDispatch" data-instanceid="{{ id }}">
+                                    {% for status in BOARDSTATUSES[id]|filter(s => not s['assetsAssignmentsStatus_deleted']) %}
                                     <option value="{{ status['assetsAssignmentsStatus_id'] }}">{{ status['assetsAssignmentsStatus_name'] }}</option>
                                     {% endfor %}
                                 </select>
                             </div>
                         </div>
                         {% endfor %}
-                    </div>                
+                    </div>
                     <div class="form-group">
                         <label>Asset Tag</label>
                         <div class="input-group">
@@ -208,22 +197,17 @@
         <div class="modal-content">
             <div class="modal-header py-2">
                 <h5 class="modal-title" id="barcodeDispatchModalTitle"><i class="fas fa-barcode mr-1"></i> Barcode Dispatch</h5>
-                <span class="badge badge-warning align-self-center ml-2" id="barcodeDispatchStale" style="display: none;" title="Assets were added to or picked for the project - the board reloads when you close this window">Board reloads on close</span>
+                <span class="badge badge-warning align-self-center ml-2" id="barcodeDispatchStale" style="display: none;" title="Assets were chosen for the job - the board reloads when you close this window">Board reloads on close</span>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body p-2">
-                {% if FINANCIALS.assetsAssignedSUB|length > 0 %}
+                {% if ownerIds|length > 1 %}
                 <ul class="nav nav-tabs nav-tabs-sm mb-2" role="tablist">
-                    {% if FINANCIALS.assetsAssigned|length > 0 %}
+                    {% for id in ownerIds %}
                         <li class="nav-item">
-                            <a class="nav-link py-1 active" data-toggle="pill" href="#barcode-dispatch-modal-board-thisinstance" role="tab" aria-controls="barcode-dispatch-modal-board-thisinstance" aria-selected="true">{{ USERDATA.instance.instances_name }}</a>
-                        </li>
-                    {% endif %}
-                    {% for instance in FINANCIALS.assetsAssignedSUB %}
-                        <li class="nav-item">
-                            <a class="nav-link py-1{% if FINANCIALS.assetsAssigned|length == 0 and loop.first %} active{% endif %}" data-toggle="pill" href="#barcode-dispatch-modal-board-instance{{ instance['instance'].instances_id }}" role="tab" aria-controls="barcode-dispatch-modal-board-instance{{ instance['instance'].instances_id }}" aria-selected="false">{{  instance['instance'].instances_name }}</a>
+                            <a class="nav-link py-1{{ loop.first ? ' active' }}" data-toggle="pill" href="#barcode-dispatch-modal-board-{{ id }}" role="tab" aria-selected="{{ loop.first ? 'true' : 'false' }}">{{ ownerNames[id] }}</a>
                         </li>
                     {% endfor %}
                 </ul>
@@ -231,24 +215,12 @@
                 <div class="form-row">
                     <div class="col-12 col-sm-6 mb-1">
                         <div class="tab-content">
-                            {% if FINANCIALS.assetsAssigned|length > 0 %}
-                            <div class="tab-pane show active" id="barcode-dispatch-modal-board-thisinstance" role="tabpanel">
+                            {% for id in ownerIds %}
+                            <div class="tab-pane{{ loop.first ? ' show active' }}" id="barcode-dispatch-modal-board-{{ id }}" role="tabpanel">
                                 <div class="input-group input-group-sm">
-                                    <div class="input-group-prepend"><label class="input-group-text" for="barcodeDispatchStatus{{ USERDATA.instance["instances_id"] }}" title="Status scanned assets are set to"><i class="fas fa-tasks mr-1"></i> Status</label></div>
-                                    <select class="form-control assetStatusSelectorBarcodeDispatch" id="barcodeDispatchStatus{{ USERDATA.instance["instances_id"] }}" data-instanceid="{{ USERDATA.instance["instances_id"] }}">
-                                        {% for status in BOARDSTATUSES[USERDATA.instance["instances_id"]]|filter(s => not s['assetsAssignmentsStatus_deleted']) %}
-                                        <option value="{{ status['assetsAssignmentsStatus_id'] }}">{{ status['assetsAssignmentsStatus_name'] }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-                            </div>
-                            {% endif %}
-                            {% for instance in FINANCIALS.assetsAssignedSUB %}
-                            <div class="tab-pane{% if FINANCIALS.assetsAssigned|length == 0 and loop.first %} show active{% endif %}" id="barcode-dispatch-modal-board-instance{{ instance['instance']['instances_id'] }}" role="tabpanel">
-                                <div class="input-group input-group-sm">
-                                    <div class="input-group-prepend"><label class="input-group-text" for="barcodeDispatchStatus{{ instance['instance']['instances_id'] }}" title="Status scanned assets are set to"><i class="fas fa-tasks mr-1"></i> Status</label></div>
-                                    <select class="form-control assetStatusSelectorBarcodeDispatch" id="barcodeDispatchStatus{{ instance['instance']['instances_id'] }}" data-instanceid="{{ instance['instance']['instances_id'] }}">
-                                        {% for status in BOARDSTATUSES[instance['instance']['instances_id']]|filter(s => not s['assetsAssignmentsStatus_deleted']) %}
+                                    <div class="input-group-prepend"><label class="input-group-text" for="barcodeDispatchStatus{{ id }}" title="Status scanned assets are set to"><i class="fas fa-tasks mr-1"></i> Status</label></div>
+                                    <select class="form-control assetStatusSelectorBarcodeDispatch" id="barcodeDispatchStatus{{ id }}" data-instanceid="{{ id }}">
+                                        {% for status in BOARDSTATUSES[id]|filter(s => not s['assetsAssignmentsStatus_deleted']) %}
                                         <option value="{{ status['assetsAssignmentsStatus_id'] }}">{{ status['assetsAssignmentsStatus_name'] }}</option>
                                         {% endfor %}
                                     </select>
@@ -298,25 +270,20 @@
             </div>
             <div class="modal-body">
                 <ul class="nav nav-tabs" role="tablist">
-                    {% if FINANCIALS.assetsAssigned|length > 0 %}
+                    {% for id in ownerIds %}
                         <li class="nav-item">
-                            <a class="nav-link active location-dispatch-tab" data-toggle="pill" href="#location-dispatch-tab-thisinstance" role="tab" data-instanceid="{{ USERDATA.instance.instances_id }}">{{ USERDATA.instance.instances_name }}</a>
-                        </li>
-                    {% endif %}
-                    {% for instance in FINANCIALS.assetsAssignedSUB %}
-                        <li class="nav-item">
-                            <a class="nav-link{% if FINANCIALS.assetsAssigned|length == 0 and loop.first %} active{% endif %} location-dispatch-tab" data-toggle="pill" href="#location-dispatch-tab-{{ instance.instance.instances_id }}" role="tab" data-instanceid="{{ instance.instance.instances_id }}">{{ instance.instance.instances_name }}</a>
+                            <a class="nav-link{{ loop.first ? ' active' }} location-dispatch-tab" data-toggle="pill" href="#location-dispatch-tab-{{ id }}" role="tab" data-instanceid="{{ id }}">{{ ownerNames[id] }}</a>
                         </li>
                     {% endfor %}
                 </ul>
                 <div class="tab-content pt-3">
-                    {% if FINANCIALS.assetsAssigned|length > 0 %}
-                    <div class="tab-pane show active" id="location-dispatch-tab-thisinstance" role="tabpanel">
+                    {% for id in ownerIds %}
+                    <div class="tab-pane{{ loop.first ? ' show active' }}" id="location-dispatch-tab-{{ id }}" role="tabpanel">
                         <div class="form-group">
                             <label>Filter by Status</label>
                             <select class="form-control locationDispatchStatusFilter">
                                 <option value="">All Statuses</option>
-                                {% for status in BOARDSTATUSES[USERDATA.instance.instances_id] %}
+                                {% for status in BOARDSTATUSES[id] %}
                                     <option value="{{ status.assetsAssignmentsStatus_id }}">{{ status.assetsAssignmentsStatus_name }}</option>
                                 {% endfor %}
                             </select>
@@ -334,12 +301,12 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {% for status in BOARDASSETS[USERDATA.instance.instances_id] %}
-                                        {% for asset in status.assets|filter(a => a.assetsAssignments_bound is not defined or a.assetsAssignments_bound != 0) %}
-                                            <tr class="location-dispatch-asset-row" data-statusid="{{ status.assetsAssignmentsStatus_id }}" data-instance="{{ USERDATA.instance.instances_id }}">
+                                    {% for status in BOARDASSETS[id] %}
+                                        {% for asset in status.assets %}
+                                            <tr class="location-dispatch-asset-row" data-statusid="{{ status.assetsAssignmentsStatus_id }}" data-instance="{{ id }}">
                                                 <td><input type="checkbox" class="location-dispatch-asset-checkbox" data-assignment="{{ asset.assetsAssignments_id }}" data-tag="{{ asset.assets_tag }}"></td>
-                                                <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&asset={{ asset.assets_id }}&instance={{ USERDATA.instance.instances_id }}" target="_blank">{{ asset.assets_tag }}</a></td>
-                                                <td>{{ asset.assetTypes_name }}</td>
+                                                <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&asset={{ asset.assets_id }}&instance={{ id }}" target="_blank">{{ asset.assets_tag }}</a></td>
+                                                <td>{{ asset.name }}</td>
                                                 <td class="location-dispatch-status-cell">{{ status.assetsAssignmentsStatus_name }}</td>
                                                 <td>
                                                     {% if asset.latestScan %}
@@ -349,61 +316,7 @@
                                                         {% else %}<em class="text-muted">Unknown</em>{% endif %}
                                                     {% else %}<em class="text-muted">No scan recorded</em>{% endif %}
                                                 </td>
-                                                <td>
-                                                    {% if asset.storage_location and asset.storage_location[0] is defined %}{{ asset.storage_location[0].locations_name }}
-                                                    {% else %}<em class="text-muted">None</em>{% endif %}
-                                                </td>
-                                            </tr>
-                                        {% endfor %}
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    {% endif %}
-                    {% for instance in FINANCIALS.assetsAssignedSUB %}
-                    <div class="tab-pane{% if FINANCIALS.assetsAssigned|length == 0 and loop.first %} show active{% endif %}" id="location-dispatch-tab-{{ instance.instance.instances_id }}" role="tabpanel">
-                        <div class="form-group">
-                            <label>Filter by Status</label>
-                            <select class="form-control locationDispatchStatusFilter">
-                                <option value="">All Statuses</option>
-                                {% for status in BOARDSTATUSES[instance.instance.instances_id] %}
-                                    <option value="{{ status.assetsAssignmentsStatus_id }}">{{ status.assetsAssignmentsStatus_name }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                        <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
-                            <table class="table table-sm table-bordered mb-0">
-                                <thead class="thead-light">
-                                    <tr>
-                                        <th style="width: 30px;"><input type="checkbox" class="locationDispatchSelectAll" title="Select all visible"></th>
-                                        <th>Tag</th>
-                                        <th>Asset</th>
-                                        <th>Status</th>
-                                        <th>Current Location</th>
-                                        <th>Storage Location</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for status in BOARDASSETS[instance.instance.instances_id] %}
-                                        {% for asset in status.assets|filter(a => a.assetsAssignments_bound is not defined or a.assetsAssignments_bound != 0) %}
-                                            <tr class="location-dispatch-asset-row" data-statusid="{{ status.assetsAssignmentsStatus_id }}" data-instance="{{ instance.instance.instances_id }}">
-                                                <td><input type="checkbox" class="location-dispatch-asset-checkbox" data-assignment="{{ asset.assetsAssignments_id }}" data-tag="{{ asset.assets_tag }}"></td>
-                                                <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&asset={{ asset.assets_id }}&instance={{ instance.instance.instances_id }}" target="_blank">{{ asset.assets_tag }}</a></td>
-                                                <td>{{ asset.assetTypes_name }}</td>
-                                                <td class="location-dispatch-status-cell">{{ status.assetsAssignmentsStatus_name }}</td>
-                                                <td>
-                                                    {% if asset.latestScan %}
-                                                        {% if asset.latestScan.locations_name %}{{ asset.latestScan.locations_name }}
-                                                        {% elseif asset.latestScan.assetTypes_name %}Inside {{ asset.latestScan.assetTypes_name }} ({{ asset.latestScan.assets_tag }})
-                                                        {% elseif asset.latestScan.assetsBarcodes_customLocation %}{{ asset.latestScan.assetsBarcodes_customLocation }}
-                                                        {% else %}<em class="text-muted">Unknown</em>{% endif %}
-                                                    {% else %}<em class="text-muted">No scan recorded</em>{% endif %}
-                                                </td>
-                                                <td>
-                                                    {% if asset.storage_location and asset.storage_location[0] is defined %}{{ asset.storage_location[0].locations_name }}
-                                                    {% else %}<em class="text-muted">None</em>{% endif %}
-                                                </td>
+                                                <td>{% if asset.storage_name %}{{ asset.storage_name }}{% else %}<em class="text-muted">None</em>{% endif %}</td>
                                             </tr>
                                         {% endfor %}
                                     {% endfor %}
@@ -477,9 +390,6 @@
     }
 
     {% if "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS"|instancePermissions %}
-
-    // Whether the user can assign assets to projects (for Supermarket Sweep)
-    const canAssignAssets = {{ "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions ? 'true' : 'false' }};
 
     // Create an array of status ids, ordered
     // Emitted as a JS object literal rather than a quoted string passed to JSON.parse: status names are
@@ -642,11 +552,10 @@
             }
         }
         if (response.bound) {
-            // Picked for a quantity booking - the board shows it as a "to pick" counter, so redraw it on close
+            // Chosen by this scan - it has no card on the board yet, so redraw it on close
             barcodeDispatchBoardStale = true;
             $("#barcodeDispatchStale").show();
-            var exchanged = (response.exchangedWith || []).map(function (project) { return project.projects_name; });
-            prefix = (prefix ? prefix + ", " : "") + "picked" + (exchanged.length ? " (exchanged with " + exchanged.join(", ") + ")" : "");
+            prefix = (prefix ? prefix + ", " : "") + "chosen";
         }
         var detail = (prefix ? prefix + " " : "") + "→ " + response.assetsAssignmentsStatus_name;
         if (response.location_name) {
@@ -680,58 +589,6 @@
         if (error.code === "NOTASSIGNED") return "is not on this project - skipped";
         return error.message || fallback;
     }
-    function barcodeDispatchOfferAssign(error, data, done) {
-        var assetName = aTag(error.assets_tag) + " " + error.assetTypes_name;
-        bootbox.confirm({
-            title: "Add asset to project?",
-            message: $("<div>").append($("<strong>").text(assetName), (error.allPicked ? " - every booked one has already been picked. Add this one as an extra and set its status?" : " is not on this project. Add it and set its status?")).html(),
-            buttons: {
-                confirm: {label: "Add to project", className: "btn-success"},
-                cancel: {label: "Skip", className: "btn-default"}
-            },
-            callback: function (confirmed) {
-                if (!confirmed) {
-                    barcodeDispatchLog("warning", assetName, "is not on this project - skipped");
-                    done();
-                    return;
-                }
-                $.ajax({
-                    url: "{{ CONFIG.ROOTURL }}/api/projects/assets/assign.php",
-                    type: "POST",
-                    data: {projects_id: {{ project.projects_id }}, assets_id: error.assets_id},
-                    cache: false,
-                    timeout: 20000
-                }).done(function (assignResult) {
-                    if (!assignResult || assignResult.result !== true) {
-                        barcodeDispatchLog("danger", assetName, "could not be added: " + ((assignResult && assignResult.error && assignResult.error.message) || "unknown error"));
-                        done();
-                        return;
-                    }
-                    // What came with it (linked types booked by quantity) is still to be scanned
-                    ((assignResult.response && assignResult.response.linked) || []).forEach(function (item) {
-                        if (item.assigned > 0) barcodeDispatchLog("linked", "+" + item.assigned + "× " + item.assetTypes_name, "to pick");
-                    });
-                    ((assignResult.response && assignResult.response.failed) || []).forEach(function (item) {
-                        if (item.assets_id === null) barcodeDispatchLog("warning", item.assets_tag + " " + item.assetTypes_name, item.reason);
-                    });
-                    // The new asset has no card on the board yet - reload once the user has finished scanning
-                    barcodeDispatchBoardStale = true;
-                    $("#barcodeDispatchStale").show();
-                    barcodeDispatchPost(data).done(function (retryResult) {
-                        if (retryResult.result === true) barcodeDispatchSucceeded(retryResult.response, data, "added to project");
-                        else barcodeDispatchLog("warning", assetName, "added to project, but the status could not be set: " + barcodeDispatchErrorText(retryResult.error, "unknown error"));
-                        done();
-                    }).fail(function () {
-                        barcodeDispatchLog("warning", assetName, "added to project, but the status could not be set - no connection to the server");
-                        done();
-                    });
-                }).fail(function () {
-                    barcodeDispatchLog("danger", assetName, "could not be added - no connection to the server");
-                    done();
-                });
-            }
-        });
-    }
     function dispatchBarcodeScanned(value, type, done) {
         var data = barcodeDispatchRequestData(value, type);
         barcodeDispatchPost(data).done(function (result) {
@@ -741,8 +598,6 @@
             } else if (result.error && result.error.code === "ISLOCATION") {
                 barcodeDispatchSetScannedLocation(result.error.location);
                 done();
-            } else if (result.error && result.error.code === "NOTASSIGNED" && ('assets_id' in result.error) && canAssignAssets) {
-                barcodeDispatchOfferAssign(result.error, data, done);
             } else {
                 var title = (result.error && result.error.assets_tag) ? aTag(result.error.assets_tag) + " " + result.error.assetTypes_name : value;
                 barcodeDispatchLog("danger", title, barcodeDispatchErrorText(result.error, "Barcode not found"));
@@ -764,7 +619,7 @@
             // an asset can only ever be assigned a status belonging to its own instance.
             const instance = this.dataset.instance;
             $(this).sortable({
-                items: "> .assetDispatchAssetList-card", //Not the quantity booking "to pick" counters
+                items: "> .assetDispatchAssetList-card",
                 connectWith: ".assetDispatchAssetList[data-instance='" + instance + "']:not([data-deleted='true'])",
                 update: function( event, ui ){
                     /*
@@ -794,6 +649,10 @@
             assetCard.detach().appendTo(".assetDispatchAssetList[data-statusid=" + assetNextStatus + "][data-instance=" + assetCard.data("instance") + "]");
         });
 
+        var quickDispatchStale = false;
+        $("#quickDispatchModal").on("hidden.bs.modal", function () {
+            if (quickDispatchStale) location.reload();
+        });
         function doQuickDispatch() {
             const assetTag = $("#assetTagQuickDispatch").val();
             const assetStatus = $(".assetStatusSelectorQuickDispatch:visible").val();
@@ -811,6 +670,7 @@
                 success: function(result, status, data) {
                     if (result.result === true) {
                         const assetCard = $(".assetDispatchAssetList[data-instance=" + instanceId + "] .assetDispatchAssetList-card[data-asset=" + result.response.assets_id + "]");
+                        if (!assetCard.length) quickDispatchStale = true; // chosen by this scan: no card yet
                         assetCard.detach().appendTo(".assetDispatchAssetList[data-statusid=" + assetStatus + "][data-instance=" + instanceId + "]");
                         drawButtons();
                     } else {
@@ -901,8 +761,8 @@
         // Locations per instance for the "Other Location" dropdown
         var locationDispatchAllLocations = {};
         locationDispatchAllLocations["{{ USERDATA.instance.instances_id }}"] = {{ locationDispatchLocations|json_encode(constant('JSON_HEX_TAG'))|raw }};
-        {% for instance in FINANCIALS.assetsAssignedSUB %}
-        locationDispatchAllLocations["{{ instance.instance.instances_id }}"] = {{ locationDispatchSubLocations[instance.instance.instances_id]|json_encode(constant('JSON_HEX_TAG'))|raw }};
+        {% for id in OTHEROWNERS|keys %}
+        locationDispatchAllLocations["{{ id }}"] = {{ locationDispatchSubLocations[id]|json_encode(constant('JSON_HEX_TAG'))|raw }};
         {% endfor %}
         var locationDispatchMainInstanceId = "{{ USERDATA.instance.instances_id }}";
 

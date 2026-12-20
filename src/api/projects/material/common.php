@@ -27,7 +27,7 @@ function materialChange(callable $changes, string $name = "result"): never
     } catch (BookingException $error) {
         materialFail($error->getMessage());
     }
-    finish(true, null, [$name => $done['result'], "short" => array_map(fn($id, $short) => ["id" => $id, "short" => $short], array_keys($done['short']), $done['short'])]);
+    finish(true, null, [$name => $done['result'], "short" => array_map(fn($id, $short) => ["id" => $id, "short" => $short], array_keys($done['short']), $done['short']), "othersShort" => $done['others'] ? max($done['others']) : 0]);
 }
 
 /** @return int[] a posted list of ids */

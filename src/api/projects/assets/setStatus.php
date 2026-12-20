@@ -3,47 +3,29 @@ require_once __DIR__ . '/../../apiHeadSecure.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS") || !isset($_POST['assetsAssignments_status']) || !(isset($_POST['assetsAssignments_id']) || isset($_POST['projects_id']))) finish(false);
 
-if (isset($_POST['assetsAssignments_id'])){
-    $DBLIB->where("assetsAssignments_id", $_POST['assetsAssignments_id'], (is_array($_POST['assetsAssignments_id'])? 'IN' : '='));
-} elseif (isset($_POST['projects_id'])) {
-    $DBLIB->where("assetsAssignments.projects_id", $_POST['projects_id']);
-} else {
-    finish(false);
-}
-
+// Units chosen on a job of this business, by id or all of a job's
+if (isset($_POST['assetsAssignments_id'])) $DBLIB->where("assetsAssignments.assetsAssignments_id", $_POST['assetsAssignments_id'], is_array($_POST['assetsAssignments_id']) ? 'IN' : '=');
+else $DBLIB->where("assetsAssignments.projects_id", $_POST['projects_id']);
 $DBLIB->where("assetsAssignments.assetsAssignments_deleted", 0);
+$DBLIB->where("assetsAssignments.projectsLines_id IS NOT NULL");
 $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("projects.projects_deleted", 0);
-$DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "LEFT");
-$DBLIB->join("assets", "assetsAssignments.assets_id=assets.assets_id", "LEFT");
-$matchedAssignments = $DBLIB->get("assetsAssignments", null, ["assetsAssignments.assetsAssignments_id", "assets.instances_id"]);
-if (!$matchedAssignments) finish(false);
+$DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "INNER");
+$DBLIB->join("assets", "assetsAssignments.assets_id=assets.assets_id", "INNER");
+$units = $DBLIB->get("assetsAssignments", null, ["assetsAssignments.assetsAssignments_id", "assets.instances_id"]);
+if (!$units) finish(false);
 
-// Find which of the matched assets' instances actually have the requested status (not deleted) - an asset
-// can belong to a different instance to the project (e.g. a sub-project asset, or "Supermarket Sweep"), and a
-// bulk selection (assetsAssignments_id as an array, or projects_id) can span multiple instances with entirely
-// different status catalogs, so only apply the change to the assignments it's actually valid for.
-$assetInstanceIds = array_unique(array_column($matchedAssignments, 'instances_id'));
+// A status belongs to one business, so a selection of several businesses' assets only changes those it fits
 $DBLIB->where("assetsAssignmentsStatus_id", $_POST['assetsAssignments_status']);
-$DBLIB->where("instances_id", $assetInstanceIds, "IN");
+$DBLIB->where("instances_id", array_unique(array_column($units, 'instances_id')), "IN");
 $DBLIB->where("assetsAssignmentsStatus_deleted", 0);
-$validInstances = array_column($DBLIB->get("assetsAssignmentsStatus", null, ["instances_id"]), 'instances_id');
-$validAssignmentIds = array_column(array_filter($matchedAssignments, function ($assignment) use ($validInstances) {
-    return in_array($assignment['instances_id'], $validInstances);
-}), 'assetsAssignments_id');
-if (empty($validAssignmentIds)) finish(false, ["message" => "Status not found", "code" => "STATUSNOTFOUND"]);
+$valid = array_column($DBLIB->get("assetsAssignmentsStatus", null, ["instances_id"]), 'instances_id');
+$ids = array_column(array_filter($units, fn($unit) => in_array($unit['instances_id'], $valid)), 'assetsAssignments_id');
+if (!$ids) finish(false, ["message" => "Status not found", "code" => "STATUSNOTFOUND"]);
 
-// Re-apply the same scoping as the original match, in case any of these assignments were released/unassigned
-// in the time since the initial query above
-$DBLIB->where("assetsAssignments_id", $validAssignmentIds, "IN");
-$DBLIB->where("assetsAssignments.assetsAssignments_deleted", 0);
-$DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
-$DBLIB->where("projects.projects_deleted", 0);
-$DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "LEFT");
-$assignment = $DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => $_POST['assetsAssignments_status']]);
-
-if (!$assignment) finish(false);
-else finish(true);
+$DBLIB->where("assetsAssignments_id", $ids, "IN");
+$DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => $_POST['assetsAssignments_status']]);
+finish(true);
 
 /** @OA\Post(
  *     path="/projects/assets/setStatus.php", 

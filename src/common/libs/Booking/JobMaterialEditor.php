@@ -35,7 +35,8 @@ class JobMaterialEditor
 
     /**
      * Makes changes to a job in one transaction: everything $changes does with the editor is kept, or nothing
-     * @return array{result: mixed, short: array<int, int>} short = lines that got more units and aren't fully covered, with how many are missing
+     * @return array{result: mixed, short: array<int, int>, others: array<int, int>} For lines that got more units: how many of them are missing,
+     *   and how many of the type are missing on other jobs now, because this job was booked before them
      * @throws BookingException
      */
     public static function run(int $projectId, callable $changes): array
@@ -49,23 +50,18 @@ class JobMaterialEditor
             if (!$project) throw new BookingException("Job not found");
             $editor = new self($project, array_map('intval', $AUTH->data['instance_ids']), $AUTH->data['instance'], (string) $AUTH->data['users_userid']);
             $result = $changes($editor);
-            $short = $editor->shortages();
-            if ($short and $editor->instance['instances_blockOverbooking']) throw new BookingException("Not enough free: " . $editor->describe($short) . ". This business doesn't allow overbooking.");
+            $cover = $editor->grown ? array_intersect_key(BookingAvailability::forProject($projectId), $editor->grown) : [];
+            $short = array_filter(array_map(fn($line) => $line['short'], $cover));
+            $others = array_filter(array_map(fn($line) => $line['others'], $cover));
+            if (($short or $others) and $editor->instance['instances_blockOverbooking']) throw new BookingException("Not enough free: " . $editor->describe($short + $others) . ". This business doesn't allow overbooking.");
             JobTotals::refresh($projectId);
             $DBLIB->commit();
             $editor->sendNotices();
-            return ["result" => $result, "short" => $short];
+            return ["result" => $result, "short" => $short, "others" => $others];
         } catch (Throwable $error) {
             $DBLIB->rollback();
             throw $error;
         }
-    }
-
-    private function shortages(): array
-    {
-        if (!$this->grown) return [];
-        $short = array_map(fn($line) => $line['short'], BookingAvailability::forProject($this->id));
-        return array_filter(array_intersect_key($short, $this->grown));
     }
 
     private function describe(array $short): string
@@ -352,6 +348,17 @@ class JobMaterialEditor
     {
         global $DBLIB;
         if (!$assignmentIds) return;
+        // Nobody would look for a unit that is out but on no job
+        $DBLIB->join("assetsAssignmentsStatus", "assetsAssignments.assetsAssignmentsStatus_id=assetsAssignmentsStatus.assetsAssignmentsStatus_id", "LEFT");
+        $DBLIB->where("assetsAssignments_id", array_map('intval', $assignmentIds), "IN");
+        $DBLIB->where("(assetsAssignmentsStatus_step = 'out' OR assetsAssignments_missing IS NOT NULL)");
+        if ($DBLIB->has("assetsAssignments")) throw new BookingException("Some of these assets are out or missing. Check them in first.");
+        $this->takeOff($assignmentIds);
+    }
+
+    private function takeOff(array $assignmentIds): void
+    {
+        global $DBLIB;
         $DBLIB->join("assets", "assetsAssignments.assets_id=assets.assets_id", "INNER");
         $DBLIB->where("assetsAssignments.projects_id", $this->id);
         $DBLIB->where("assetsAssignments_id", array_map('intval', $assignmentIds), "IN");
@@ -372,7 +379,7 @@ class JobMaterialEditor
         $DBLIB->where("assetsAssignments_deleted", 0);
         $unit = $DBLIB->getOne("assetsAssignments");
         if (!$unit or $unit['projectsLines_id'] === null) throw new BookingException("This asset isn't on the job any more. Please reload the page.");
-        $this->releaseUnits([$assignmentId]);
+        $this->takeOff([$assignmentId]);
         $this->chooseUnits((int) $unit['projectsLines_id'], [$assetId]);
         $DBLIB->where("projectsLines_id", $unit['projectsLines_id']);
         $DBLIB->where("assets_id", $assetId);
@@ -474,7 +481,6 @@ class JobMaterialEditor
         global $DBLIB;
         $all = $this->withChildren(array_map(fn($id) => (int) $this->line($id)['projectsLines_id'], $lineIds));
         $units = $this->unitsOf($all);
-        if (array_filter($units, fn($unit) => $unit['assetsAssignmentsStatus_step'] === 'out' or $unit['assetsAssignments_missing'] !== null)) throw new BookingException("Some of these assets are out or missing. Check them in first, then remove them.");
         $this->releaseUnits(array_column($units, 'assetsAssignments_id'));
         $DBLIB->where("projectsLines_id", $all, "IN");
         $this->save($DBLIB->update("projectsLines", ["projectsLines_deleted" => 1]));

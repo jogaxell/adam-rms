@@ -1,15 +1,5 @@
-{# Assets on this project with open maintenance jobs that block or flag them - one card instead of an alert per asset.
-   Unpicked quantity reservations are left out: which asset goes out is decided when one is scanned. #}
-{% set maintenanceIssues = [] %}
-{% for group in [FINANCIALS.assetsAssigned]|merge(FINANCIALS.assetsAssignedSUB|map(sub => sub.assets)) %}
-    {% for type in group %}
-        {% for thisAsset in type.assets %}
-            {% if not (thisAsset.assetsAssignments_bound is defined and thisAsset.assetsAssignments_bound == 0) and thisAsset.flagsblocks is defined and (thisAsset.flagsblocks.COUNT.BLOCK > 0 or thisAsset.flagsblocks.COUNT.FLAG > 0) %}
-                {% set maintenanceIssues = maintenanceIssues|merge([thisAsset]) %}
-            {% endif %}
-        {% endfor %}
-    {% endfor %}
-{% endfor %}
+{# Assets chosen for this job with open maintenance jobs that block or flag them - one card instead of an alert per asset #}
+{% set maintenanceIssues = MATERIAL.units()|filter(unit => unit.flagsblocks.COUNT.BLOCK > 0 or unit.flagsblocks.COUNT.FLAG > 0) %}
 {% if maintenanceIssues|length > 0 %}
     {% set blockedCount = maintenanceIssues|filter(a => a.flagsblocks.COUNT.BLOCK > 0)|length %}
     <div class="card {{ blockedCount > 0 ? 'card-danger' : 'card-warning' }} card-outline projectMaintenanceIssues">
@@ -38,7 +28,7 @@
                                 <td class="text-nowrap" style="width: 1%;">
                                     <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ thisAsset.assetTypes_id }}&amp;asset={{ thisAsset.assets_id }}&amp;instance={{ thisAsset.instances_id }}"><b>{{ thisAsset.assets_tag|aTag }}</b></a>
                                 </td>
-                                <td>{{ thisAsset.assetTypes_name }}</td>
+                                <td>{{ thisAsset.name }}</td>
                                 <td>
                                     {% if ownAsset and "MAINTENANCE_JOBS:VIEW"|instancePermissions %}
                                         <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}">{{ job.maintenanceJobs_title }}</a>

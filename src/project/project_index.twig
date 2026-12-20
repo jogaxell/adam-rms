@@ -73,7 +73,7 @@
                 {% if project.projectsTypes_config_assets == 1 %}
                     <div class="col-12">{% include 'project/twigIncludes/maintenanceIssues.twig' %}</div>
                     {% set maintenanceIssuesShown = true %}{# The asset list embedded below doesn't repeat it #}
-                    {% if project.projectsStatuses_assetsReleased == 1 %}
+                    {% if project.projectsStatuses_stockEffect == 'release' %}
                     <div class="col-12">
                         <div class="alert alert-danger">
                             <h5><i class="fas fa-exclamation-triangle"></i> Assets not locked - assets are released</h5>
@@ -125,9 +125,6 @@
                                         <div class="card-header">
                                             <h3 class="card-title">{{ project.projectsTypes_name }}</h3>
                                             <div class="card-tools">
-                                                {% if project.projectsTypes_config_assets == 1 and project.projects_dates_deliver_start and project.projects_archived != 1 and "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_ALL_BUSINESS_ASSETS"|instancePermissions %}
-                                                    <button type="button" class="btn btn-tool" title="Add all assets to Project" id="addAllAssetsToProject"><i class="fas fa-dolly"></i></button>
-                                                {% endif %}
                                                 {# Project actions (fork): moved up from an unlabelled caret at the bottom of this card #}
                                                 <div class="btn-group">
                                                     <button type="button" class="btn btn-tool dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" id="projectActionsButton"><i class="fas fa-ellipsis-h mr-1"></i>Actions</button>
@@ -982,6 +979,22 @@
         </div>
     </div>
     <script>
+        // Changes dates or status. The answer is {changed, blocked, problems}: what doesn't fit is asked about, and sent again with confirmed=1 on a yes
+        function changeJob(url, data) {
+            ajaxcall(url, data, function (answer) {
+                var result = answer.response;
+                if (result.changed) return location.reload();
+                var list = "<ul>" + result.problems.map(function (problem) { return "<li>" + $("<div>").text(problem).html() + "</li>"; }).join("") + "</ul>";
+                if (result.blocked) return bootbox.alert("This business doesn't allow overbooking:" + list);
+                bootbox.confirm({
+                    message: "This doesn't fit:" + list,
+                    buttons: {confirm: {label: "Change anyway", className: "btn-danger"}, cancel: {label: "Cancel", className: "btn-success"}},
+                    callback: function (ok) {
+                        if (ok) changeJob(url, $.extend({}, data, {"confirmed": 1}));
+                    }
+                });
+            });
+        }
         $(document).ready(function () {
             // The business's default ticks per document (Business Settings > Invoices > Document Defaults)
             var documentDefaults = {{ DOCUMENTDEFAULTS|json_encode|raw }};
@@ -1317,47 +1330,7 @@
             {% endif %}
             });
             function changeProjectDeliverDates(start, end) {
-                ajaxcall("projects/changeProjectDeliverDates.php", {"projects_id": "{{ project.projects_id }}","projects_dates_deliver_start":start,"projects_dates_deliver_end":end}, function (data) {
-                    if (data.response.changed) {
-                        location.reload();
-                    } else {
-                        var message = "The dates of this project can't be changed because assets assigned to it have been assigned to other projects that clash. <br/><br/> Would you like to automatically remove the following assets from this project? This will have billing implications<br/><br/><br/><table class='table table-bordered'><tr><th>Tag</th><th>Name</th><th>Project Clashing</th></tr>";
-                        $.each(data.response.assets, function( index, value ) {
-                            message += "<tr><td>" + value['assets_tag'] + "</td><td>" + value['assetTypes_name'] + "</td><td>" + value['projects_name'] + "</td></tr>";
-                        });
-                        bootbox.confirm({
-                            message: message + "</table>",
-                            buttons: {
-                                cancel: {
-                                    label: 'No - cancel date change',
-                                    className: 'btn-success'
-                                },
-                                confirm: {
-                                    label: 'Yes',
-                                    className: 'btn-danger'
-                                }
-                            },
-                            callback: function (result) {
-                                if (result) {
-                                    {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
-                                    var toRemove = [];
-                                    console.log(data.response.assets);
-                                    $.each(data.response.assets, function( index, value ) {
-                                        toRemove.push(value['old_assetsAssignments_id']);
-                                    });
-                                    ajaxcall("projects/assets/unassign.php", {
-                                        "assetsAssignments": toRemove
-                                    }, function (data) {
-                                        changeProjectDeliverDates(start, end);
-                                    });
-                                    {% else %}
-                                    bootbox.alert("Sorry - you don't have permission to remove these assets");
-                                    {% endif %}
-                                }
-                            }
-                        });
-                    }
-                });
+                changeJob("projects/changeProjectDeliverDates.php", {"projects_id": "{{ project.projects_id }}", "projects_dates_deliver_start": start, "projects_dates_deliver_end": end});
             }
             $('#datePickerInputDeliver').on('apply.daterangepicker', function(ev, picker) {
                 changeProjectDeliverDates(picker.startDate.format('DD MMM YYYY hh:mm A'),picker.endDate.format('DD MMM YYYY hh:mm A'));
@@ -1422,50 +1395,7 @@
             {% endif %}
             {% if "PROJECTS:EDIT:STATUS"|instancePermissions %}
             function changeStatus(newStatus) {
-                ajaxcall("projects/changeStatus.php", {
-                    "projectsStatuses_id": newStatus,
-                    "projects_id": "{{ project.projects_id }}"
-                }, function (data) {
-                    if (data.response.changed) {
-                        location.reload();
-                    } else {
-                        var message = "The status of this project can't be changed because assets assigned to it have been assigned to other projects that clash. <br/><br/> Would you like to automatically remove the following assets from this project? This will have billing implications<br/><br/><br/><table class='table table-bordered'><tr><th>Tag</th><th>Name</th><th>Project Clashing</th></tr>";
-                        $.each(data.response.assets, function( index, value ) {
-                            message += "<tr><td>" + value['assets_tag'] + "</td><td>" + value['assetTypes_name'] + "</td><td>" + value['projects_name'] + "</td></tr>";
-                        });
-                        bootbox.confirm({
-                            message: message + "</table>",
-                            buttons: {
-                                cancel: {
-                                    label: 'No',
-                                    className: 'btn-success'
-                                },
-                                confirm: {
-                                    label: 'Yes',
-                                    className: 'btn-danger'
-                                }
-                            },
-                            callback: function (result) {
-                                if (result) {
-                                    {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
-                                    var toRemove = [];
-                                    console.log(data.response.assets);
-                                    $.each(data.response.assets, function( index, value ) {
-                                        toRemove.push(value['old_assetsAssignments_id']);
-                                    });
-                                    ajaxcall("projects/assets/unassign.php", {
-                                        "assetsAssignments": toRemove
-                                        }, function (data) {
-                                            changeStatus(newStatus);
-                                        });
-                                    {% else %}
-                                    bootbox.alert("Sorry - you don't have permission to remove these assets");
-                                    {% endif %}
-                                }
-                            }
-                        });
-                    }
-                });
+                changeJob("projects/changeStatus.php", {"projectsStatuses_id": newStatus, "projects_id": "{{ project.projects_id }}"});
             }
             $("#editProjectStatus").click(function () {
                 bootbox.prompt({
@@ -1479,7 +1409,7 @@
                                 text: "{{ (STATUS.projectsStatuses_name ~ " (" ~ STATUS.projectsStatuses_description ~ ')')|escape('js') }}",
                                 value: '{{ STATUS.projectsStatuses_id }}',
                             },
-                            {% if STATUS.projectsStatuses_assetsReleased == 1 %}
+                            {% if STATUS.projectsStatuses_stockEffect == 'release' %}
                                 {% set STATUSESAVAILABLE = STATUSESAVAILABLE|merge([STATUS.projectsStatuses_id]) %}
                             {% endif %}
                         {% endfor %}
@@ -1538,30 +1468,6 @@
                     "projects_id": "{{ project.projects_id }}"
                 }, function (data) {
                     location.reload();
-                });
-            });
-            {% endif %}
-            {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_ALL_BUSINESS_ASSETS"|instancePermissions %}
-            $("#addAllAssetsToProject").click(function () {
-                bootbox.confirm({
-                    message: "Are you sure you wish to add all assets in the business that are available to the project?",
-                    buttons: {
-                        confirm: {
-                            label: 'Yes',
-                            className: 'btn-success'
-                        },
-                        cancel: {
-                            label: 'Cancel',
-                            className: 'btn-default'
-                        }
-                    },
-                    callback: function (result) {
-                        if (result) {
-                            ajaxcall("projects/assets/assign.php", {"projects_id": "{{ project.projects_id }}"}, function (data) {
-                                location.reload();
-                            });
-                        }
-                    }
                 });
             });
             {% endif %}
@@ -1879,13 +1785,11 @@
             });
             {% endif %}
             {% if "PROJECTS:CREATE"|instancePermissions %}
-            // Duplicate project (#949): the server copies details, crew and sales lines; the kit is then booked here
-            // through the normal booking endpoint, so whatever isn't free on the new dates is reported, not double-booked
+            // Duplicate project (#949): the server copies details, crew, sales lines and the material list
             $("#duplicateProjectGo").click(function () {
                 var $button = $(this);
-                var $status = $("#duplicateProjectStatus");
                 $button.prop("disabled", true);
-                $status.removeClass("text-danger").text("Creating the copy…");
+                $("#duplicateProjectStatus").removeClass("text-danger").text("Creating the copy…");
                 ajaxcall("projects/clone.php", {
                     "projects_id": {{ project.projects_id }},
                     "projects_name": $("#duplicateProjectName").val(),
@@ -1896,43 +1800,17 @@
                     "copyPayments": $("#duplicateProjectPayments").is(":checked") ? 1 : 0,
                     "copyResources": $("#duplicateProjectResources").is(":checked") ? 1 : 0
                 }, function (data) {
-                    var newId = data.response.projects_id;
-                    var kit = data.response.assets;
-                    var quantities = data.response.quantities;
-                    var notBooked = [];
-                    var newUrl = "{{ CONFIG.ROOTURL }}/project/?id=" + newId;
-                    var groupsCopied = data.response.bookingGroupsCopied || 0;
-                    function finish() {
-                        // Booking groups (fork): the booked kit goes back into the groups it was in
-                        if (groupsCopied > 0) {
-                            groupsCopied = 0;
-                            $status.text("Sorting kit into its groups…");
-                            $.post("{{ CONFIG.ROOTURL }}/api/projects/bookingGroups/copyFromProject.php", {"projects_id": newId, "from_projects_id": {{ project.projects_id }}}, null, "json").always(finish);
-                            return;
-                        }
-                        if (notBooked.length === 0) {
-                            window.location.href = newUrl;
-                            return;
-                        }
-                        $status.addClass("text-danger").html("The copy was created, but some kit is not free on the new dates and was not booked:<br>" + notBooked.map(function (line) { return $("<div>").text(line).html(); }).join("<br>"));
-                        $button.text("Open the new project").prop("disabled", false).off("click").on("click", function () { window.location.href = newUrl; });
+                    var copy = data.response;
+                    var newUrl = "{{ CONFIG.ROOTURL }}/project/?id=" + copy.projects_id;
+                    var notes = [];
+                    if (copy.materialError) notes.push("The material list was not copied: " + copy.materialError);
+                    else if (copy.linesCopied > 0) notes.push(copy.linesCopied + " material line" + (copy.linesCopied == 1 ? "" : "s") + " copied" + (Object.keys(copy.short || {}).length ? ", some are not free on the new dates" : ""));
+                    if (!notes.length) {
+                        window.location.href = newUrl;
+                        return;
                     }
-                    function bookQuantities(index) {
-                        if (index >= quantities.length) return finish();
-                        $status.text("Booking kit… (" + (index + 1) + "/" + quantities.length + " quantity types)");
-                        $.post("{{ CONFIG.ROOTURL }}/api/projects/assets/assign.php", {"projects_id": newId, "assetTypes_id": quantities[index].assetTypes_id, "quantity": quantities[index].quantity}, function (result) {
-                            if (!result.result) notBooked.push(quantities[index].quantity + "× type " + quantities[index].assetTypes_id + ": " + (result.error && result.error.message ? result.error.message : "could not be booked"));
-                            else if (result.response.assigned < quantities[index].quantity) notBooked.push((quantities[index].quantity - result.response.assigned) + " of " + quantities[index].quantity + " booked-by-quantity items (type " + quantities[index].assetTypes_id + ")");
-                        }, "json").always(function () { bookQuantities(index + 1); });
-                    }
-                    if (kit.length === 0) return bookQuantities(0);
-                    $status.text("Booking " + kit.length + " asset" + (kit.length === 1 ? "" : "s") + "…");
-                    $.post("{{ CONFIG.ROOTURL }}/api/projects/assets/assign.php", {"projects_id": newId, "assets_id": kit}, function (result) {
-                        if (!result.result) notBooked.push(result.error && result.error.message ? result.error.message : "The kit list could not be booked");
-                        else (result.response.failed || []).forEach(function (failed) {
-                            notBooked.push((failed.assets_tag || ("Asset " + failed.assets_id)) + (failed.assetTypes_name ? " (" + failed.assetTypes_name + ")" : "") + (failed.reason ? ": " + failed.reason : ""));
-                        });
-                    }, "json").always(function () { bookQuantities(0); });
+                    $("#duplicateProjectStatus").addClass(copy.materialError || Object.keys(copy.short || {}).length ? "text-danger" : "text-success").html(notes.map(function (line) { return $("<div>").text(line).html(); }).join("<br>"));
+                    $button.text("Open the new project").prop("disabled", false).off("click").on("click", function () { window.location.href = newUrl; });
                 });
             });
             $("#newSubProject").click(function () {
@@ -2000,12 +1878,7 @@
             });
 
             $("#followParent").click(function () {
-                ajaxcall("projects/followParentStatus.php", {
-                    "projects_id": "{{ project.projects_id }}",
-                    "follow": "true",
-                }, function (data) {
-                    window.location.reload();
-                });
+                changeJob("projects/followParentStatus.php", {"projects_id": "{{ project.projects_id }}", "follow": "true"});
             });
             $("#stopFollowParent").click(function () {
                 ajaxcall("projects/followParentStatus.php", {
