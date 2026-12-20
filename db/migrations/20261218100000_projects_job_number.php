@@ -7,9 +7,8 @@ use Phinx\Migration\AbstractMigration;
 /**
  * Custom job numbers (fork): a project can have its own job number, shown instead of its ID (the "Our Reference"
  * on documents, the project list, the sidebar). Empty means the ID is used, as before. Unique within a business.
- * Also gives PROJECTS:EDIT:JOB_NUMBER to every role that can rename projects, and makes the job number the sidebar
- * order: the new default, and for businesses still on the old default (delivery start date). Admins can change it
- * back in Business Settings.
+ * Also gives PROJECTS:EDIT:JOB_NUMBER to every role that can rename projects, and makes the job number the sidebar order
+ * of new businesses. Existing ones keep the order they have; it can be changed in Business Settings.
  */
 final class ProjectsJobNumber extends AbstractMigration
 {
@@ -20,7 +19,6 @@ final class ProjectsJobNumber extends AbstractMigration
             ->addIndex(['instances_id', 'projects_number'], ['unique' => true, 'name' => 'projects_instance_number'])
             ->update();
         $this->table('instances')->changeColumn('instances_projectsSidebarSort', 'string', ['null' => false, 'default' => 'jobNumber', 'limit' => 50, 'comment' => 'Order of the project list in the sidebar - a key of bCMS::projectsSorts()'])->update();
-        $this->execute("UPDATE instances SET instances_projectsSidebarSort = 'jobNumber' WHERE instances_projectsSidebarSort = 'deliverStart'");
         $this->execute("UPDATE instancePositions SET instancePositions_actions = CONCAT(instancePositions_actions, ',PROJECTS:EDIT:JOB_NUMBER') WHERE FIND_IN_SET('PROJECTS:EDIT:NAME', REPLACE(instancePositions_actions, ' ', '')) AND NOT FIND_IN_SET('PROJECTS:EDIT:JOB_NUMBER', REPLACE(instancePositions_actions, ' ', ''))");
     }
 
