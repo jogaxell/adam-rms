@@ -50,6 +50,7 @@ $defaultProjectStatuses = [
         "projectsStatuses_backgroundColour" => "#F5F5F5",
         "projectsStatuses_rank" => 0,
         "projectsStatuses_assetsReleased" => false,
+        "projectsStatuses_stockEffect" => "hold"
     ],
     [
         "projectsStatuses_name" => "Targeted",
@@ -57,7 +58,8 @@ $defaultProjectStatuses = [
         "projectsStatuses_foregroundColour" => "#000000",
         "projectsStatuses_backgroundColour" => "#F5F5F5",
         "projectsStatuses_rank" => 1,
-        "projectsStatuses_assetsReleased" => false
+        "projectsStatuses_assetsReleased" => false,
+        "projectsStatuses_stockEffect" => "hold"
     ],
     [
         "projectsStatuses_name" => "Quote Sent",
@@ -65,7 +67,8 @@ $defaultProjectStatuses = [
         "projectsStatuses_foregroundColour" => "#000000",
         "projectsStatuses_backgroundColour" => "#ffdd99",
         "projectsStatuses_rank" => 2,
-        "projectsStatuses_assetsReleased" => false
+        "projectsStatuses_assetsReleased" => false,
+        "projectsStatuses_stockEffect" => "hold"
     ],
     [
         "projectsStatuses_name" => "Confirmed",
@@ -73,7 +76,8 @@ $defaultProjectStatuses = [
         "projectsStatuses_foregroundColour" => "#ffffff",
         "projectsStatuses_backgroundColour" => "#66ff66",
         "projectsStatuses_rank" => 3,
-        "projectsStatuses_assetsReleased" => false
+        "projectsStatuses_assetsReleased" => false,
+        "projectsStatuses_stockEffect" => "book"
     ],
     [
         "projectsStatuses_name" => "Prep",
@@ -81,7 +85,8 @@ $defaultProjectStatuses = [
         "projectsStatuses_foregroundColour" => "#000000",
         "projectsStatuses_backgroundColour" => "#ffdd99",
         "projectsStatuses_rank" => 4,
-        "projectsStatuses_assetsReleased" => false
+        "projectsStatuses_assetsReleased" => false,
+        "projectsStatuses_stockEffect" => "book"
     ],
     [
         "projectsStatuses_name" => "Dispatched",
@@ -89,7 +94,8 @@ $defaultProjectStatuses = [
         "projectsStatuses_foregroundColour" => "#ffffff",
         "projectsStatuses_backgroundColour" => "#66ff66",
         "projectsStatuses_rank" => 5,
-        "projectsStatuses_assetsReleased" => false
+        "projectsStatuses_assetsReleased" => false,
+        "projectsStatuses_stockEffect" => "book"
     ],
     [
         "projectsStatuses_name" => "Returned",
@@ -97,7 +103,8 @@ $defaultProjectStatuses = [
         "projectsStatuses_foregroundColour" => "#000000",
         "projectsStatuses_backgroundColour" => "#ffdd99",
         "projectsStatuses_rank" => 6,
-        "projectsStatuses_assetsReleased" => false
+        "projectsStatuses_assetsReleased" => false,
+        "projectsStatuses_stockEffect" => "book"
     ],
     [
         "projectsStatuses_name" => "Closed",
@@ -105,7 +112,8 @@ $defaultProjectStatuses = [
         "projectsStatuses_foregroundColour" => "#000000",
         "projectsStatuses_backgroundColour" => "#F5F5F5",
         "projectsStatuses_rank" => 7,
-        "projectsStatuses_assetsReleased" => false
+        "projectsStatuses_assetsReleased" => false,
+        "projectsStatuses_stockEffect" => "release"
     ],
     [
         "projectsStatuses_name" => "Cancelled",
@@ -113,7 +121,8 @@ $defaultProjectStatuses = [
         "projectsStatuses_foregroundColour" => "#000000",
         "projectsStatuses_backgroundColour" => "#F5F5F5",
         "projectsStatuses_rank" => 8,
-        "projectsStatuses_assetsReleased" => true
+        "projectsStatuses_assetsReleased" => true,
+        "projectsStatuses_stockEffect" => "release"
     ],
     [
         "projectsStatuses_name" => "Lead Lost",
@@ -121,7 +130,8 @@ $defaultProjectStatuses = [
         "projectsStatuses_foregroundColour" => "#000000",
         "projectsStatuses_backgroundColour" => "#F5F5F5",
         "projectsStatuses_rank" => 9,
-        "projectsStatuses_assetsReleased" => true
+        "projectsStatuses_assetsReleased" => true,
+        "projectsStatuses_stockEffect" => "release"
     ]
 ];
 foreach ($defaultProjectStatuses as $projectStatus) {
@@ -131,10 +141,14 @@ foreach ($defaultProjectStatuses as $projectStatus) {
 }
 
 $count = 0;
-foreach (["Pending pick", "Picked", "Prepping", "Tested", "Packed", "Dispatched", "Awaiting Check-in", "Case opened", "Unpacked", "Tested", "Stored"] as $item) {
+require_once __DIR__ . '/../../common/libs/Booking/BookingConverter.php';
+$assetStatuses = ["Pending pick", "Picked", "Prepping", "Tested", "Packed", "Dispatched", "Awaiting Check-in", "Case opened", "Unpacked", "Tested", "Stored"];
+$assetStatusSteps = BookingConverter::stepsFor($assetStatuses);
+foreach ($assetStatuses as $item) {
     $assignmentsStatus = $DBLIB->insert("assetsAssignmentsStatus", [
         "instances_id" => $instance,
         "assetsAssignmentsStatus_name" => $item,
+        "assetsAssignmentsStatus_step" => $assetStatusSteps[$count],
         "assetsAssignmentsStatus_order" => $count
     ]);
     $count += 1;

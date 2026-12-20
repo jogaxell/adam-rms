@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/Booking/BookingAvailability.php';
 require_once __DIR__ . '/../../common/libs/bCMS/projectFinance.php';
 use Money\Currency;
 use Money\Money;
@@ -38,7 +39,7 @@ $shift = function ($date) use ($offset) {
 $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("projectsStatuses_deleted", 0);
 $DBLIB->orderBy("projectsStatuses_rank", "ASC");
-$firstStatus = $DBLIB->getValue("projectsStatuses", "projectsStatuses_id", 1);
+$firstStatus = $DBLIB->getOne("projectsStatuses", ["projectsStatuses_id", "projectsStatuses_stockEffect"]);
 
 $copyCrew = (($_POST['copyCrew'] ?? '1') == '1');
 $copyCrewPeople = (($_POST['copyCrewPeople'] ?? '0') == '1');
@@ -59,7 +60,8 @@ $projectId = $DBLIB->insert("projects", [
     "projects_dates_deliver_end" => $shift($source['projects_dates_deliver_end']),
     "projects_dates_finances_days" => $source['projects_dates_finances_days'],
     "projects_dates_finances_weeks" => $source['projects_dates_finances_weeks'],
-    "projectsStatuses_id" => $firstStatus,
+    "projectsStatuses_id" => $firstStatus['projectsStatuses_id'],
+    "projects_booked" => BookingAvailability::bookedSince(null, null, $firstStatus['projectsStatuses_stockEffect']),
     "locations_id" => $source['locations_id'],
     "projects_invoiceNotes" => $source['projects_invoiceNotes'],
     "projects_deliveryNotes" => $source['projects_deliveryNotes'],

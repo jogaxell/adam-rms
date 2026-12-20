@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/Booking/BookingAvailability.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:CREATE") or !isset($_POST['projects_name'])) die("404");
 if (!$bCMS->instanceHasProjectCapacity($AUTH->data['instance']['instances_id'])) finish(false, ["code" => "PROJECT-LIMIT-REACHED", "message" => $bCMS->instanceLimitReachedMessage($AUTH->data['instance']['instances_id'], "project")]);
@@ -7,7 +8,7 @@ if (!$bCMS->instanceHasProjectCapacity($AUTH->data['instance']['instances_id']))
 $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("projectsStatuses_deleted", 0);
 $DBLIB->orderBy("projectsStatuses_rank", "ASC");
-$projectsStatus = $DBLIB->getValue("projectsStatuses","projectsStatuses_id",1);
+$firstStatus = $DBLIB->getOne("projectsStatuses", ["projectsStatuses_id", "projectsStatuses_stockEffect"]);
 
 //The project type, parent project and manager must all be in this business
 $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
@@ -52,7 +53,8 @@ $project = $DBLIB->insert("projects", [
     "projects_created" => date('Y-m-d H:i:s'),
     "projects_manager" => $_POST['projects_manager'],
     "projectsTypes_id" => $_POST['projectsType_id'],
-    "projectsStatuses_id" => $projectsStatus,
+    "projectsStatuses_id" => $firstStatus['projectsStatuses_id'],
+    "projects_booked" => BookingAvailability::bookedSince(null, null, $firstStatus['projectsStatuses_stockEffect']),
     "clients_id" => $clientId,
     "locations_id" => $locationId,
     "projects_parent_project_id" => ($_POST['projects_parent_project_id'] ?? null),

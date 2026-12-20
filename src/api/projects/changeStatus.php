@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/Booking/BookingAvailability.php';
 
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:EDIT:STATUS") or !isset($_POST['projects_id'])) die("404");
@@ -16,7 +17,7 @@ function changeStatus($projectID, $status) {
     $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->where("projects.projects_deleted", 0);
     $DBLIB->where("projects.projects_id", $projectID);
-    $project = $DBLIB->getone("projects", ["projects_id", "projectsStatuses_id","projects_dates_deliver_start","projects_dates_deliver_end"]);
+    $project = $DBLIB->getone("projects", ["projects_id", "projectsStatuses_id","projects_booked","projects_dates_deliver_start","projects_dates_deliver_end"]);
     if (!$project) finish(false);
 
     $thisStatus = $projectsStatusesWithKeys[$project['projectsStatuses_id']];
@@ -55,7 +56,10 @@ function changeStatus($projectID, $status) {
     }
 
     $DBLIB->where("projects.projects_id", $project['projects_id']);
-    $projectupdate =  $DBLIB->update("projects", ["projects.projectsStatuses_id" => $status]);
+    $projectupdate =  $DBLIB->update("projects", [
+        "projects.projectsStatuses_id" => $status,
+        "projects.projects_booked" => BookingAvailability::bookedSince($project['projects_booked'], $thisStatus['projectsStatuses_stockEffect'] ?? null, $newStatus['projectsStatuses_stockEffect']),
+    ]);
     if (!$projectupdate) finish(false);
     $bCMS->auditLog("UPDATE-STATUS", "projects", "Set the status to ". $newStatus['projectsStatuses_name'], $AUTH->data['users_userid'],null, $projectID);
 }
