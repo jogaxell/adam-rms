@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/Booking/JobMaterialEditor.php';
 
 if (!isset($_POST['assets_id']) or !isset($_POST['new_instances_id'])) die("404");
 
@@ -103,7 +104,8 @@ $archiveAssetData = [
 $DBLIB->where("assets_id", $_POST['assets_id']);
 $result = $DBLIB->update("assets", $archiveAssetData);
 if (!$result) finish(false, ["code" => "ARCHIVE-FAIL", "message"=> "Could not archive asset"]);
-else $bCMS->auditLog("ARCHIVE", "assets", $_POST['assets_id'], $AUTH->data['users_userid']);
+$bCMS->auditLog("ARCHIVE", "assets", $_POST['assets_id'], $AUTH->data['users_userid']);
+JobMaterialEditor::assetGone((int) $_POST['assets_id']);
 
 finish(true);
 

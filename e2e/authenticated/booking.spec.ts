@@ -178,8 +178,8 @@ test.describe("stock from the database", () => {
     const lineA = newLine(a, jobA, typeId, 3);
     const lineB = newLine(a, jobB, typeId, 4);
 
-    expect(project(jobA).lines[lineA]).toEqual({ short: 0, tight: null, taken: [] });
-    expect(project(jobB).lines[lineB]).toEqual({ short: 2, tight: null, taken: [] });
+    expect(project(jobA).lines[lineA]).toEqual({ short: 0, others: 2, tight: null, taken: [] });
+    expect(project(jobB).lines[lineB]).toEqual({ short: 2, others: 0, tight: null, taken: [] });
     expect(period(a, typeId, W)).toEqual({ owned: 5, free: 0, held: 0, heldBy: {}, bookedBy: { [jobA]: "Job A", [jobB]: "Job B" } });
   });
 

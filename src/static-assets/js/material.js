@@ -49,6 +49,12 @@ $(function () {
         }).fail(() => location.reload());
     }
 
+    /* Bootstrap ignores hiding a dialog that is still opening, so then it's hidden once it is open */
+    function close(dialog) {
+        dialog.one("shown.bs.modal", () => dialog.modal("hide"));
+        dialog.modal("hide");
+    }
+
     /* ---- Fields typed into the list, saved together by the Save bar ---- */
 
     const changed = $field => String($field.val()) !== ($field.attr("data-original") || "");
@@ -196,7 +202,7 @@ $(function () {
             if (!$form[0].reportValidity()) return false;
             const data = {projectsSections_id: section || ""};
             $form.serializeArray().forEach(field => { data[field.name] = field.value; });
-            post("addText", data, response => { dialog.modal("hide"); reload(shortNote(response)); });
+            post("addText", data, response => { close(dialog); reload(shortNote(response)); });
             return false;
         };
         const dialog = bootbox.dialog({title: "Add free text", message: $form, onEscape: true, buttons: {cancel: {label: "Cancel", className: "btn-default"}, ok: {label: "Add", className: "btn-primary", callback: submit}}, onShown: () => $form.find("[name=name]").trigger("focus")});
@@ -339,7 +345,7 @@ $(function () {
                 const release = $list.find(":checkbox:not(:checked)").filter((i, box) => $(box).data("chosen")).map((i, box) => $(box).data("chosen")).get();
                 const choose = $list.find(":checkbox:checked").filter((i, box) => !$(box).data("chosen")).map((i, box) => box.value).get();
                 if (!release.length && !choose.length) return true;
-                post("setUnits", {projectsLines_id: line, release: release, choose: choose}, response => { dialog.modal("hide"); reload(shortNote(response)); });
+                post("setUnits", {projectsLines_id: line, release: release, choose: choose}, response => { close(dialog); reload(shortNote(response)); });
                 return false;
             }}}});
         });

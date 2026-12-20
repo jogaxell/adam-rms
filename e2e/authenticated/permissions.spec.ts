@@ -9,7 +9,7 @@ import { test, expect, formData, mentions, seedTenants, snapshot, succeeded, typ
  * Characterisation tests: a case that currently lets the limited user through is marked test.fixme.
  */
 
-type ApiCase = { endpoint: string; permission: string; params: (a: Tenant) => Params; fixme?: string };
+type ApiCase = { endpoint: string; label?: string; permission: string; params: (a: Tenant) => Params; fixme?: string };
 
 const writeCases: ApiCase[] = [
   // Projects
@@ -22,11 +22,19 @@ const writeCases: ApiCase[] = [
   { endpoint: "/api/projects/newNote.php", permission: "PROJECTS:PROJECT_NOTES:CREATE:NOTES", params: (a) => ({ projects_id: a.projectId, projectsNotes_title: "Note by e2e" }) },
   { endpoint: "/api/projects/newPayment.php", permission: "PROJECTS:PROJECT_PAYMENTS:CREATE", params: (a) => ({ formData: formData({ projects_id: a.projectId, payments_amount: "1.00", payments_type: 1, payments_date: "2024-02-01" }) }) },
   { endpoint: "/api/projects/deletePayment.php", permission: "PROJECTS:PROJECT_PAYMENTS:DELETE", params: (a) => ({ payments_id: a.paymentId }) },
-  { endpoint: "/api/projects/assets/setComment.php", permission: "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT", params: (a) => ({ assetsAssignments: [a.assignmentId], assetsAssignments_comment: "Changed by e2e" }) },
-  { endpoint: "/api/projects/assets/editMany.php", permission: "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT", params: (a) => ({ changes: JSON.stringify([{ id: a.assignmentId, comment: "Changed by e2e" }]) }) },
-  { endpoint: "/api/projects/assets/editMany.php", permission: "PROJECTS:PROJECT_ASSETS:EDIT:CUSTOM_PRICE", params: (a) => ({ changes: JSON.stringify([{ id: a.assignmentId, customPrice: "5.00" }]) }) },
-  { endpoint: "/api/projects/assets/editMany.php", permission: "PROJECTS:PROJECT_ASSETS:EDIT:DISCOUNT", params: (a) => ({ changes: JSON.stringify([{ id: a.assignmentId, discount: "10" }]) }) },
-  { endpoint: "/api/projects/assets/unassign.php", permission: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN", params: (a) => ({ assetsAssignments: [a.assignmentId] }) },
+  { endpoint: "/api/projects/material/edit.php", permission: "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT", params: (a) => ({ projects_id: a.projectId, changes: JSON.stringify([{ id: a.lineId, comment: "Changed by e2e" }]) }) },
+  { endpoint: "/api/projects/material/edit.php", permission: "PROJECTS:PROJECT_ASSETS:EDIT:CUSTOM_PRICE", params: (a) => ({ projects_id: a.projectId, changes: JSON.stringify([{ id: a.lineId, customPrice: "5.00" }]) }) },
+  { endpoint: "/api/projects/material/edit.php", permission: "PROJECTS:PROJECT_ASSETS:EDIT:DISCOUNT", params: (a) => ({ projects_id: a.projectId, changes: JSON.stringify([{ id: a.lineId, discount: "10" }]) }) },
+  { endpoint: "/api/projects/material/edit.php", permission: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN", params: (a) => ({ projects_id: a.projectId, changes: JSON.stringify([{ id: a.lineId, quantity: "2" }]) }) },
+  { endpoint: "/api/projects/material/add.php", permission: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN", params: (a) => ({ projects_id: a.projectId, assetTypes_id: a.assetTypeId, quantity: 1 }) },
+  { endpoint: "/api/projects/material/add.php", permission: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN", label: "asset", params: (a) => ({ projects_id: a.projectId, assets_id: [a.spareAssetId] }) },
+  { endpoint: "/api/projects/material/remove.php", permission: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN", params: (a) => ({ projects_id: a.projectId, projectsLines_id: [a.lineId] }) },
+  { endpoint: "/api/projects/material/removeUnits.php", permission: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN", params: (a) => ({ projects_id: a.projectId, assets_id: [a.assetId] }) },
+  { endpoint: "/api/projects/material/setUnits.php", permission: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN", params: (a) => ({ projects_id: a.projectId, projectsLines_id: a.lineId, release: [a.assignmentId] }) },
+  { endpoint: "/api/projects/material/releaseUnits.php", permission: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN", params: (a) => ({ projects_id: a.projectId, assetsAssignments_id: [a.assignmentId] }) },
+  { endpoint: "/api/projects/material/swapUnit.php", permission: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN", params: (a) => ({ projects_id: a.projectId, assetsAssignments_id: a.assignmentId, assets_id: a.spareAssetId }) },
+  { endpoint: "/api/projects/material/addText.php", permission: "PROJECTS:PROJECT_ASSETS:EDIT:FREE_LINES_AND_GROUPS", params: (a) => ({ projects_id: a.projectId, name: "Text by e2e" }) },
+  { endpoint: "/api/projects/material/saveSection.php", permission: "PROJECTS:PROJECT_ASSETS:EDIT:FREE_LINES_AND_GROUPS", params: (a) => ({ projects_id: a.projectId, name: "Section by e2e" }) },
   { endpoint: "/api/projects/crew/edit.php", permission: "PROJECTS:PROJECT_CREW:EDIT", params: (a) => ({ crewAssignments_id: a.crewAssignmentId, crewAssignments_comment: "Changed by e2e" }) },
   { endpoint: "/api/projects/crew/sortRank.php", permission: "PROJECTS:PROJECT_CREW:EDIT:CREW_RANKS", params: (a) => ({ projects_id: a.projectId, order: [a.crewAssignmentId] }) },
   { endpoint: "/api/projects/crew/crewRoles/apply.php", permission: "PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES", params: (a) => ({ formData: formData({ projectsVacantRoles_id: a.vacantRoleId }) }) },
@@ -36,8 +44,6 @@ const writeCases: ApiCase[] = [
   { endpoint: "/api/projects/changeProjectFinanceDurationMaths.php", permission: "PROJECTS:EDIT:DATES", params: (a) => ({ projects_id: a.projectId, projects_dates_finances_days: 3, projects_dates_finances_weeks: 1 }) },
   { endpoint: "/api/projects/assets/setStatusByTag.php", permission: "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS", params: (a) => ({ projects_id: a.projectId, text: a.assetTag, assetsAssignments_status: a.assignmentStatusId }) },
   { endpoint: "/api/projects/assets/setStatusBarcode.php", permission: "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS", params: (a) => ({ projects_id: a.projectId, text: a.barcodeValue, type: "CODE_128", assetsAssignments_status: a.assignmentStatusId }) },
-  { endpoint: "/api/projects/assets/assign.php", permission: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN", params: (a) => ({ projects_id: a.projectId, assets_id: a.spareAssetId }) },
-  { endpoint: "/api/projects/assets/swap.php", permission: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN", params: (a) => ({ assetsAssignments_id: a.assignmentId, assets_id: a.spareAssetId }) },
   // Assets
   { endpoint: "/api/assets/newAssetFromType.php", permission: "ASSETS:CREATE", params: (a) => ({ formData: formData({ assetTypes_id: a.assetTypeId }) }) },
   { endpoint: "/api/assets/editAsset.php", permission: "ASSETS:EDIT", params: (a) => ({ assets_id: a.assetId, assets_notes: "Changed by e2e" }) },
@@ -77,10 +83,10 @@ const writeCases: ApiCase[] = [
   { endpoint: "/api/instances/assetAssignmentStatus/new.php", permission: "BUSINESS:BUSINESS_SETTINGS:EDIT", params: () => ({ statusName: "E2E_TENANT_A_SECRET status by e2e", statusOrder: 5 }) },
   { endpoint: "/api/instances/assetAssignmentStatus/edit.php", permission: "BUSINESS:BUSINESS_SETTINGS:EDIT", params: (a) => ({ statusId: a.assignmentStatusId, statusName: "Renamed by e2e" }) },
   { endpoint: "/api/instances/assetAssignmentStatus/delete.php", permission: "BUSINESS:BUSINESS_SETTINGS:EDIT", params: (a) => ({ statusId: a.assignmentStatusId }) },
-  { endpoint: "/api/instances/assetAssignmentStatus/reorder.php", permission: "BUSINESS:BUSINESS_SETTINGS:EDIT", params: (a) => ({ order: ["", a.assignmentStatusId] }) },
+  { endpoint: "/api/instances/assetAssignmentStatus/reorder.php", permission: "BUSINESS:BUSINESS_SETTINGS:EDIT", params: (a) => ({ order: [999999, a.assignmentStatusId] }) },
   { endpoint: "/api/instances/projectStatus/new.php", permission: "PROJECTS:PROJECT_STATUSES:CREATE", params: () => ({ formData: formData({ projectsStatuses_name: "E2E_TENANT_A_SECRET status by e2e", projectsStatuses_description: "e2e", projectsStatuses_foregroundColour: "#000000", projectsStatuses_backgroundColour: "#ffffff", projectsStatuses_rank: 9 }) }) },
   { endpoint: "/api/instances/projectStatus/edit.php", permission: "PROJECTS:PROJECT_STATUSES:EDIT", params: (a) => ({ formData: formData({ projectsStatuses_id: a.projectStatusIds.first, projectsStatuses_name: "Renamed by e2e" }) }) },
-  { endpoint: "/api/instances/projectStatus/editPageRank.php", permission: "PROJECTS:PROJECT_STATUSES:EDIT", params: (a) => ({ order: ["", "", a.projectStatusIds.first] }) },
+  { endpoint: "/api/instances/projectStatus/editPageRank.php", permission: "PROJECTS:PROJECT_STATUSES:EDIT", params: (a) => ({ order: [a.projectStatusIds.second, a.projectStatusIds.first] }) },
   { endpoint: "/api/instances/projectTypes/new.php", permission: "PROJECTS:PROJECT_TYPES:CREATE", params: () => ({ formData: formData({ projectsTypes_name: "E2E_TENANT_A_SECRET type by e2e" }) }) },
   { endpoint: "/api/instances/projectTypes/edit.php", permission: "PROJECTS:PROJECT_TYPES:EDIT", params: (a) => ({ formData: formData({ projectsTypes_id: a.projectTypeId, projectsTypes_name: "Renamed by e2e" }) }) },
   { endpoint: "/api/instances/signupCodes/new.php", permission: "BUSINESS:USER_SIGNUP_CODES:CREATE", params: (a) => ({ formData: formData({ signupCodes_name: `e2e-permission-${Date.now()}`, signupCodes_role: "e2e", instancePositions_id: a.positions.limited }) }) },
@@ -140,7 +146,7 @@ const maybeFixme = (fixme: string | undefined) => (fixme ? test.fixme : test);
 
 test.describe("a user without the permission", () => {
   for (const c of writeCases) {
-    maybeFixme(c.fixme)(`is refused ${c.endpoint} (${c.permission})`, async ({ asA, asLimitedA, tenants: { a } }) => {
+    maybeFixme(c.fixme)(`is refused ${c.endpoint}${c.label ? ` (${c.label})` : ""} (${c.permission})`, async ({ asA, asLimitedA, tenants: { a } }) => {
       const before = snapshot(a.instanceId);
       const response = await asLimitedA.api(c.endpoint, c.params(a));
       expect(succeeded(response), response.body.slice(0, 500)).toBe(false);

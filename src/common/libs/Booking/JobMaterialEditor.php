@@ -370,6 +370,21 @@ class JobMaterialEditor
         $this->log("RELEASE-ASSETS", implode(", ", array_column($units, 'assets_tag')));
     }
 
+    /** Takes an asset that is gone for good off every job that isn't over. The lines keep their quantity, so another can be chosen */
+    public static function assetGone(int $assetId): void
+    {
+        global $DBLIB;
+        $DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "INNER");
+        $DBLIB->where("assets_id", $assetId);
+        $DBLIB->where("assetsAssignments_deleted", 0);
+        $DBLIB->where("(projects_dates_deliver_end IS NULL OR projects_dates_deliver_end >= ?)", [date('Y-m-d H:i:s')]);
+        $units = $DBLIB->get("assetsAssignments", null, ["assetsAssignments_id", "assetsAssignments.projects_id"]);
+        if (!$units) return;
+        $DBLIB->where("assetsAssignments_id", array_column($units, 'assetsAssignments_id'), "IN");
+        $DBLIB->update("assetsAssignments", ["assetsAssignments_deleted" => 1]);
+        JobTotals::refresh(...array_map('intval', array_column($units, 'projects_id')));
+    }
+
     /** Puts another unit of the same type in a unit's place, keeping the status it has in the warehouse */
     public function swapUnit(int $assignmentId, int $assetId): void
     {

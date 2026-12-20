@@ -49,8 +49,8 @@ $children = [ // table => SQL picking the rows that belong to the business throu
     "users" => "users_userid IN (SELECT users_userid FROM userInstances JOIN instancePositions USING (instancePositions_id) WHERE instances_id = ?)",
 ];
 $snapshot = ["data" => ["instances" => rows("SELECT * FROM instances WHERE instances_id = ?", [$instance])]];
-foreach ($byInstance as $table) $snapshot["data"][$table] = rows("SELECT * FROM `$table` WHERE instances_id = ?", [$instance]);
-foreach ($children as $table => $where) $snapshot["data"][$table] = rows("SELECT * FROM `$table` WHERE $where", [$instance]);
+foreach ($byInstance as $table) $snapshot["data"][$table] = rows("SELECT * FROM `$table` WHERE instances_id = ? ORDER BY 1", [$instance]);
+foreach ($children as $table => $where) $snapshot["data"][$table] = rows("SELECT * FROM `$table` WHERE $where ORDER BY 1", [$instance]);
 foreach ($snapshot["data"]["users"] as &$user) unset($user["users_selectedInstanceIDLast"]);
 // History shown on the project and maintenance job pages: some requests (quick comments, re-setting a value) only show up here
 $snapshot["history"] = rows("SELECT auditLog_id, auditLog_actionType, auditLog_actionData, users_userid, projects_id, auditLog_targetID FROM auditLog

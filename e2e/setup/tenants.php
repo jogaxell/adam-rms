@@ -229,8 +229,8 @@ function tenant(string $letter): array {
             "projectsFinanceCache_paymentsReceived" => 0, "projectsFinanceCache_grandTotal" => 0, "projectsFinanceCache_value" => 0, "projectsFinanceCache_mass" => 0,
         ]);
     }
-    $t['lineId'] = upsert("projectsLines", "projectsLines_id", ["projects_id" => $t['projectId'], "projectsLines_comment" => "$marker assignment comment"], [
-        "assetTypes_id" => $t['assetTypeId'], "projectsLines_stockInstance" => $instance, "projectsLines_kind" => "type", "projectsLines_quantity" => 1, "projectsLines_dayRate" => 1000, "projectsLines_weekRate" => 3000,
+    $t['lineId'] = upsert("projectsLines", "projectsLines_id", ["projects_id" => $t['projectId'], "assetTypes_id" => $t['assetTypeId']], [
+        "projectsLines_comment" => "$marker assignment comment", "projectsLines_stockInstance" => $instance, "projectsLines_kind" => "type", "projectsLines_quantity" => 1, "projectsLines_dayRate" => 1000, "projectsLines_weekRate" => 3000,
         "projectsLines_customPrice" => null, "projectsLines_discount" => 0, "projectsLines_deleted" => 0,
     ]);
     $t['assignmentId'] = upsert("assetsAssignments", "assetsAssignments_id", ["assets_id" => $t['assetId'], "projects_id" => $t['projectId']], [
