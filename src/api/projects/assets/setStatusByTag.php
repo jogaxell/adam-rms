@@ -5,23 +5,25 @@ require_once __DIR__ . '/scan.php';
 if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS") or !isset($_POST['projects_id']) or !isset($_POST['assetsAssignments_status']) or !isset($_POST['text']) or strlen($_POST['text']) < 1) finish(false, ["message" => "Missing required fields", "code" => "MISSINGFIELDS"]);
 $projectId = (int) $_POST['projects_id'];
 
-$DBLIB->where("assets_deleted", 0);
-$DBLIB->where("assets_tag", $_POST['text']);
-$DBLIB->where("instances_id", $AUTH->data['instance_ids'], "IN");
-$asset = $DBLIB->getOne("assets", ["assets_id", "assets_tag", "instances_id"]);
+$DBLIB->where("assets.assets_deleted", 0);
+$DBLIB->where("assets.assets_tag", $_POST['text']);
+$DBLIB->where("assets.instances_id", $AUTH->data['instance_ids'], "IN");
+$DBLIB->join("assetTypes", "assetTypes.assetTypes_id = assets.assetTypes_id", "LEFT");
+$asset = $DBLIB->getOne("assets", ["assets.assets_id", "assets.assets_tag", "assets.instances_id", "assetTypes.assetTypes_name"]);
 if (!$asset) finish(false, ["message" => "Asset not found", "code" => "NOTFOUND"]);
 $status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id']);
 
-$assetInfo = ["assets_id" => $asset['assets_id'], "assets_tag" => $asset['assets_tag']];
+$assetInfo = ["assets_id" => $asset['assets_id'], "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']];
 scanOtherJob($projectId, (int) $asset['assets_id'], $assetInfo);
 $bound = scanClaim($projectId, $asset['assets_id'], $assetInfo);
 $unit = scanUnit($projectId, $asset['assets_id']);
 if (!$unit) scanNotOnJob($assetInfo);
+$already = ($unit['assetsAssignmentsStatus_id'] == $status['assetsAssignmentsStatus_id'] and !$bound);
 if ($unit['assetsAssignmentsStatus_id'] != $status['assetsAssignmentsStatus_id']) {
     if (!scanSetStatus($unit, $asset['assets_id'], $projectId, $status['assetsAssignmentsStatus_id'], $status['assetsAssignmentsStatus_step'] === 'back')) finish(false, ["message" => "Asset not assigned to project", "code" => "NOTASSIGNED"]);
     $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", $unit['assetsAssignments_id'] . " set from " . $unit['assetsAssignmentsStatus_id'] . " to " . $status['assetsAssignmentsStatus_id'] . " by direct tag entry", $AUTH->data['users_userid'], null, $projectId);
 }
-finish(true, null, ["assets_id" => $asset['assets_id'], "bound" => $bound]);
+finish(true, null, ["assets_id" => $asset['assets_id'], "bound" => $bound, "already" => $already] + $assetInfo);
 
 /**
  *  @OA\Post(

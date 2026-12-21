@@ -126,11 +126,34 @@
                     </div>
                 </div>
             </div>
-            {% if checkInStatuses is defined %}
+            {% if checkInStatuses is defined or checkOut is defined %}
                 <div class="btn-group btn-group-sm btn-block mb-1" id="barcodeMode">
                     <button type="button" class="btn btn-default" data-mode="lookup">Look up</button>
-                    <button type="button" class="btn btn-default" data-mode="checkin">Check in</button>
+                    {% if checkOut is defined %}<button type="button" class="btn btn-default" data-mode="checkout">Check out</button>{% endif %}
+                    {% if checkInStatuses is defined %}<button type="button" class="btn btn-default" data-mode="checkin">Check in</button>{% endif %}
                 </div>
+            {% endif %}
+            {% if checkOut is defined %}
+                <div class="checkout-only mb-1" style="display: none;">
+                    {% if checkOut.jobs and checkOut.statuses %}
+                        <select class="form-control form-control-sm mb-1" id="checkOutJob" aria-label="Job">
+                            {% for job in checkOut.jobs %}
+                                <option value="{{ job.projects_id }}">#{{ job|jobNumber }} {{ job.projects_name }}{{ job.clients_name ? ' · ' ~ job.clients_name : '' }}{{ job.projects_dates_deliver_start ? ' · ' ~ job.projects_dates_deliver_start|date("d M") ~ (job.projects_dates_deliver_end ? ' – ' ~ job.projects_dates_deliver_end|date("d M") : '') : '' }}</option>
+                            {% endfor %}
+                        </select>
+                        <select class="form-control form-control-sm" id="checkOutStatus" aria-label="Status to set">
+                            {% for status in checkOut.statuses %}
+                                <option value="{{ status.assetsAssignmentsStatus_id }}" data-step="{{ status.assetsAssignmentsStatus_step }}">{{ status.assetsAssignmentsStatus_name }}</option>
+                            {% endfor %}
+                        </select>
+                    {% elseif not checkOut.statuses %}
+                        <div class="alert alert-warning mb-0 py-1 px-2 small">There are no asset statuses to set yet. Add some in <a class="alert-link" href="{{ CONFIG.ROOTURL }}/instances/configuration/asset-status.php">Settings, asset statuses</a>.</div>
+                    {% else %}
+                        <div class="alert alert-info mb-0 py-1 px-2 small">No current job has material to check out.</div>
+                    {% endif %}
+                </div>
+            {% endif %}
+            {% if checkInStatuses is defined %}
                 <div class="checkin-only mb-1" style="display: none;">
                     {% if checkInStatuses.back %}
                         <select class="form-control form-control-sm" id="checkInStatus" aria-label="Status to set">
@@ -152,12 +175,12 @@
             </div>
             <div class="barcode-lookup-history lookup-only" id="barcodeLookupHistory" aria-label="Recent lookups"></div>
         </div>
-        <div id="checkInLog" class="checkin-only" style="display: none;" aria-live="polite"></div>
+        <div id="checkInLog" class="scan-log-only" style="display: none;" aria-live="polite"></div>
         <div id="barcodeLookupResult" class="lookup-only" aria-live="polite">
             <div class="text-center text-muted py-4 px-2">
                 <i class="fas fa-search fa-2x mb-2"></i>
                 <p class="mb-1">Scan an asset or location barcode to see what it is, where it is and which project it's on.</p>
-                <p class="small mb-0">This is a lookup only - nothing is recorded. To move assets, use Barcode Dispatch on a project.</p>
+                <p class="small mb-0">This is a lookup only - nothing is recorded. To send assets out on a job or take them back, switch to Check out or Check in.</p>
             </div>
         </div>
     </div>
@@ -477,6 +500,7 @@
         // Called by the barcode scanner widget, one scan at a time
         function barcodeScanned(value, type, done) {
             if (barcodeMode === "checkin") barcodeCheckIn(value, type, done);
+            else if (barcodeMode === "checkout") barcodeCheckOut(value, type, done);
             else barcodeLookupRequest({text: value, type: type}, {value: value, type: type}, done);
         }
         function repeatLookup(entry) {
@@ -488,14 +512,17 @@
         // --- Check in mode ---
         var barcodeMode = "lookup";
         function setBarcodeMode(mode) {
-            var statusOptions = $("#checkInStatus option").length;
-            barcodeMode = mode === "checkin" && $("#barcodeMode").length ? "checkin" : "lookup";
+            barcodeMode = $("#barcodeMode [data-mode='" + mode + "']").length ? mode : "lookup";
+            var canScan = barcodeMode === "lookup" || (barcodeMode === "checkin" ? $("#checkInStatus option").length > 0 : $("#checkOutJob option").length > 0 && $("#checkOutStatus option").length > 0);
             $("#barcodeMode [data-mode]").each(function () {
                 $(this).toggleClass("btn-primary", $(this).data("mode") === barcodeMode).toggleClass("btn-default", $(this).data("mode") !== barcodeMode);
             });
             $(".lookup-only").toggle(barcodeMode === "lookup");
             $(".checkin-only").toggle(barcodeMode === "checkin");
-            $("#barcodeScannerBox").toggle(barcodeMode === "lookup" || statusOptions > 0);
+            $(".checkout-only").toggle(barcodeMode === "checkout");
+            $(".scan-log-only").toggle(barcodeMode !== "lookup");
+            $("#barcodeScannerBox").toggle(canScan);
+            if (barcodeMode === "checkout" && $.fn.select2 && !$("#checkOutJob").data("select2")) $("#checkOutJob").select2({theme: "bootstrap4", width: "100%"});
             try { localStorage.setItem("adamrms.barcodeMode", barcodeMode); } catch (e) {}
         }
         var checkInClasses = {done: "success", already: "info", unknown: "warning", problem: "danger"};
@@ -540,6 +567,77 @@
             }).always(function () {
                 done();
             });
+        }
+        // --- Check out mode: the job scan of Asset Dispatch, for the job chosen here ---
+        function checkOutPost(data, tagFallback) {
+            return $.ajax({url: "{{ CONFIG.ROOTURL }}/api/projects/assets/" + (tagFallback ? "setStatusByTag.php" : "setStatusBarcode.php"), type: "POST", data: data, cache: false, timeout: 20000});
+        }
+        function checkOutMessage(error) {
+            var text = $("<div>").html((error && error.message) || "Sorry - that could not be saved.").text();
+            if (!error) return text;
+            if (error.code === "NOTASSIGNED") return "is not on this job.";
+            if (error.code === "ISLOCATION") return "is a location, not an asset.";
+            if (error.code === "CONFLICT") return "can't go on this job: " + text;
+            if (error.code === "OTHERJOB") return text.replace(/^It /, "");
+            return text;
+        }
+        function checkOutResult(result, value, data, retried) {
+            var jobName = $("#checkOutJob option:selected").text();
+            if (result && result.result) {
+                var response = result.response || {};
+                var line = checkInLine(response.already ? "already" : "done");
+                var name = response.assets_tag ? aTag(response.assets_tag) + " " + (response.assetTypes_name || "") : value;
+                lookupEl("div").text(name + (response.already ? " already has this status." : " is now " + $("#checkOutStatus option:selected").text() + (response.bound ? " (chosen for this job)" : "") + ".")).appendTo(line);
+                return;
+            }
+            var error = (result && result.error) || {};
+            var line = checkInLine(error.code === "NOTFOUND" ? "unknown" : "problem");
+            var row = lookupEl("div", "d-flex align-items-start").appendTo(line);
+            var title = error.assets_tag ? aTag(error.assets_tag) + " " + (error.assetTypes_name || "") : value;
+            lookupEl("div", "flex-grow-1").css("min-width", 0).text(error.code === "NOTFOUND" ? "Unknown code " + value : title + " " + checkOutMessage(error)).appendTo(row);
+            if (error.code === "OTHERJOB" && error.project) {
+                $("<a>").addClass("alert-link ml-2 text-nowrap").attr("href", "{{ CONFIG.ROOTURL }}/project/?id=" + encodeURIComponent(error.project.projects_id)).append($("<i>").addClass("fas fa-external-link-alt mr-1"), lookupText("Job")).appendTo(row);
+            }
+            if (error.code === "NOTASSIGNED" && error.canAdd && !retried) {
+                $("<button>").attr("type", "button").addClass("btn btn-xs btn-light ml-2 text-nowrap").text("Add to job").appendTo(row).one("click", function () {
+                    var button = $(this).prop("disabled", true);
+                    $.post("{{ CONFIG.ROOTURL }}/api/projects/material/add.php", {projects_id: data.projects_id, assets_id: error.assets_id}).done(function (added) {
+                        if (!added || !added.result) {
+                            button.replaceWith(lookupEl("span", "ml-2", $("<div>").html((added && added.error && added.error.message) || "Could not add it").text()));
+                            scanFeedback("problem");
+                            return;
+                        }
+                        button.remove();
+                        checkOutPost(data, data.tag).done(function (again) { checkOutResult(again, value, data, true); });
+                    }).fail(function () {
+                        button.prop("disabled", false);
+                        scanFeedback("problem");
+                    });
+                });
+            }
+            if (error.code === "NOTFOUND" && barcodeLookupPermissions.associate) {
+                $("<button>").attr("type", "button").addClass("btn btn-xs btn-light ml-2 ci-assign text-nowrap").data({code: value, type: data.type}).text("Assign to an asset").appendTo(row);
+            }
+        }
+        function barcodeCheckOut(value, type, done) {
+            var data = {projects_id: $("#checkOutJob").val(), assetsAssignments_status: $("#checkOutStatus").val(), text: value, type: type};
+            var failed = function () {
+                lookupEl("div", null, "").text(value + " not processed - no connection. Scan it again.").appendTo(checkInLine("problem"));
+                done();
+            };
+            checkOutPost(data, false).done(function (result) {
+                // Not a barcode: it may be an asset tag
+                if (result && !result.result && result.error && result.error.code === "NOTFOUND") {
+                    data.tag = true;
+                    checkOutPost(data, true).done(function (byTag) {
+                        checkOutResult(byTag, value, data);
+                        done();
+                    }).fail(failed);
+                    return;
+                }
+                checkOutResult(result, value, data);
+                done();
+            }).fail(failed);
         }
         function checkInPost(path, data, button, success) {
             button.prop("disabled", true);
@@ -639,6 +737,20 @@
             $("#checkInStatus").on("change", function () {
                 try { localStorage.setItem("adamrms.checkInStatus", this.value); } catch (e) {}
             });
+            $("#checkOutJob").on("change", function () {
+                try { localStorage.setItem("adamrms.checkOutJob", this.value); } catch (e) {}
+                $("#checkInLog").empty();
+            });
+            $("#checkOutStatus").on("change", function () {
+                try { localStorage.setItem("adamrms.checkOutStatus", this.value); } catch (e) {}
+            });
+            try {
+                var savedJob = parseInt(localStorage.getItem("adamrms.checkOutJob"), 10);
+                if (savedJob && $("#checkOutJob option[value='" + savedJob + "']").length) $("#checkOutJob").val(savedJob);
+                var savedOut = parseInt(localStorage.getItem("adamrms.checkOutStatus"), 10);
+                if (savedOut && $("#checkOutStatus option[value='" + savedOut + "']").length) $("#checkOutStatus").val(savedOut);
+                else $("#checkOutStatus option[data-step='out']").first().prop("selected", true);
+            } catch (e) {}
             try {
                 var savedStatus = localStorage.getItem("adamrms.checkInStatus");
                 if (savedStatus && $("#checkInStatus option[value='" + parseInt(savedStatus, 10) + "']").length) $("#checkInStatus").val(parseInt(savedStatus, 10));

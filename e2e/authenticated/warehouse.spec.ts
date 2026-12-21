@@ -112,6 +112,10 @@ test("a job scan names the other job a unit is out on, and offers to add one the
   const other = await scan(second, type.assets[0], status.prepared);
   expect(other.error).toMatchObject({ code: "OTHERJOB", project: { projects_id: first } });
   const notOn = await scan(second, type.assets[1], status.prepared);
+  // The scanner page's check-out shows what was scanned
+  const third = await jobWith(asA, a, [type.assets[1]], LATER);
+  expect((await scan(third, type.assets[1], status.prepared)).response).toMatchObject({ assets_tag: tagOf(type.assets[1]), already: false });
+  expect((await scan(third, type.assets[1], status.prepared)).response.already).toBe(true);
   expect(notOn.error).toMatchObject({ code: "NOTASSIGNED", assetTypes_id: type.id, canAdd: true });
 
   // Setting a back status clears a missing mark
