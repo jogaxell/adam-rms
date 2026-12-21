@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/Booking/AssetBarcodes.php';
 require_once __DIR__ . '/../../common/libs/Booking/JobTotals.php';
 use Money\Currencies\ISOCurrencies;
 use Money\Parser\DecimalMoneyParser;
@@ -66,13 +67,15 @@ else {
             $DBLIB->where("assetsBarcodes_type", $barcodeType);
             $DBLIB->where("assetsBarcodes_deleted", 0);
             if ($DBLIB->getValue("assetsBarcodes", "count(*)") > 0) continue; // Already in use, so the print falls back to a fresh one
-            $DBLIB->insert("assetsBarcodes", [
+            if (AssetBarcodes::usedBy($array['assets_tag'], (int) $AUTH->data['instance']['instances_id'], (int) $array['assets_id'])) continue;
+            $newCode = $DBLIB->insert("assetsBarcodes", [
                 "assetsBarcodes_value" => $array['assets_tag'],
                 "assetsBarcodes_type" => $barcodeType,
                 "assets_id" => $array['assets_id'],
                 "users_userid" => $AUTH->data['users_userid'],
                 "assetsBarcodes_added" => date("Y-m-d H:i:s")
             ]);
+            if ($newCode) AssetBarcodes::fixMain((int) $array['assets_id'], $newCode); // Labels print the new tag from now on
         }
     }
     // Jobs keep the price they were booked at, but weigh and are worth what the asset is now

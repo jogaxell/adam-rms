@@ -43,6 +43,16 @@
                     <small class="d-block text-muted">The warehouse step tells the job what the status means: to pick, prepared, out or back.</small>
                 </div>
                 <div class="card-body">
+                    {% set noStep = STATUSES|filter(status => status.assetsAssignmentsStatus_step is null) %}
+                    {% if noStep|length > 0 %}
+                    <div class="alert alert-warning py-2">
+                        <i class="fas fa-exclamation-triangle mr-1"></i>{{ noStep|length }} {{ noStep|length == 1 ? 'status has' : 'statuses have' }} no warehouse step yet: {% for status in noStep %}{{ status.assetsAssignmentsStatus_name }}{{ loop.last ? '' : ', ' }}{% endfor %}.
+                        Units with {{ noStep|length == 1 ? 'it' : 'them' }} count as still to pick, can't be checked in and can't go missing.
+                    </div>
+                    {% endif %}
+                    {% if STATUSES|filter(status => status.assetsAssignmentsStatus_step == 'back')|length == 0 %}
+                    <div class="alert alert-warning py-2"><i class="fas fa-exclamation-triangle mr-1"></i>No status has the step Back, so nothing can be checked in on the scanner page.</div>
+                    {% endif %}
                     <table class="table table-borderless" id="statusTable">
                         {% for status in STATUSES %}
                             <tbody value="{{ status.assetsAssignmentsStatus_id }}">

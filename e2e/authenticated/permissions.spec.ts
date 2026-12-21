@@ -50,6 +50,7 @@ const writeCases: ApiCase[] = [
   { endpoint: "/api/assets/delete.php", permission: "ASSETS:DELETE", params: (a) => ({ assets_id: a.assetId }) },
   { endpoint: "/api/assets/editAssetType.php", permission: "ASSETS:ASSET_TYPES:EDIT", params: (a) => ({ formData: formData({ assetTypes_id: a.assetTypeId, assetTypes_name: "Renamed by e2e" }) }) },
   { endpoint: "/api/assets/barcodes/delete.php", permission: "ASSETS:ASSET_BARCODES:DELETE", params: (a) => ({ barcodes_id: a.barcodeId }) },
+  { endpoint: "/api/assets/barcodes/edit.php", permission: "ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS", params: (a) => ({ barcodes_id: a.barcodeId, text: "PERM-EDIT", type: "CODE_128" }) },
   { endpoint: "/api/groups/edit.php", permission: "ASSETS:ASSET_GROUPS:EDIT", params: (a) => ({ formData: formData({ assetGroups_id: a.assetGroupId, assetGroups_name: "Renamed by e2e" }) }) },
   { endpoint: "/api/categories/edit.php", permission: "ASSETS:ASSET_CATEGORIES:EDIT", params: (a) => ({ formData: formData({ assetCategories_id: a.categoryId, assetCategories_name: "Renamed by e2e" }) }) },
   { endpoint: "/api/manufacturer/edit.php", permission: "ASSETS:MANUFACTURERS:EDIT", params: (a) => ({ formData: formData({ manufacturers_id: a.manufacturerId, manufacturers_name: "Renamed by e2e" }) }) },
@@ -132,7 +133,7 @@ const refusedPages: { file: string; url: string | ((a: Tenant) => string); permi
   { file: "training/index.php", url: "/training/", permission: "TRAINING:VIEW" },
   ...[
     ["instances/calendarSettings.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"], ["instances/configuration/asset-status.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"],
-    ["instances/configuration/barcodes.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"], ["instances/configuration/invoices.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"],
+    ["instances/configuration/invoices.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"],
     ["instances/configuration/logo.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"], ["instances/public.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"],
     ["instances/stats.php", "BUSINESS:BUSINESS_STATS:VIEW"], ["instances/trustedDomains.php", "BUSINESS:SETTINGS:EDIT:TRUSTED_DOMAINS"],
     ["instances/customCategories.php", "ASSETS:ASSET_CATEGORIES:VIEW"], ["instances/projectStatuses.php", "PROJECTS:PROJECT_STATUSES:VIEW"],

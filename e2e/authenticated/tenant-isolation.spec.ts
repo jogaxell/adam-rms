@@ -112,7 +112,7 @@ const pageCases: PageCase[] = [
   { file: "index.php", url: () => `/`, shows: (t) => `${t.marker} Ltd` },
   // Business settings: the sidebar lists the business's projects, so every page shows its marker
   ...[
-    "instances/calendar.php", "instances/calendarSettings.php", "instances/configuration/barcodes.php",
+    "instances/calendar.php", "instances/calendarSettings.php",
     "instances/configuration/invoices.php", "instances/configuration/logo.php", "instances/join.php", "instances/navigation.php",
     "instances/new.php", "instances/public.php", "instances/stats.php", "instances/trustedDomains.php",
   ].map((file) => ({ file, url: () => `/${file}`, shows: (t: Tenant) => `${t.marker} Ltd` })),
@@ -199,6 +199,8 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/assets/editAssetTypeDefinableFields.php", params: (t) => ({ formData: formData({ assetTypes_id: t.assetTypeId, asset_definableFields_1: "e2e field" }) }) },
   { endpoint: "/api/assets/barcodes/assign.php", params: (t) => ({ id: t.assetId, text: `E2E${Date.now()}`, type: "CODE_128" }) },
   { endpoint: "/api/assets/barcodes/delete.php", params: (t) => ({ barcodes_id: t.barcodeId }) },
+  { endpoint: "/api/assets/barcodes/edit.php", params: (t) => ({ barcodes_id: t.barcodeId, text: `E2E-EDIT-${Date.now()}`, type: "CODE_128" }) },
+  { endpoint: "/api/assets/barcodes/edit.php", label: "main", params: (t) => ({ barcodes_id: t.barcodeId, main: 1 }) },
   { endpoint: "/api/groups/edit.php", params: (t) => ({ formData: formData({ assetGroups_id: t.assetGroupId, assetGroups_name: "Renamed by e2e" }) }) },
   // The target's asset, the caller's own group
   { endpoint: "/api/groups/addAsset.php", params: (t, self) => ({ assets_id: t.spareAssetId, assetGroups_id: self.assetGroupId }) },

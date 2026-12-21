@@ -1,0 +1,75 @@
+{# What the warehouse still has to do for this job: shortages, units to choose and pick, units still out or missing #}
+{% set attentionShort = MATERIAL.totals.short %}
+{% set attentionOpen = project.projects_archived != 1 ? MATERIAL.totals.open : 0 %}
+{% set attentionPick = (ATTENTION_SOON and project.projects_archived != 1) ? ATTENTION.toPick : 0 %}
+{% set attentionMissing = ATTENTION.missing|filter(unit => not unit.writtenOff) %}
+{% if ATTENTION and (attentionShort > 0 or attentionOpen > 0 or attentionPick > 0 or ATTENTION.overdue > 0 or ATTENTION.missing|length > 0) %}
+<div class="card {{ attentionShort > 0 or attentionMissing|length > 0 ? 'card-danger' : 'card-warning' }} card-outline" id="needsAttention">
+    <div class="card-header">
+        <h3 class="card-title"><i class="fas fa-clipboard-check mr-2"></i>Needs attention</h3>
+        <div class="card-tools"><button type="button" class="btn btn-tool" data-card-widget="collapse" title="Collapse"><i class="fas fa-minus"></i></button></div>
+    </div>
+    <div class="card-body py-2">
+        <ul class="list-unstyled mb-0">
+            {% if attentionShort > 0 %}<li><i class="fas fa-fw fa-exclamation-circle text-danger mr-1"></i><b>{{ attentionShort }}</b> {{ attentionShort == 1 ? 'unit is' : 'units are' }} short: not enough free stock. <a href="#assets-view" data-toggle="tab" class="needsAttentionTab">Material</a></li>{% endif %}
+            {% if attentionOpen > attentionShort %}<li><i class="fas fa-fw fa-hand-pointer text-warning mr-1"></i><b>{{ attentionOpen - attentionShort }}</b> {{ attentionOpen - attentionShort == 1 ? 'unit' : 'units' }} still to choose. <a href="#assets-view" data-toggle="tab" class="needsAttentionTab">Material</a></li>{% endif %}
+            {% if attentionPick > 0 %}<li><i class="fas fa-fw fa-dolly text-warning mr-1"></i><b>{{ attentionPick }}</b> chosen {{ attentionPick == 1 ? 'unit' : 'units' }} not picked yet. <a href="#assets-board" data-toggle="tab" class="needsAttentionTab">Asset Dispatch</a></li>{% endif %}
+            {% if ATTENTION.overdue > 0 %}<li><i class="fas fa-fw fa-clock text-warning mr-1"></i><b>{{ ATTENTION.overdue }}</b> {{ ATTENTION.overdue == 1 ? 'unit is' : 'units are' }} still out although the job has ended. Check {{ ATTENTION.overdue == 1 ? 'it' : 'them' }} in, or mark {{ ATTENTION.overdue == 1 ? 'it' : 'them' }} missing on the scanner page.</li>{% endif %}
+        </ul>
+        {% if ATTENTION.missing|length > 0 %}
+        <table class="table table-sm mt-2 mb-0">
+            <thead><tr><th>Missing</th><th>Since</th><th class="text-right">Replacement</th><th></th></tr></thead>
+            <tbody>
+            {% for unit in ATTENTION.missing %}
+                <tr data-assignment="{{ unit.assetsAssignments_id }}">
+                    <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ unit.assetTypes_id }}&asset={{ unit.assets_id }}">{{ unit.assets_tag|aTag }}</a> {{ unit.assetTypes_name }}</td>
+                    <td>{{ unit.assetsAssignments_missing|date("d M Y") }}</td>
+                    <td class="text-right">{{ unit.replacementValue|money }}</td>
+                    <td class="text-right text-nowrap">
+                        {% if unit.writtenOff %}
+                            <span class="badge badge-secondary">Written off</span>
+                        {% else %}
+                            {% if "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"|instancePermissions %}<button type="button" class="btn btn-xs btn-outline-success needsAttentionFound">Found</button>{% endif %}
+                            {% if "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"|instancePermissions and "ASSETS:EDIT"|instancePermissions %}<button type="button" class="btn btn-xs btn-outline-danger needsAttentionWriteOff" data-value="{{ unit.replacementValue|money }}" data-name="{{ unit.assets_tag|aTag }} {{ unit.assetTypes_name }}">Write off</button>{% endif %}
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <p class="small text-muted mb-0 mt-1">A missing unit can't be booked until it is found or written off. Writing it off retires it.</p>
+        {% endif %}
+    </div>
+</div>
+<script>
+    $(function () {
+        $(".needsAttentionTab").on("click", function () {
+            $('#nav-bar a[href="' + $(this).attr("href") + '"]').tab("show");
+        });
+        function warehouseCall(path, data, done) {
+            ajaxcall(path, data, function (result) {
+                done(result);
+            });
+        }
+        $(".needsAttentionFound").on("click", function () {
+            var row = $(this).closest("tr");
+            warehouseCall("warehouse/missing.php", {"assignments[]": row.data("assignment"), missing: 0}, function () { location.reload(); });
+        });
+        $(".needsAttentionWriteOff").on("click", function () {
+            var row = $(this).closest("tr");
+            var button = $(this);
+            bootbox.dialog({
+                title: "Write off " + $("<div>").text(button.data("name")).html(),
+                message: "<p>It will be retired from today, so nobody can book it again. This can't be undone here.</p>" +
+                    {% if "PROJECTS:PROJECT_ASSETS:EDIT:FREE_LINES_AND_GROUPS"|instancePermissions %}"<div class=\"custom-control custom-checkbox\"><input type=\"checkbox\" class=\"custom-control-input\" id=\"writeOffCharge\"><label class=\"custom-control-label\" for=\"writeOffCharge\">Add a line charging its replacement value (" + $("<div>").text(button.data("value")).html() + ") to this job</label></div>"{% else %}""{% endif %},
+                buttons: {
+                    cancel: {label: "Cancel", className: "btn-default"},
+                    confirm: {label: "Write off", className: "btn-danger", callback: function () {
+                        warehouseCall("warehouse/writeOff.php", {"assignments[]": row.data("assignment"), charge: $("#writeOffCharge").is(":checked") ? 1 : 0}, function () { location.reload(); });
+                    }}
+                }
+            });
+        });
+    });
+</script>
+{% endif %}

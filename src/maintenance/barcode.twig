@@ -89,6 +89,21 @@
             overflow-wrap: anywhere;
             line-height: 1.2;
         }
+        #checkInLog .alert {
+            padding: .3rem .5rem;
+            margin-bottom: .35rem;
+        }
+        #checkInLog .ci-status {
+            opacity: .75;
+        }
+        #checkInLog .ci-undone {
+            opacity: .6;
+        }
+        #checkInLog .ci-contents {
+            border-top: 1px solid rgba(128, 128, 128, .25);
+            margin-top: .3rem;
+            padding-top: .2rem;
+        }
         .barcode-lookup-card .alert {
             padding: .3rem .5rem;
             margin-bottom: .35rem;
@@ -100,7 +115,8 @@
     <div class="barcode-lookup">
         <div class="barcode-lookup-bar">
             <div class="d-flex align-items-center mb-1">
-                <h1 class="h5 mb-0 flex-grow-1"><i class="fas fa-barcode mr-1"></i> Barcode Lookup</h1>
+                <h1 class="h5 mb-0 flex-grow-1"><i class="fas fa-barcode mr-1"></i> Barcode Scanner</h1>
+                <button type="button" class="btn btn-sm btn-default mr-1" data-scan-sound-toggle></button>
                 <div class="dropdown">
                     <button type="button" class="btn btn-sm btn-tool" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="More">
                         <i class="fas fa-ellipsis-v"></i>
@@ -110,11 +126,34 @@
                     </div>
                 </div>
             </div>
-            {% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "barcodeLookupScanned", "scannerIdSuffix": ""} %}
-            {% endembed %}
-            <div class="barcode-lookup-history" id="barcodeLookupHistory" aria-label="Recent lookups"></div>
+            {% if checkInStatuses is defined %}
+                <div class="btn-group btn-group-sm btn-block mb-1" id="barcodeMode">
+                    <button type="button" class="btn btn-default" data-mode="lookup">Look up</button>
+                    <button type="button" class="btn btn-default" data-mode="checkin">Check in</button>
+                </div>
+                <div class="checkin-only mb-1" style="display: none;">
+                    {% if checkInStatuses.back %}
+                        <select class="form-control form-control-sm" id="checkInStatus" aria-label="Status to set">
+                            {% for status in checkInStatuses.back %}
+                                <option value="{{ status.assetsAssignmentsStatus_id }}">{{ status.assetsAssignmentsStatus_name }}</option>
+                            {% endfor %}
+                        </select>
+                    {% else %}
+                        <div class="alert alert-warning mb-0 py-1 px-2 small">No status means "back" yet, so nothing can be checked in. Give one in <a class="alert-link" href="{{ CONFIG.ROOTURL }}/instances/configuration/asset-status.php">Settings, asset statuses</a>.</div>
+                    {% endif %}
+                    {% if checkInStatuses.noStep %}
+                        <div class="small text-muted mt-1">{% for status in checkInStatuses.noStep %}{{ status.assetsAssignmentsStatus_name }}{{ loop.last ? '' : ', ' }}{% endfor %} {{ checkInStatuses.noStep|length == 1 ? 'has' : 'have' }} no step. An administrator can set it in <a href="{{ CONFIG.ROOTURL }}/instances/configuration/asset-status.php">Settings, asset statuses</a>.</div>
+                    {% endif %}
+                </div>
+            {% endif %}
+            <div id="barcodeScannerBox">
+                {% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "barcodeScanned", "scannerIdSuffix": ""} %}
+                {% endembed %}
+            </div>
+            <div class="barcode-lookup-history lookup-only" id="barcodeLookupHistory" aria-label="Recent lookups"></div>
         </div>
-        <div id="barcodeLookupResult" aria-live="polite">
+        <div id="checkInLog" class="checkin-only" style="display: none;" aria-live="polite"></div>
+        <div id="barcodeLookupResult" class="lookup-only" aria-live="polite">
             <div class="text-center text-muted py-4 px-2">
                 <i class="fas fa-search fa-2x mb-2"></i>
                 <p class="mb-1">Scan an asset or location barcode to see what it is, where it is and which project it's on.</p>
@@ -143,6 +182,7 @@
             </div>
         </div>
     </div>
+    <script src="{{ CONFIG.ROOTURL }}/static-assets/js/scanFeedback.js"></script>
     <script>
         var barcodeLookupPermissions = {
             associate: {{ "ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS"|instancePermissions ? 'true' : 'false' }},
@@ -177,12 +217,6 @@
                 options.minute = "2-digit";
             }
             return date.toLocaleString("en-GB", options);
-        }
-        function lookupVibrate(ok) {
-            if (!navigator.vibrate) return;
-            try {
-                navigator.vibrate(ok ? 40 : [80, 60, 80]);
-            } catch (e) {}
         }
 
         // --- Rendering ---
@@ -373,7 +407,7 @@
             lookupEl("div", "lookup-title").append($("<i>").addClass("fas fa-exclamation-triangle mr-1 text-danger"), lookupEl("strong", null, title)).appendTo(body);
             lookupEl("p", "mb-0", message).appendTo(body);
             $("#barcodeLookupResult").empty().append(card);
-            lookupVibrate(false);
+            scanFeedback("problem");
         }
         var barcodeLookupCurrent = null;
         function renderLookup(entry) {
@@ -432,7 +466,7 @@
                 var entry = {response: result.response, scan: scan};
                 addLookupHistory(entry);
                 renderLookup(entry);
-                lookupVibrate(result.response.kind !== "none");
+                scanFeedback(result.response.kind === "none" ? "unknown" : "done");
             }).fail(function () {
                 renderLookupError(scan ? scan.value : "Connection problem", "No connection to the server - please scan again.");
             }).always(function () {
@@ -441,8 +475,9 @@
             });
         }
         // Called by the barcode scanner widget, one scan at a time
-        function barcodeLookupScanned(value, type, done) {
-            barcodeLookupRequest({text: value, type: type}, {value: value, type: type}, done);
+        function barcodeScanned(value, type, done) {
+            if (barcodeMode === "checkin") barcodeCheckIn(value, type, done);
+            else barcodeLookupRequest({text: value, type: type}, {value: value, type: type}, done);
         }
         function repeatLookup(entry) {
             if (entry.scan) barcodeLookupRequest({text: entry.scan.value, type: entry.scan.type}, entry.scan);
@@ -450,9 +485,97 @@
             else if (entry.response.kind === "location") barcodeLookupRequest({locations_id: entry.response.location.locations_id}, null);
         }
 
+        // --- Check in mode ---
+        var barcodeMode = "lookup";
+        function setBarcodeMode(mode) {
+            var statusOptions = $("#checkInStatus option").length;
+            barcodeMode = mode === "checkin" && $("#barcodeMode").length ? "checkin" : "lookup";
+            $("#barcodeMode [data-mode]").each(function () {
+                $(this).toggleClass("btn-primary", $(this).data("mode") === barcodeMode).toggleClass("btn-default", $(this).data("mode") !== barcodeMode);
+            });
+            $(".lookup-only").toggle(barcodeMode === "lookup");
+            $(".checkin-only").toggle(barcodeMode === "checkin");
+            $("#barcodeScannerBox").toggle(barcodeMode === "lookup" || statusOptions > 0);
+            try { localStorage.setItem("adamrms.barcodeMode", barcodeMode); } catch (e) {}
+        }
+        var checkInClasses = {done: "success", already: "info", unknown: "warning", problem: "danger"};
+        function checkInLine(outcome) {
+            var line = lookupEl("div", "alert alert-" + (checkInClasses[outcome] || "danger"));
+            $("#checkInLog").prepend(line).children().slice(50).remove();
+            scanFeedback(checkInClasses[outcome] ? outcome : "problem");
+            return line;
+        }
+        function barcodeCheckIn(value, type, done) {
+            $.ajax({url: "{{ CONFIG.ROOTURL }}/api/warehouse/checkIn.php", type: "POST", data: {text: value, status: $("#checkInStatus").val()}, cache: false, timeout: 20000}).done(function (result) {
+                var response = result && result.result ? result.response : {outcome: "problem", message: (result && result.error && result.error.message) || "Sorry - that could not be checked in."};
+                var line = checkInLine(response.outcome);
+                var row = lookupEl("div", "d-flex align-items-start").appendTo(line);
+                lookupEl("div", "flex-grow-1").css("min-width", 0).html(response.message).appendTo(row);
+                if (response.project) {
+                    $("<a>").addClass("alert-link ml-2 text-nowrap").attr("href", "{{ CONFIG.ROOTURL }}/project/?id=" + encodeURIComponent(response.project.projects_id)).append($("<i>").addClass("fas fa-external-link-alt mr-1"), lookupText("Job")).appendTo(row);
+                }
+                if (response.outcome === "done") {
+                    // It may be listed under an earlier scan as still to come back
+                    $("#checkInLog .ci-item[data-assignment='" + parseInt(response.undo.assetsAssignments_id, 10) + "']").each(function () {
+                        $(this).find(".ci-missing").remove();
+                        $(this).find(".ci-status").text(" · back");
+                    });
+                    $("#checkInLog .ci-undo").remove();
+                    $("<button>").attr("type", "button").addClass("btn btn-xs btn-light ml-2 ci-undo").data("undo", response.undo).text("Undo").appendTo(row);
+                }
+                if (response.outcome === "unknown" && barcodeLookupPermissions.associate) {
+                    $("<button>").attr("type", "button").addClass("btn btn-xs btn-light ml-2 ci-assign text-nowrap").data({code: value, type: type}).text("Assign to an asset").appendTo(row);
+                }
+                if (response.contents && response.contents.length) {
+                    var contents = lookupEl("div", "ci-contents").appendTo(line);
+                    response.contents.forEach(function (unit) {
+                        var item = lookupEl("div", "d-flex align-items-center small ci-item").attr("data-assignment", unit.assetsAssignments_id).appendTo(contents);
+                        lookupEl("div", "flex-grow-1").css("min-width", 0).append(lookupEl("strong", null, aTag(unit.assets_tag)), lookupText(" " + unit.assetTypes_name),
+                            lookupEl("span", "ci-status", " · " + (unit.assetsAssignmentsStatus_name || "no status"))).appendTo(item);
+                        $("<button>").attr("type", "button").addClass("btn btn-xs btn-light ci-missing").data({id: unit.assetsAssignments_id, missing: unit.assetsAssignments_missing ? 1 : 0}).text(unit.assetsAssignments_missing ? "Found" : "Missing").appendTo(item);
+                    });
+                }
+            }).fail(function () {
+                lookupEl("div", null, "").text(value + " not processed - no connection. Scan it again.").appendTo(checkInLine("problem"));
+            }).always(function () {
+                done();
+            });
+        }
+        function checkInPost(path, data, button, success) {
+            button.prop("disabled", true);
+            $.ajax({url: "{{ CONFIG.ROOTURL }}/api/warehouse/" + path, type: "POST", data: data, cache: false, timeout: 20000}).done(function (result) {
+                if (result && result.result) return success();
+                lookupEl("div", "small").html((result && result.error && result.error.message) || "That did not work.").appendTo(button.closest(".alert"));
+            }).fail(function () {
+                lookupEl("div", "small", "No connection. Try again.").appendTo(button.closest(".alert"));
+            }).always(function () {
+                button.prop("disabled", false);
+            });
+        }
+        function checkInUndo(button) {
+            var line = button.closest(".alert");
+            checkInPost("undo.php", {undo: JSON.stringify(button.data("undo"))}, button, function () {
+                line.addClass("ci-undone").find(".ci-contents").remove();
+                button.replaceWith(lookupEl("span", "badge badge-secondary ml-2", "Undone"));
+            });
+        }
+        function checkInMissing(button) {
+            var missing = button.data("missing") ? 0 : 1;
+            checkInPost("missing.php", {"assignments[]": button.data("id"), missing: missing}, button, function () {
+                button.data("missing", missing).text(missing ? "Found" : "Missing");
+            });
+        }
+
         // --- Assigning an unknown barcode to an asset ---
+        function openAssignModal(scan) {
+            $("#selectAnAssetToAssign-barcode").val(scan.value);
+            $("#selectAnAssetToAssign-barcodetype").val(scan.type);
+            $("#selectAnAssetToAssign-text").text("Search for the asset the barcode " + scan.value + " belongs to.");
+            $("#selectAnAssetToAssign-assets").val(null).trigger("change");
+            $("#selectAnAssetToAssign").modal("show");
+        }
         function assignedBarcodeToAsset(assetsId, barcode, barcodeType) {
-            var lookupAgain = function () { barcodeLookupRequest({text: barcode, type: barcodeType}, {value: barcode, type: barcodeType}); };
+            var lookupAgain = function () { barcodeScanned(barcode, barcodeType, function () {}); };
             if (!barcodeLookupPermissions.editAsset) return lookupAgain();
             bootbox.confirm({
                 title: "Change asset tag?",
@@ -508,13 +631,22 @@
                 });
             });
             $("#barcodeLookupResult").on("click", ".lookup-assign-barcode", function () {
-                var scan = barcodeLookupCurrent.scan;
-                $("#selectAnAssetToAssign-barcode").val(scan.value);
-                $("#selectAnAssetToAssign-barcodetype").val(scan.type);
-                $("#selectAnAssetToAssign-text").text("Search for the asset the barcode " + scan.value + " belongs to.");
-                $("#selectAnAssetToAssign-assets").val(null).trigger("change");
-                $("#selectAnAssetToAssign").modal("show");
+                openAssignModal(barcodeLookupCurrent.scan);
             });
+            $("#barcodeMode").on("click", "[data-mode]", function () {
+                setBarcodeMode($(this).data("mode"));
+            });
+            $("#checkInStatus").on("change", function () {
+                try { localStorage.setItem("adamrms.checkInStatus", this.value); } catch (e) {}
+            });
+            try {
+                var savedStatus = localStorage.getItem("adamrms.checkInStatus");
+                if (savedStatus && $("#checkInStatus option[value='" + parseInt(savedStatus, 10) + "']").length) $("#checkInStatus").val(parseInt(savedStatus, 10));
+            } catch (e) {}
+            setBarcodeMode(function () { try { return localStorage.getItem("adamrms.barcodeMode"); } catch (e) {} }());
+            $("#checkInLog").on("click", ".ci-undo", function () { checkInUndo($(this)); })
+                .on("click", ".ci-missing", function () { checkInMissing($(this)); })
+                .on("click", ".ci-assign", function () { openAssignModal({value: $(this).data("code"), type: $(this).data("type")}); });
 
             $("#selectAnAssetToAssign-assets").select2({
                 tags: false,

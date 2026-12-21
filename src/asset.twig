@@ -559,17 +559,15 @@
                         </div>
                         {% if "ASSETS:ASSET_BARCODES:VIEW"|instancePermissions  %}
                             <div class="tab-pane" style="padding: 0" id="barcodes">
-                                <table class="table table-striped projects">
+                                {% set canEditBarcodes = "ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS"|instancePermissions and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
+                                <div class="table-responsive"><table class="table table-striped projects">
                                     <thead>
                                     <tr>
                                         <th>
 
                                         </th>
                                         <th>
-                                            Barcode value
-                                        </th>
-                                        <th>
-                                            Type
+                                            Code
                                         </th>
                                         <th>
                                             Notes
@@ -579,9 +577,6 @@
                                         </th>
                                         <th>
                                             Last Scanned
-                                        </th>
-                                        <th style="width:1%;">
-
                                         </th>
                                     </tr>
                                     </thead>
@@ -593,9 +588,17 @@
                                             </td>
                                             <td>
                                                 {{ barcode.assetsBarcodes_value }}
-                                            </td>
-                                            <td>
-                                                {{ barcode.assetsBarcodes_type }}
+                                                {% if barcode.assetsBarcodes_main %}<span class="badge badge-success ml-1">Main</span>{% endif %}
+                                                <small class="d-block text-muted">{{ barcode.assetsBarcodes_type }}</small>
+                                            <div class="text-nowrap mt-1">
+                                                {% if canEditBarcodes %}
+                                                    {% if not barcode.assetsBarcodes_main %}<button title="Make main code" class="btn btn-sm btn-default mainBarcodeButton" data-barcodeid="{{ barcode.assetsBarcodes_id }}"><i class="fa fa-star"></i></button>{% endif %}
+                                                    <button title="Edit" class="btn btn-sm btn-default editBarcodeButton" data-barcodeid="{{ barcode.assetsBarcodes_id }}" data-value="{{ barcode.assetsBarcodes_value }}" data-type="{{ barcode.assetsBarcodes_type }}" data-notes="{{ barcode.assetsBarcodes_notes }}"><i class="fa fa-edit"></i></button>
+                                                {% endif %}
+                                                {% if "ASSETS:ASSET_BARCODES:DELETE"|instancePermissions and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
+                                                    <button title="Delete" class="btn btn-sm btn-danger deleteBarcodeButton" data-barcodeid="{{ barcode['assetsBarcodes_id'] }}"><i class="fa fa-trash"></i></button>
+                                                {% endif %}
+                                            </div>
                                             </td>
                                             <td>
                                                 {{ barcode.assetsBarcodes_notes }}
@@ -630,15 +633,13 @@
                                                     <i>Never scanned</i>
                                                 {% endif %}
                                             </td>
-                                            <td>
-                                                {% if "ASSETS:ASSET_BARCODES:DELETE"|instancePermissions %}
-                                                    <button title="Delete" class="btn btn-sm btn-danger deleteBarcodeButton" data-barcodeid="{{ barcode['assetsBarcodes_id'] }}"><i class="fa fa-trash"></i></button>
-                                                {% endif %}
-                                            </td>
                                         </tr>
                                     {% endfor %}
                                     </tbody>
-                                </table>
+                                </table></div>
+                                {% if canEditBarcodes %}
+                                     <button type="button" class="btn btn-default btn-block" id="addBarcodeButton">Add a code</button>
+                                {% endif %}
                                 {% if ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
                                      <a class="btn btn-default btn-block" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php?id={{assets[0].assets_id}}">Generate/Export Barcodes</a>
                                 {% endif %}
@@ -1190,6 +1191,46 @@
                         }
                     });
                 });
+                {% endif %}
+                {% if "ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS"|instancePermissions and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
+                (function () {
+                    const types = ["CODE_128", "QR_CODE", "CODE_39", "CODE_93", "EAN_13", "EAN_8", "UPC_A", "UPC_E"];
+                    const escapeHtml = text => $("<div>").text(text === null || text === undefined ? "" : text).html();
+                    function barcodeDialog(title, code, save) {
+                        const options = types.concat(types.includes(code.type) ? [] : [code.type]).map(t => "<option" + (t === code.type ? " selected" : "") + ">" + escapeHtml(t) + "</option>").join("");
+                        bootbox.dialog({
+                            title: title,
+                            message: "<form id='barcodeForm' autocomplete='off'><div class='form-group'><label>Code</label><input class='form-control' name='text' maxlength='500' required value='" + escapeHtml(code.value).replace(/'/g, "&#39;") + "'></div>"
+                                + "<div class='form-group'><label>Type</label><select class='form-control' name='type'>" + options + "</select></div>"
+                                + "<div class='form-group'><label>Notes</label><input class='form-control' name='notes' value='" + escapeHtml(code.notes).replace(/'/g, "&#39;") + "'></div></form>",
+                            buttons: {
+                                cancel: {label: "Cancel", className: "btn-default"},
+                                ok: {label: "Save", className: "btn-success", callback: function () {
+                                    const data = {};
+                                    $("#barcodeForm").serializeArray().forEach(f => data[f.name] = f.value);
+                                    if (!data.text.trim()) return false;
+                                    save(data);
+                                }}
+                            }
+                        });
+                    }
+                    $("#addBarcodeButton").click(function () {
+                        barcodeDialog("Add a code", {value: "", type: "CODE_128", notes: ""}, data => {
+                            data.id = {{ assets[0].assets_id|json_encode|raw }};
+                            ajaxcall("assets/barcodes/assign.php", data, () => location.reload(), false);
+                        });
+                    });
+                    $(".editBarcodeButton").click(function () {
+                        const id = $(this).data("barcodeid");
+                        barcodeDialog("Edit code", {value: String($(this).data("value")), type: String($(this).data("type")), notes: String($(this).data("notes") || "")}, data => {
+                            data.barcodes_id = id;
+                            ajaxcall("assets/barcodes/edit.php", data, () => location.reload(), false);
+                        });
+                    });
+                    $(".mainBarcodeButton").click(function () {
+                        ajaxcall("assets/barcodes/edit.php", {barcodes_id: $(this).data("barcodeid"), main: 1}, () => location.reload());
+                    });
+                })();
                 {% endif %}
                 {% if "ASSETS:ASSET_BARCODES:DELETE"|instancePermissions %}
                 $(".deleteBarcodeButton").click(function () {

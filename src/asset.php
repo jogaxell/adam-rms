@@ -223,7 +223,9 @@ if ($single) {
     // Barcodes, the latest scan of each, and the 50 latest scans of all of them
     $DBLIB->where("assets_id", $thisAssetId);
     $DBLIB->where("assetsBarcodes_deleted", 0);
+    $DBLIB->orderBy("assetsBarcodes_main", "DESC"); // the main code first
     $DBLIB->orderBy("assetsBarcodes_added", "ASC");
+    $DBLIB->orderBy("assetsBarcodes_id", "ASC");
     $DBLIB->join("users", "assetsBarcodes.users_userid=users.users_userid", "LEFT");
     $thisAsset['barcodes'] = $DBLIB->get("assetsBarcodes", null, ["assetsBarcodes.*", "users.users_name1", "users.users_name2"]);
     $thisAsset['locationScans'] = [];

@@ -129,6 +129,12 @@ if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FO
     $PAGEDATA['crewRecruitment'] = $DBLIB->get("projectsVacantRoles");
 }
 
+// What the warehouse still has to do for this job
+require_once __DIR__ . '/../common/libs/Booking/Warehouse.php';
+$PAGEDATA['ATTENTION'] = $PAGEDATA['project']['projectsTypes_config_assets'] == 1 ? Warehouse::attention((int) $PAGEDATA['project']['projects_id'], $PAGEDATA['project']['projects_dates_deliver_end']) : null;
+$PAGEDATA['ATTENTION_SOON'] = ($PAGEDATA['project']['projects_dates_deliver_start'] and strtotime($PAGEDATA['project']['projects_dates_deliver_start']) < strtotime("+7 days")
+    and (!$PAGEDATA['project']['projects_dates_deliver_end'] or strtotime($PAGEDATA['project']['projects_dates_deliver_end']) > time()));
+
 /**
  * Variables for the board view (asset dispatch)
  */

@@ -1,6 +1,7 @@
 <!--Sortable-->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.12.1/jquery-ui.min.js" integrity="sha256-KM512VNnjElC30ehFwehXjx1YCHPiQkOPmqnrWtpccM=" crossorigin="anonymous"></script>
 <!-- Resolve conflict in jQuery UI tooltip with Bootstrap tooltip -->
+<script src="{{ CONFIG.ROOTURL }}/static-assets/js/scanFeedback.js"></script>
 <script>
     $.widget.bridge('uibutton', $.ui.button)
 </script>
@@ -197,6 +198,7 @@
         <div class="modal-content">
             <div class="modal-header py-2">
                 <h5 class="modal-title" id="barcodeDispatchModalTitle"><i class="fas fa-barcode mr-1"></i> Barcode Dispatch</h5>
+                <button type="button" class="btn btn-sm btn-default ml-2" data-scan-sound-toggle></button>
                 <span class="badge badge-warning align-self-center ml-2" id="barcodeDispatchStale" style="display: none;" title="Assets were chosen for the job - the board reloads when you close this window">Board reloads on close</span>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
@@ -492,7 +494,8 @@
             hint.append(" and recorded at ", $("<strong>").text(where), ". Scan a location barcode to change it.");
         }
     }
-    function barcodeDispatchLog(kind, title, detail) {
+    // Returns the line, so a button can be added to it
+    function barcodeDispatchLog(kind, title, detail, sound) {
         var icons = {success: "fa-check-circle", warning: "fa-exclamation-triangle", danger: "fa-times-circle", info: "fa-map-marker-alt", linked: "fa-link"};
         var log = $("#barcodeDispatchResult");
         log.find(".barcode-dispatch-log-empty").remove();
@@ -504,11 +507,8 @@
         log.prepend(line);
         log.children(".barcode-dispatch-log-line").slice(50).remove();
         log.scrollTop(0);
-        if (navigator.vibrate) {
-            try {
-                navigator.vibrate(kind === "danger" ? [80, 60, 80] : (kind === "warning" ? [40, 60, 40] : 40));
-            } catch (e) {}
-        }
+        scanFeedback(sound || (kind === "danger" ? "problem" : "done"));
+        return line;
     }
     function barcodeDispatchRequestData(value, type) {
         var statusSelect = barcodeDispatchStatusSelect();
@@ -560,11 +560,11 @@
         var detail = (prefix ? prefix + " " : "") + "→ " + response.assetsAssignmentsStatus_name;
         if (response.location_name) {
             detail += " · " + response.location_name;
-            barcodeDispatchLog("success", aTag(response.assets_tag) + " " + response.assetTypes_name, detail);
+            barcodeDispatchLog("success", aTag(response.assets_tag) + " " + response.assetTypes_name, detail, response.already ? "already" : "done");
         } else if (response.locationSkipped === "NOSTORAGELOCATION") {
             barcodeDispatchLog("warning", aTag(response.assets_tag) + " " + response.assetTypes_name, detail + " · no storage location set, so no location recorded");
         } else {
-            barcodeDispatchLog("success", aTag(response.assets_tag) + " " + response.assetTypes_name, detail);
+            barcodeDispatchLog("success", aTag(response.assets_tag) + " " + response.assetTypes_name, detail, response.already ? "already" : "done");
         }
     }
     function barcodeDispatchSetScannedLocation(location) {
@@ -587,7 +587,32 @@
     function barcodeDispatchErrorText(error, fallback) {
         if (!error) return fallback;
         if (error.code === "NOTASSIGNED") return "is not on this project - skipped";
+        if (error.code === "NOTFOUND") return "is not a known code";
         return error.message || fallback;
+    }
+    // The job has no line the asset fits: offer to add it, then set its status as scanned
+    function barcodeDispatchOfferAdd(line, error, data) {
+        line.children("span").last().text(" is not on this job.");
+        $("<button>").attr("type", "button").addClass("btn btn-xs btn-outline-primary ml-2").text("Add to job").appendTo(line).one("click", function () {
+            var button = $(this).prop("disabled", true);
+            $.post("{{ CONFIG.ROOTURL }}/api/projects/material/add.php", {projects_id: data.projects_id, assets_id: error.assets_id}).done(function (added) {
+                if (!added.result) {
+                    button.replaceWith($("<span>").addClass("text-danger ml-2").text($("<div>").html(added.error && added.error.message || "Could not add it").text()));
+                    scanFeedback("problem");
+                    return;
+                }
+                button.remove();
+                barcodeDispatchBoardStale = true;
+                $("#barcodeDispatchStale").show();
+                barcodeDispatchPost(data).done(function (result) {
+                    if (result.result) barcodeDispatchSucceeded(result.response, data, "added");
+                    else barcodeDispatchLog("danger", aTag(error.assets_tag), "was added, but its status wasn't set: " + $("<div>").html(barcodeDispatchErrorText(result.error, "")).text());
+                });
+            }).fail(function () {
+                button.prop("disabled", false);
+                scanFeedback("problem");
+            });
+        });
     }
     function dispatchBarcodeScanned(value, type, done) {
         var data = barcodeDispatchRequestData(value, type);
@@ -599,12 +624,14 @@
                 barcodeDispatchSetScannedLocation(result.error.location);
                 done();
             } else {
-                var title = (result.error && result.error.assets_tag) ? aTag(result.error.assets_tag) + " " + result.error.assetTypes_name : value;
-                barcodeDispatchLog("danger", title, barcodeDispatchErrorText(result.error, "Barcode not found"));
+                var error = result.error || {};
+                var title = error.assets_tag ? aTag(error.assets_tag) + " " + (error.assetTypes_name || "") : value;
+                var line = barcodeDispatchLog("danger", title, $("<div>").html(barcodeDispatchErrorText(error, "Barcode not found")).text(), error.code === "NOTFOUND" ? "unknown" : "problem");
+                if (error.code === "NOTASSIGNED" && error.canAdd) barcodeDispatchOfferAdd(line, error, data);
                 done();
             }
         }).fail(function () {
-            barcodeDispatchLog("danger", value, "not processed - no connection to the server. Please scan it again.");
+            barcodeDispatchLog("danger", value, "not processed - no connection to the server. Please scan it again.", "problem");
             done();
         });
     }

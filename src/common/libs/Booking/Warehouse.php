@@ -216,23 +216,17 @@ class Warehouse
     }
 
     /**
-     * What a job still needs from the warehouse, for the box on its page
-     * @return array{short: int, toChoose: int, toPick: int, missing: array, overdue: int}
+     * What a job still needs from the warehouse, for the box on its page. Shortages and units still to choose are in JobMaterial's totals
+     * @return array{toPick: int, missing: array, overdue: int} overdue: units still out after the job ended
      */
     public static function attention(int $projectId, ?string $deliverEnd): array
     {
         global $DBLIB;
-        require_once __DIR__ . '/BookingAvailability.php';
-        $short = array_sum(array_map(fn($line) => $line['short'], BookingAvailability::forProject($projectId)));
-        $counts = $DBLIB->rawQueryOne("SELECT
-                (SELECT COALESCE(SUM(GREATEST(CEIL(projectsLines_quantity) - (SELECT COUNT(*) FROM assetsAssignments WHERE assetsAssignments.projectsLines_id = projectsLines.projectsLines_id AND assetsAssignments_deleted = 0), 0)), 0)
-                    FROM projectsLines WHERE projects_id = ? AND projectsLines_deleted = 0 AND projectsLines_kind = 'type') AS toChoose,
-                (SELECT COUNT(*) FROM assetsAssignments LEFT JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
-                    WHERE projects_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL AND (assetsAssignmentsStatus_step IS NULL OR assetsAssignmentsStatus_step = 'pick')) AS toPick,
-                (SELECT COUNT(*) FROM assetsAssignments INNER JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
-                    WHERE projects_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL AND assetsAssignmentsStatus_step = 'out' AND assetsAssignments_missing IS NULL) AS stillOut",
-            [$projectId, $projectId, $projectId]);
-        $missing = $DBLIB->rawQuery("SELECT assetsAssignments.assetsAssignments_id, assetsAssignments.assetsAssignments_missing, assets.assets_id, assets.assets_tag, assets.assets_value, assets.assets_endDate,
+        $counts = $DBLIB->rawQueryOne("SELECT SUM(assetsAssignmentsStatus_step IS NULL OR assetsAssignmentsStatus_step = 'pick') AS toPick,
+                SUM(assetsAssignmentsStatus_step = 'out' AND assetsAssignments_missing IS NULL) AS stillOut
+            FROM assetsAssignments LEFT JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
+            WHERE projects_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL", [$projectId]);
+        $missing = $DBLIB->rawQuery("SELECT assetsAssignments.assetsAssignments_id, assetsAssignments.assetsAssignments_missing, assets.assets_id, assets.assets_tag, assets.assets_value, assets.assets_endDate, assets.assetTypes_id,
                 assetTypes.assetTypes_name, assetTypes.assetTypes_value
             FROM assetsAssignments INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id INNER JOIN assetTypes ON assetTypes.assetTypes_id = assets.assetTypes_id
             WHERE assetsAssignments.projects_id = ? AND assetsAssignments_deleted = 0 AND assetsAssignments_missing IS NOT NULL ORDER BY assets.assets_tag", [$projectId]);
@@ -242,7 +236,7 @@ class Warehouse
         }
         unset($unit);
         $ended = ($deliverEnd !== null && strtotime($deliverEnd) < time());
-        return ["short" => (int) $short, "toChoose" => (int) $counts['toChoose'], "toPick" => (int) $counts['toPick'], "missing" => $missing,
+        return ["toPick" => (int) $counts['toPick'], "missing" => $missing,
             "overdue" => $ended ? (int) $counts['stillOut'] : 0];
     }
 }

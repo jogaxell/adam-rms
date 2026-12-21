@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/Booking/AssetBarcodes.php';
 
 if (!$AUTH->instancePermissionCheck("ASSETS:CREATE")) die("Sorry - you can't access this page");
 $array = [];
@@ -79,9 +80,10 @@ for ($i = 0; $i < $quantity; $i++) {
         "assetsBarcodes_type" => "QR_CODE",
         "assets_id" => $result,
         "users_userid" => $AUTH->data['users_userid'],
-        "assetsBarcodes_added" => date("Y-m-d H:i:s")
+        "assetsBarcodes_added" => date("Y-m-d H:i:s"),
+        "assetsBarcodes_main" => 1,
     ];
-    while (checkDuplicate($assetBarcodeData["assetsBarcodes_value"], $assetBarcodeData["assetsBarcodes_type"])) {
+    while (checkDuplicate($assetBarcodeData["assetsBarcodes_value"], $assetBarcodeData["assetsBarcodes_type"]) or AssetBarcodes::usedBy((string) $assetBarcodeData["assetsBarcodes_value"], (int) $AUTH->data['instance']['instances_id'], (int) $result)) {
         $assetBarcodeData["assetsBarcodes_value"] = mt_rand(1000, 999999); //Duplicate, so generate a hopefully random number as a replacement
     }
     $insert = $DBLIB->insert("assetsBarcodes", $assetBarcodeData);

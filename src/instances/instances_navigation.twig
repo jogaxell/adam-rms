@@ -266,21 +266,7 @@
             </div>
         </div>
         {% endif %}
-        {% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
-        <div class="col-lg-3 col-6">
-            <div class="small-box bg-primary">
-                <div class="inner">
-                    <h3>Barcodes</h3>
-                    <p>Configure barcode exports.</p>
-                </div>
-                <div class="icon">
-                    <i class="fas fa-barcode"></i>
-                </div>
-                <a href="{{ CONFIG.ROOTURL }}/instances/configuration/barcodes.php" class="small-box-footer">Manage Barcodes <i class="fas fa-arrow-circle-right"></i></a>
-            </div>
-        </div>
-        {% endif %}
-        {% if "ASSETS:IMPORT"|instancePermissions %}
+                {% if "ASSETS:IMPORT"|instancePermissions %}
         <div class="col-lg-3 col-6">
             <div class="small-box bg-primary">
                 <div class="inner">
