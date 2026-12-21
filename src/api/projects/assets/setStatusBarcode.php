@@ -46,9 +46,10 @@ if (!$recordLocationOnly) {
 }
 
 $status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id']); // Before choosing the asset, so a bad status doesn't change the job
+scanOtherJob($projectId, $assetId, $assetInfo);
 $bound = scanClaim($projectId, $assetId, $assetInfo);
 $unit = scanUnit($projectId, $assetId);
-if (!$unit) finish(false, ["message" => "Asset not assigned to project", "code" => "NOTASSIGNED"] + $assetInfo);
+if (!$unit) scanNotOnJob($assetInfo);
 
 // Work out where the asset is going before touching its status, so a bad location doesn't leave a half-done scan
 $scanLocation = null;
@@ -84,9 +85,8 @@ if ($recordLocationOnly and $locationType != "") {
 }
 
 // A scan that finds the status already set is a success too
-if ($unit['assetsAssignmentsStatus_id'] != $status['assetsAssignmentsStatus_id'] and !scanSetStatus($unit, $assetId, $projectId, $status['assetsAssignmentsStatus_id'])) {
-    finish(false, ["message" => "Asset not assigned to project", "code" => "NOTASSIGNED"] + $assetInfo);
-}
+$already = ($unit['assetsAssignmentsStatus_id'] == $status['assetsAssignmentsStatus_id'] and !$bound);
+if (!$already and !scanSetStatus($unit, $assetId, $projectId, $status['assetsAssignmentsStatus_id'], $status['assetsAssignmentsStatus_step'] === 'back')) scanNotOnJob($assetInfo);
 $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", "set to " . $status['assetsAssignmentsStatus_id'] . " by barcode scan", $AUTH->data['users_userid'], null, $projectId);
 if ($scanLocation) {
     $DBLIB->insert("assetsBarcodesScans", [
@@ -104,6 +104,7 @@ finish(true, null, $assetInfo + [
     "location_name" => $scanLocation['locations_name'] ?? null,
     "locationSkipped" => $locationSkipped,
     "bound" => $bound,
+    "already" => $already,
 ]);
 
 /** @OA\Post(
@@ -112,7 +113,8 @@ finish(true, null, $assetInfo + [
  *     description="Set the status for an asset assignment using a barcode
 Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS
 If the barcode belongs to a location rather than an asset, fails with code ISLOCATION and returns the location.
-An asset that isn't on the job yet is chosen for an open line of its type first. Fails with CONFLICT if that can't be saved (booked elsewhere, blocked, ...) and NOTASSIGNED if the job has no open line for it.
+An asset that isn't on the job yet is chosen for an open line of its type first. Fails with CONFLICT if that can't be saved (booked elsewhere, blocked, ...), OTHERJOB (with project) if it is prepared for, out on or missing from another job, and NOTASSIGNED (with assetTypes_id and canAdd) if the job has no open line for it.
+A status whose step is back clears a missing mark.
 ",
  *     operationId="setAssetAssignmentStatusBarcode",
  *     tags={"project_assets"},
@@ -131,7 +133,7 @@ An asset that isn't on the job yet is chosen for an open line of its type first.
  *                 @OA\Property(
  *                     property="response",
  *                     type="object",
- *                     description="assets_id, assets_tag, assetTypes_name, assetsAssignmentsStatus_name, location_name (the location recorded, or null), locationSkipped (NOSTORAGELOCATION when locationType=storage and the asset has no storage location, otherwise null), and bound (true when this scan chose the asset for a line of the job)",
+ *                     description="assets_id, assets_tag, assetTypes_name, assetsAssignmentsStatus_name, location_name (the location recorded, or null), locationSkipped (NOSTORAGELOCATION when locationType=storage and the asset has no storage location, otherwise null), bound (true when this scan chose the asset for a line of the job) and already (true when it had this status already)",
  *                 ),
  *             ),
  *         ),

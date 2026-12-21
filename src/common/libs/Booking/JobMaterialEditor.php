@@ -377,6 +377,7 @@ class JobMaterialEditor
         $DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "INNER");
         $DBLIB->where("assets_id", $assetId);
         $DBLIB->where("assetsAssignments_deleted", 0);
+        $DBLIB->where("assetsAssignments_missing IS NULL"); // The record of where it was lost stays
         $DBLIB->where("(projects_dates_deliver_end IS NULL OR projects_dates_deliver_end >= ?)", [date('Y-m-d H:i:s')]);
         $units = $DBLIB->get("assetsAssignments", null, ["assetsAssignments_id", "assetsAssignments.projects_id"]);
         if (!$units) return;

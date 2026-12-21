@@ -1,0 +1,248 @@
+<?php
+
+require_once __DIR__ . '/JobMaterialEditor.php';
+
+/**
+ * Units coming back to the warehouse: check-in across all jobs, missing units, and what a job still needs.
+ * Every method works inside the current business and assumes the caller checked the user's permissions.
+ */
+class Warehouse
+{
+    /** A scan's outcome, which also picks the sound the scanner plays */
+    public const DONE = "done";
+    public const ALREADY = "already";
+    public const UNKNOWN = "unknown";
+    public const PROBLEM = "problem";
+
+    /**
+     * The asset with this barcode or tag, among the businesses the user can see
+     * @return array|null assets_id, assets_tag, instances_id, assetTypes_name, assetsBarcodes_id (null for a tag without a barcode)
+     */
+    public static function asset(string $code, array $instanceIds): ?array
+    {
+        global $DBLIB;
+        $code = trim($code);
+        if ($code === '' or !$instanceIds) return null;
+        $in = implode(",", array_map('intval', $instanceIds));
+        // A barcode wins over a tag, as a barcode is what a scanner reads
+        return $DBLIB->rawQueryOne("SELECT assets.assets_id, assets.assets_tag, assets.instances_id, assets.assets_value, assetTypes.assetTypes_name, assetTypes.assetTypes_value, assetsBarcodes.assetsBarcodes_id
+            FROM assets INNER JOIN assetTypes ON assetTypes.assetTypes_id = assets.assetTypes_id
+            LEFT JOIN assetsBarcodes ON assetsBarcodes.assets_id = assets.assets_id AND assetsBarcodes_deleted = 0 AND assetsBarcodes_value = ?
+            WHERE assets.instances_id IN ($in) AND assets.assets_deleted = 0 AND (assetsBarcodes.assetsBarcodes_id IS NOT NULL OR assets.assets_tag = ?)
+            ORDER BY assetsBarcodes.assetsBarcodes_id IS NULL, assets.assets_id LIMIT 1", [$code, $code]) ?: null;
+    }
+
+    /** A status of this business, with its step, or null */
+    public static function status(int $statusId, int $instanceId): ?array
+    {
+        global $DBLIB;
+        return $DBLIB->rawQueryOne("SELECT assetsAssignmentsStatus_id, assetsAssignmentsStatus_name, assetsAssignmentsStatus_step FROM assetsAssignmentsStatus
+            WHERE assetsAssignmentsStatus_id = ? AND instances_id = ? AND assetsAssignmentsStatus_deleted = 0", [$statusId, $instanceId]) ?: null;
+    }
+
+    /** The statuses of a business in their order, and those an administrator hasn't given a step yet */
+    public static function statuses(int $instanceId): array
+    {
+        global $DBLIB;
+        $statuses = $DBLIB->rawQuery("SELECT assetsAssignmentsStatus_id, assetsAssignmentsStatus_name, assetsAssignmentsStatus_step FROM assetsAssignmentsStatus
+            WHERE instances_id = ? AND assetsAssignmentsStatus_deleted = 0 ORDER BY assetsAssignmentsStatus_order, assetsAssignmentsStatus_id", [$instanceId]);
+        return ["all" => $statuses, "back" => array_values(array_filter($statuses, fn($status) => $status['assetsAssignmentsStatus_step'] === 'back')),
+            "noStep" => array_values(array_filter($statuses, fn($status) => $status['assetsAssignmentsStatus_step'] === null))];
+    }
+
+    /** The jobs the asset is on in this business that aren't deleted or archived, with its status there, most recent job first */
+    private static function places(int $assetId, int $instanceId): array
+    {
+        global $DBLIB;
+        return $DBLIB->rawQuery("SELECT assetsAssignments.assetsAssignments_id, assetsAssignments.assetsAssignmentsStatus_id, assetsAssignments.assetsAssignments_missing,
+                projects.projects_id, projects.projects_name, projects.projects_dates_deliver_end, assetsAssignmentsStatus.assetsAssignmentsStatus_step, assetsAssignmentsStatus.assetsAssignmentsStatus_name
+            FROM assetsAssignments INNER JOIN projects ON projects.projects_id = assetsAssignments.projects_id
+            LEFT JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
+            WHERE assetsAssignments.assets_id = ? AND assetsAssignments_deleted = 0 AND assetsAssignments.projectsLines_id IS NOT NULL
+            AND projects.instances_id = ? AND projects_deleted = 0 AND projects_archived = 0
+            ORDER BY projects.projects_dates_deliver_start DESC, projects.projects_id DESC", [$assetId, $instanceId]);
+    }
+
+    /**
+     * Checks a unit in from whichever job it is out on. Nothing changes unless that job is clear
+     * @return array{outcome: string, message: string, asset?: array, project?: array, undo?: array, contents?: array}
+     *   undo: what check-in changed, for undo(). contents: units on the same job that came with it, to mark missing
+     */
+    public static function checkIn(string $code, int $backStatusId, int $instanceId, array $instanceIds, int $userId): array
+    {
+        global $DBLIB, $bCMS;
+        $status = self::status($backStatusId, $instanceId);
+        if (!$status or $status['assetsAssignmentsStatus_step'] !== 'back') return ["outcome" => self::PROBLEM, "message" => "Choose a status that means the asset is back"];
+        $asset = self::asset($code, $instanceIds);
+        if (!$asset) return ["outcome" => self::UNKNOWN, "message" => "Unknown code " . $code, "code" => $code];
+        $name = trim($asset['assetTypes_name'] . " " . $asset['assets_tag']);
+        $info = ["assets_id" => (int) $asset['assets_id'], "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']];
+
+        $places = self::places((int) $asset['assets_id'], $instanceId);
+        $out = array_values(array_filter($places, fn($place) => $place['assetsAssignmentsStatus_step'] === 'out' or $place['assetsAssignments_missing'] !== null));
+        if (count($out) > 1) return ["outcome" => self::PROBLEM, "asset" => $info,
+            "message" => $name . " is out on " . count($out) . " jobs: " . implode(", ", array_column($out, 'projects_name')) . ". Check it in on the right job."];
+        if (!$out) {
+            $back = array_values(array_filter($places, fn($place) => $place['assetsAssignmentsStatus_step'] === 'back'));
+            $prepared = array_values(array_filter($places, fn($place) => $place['assetsAssignmentsStatus_step'] === 'prepared'));
+            $next = $prepared ? " It is prepared for " . $prepared[0]['projects_name'] . "." : "";
+            if ($back) return ["outcome" => self::ALREADY, "asset" => $info, "message" => $name . " is already back from " . $back[0]['projects_name'] . "." . $next];
+            if ($prepared) return ["outcome" => self::PROBLEM, "asset" => $info, "message" => $name . " is prepared for " . $prepared[0]['projects_name'] . " but not out yet. Nothing was changed."];
+            return ["outcome" => self::PROBLEM, "asset" => $info, "message" => $name . " isn't out on any job. Nothing was changed."];
+        }
+
+        $place = $out[0];
+        // Only if nobody changed it since it was read
+        $DBLIB->where("assetsAssignments_id", $place['assetsAssignments_id']);
+        $DBLIB->where("assetsAssignments_deleted", 0);
+        $DBLIB->where($place['assetsAssignmentsStatus_id'] === null ? "assetsAssignmentsStatus_id IS NULL" : "assetsAssignmentsStatus_id = " . (int) $place['assetsAssignmentsStatus_id']);
+        if (!$DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => $status['assetsAssignmentsStatus_id'], "assetsAssignments_missing" => null], 1) or $DBLIB->count !== 1) {
+            return ["outcome" => self::PROBLEM, "asset" => $info, "message" => "Someone else just changed " . $name . ". Scan it again."];
+        }
+        $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", "checked in as " . $status['assetsAssignmentsStatus_name'], $userId, null, $place['projects_id']);
+        if ($asset['assetsBarcodes_id']) $DBLIB->insert("assetsBarcodesScans", ["assetsBarcodes_id" => $asset['assetsBarcodes_id'], "users_userid" => $userId,
+            "assetsBarcodesScans_timestamp" => date('Y-m-d H:i:s'), "assetsBarcodesScans_validation" => "Checked in from Project " . $place['projects_name']]);
+
+        $found = $place['assetsAssignments_missing'] !== null;
+        return [
+            "outcome" => self::DONE, "asset" => $info,
+            "message" => $name . ($found ? " was missing and is back from " : " is back from ") . $place['projects_name'],
+            "project" => ["projects_id" => (int) $place['projects_id'], "projects_name" => $place['projects_name']],
+            "undo" => ["assetsAssignments_id" => (int) $place['assetsAssignments_id'], "from" => $place['assetsAssignmentsStatus_id'] === null ? null : (int) $place['assetsAssignmentsStatus_id'],
+                "missing" => $place['assetsAssignments_missing'], "to" => (int) $status['assetsAssignmentsStatus_id']],
+            "contents" => self::contents((int) $asset['assets_id'], (int) $place['projects_id']),
+        ];
+    }
+
+    /** Units on the job that come with this asset and aren't back yet, so the missing ones can be marked */
+    public static function contents(int $assetId, int $projectId): array
+    {
+        global $DBLIB;
+        return $DBLIB->rawQuery("SELECT assetsAssignments.assetsAssignments_id, assets.assets_id, assets.assets_tag, assetTypes.assetTypes_name, assetsAssignments.assetsAssignments_missing,
+                assetsAssignmentsStatus.assetsAssignmentsStatus_name, assetsAssignmentsStatus.assetsAssignmentsStatus_step
+            FROM assetsAssignments INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id
+            INNER JOIN assetTypes ON assetTypes.assetTypes_id = assets.assetTypes_id
+            LEFT JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
+            WHERE assetsAssignments.projects_id = ? AND assets.assets_linkedTo = ? AND assets.assets_deleted = 0 AND assetsAssignments_deleted = 0
+            AND assetsAssignments.projectsLines_id IS NOT NULL AND (assetsAssignmentsStatus.assetsAssignmentsStatus_step IS NULL OR assetsAssignmentsStatus.assetsAssignmentsStatus_step != 'back')
+            ORDER BY assets.assets_tag", [$projectId, $assetId]);
+    }
+
+    /** Puts back what checkIn() changed, as long as nobody changed the unit since */
+    public static function undo(array $undo, int $instanceId, int $userId): bool
+    {
+        global $DBLIB, $bCMS;
+        $unit = $DBLIB->rawQueryOne("SELECT assetsAssignments.assetsAssignments_id, assetsAssignments.projects_id FROM assetsAssignments
+            INNER JOIN projects ON projects.projects_id = assetsAssignments.projects_id
+            WHERE assetsAssignments_id = ? AND assetsAssignmentsStatus_id = ? AND assetsAssignments_deleted = 0 AND projects.instances_id = ? AND projects_deleted = 0",
+            [(int) ($undo['assetsAssignments_id'] ?? 0), (int) ($undo['to'] ?? 0), $instanceId]);
+        if (!$unit) return false;
+        if ($undo['from'] !== null and !self::status((int) $undo['from'], $instanceId)) return false;
+        $missing = $undo['missing'] ?? null;
+        if ($missing !== null and strtotime($missing) === false) return false;
+        $DBLIB->where("assetsAssignments_id", $unit['assetsAssignments_id']);
+        $DBLIB->where("assetsAssignmentsStatus_id", (int) $undo['to']);
+        if (!$DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => $undo['from'] === null ? null : (int) $undo['from'], "assetsAssignments_missing" => $missing], 1) or $DBLIB->count !== 1) return false;
+        $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", "check-in undone", $userId, null, $unit['projects_id']);
+        return true;
+    }
+
+    /** The units of a job in this business, for marking them, or a BookingException naming what's wrong */
+    private static function units(array $assignmentIds, int $instanceId): array
+    {
+        global $DBLIB;
+        $ids = array_unique(array_map('intval', $assignmentIds));
+        if (!$ids) return [];
+        $units = $DBLIB->rawQuery("SELECT assetsAssignments.assetsAssignments_id, assetsAssignments.projects_id, assetsAssignments.assetsAssignments_missing, projects.projects_name,
+                assets.assets_id, assets.assets_tag, assets.assets_value, assetTypes.assetTypes_name, assetTypes.assetTypes_value, assetsAssignmentsStatus.assetsAssignmentsStatus_step
+            FROM assetsAssignments INNER JOIN projects ON projects.projects_id = assetsAssignments.projects_id
+            INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id INNER JOIN assetTypes ON assetTypes.assetTypes_id = assets.assetTypes_id
+            LEFT JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
+            WHERE assetsAssignments_id IN (" . implode(",", $ids) . ") AND assetsAssignments_deleted = 0 AND assetsAssignments.projectsLines_id IS NOT NULL
+            AND projects.instances_id = ? AND projects_deleted = 0", [$instanceId]);
+        if (count($units) !== count($ids)) throw new BookingException("An asset isn't on the job any more. Please reload the page.");
+        return $units;
+    }
+
+    /**
+     * Marks units as not having come back, or clears the mark. A missing unit can't be booked until it's found or written off.
+     * Only units that left the warehouse can go missing.
+     */
+    public static function markMissing(array $assignmentIds, bool $missing, int $instanceId, int $userId): int
+    {
+        global $DBLIB, $bCMS;
+        $units = self::units($assignmentIds, $instanceId);
+        $change = [];
+        foreach ($units as $unit) {
+            if (($unit['assetsAssignments_missing'] !== null) === $missing) continue;
+            if ($missing and $unit['assetsAssignmentsStatus_step'] !== 'out') throw new BookingException(trim($unit['assetTypes_name'] . " " . $unit['assets_tag']) . " isn't out, so it can't be missing.");
+            $change[] = $unit;
+        }
+        foreach ($change as $unit) {
+            $DBLIB->where("assetsAssignments_id", $unit['assetsAssignments_id']);
+            $DBLIB->update("assetsAssignments", ["assetsAssignments_missing" => $missing ? date('Y-m-d H:i:s') : null]);
+            $bCMS->auditLog($missing ? "MISSING" : "FOUND", "assetsAssignments", trim($unit['assetTypes_name'] . " " . $unit['assets_tag']), $userId, null, $unit['projects_id']);
+        }
+        return count($change);
+    }
+
+    /** What a missing unit would cost to replace: its own value, or its type's */
+    public static function replacementValue(array $unit): int
+    {
+        return (int) ($unit['assets_value'] ?? $unit['assetTypes_value'] ?? 0);
+    }
+
+    /**
+     * Gives up on a missing unit: it is retired from today, so nobody books it again, and stays on its job as missing.
+     * With $charge a line with its replacement value is added to the job, which can then be edited like any other line.
+     * @return int|null The added line
+     */
+    public static function writeOff(int $assignmentId, bool $charge, int $instanceId, int $userId): ?int
+    {
+        global $DBLIB, $bCMS;
+        $unit = self::units([$assignmentId], $instanceId)[0];
+        if ($unit['assetsAssignments_missing'] === null) throw new BookingException("Only a missing asset can be written off.");
+        $name = trim($unit['assetTypes_name'] . " " . $unit['assets_tag']);
+        $line = null;
+        if ($charge) {
+            $line = JobMaterialEditor::run((int) $unit['projects_id'], fn($job) => $job->addText("Replacement: " . $name, 1, self::replacementValue($unit), 0, "Didn't come back"))['result'];
+        }
+        $DBLIB->where("assets_id", $unit['assets_id']);
+        $DBLIB->where("(assets_endDate IS NULL OR assets_endDate > ?)", [date('Y-m-d H:i:s')]);
+        $DBLIB->update("assets", ["assets_endDate" => date('Y-m-d H:i:s')]);
+        JobMaterialEditor::assetGone((int) $unit['assets_id']);
+        $bCMS->auditLog("WRITE-OFF", "assets", $name . " written off on " . $unit['projects_name'], $userId, null, $unit['projects_id'], $unit['assets_id']);
+        return $line;
+    }
+
+    /**
+     * What a job still needs from the warehouse, for the box on its page
+     * @return array{short: int, toChoose: int, toPick: int, missing: array, overdue: int}
+     */
+    public static function attention(int $projectId, ?string $deliverEnd): array
+    {
+        global $DBLIB;
+        require_once __DIR__ . '/BookingAvailability.php';
+        $short = array_sum(array_map(fn($line) => $line['short'], BookingAvailability::forProject($projectId)));
+        $counts = $DBLIB->rawQueryOne("SELECT
+                (SELECT COALESCE(SUM(GREATEST(CEIL(projectsLines_quantity) - (SELECT COUNT(*) FROM assetsAssignments WHERE assetsAssignments.projectsLines_id = projectsLines.projectsLines_id AND assetsAssignments_deleted = 0), 0)), 0)
+                    FROM projectsLines WHERE projects_id = ? AND projectsLines_deleted = 0 AND projectsLines_kind = 'type') AS toChoose,
+                (SELECT COUNT(*) FROM assetsAssignments LEFT JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
+                    WHERE projects_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL AND (assetsAssignmentsStatus_step IS NULL OR assetsAssignmentsStatus_step = 'pick')) AS toPick,
+                (SELECT COUNT(*) FROM assetsAssignments INNER JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
+                    WHERE projects_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL AND assetsAssignmentsStatus_step = 'out' AND assetsAssignments_missing IS NULL) AS stillOut",
+            [$projectId, $projectId, $projectId]);
+        $missing = $DBLIB->rawQuery("SELECT assetsAssignments.assetsAssignments_id, assetsAssignments.assetsAssignments_missing, assets.assets_id, assets.assets_tag, assets.assets_value, assets.assets_endDate,
+                assetTypes.assetTypes_name, assetTypes.assetTypes_value
+            FROM assetsAssignments INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id INNER JOIN assetTypes ON assetTypes.assetTypes_id = assets.assetTypes_id
+            WHERE assetsAssignments.projects_id = ? AND assetsAssignments_deleted = 0 AND assetsAssignments_missing IS NOT NULL ORDER BY assets.assets_tag", [$projectId]);
+        foreach ($missing as &$unit) {
+            $unit['replacementValue'] = self::replacementValue($unit);
+            $unit['writtenOff'] = ($unit['assets_endDate'] !== null && strtotime($unit['assets_endDate']) <= time());
+        }
+        unset($unit);
+        $ended = ($deliverEnd !== null && strtotime($deliverEnd) < time());
+        return ["short" => (int) $short, "toChoose" => (int) $counts['toChoose'], "toPick" => (int) $counts['toPick'], "missing" => $missing,
+            "overdue" => $ended ? (int) $counts['stillOut'] : 0];
+    }
+}

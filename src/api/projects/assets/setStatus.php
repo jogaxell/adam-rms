@@ -25,6 +25,11 @@ if (!$ids) finish(false, ["message" => "Status not found", "code" => "STATUSNOTF
 
 $DBLIB->where("assetsAssignments_id", $ids, "IN");
 $DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => $_POST['assetsAssignments_status']]);
+// A status that means it is back also means it isn't missing any more
+$DBLIB->where("assetsAssignments_id", $ids, "IN");
+$DBLIB->where("assetsAssignments_missing IS NOT NULL");
+$DBLIB->where("assetsAssignmentsStatus_id IN (SELECT assetsAssignmentsStatus_id FROM assetsAssignmentsStatus WHERE assetsAssignmentsStatus_step = 'back')");
+$DBLIB->update("assetsAssignments", ["assetsAssignments_missing" => null]);
 finish(true);
 
 /** @OA\Post(

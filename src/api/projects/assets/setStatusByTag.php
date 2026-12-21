@@ -12,11 +12,13 @@ $asset = $DBLIB->getOne("assets", ["assets_id", "assets_tag", "instances_id"]);
 if (!$asset) finish(false, ["message" => "Asset not found", "code" => "NOTFOUND"]);
 $status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id']);
 
-$bound = scanClaim($projectId, $asset['assets_id'], ["assets_id" => $asset['assets_id'], "assets_tag" => $asset['assets_tag']]);
+$assetInfo = ["assets_id" => $asset['assets_id'], "assets_tag" => $asset['assets_tag']];
+scanOtherJob($projectId, (int) $asset['assets_id'], $assetInfo);
+$bound = scanClaim($projectId, $asset['assets_id'], $assetInfo);
 $unit = scanUnit($projectId, $asset['assets_id']);
-if (!$unit) finish(false, ["message" => "Asset not assigned to project", "code" => "NOTASSIGNED"]);
+if (!$unit) scanNotOnJob($assetInfo);
 if ($unit['assetsAssignmentsStatus_id'] != $status['assetsAssignmentsStatus_id']) {
-    if (!scanSetStatus($unit, $asset['assets_id'], $projectId, $status['assetsAssignmentsStatus_id'])) finish(false, ["message" => "Asset not assigned to project", "code" => "NOTASSIGNED"]);
+    if (!scanSetStatus($unit, $asset['assets_id'], $projectId, $status['assetsAssignmentsStatus_id'], $status['assetsAssignmentsStatus_step'] === 'back')) finish(false, ["message" => "Asset not assigned to project", "code" => "NOTASSIGNED"]);
     $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", $unit['assetsAssignments_id'] . " set from " . $unit['assetsAssignmentsStatus_id'] . " to " . $status['assetsAssignmentsStatus_id'] . " by direct tag entry", $AUTH->data['users_userid'], null, $projectId);
 }
 finish(true, null, ["assets_id" => $asset['assets_id'], "bound" => $bound]);
