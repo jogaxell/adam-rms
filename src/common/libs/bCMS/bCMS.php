@@ -181,11 +181,11 @@ class bCMS
   function s3SubTypeIsInInstance($typeid, $subtype)
   { //Files are listed by type and subtype (the record they're attached to) whatever business uploaded them, so an uploaded file may only be attached to the current business's records
     global $DBLIB, $AUTH;
-    if (!is_numeric($typeid) or !in_array((int) $typeid, [2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 25, 26])) return false; //Only the file types AdamRMS uses (see the files docs)
+    if (!is_numeric($typeid) or !in_array((int) $typeid, [2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 25, 26, 27, 28])) return false; //Only the file types AdamRMS uses (see the files docs)
     if ($subtype === null or $subtype === "") return true; //Not attached to anything
     if (!is_numeric($subtype)) return false;
     $instanceId = $AUTH->data['instance']['instances_id'];
-    if (in_array($typeid, [5, 10, 15, 16, 17])) return $subtype == $instanceId; //The business's own branding and public site
+    if (in_array($typeid, [5, 10, 15, 16, 17, 28])) return $subtype == $instanceId; //The business's own branding and public site
     if ($typeid == 9) return $subtype == $AUTH->data['users_userid'] or $AUTH->serverPermissionCheck("USERS:EDIT:THUMBNAIL"); //User thumbnails
     $records = [ // type => [table, id column, SQL limiting the table to the business]
       2 => ["assetTypes", "assetTypes_id", "(assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?)"], //Shared types too
@@ -204,6 +204,7 @@ class bCMS
       22 => ["projects", "projects_id", "projects.instances_id = ?"],
       25 => ["inspectionRecords", "inspectionRecords_id", "inspectionRecords.instances_id = ?"], //A test device's record attached to an inspection
       26 => ["inspectionRecords", "inspectionRecords_id", "inspectionRecords.instances_id = ?"], //The PDF of an inspection record
+      27 => ["projects", "projects_id", "projects.instances_id = ?"], //A Crewmail version
     ];
     if (!isset($records[$typeid])) return false; //Unknown types can't be attached to anything
     [$table, $idColumn, $inBusiness] = $records[$typeid];

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../apiHeadSecure.php';
 require_once __DIR__ . '/../../../common/libs/Booking/JobTotals.php';
 require_once __DIR__ . '/people.common.php';
+require_once __DIR__ . '/../../../common/libs/Booking/Crewmail.php';
 use Money\Currencies\ISOCurrencies;
 use Money\Parser\DecimalMoneyParser;
 
@@ -18,6 +19,9 @@ use Money\Parser\DecimalMoneyParser;
  * Driver (fork): booking a vehicle (new, not cancelled) with bookDriver=1 also books a driver - a crew booking for one
  * person in the vehicle's driver role, at the same times and place, with nobody assigned yet - if the vehicle has a
  * driver role and the business a crew resource type. Its id comes back as driverResourceId, or why not as driverSkipped.
+ *
+ * Period (v2): crew and vehicles can be booked for one of the job's periods (projectsPeriods_id). Without a start and
+ * end the period's times are used; times of their own can still be given. "" clears it.
  */
 if (!$AUTH->instancePermissionCheck("PROJECTS:RESOURCES:EDIT")) finish(false, ["code" => "AUTH-ERROR", "message" => "No auth for action"]);
 $instanceId = $AUTH->data['instance']['instances_id'];
@@ -52,8 +56,18 @@ $parseDate = function ($value) {
     }
     return null;
 };
-$start = $parseDate($_POST['projectsResources_start'] ?? '');
-$end = $parseDate($_POST['projectsResources_end'] ?? '');
+$periodId = null;
+$period = null;
+if (in_array($type['resourceTypes_kind'], ['crew', 'vehicle'], true) and isset($_POST['projectsPeriods_id']) and $_POST['projectsPeriods_id'] !== '') {
+    $DBLIB->where("projects_id", $project['projects_id']);
+    $DBLIB->where("projectsPeriods_deleted", 0);
+    $DBLIB->where("projectsPeriods_id", $_POST['projectsPeriods_id']);
+    $period = $DBLIB->getOne("projectsPeriods", ["projectsPeriods_id", "projectsPeriods_start", "projectsPeriods_end"]);
+    if (!$period) finish(false, ["code" => "PARAM-ERROR", "message" => "Please choose one of this job's periods"]);
+    $periodId = (int) $period['projectsPeriods_id'];
+}
+$start = $parseDate($_POST['projectsResources_start'] ?? '') ?? ($period ? $period['projectsPeriods_start'] : null);
+$end = $parseDate($_POST['projectsResources_end'] ?? '') ?? ($period ? $period['projectsPeriods_end'] : null);
 if (!$start or !$end) finish(false, ["code" => "PARAM-ERROR", "message" => "Please give a start and an end"]);
 if ($end <= $start) finish(false, ["code" => "PARAM-ERROR", "message" => "The end must be after the start"]);
 if (strtotime($end) - strtotime($start) > 366 * 86400) finish(false, ["code" => "PARAM-ERROR", "message" => "A resource can be booked for a year at most"]);
@@ -129,6 +143,7 @@ if (isset($_POST['locations_id']) and $_POST['locations_id'] !== '') {
 
 $data = [
     "resourceTypes_id" => $type['resourceTypes_id'],
+    "projectsPeriods_id" => $periodId,
     "projectsResources_title" => $title === '' ? null : $title,
     "projectsResources_start" => $start,
     "projectsResources_end" => $end,
@@ -183,6 +198,7 @@ if (!$existing and $vehicleId and $status !== 'cancelled' and ($_POST['bookDrive
             "instances_id" => $instanceId,
             "resourceTypes_id" => $crewType['resourceTypes_id'],
             "projectsResources_title" => "Driver: " . $vehicle['vehicles_name'],
+            "projectsPeriods_id" => $periodId,
             "projectsResources_start" => $start,
             "projectsResources_end" => $end,
             "users_userid" => null,
@@ -203,6 +219,7 @@ if (!$existing and $vehicleId and $status !== 'cancelled' and ($_POST['bookDrive
     }
 }
 JobTotals::refresh((int) $project['projects_id']);
+if (in_array($type['resourceTypes_kind'], ['crew', 'vehicle'], true)) Crewmail::changed((int) $project['projects_id']);
 $DBLIB->commit();
 $bCMS->auditLog($existing ? "EDIT-RESOURCE" : "ADD-RESOURCE", "projectsResources", ($existing ? "Changed " : "Added ") . ($title !== '' ? $title : $type['resourceTypes_name']) . ": " . date("D jS M Y H:i", strtotime($start)) . " - " . date("D jS M Y H:i", strtotime($end)), $AUTH->data['users_userid'], null, $project['projects_id'], $id);
 
@@ -222,7 +239,8 @@ Requires Instance Permission PROJECTS:RESOURCES:EDIT
  *     @OA\Parameter(name="projects_id", in="query", description="Project ID", required="true", @OA\Schema(type="number")),
  *     @OA\Parameter(name="projectsResources_id", in="query", description="Resource to change", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="resourceTypes_id", in="query", description="Resource type", required="true", @OA\Schema(type="number")),
- *     @OA\Parameter(name="projectsResources_start", in="query", description="Start, Y-m-d H:i", required="true", @OA\Schema(type="string")),
+ *     @OA\Parameter(name="projectsPeriods_id", in="query", description="One of the job's periods, for crew and vehicles", required="false", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="projectsResources_start", in="query", description="Start, Y-m-d H:i; the period's when empty", required="true", @OA\Schema(type="string")),
  *     @OA\Parameter(name="projectsResources_end", in="query", description="End, Y-m-d H:i", required="true", @OA\Schema(type="string")),
  *     @OA\Parameter(name="projectsResources_title", in="query", description="Title", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="users_userid", in="query", description="One person (crew types); people[] takes several", required="false", @OA\Schema(type="number")),

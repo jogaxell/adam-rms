@@ -9,7 +9,7 @@ require_once __DIR__ . '/EmailHandler.php';
 class SMTPEmailHandler extends EmailHandler
 {
 
-  public static function sendEmail($user, $subject, $body): bool
+  public static function sendEmail($user, $subject, $body, array $attachments = []): bool
   {
     global $CONFIG, $CONFIGCLASS;
 
@@ -57,6 +57,7 @@ class SMTPEmailHandler extends EmailHandler
       $mail->isHTML(true);
       $mail->Subject = $subject;
       $mail->Body    = $body;
+      foreach ($attachments as $file) $mail->addAttachment($file['path'], $file['name'], PHPMailer::ENCODING_BASE64, $file['mime']);
 
       $sent = $mail->send();
       if ($sent) {

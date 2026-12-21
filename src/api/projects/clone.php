@@ -115,6 +115,17 @@ if ($copyPayments and $AUTH->instancePermissionCheck("PROJECTS:PROJECT_PAYMENTS:
     }
 }
 
+// Crewmail (v2): its text fields always come along; its periods are moved like every other date
+foreach ($DBLIB->rawQuery("SELECT projectsCrewmailFields_title, projectsCrewmailFields_body, projectsCrewmailFields_rank FROM projectsCrewmailFields WHERE projects_id = ? AND projectsCrewmailFields_deleted = 0", [$source['projects_id']]) as $field) {
+    if (!$DBLIB->insert("projectsCrewmailFields", $field + ["projects_id" => $projectId])) finish(false, ["code" => "CREWMAIL-FAIL", "message" => "Could not copy the Crewmail texts"]);
+}
+$periodIds = [];
+foreach ($DBLIB->rawQuery("SELECT * FROM projectsPeriods WHERE projects_id = ? AND projectsPeriods_deleted = 0", [$source['projects_id']]) as $period) {
+    $periodIds[$period['projectsPeriods_id']] = $DBLIB->insert("projectsPeriods", ["projects_id" => $projectId, "projectsPeriods_name" => $period['projectsPeriods_name'],
+        "projectsPeriods_start" => $shift($period['projectsPeriods_start']), "projectsPeriods_end" => $shift($period['projectsPeriods_end']), "projectsPeriods_rank" => $period['projectsPeriods_rank']]);
+    if (!$periodIds[$period['projectsPeriods_id']]) finish(false, ["code" => "CREWMAIL-FAIL", "message" => "Could not copy the periods"]);
+}
+
 // Resources (fork), moved by the same amount as every other date. People stay only with copyCrewPeople (and only
 // if still in the business), vehicles only if not deleted. Cancelled ones aren't copied; the rest start as planned.
 // Crew keeps its role, number and day rate, so its price comes along into the staff total
@@ -132,6 +143,7 @@ if ($copyResources) {
             "projects_id" => $projectId,
             "instances_id" => $AUTH->data['instance']['instances_id'],
             "resourceTypes_id" => $resource['resourceTypes_id'],
+            "projectsPeriods_id" => $resource['projectsPeriods_id'] ? ($periodIds[$resource['projectsPeriods_id']] ?? null) : null,
             "projectsResources_title" => $resource['projectsResources_title'],
             "projectsResources_start" => $shift($resource['projectsResources_start']),
             "projectsResources_end" => $shift($resource['projectsResources_end']),

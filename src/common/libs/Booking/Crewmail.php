@@ -1,0 +1,236 @@
+<?php
+
+/**
+ * The Crewmail: a PDF for the crew with the job's details, its text fields and everyone's times by period.
+ * It never holds prices or day rates. data() gathers everything the PDF shows; the browser lays it out.
+ */
+class Crewmail
+{
+    /** A table shows at most this many periods; more start a new table */
+    public const PERIODS_PER_TABLE = 6;
+
+    /** The texts a business can change, with their defaults */
+    public const TEXTS = [
+        "title" => "Produktions Crewmail",
+        "confidential" => "Die Inhalte dieses Dokumentes sind nur für die vorgesehenen Empfänger bestimmt.",
+        "general" => "Generelle Produktionsinformationen",
+        "details" => "Details zur Produktion",
+        "schedule" => "Allgemeine Terminübersicht",
+        "projectLead" => "Projektleitung",
+        "production" => "Produktion",
+        "period" => "Zeitraum",
+        "client" => "Kunde",
+        "venue" => "Produktionsort",
+        "dates" => "Termin",
+        "from" => "von",
+        "to" => "bis",
+        "open" => "offen",
+        "after" => "ab",
+        "until" => "bis",
+        "clock" => "Uhr",
+        "vehicle" => "Fahrzeug",
+        "firstField" => "Beschreibung Produktion",
+        "emailSubject" => "Crewmail {job}",
+    ];
+    public const ACCENT = "#18E7D3";
+
+    /** The business's Crewmail settings: texts (defaults filled in), accent colour */
+    public static function settings(array $instance): array
+    {
+        $stored = json_decode((string) ($instance['instances_crewmailSettings'] ?? ''), true);
+        if (!is_array($stored)) $stored = [];
+        $texts = [];
+        foreach (self::TEXTS as $key => $default) {
+            $value = isset($stored['texts'][$key]) && is_string($stored['texts'][$key]) ? trim($stored['texts'][$key]) : '';
+            $texts[$key] = $value === '' ? $default : $value;
+        }
+        $accent = isset($stored['accent']) && is_string($stored['accent']) && preg_match('/^#[0-9a-fA-F]{6}$/', $stored['accent']) ? $stored['accent'] : self::ACCENT;
+        $logo = isset($stored['logo']) && is_int($stored['logo']) ? $stored['logo'] : null;
+        return ["texts" => $texts, "accent" => $accent, "logo" => $logo];
+    }
+
+    /** The Crewmail's logo as a data URI for the PDF: its own, else the business logo, else none */
+    public static function logoDataUri(array $instance): ?string
+    {
+        global $bCMS;
+        $own = self::settings($instance)['logo'];
+        foreach ([$own, $instance['instances_logo'] ?? null] as $fileId) {
+            if (!$fileId) continue;
+            $uri = $bCMS->s3DataUri($fileId);
+            if ($uri) return $uri;
+        }
+        return null;
+    }
+
+    /** Checks and stores settings sent from the document settings page */
+    public static function saveSettings(int $instanceId, array $texts, string $accent, ?int $logo): void
+    {
+        global $DBLIB;
+        $clean = [];
+        foreach (self::TEXTS as $key => $default) {
+            if (!isset($texts[$key]) or !is_string($texts[$key])) continue;
+            $value = trim(preg_replace('/[\x00-\x1F\x7F]/u', ' ', $texts[$key]));
+            if (mb_strlen($value) > 300) throw new BookingException("A text is longer than 300 characters");
+            if ($value !== '' and $value !== $default) $clean[$key] = $value;
+        }
+        if (!preg_match('/^#[0-9a-fA-F]{6}$/', $accent)) throw new BookingException("Choose a colour like #18E7D3");
+        // Its own logo: an image uploaded as a Crewmail logo (file type 28) of this business
+        if ($logo !== null and !$DBLIB->rawQueryOne("SELECT s3files_id FROM s3files WHERE s3files_id = ? AND s3files_meta_type = 28 AND s3files_meta_subType = ? AND instances_id = ?
+            AND s3files_extension IN ('png', 'jpg', 'jpeg') AND s3files_meta_deleteOn IS NULL", [$logo, $instanceId, $instanceId])) throw new BookingException("That logo was not found - upload a PNG or JPEG");
+        $DBLIB->where("instances_id", $instanceId);
+        $DBLIB->update("instances", ["instances_crewmailSettings" => json_encode(["texts" => $clean, "accent" => strtoupper($accent), "logo" => $logo], JSON_UNESCAPED_UNICODE)]);
+    }
+
+    /** Notes that a job's crew bookings, periods or Crewmail texts changed */
+    public static function changed(int $projectId): void
+    {
+        global $DBLIB;
+        // The database's clock, like the file's upload time it is compared with
+        $DBLIB->rawQuery("UPDATE projects SET projects_crewChanged = NOW() WHERE projects_id = ?", [$projectId]);
+    }
+
+    /** The job's periods, in time order */
+    public static function periods(int $projectId): array
+    {
+        global $DBLIB;
+        return $DBLIB->rawQuery("SELECT projectsPeriods_id, projectsPeriods_name, projectsPeriods_start, projectsPeriods_end FROM projectsPeriods WHERE projects_id = ? AND projectsPeriods_deleted = 0
+            ORDER BY projectsPeriods_start, projectsPeriods_rank, projectsPeriods_id", [$projectId]);
+    }
+
+    /** The job's text fields, in their order. A job without any starts with "Beschreibung Produktion" */
+    public static function fields(int $projectId, array $settings): array
+    {
+        global $DBLIB;
+        $fields = $DBLIB->rawQuery("SELECT projectsCrewmailFields_id, projectsCrewmailFields_title, projectsCrewmailFields_body FROM projectsCrewmailFields WHERE projects_id = ? AND projectsCrewmailFields_deleted = 0
+            ORDER BY projectsCrewmailFields_rank, projectsCrewmailFields_id", [$projectId]);
+        if (!$fields and !$DBLIB->rawQueryOne("SELECT 1 AS found FROM projectsCrewmailFields WHERE projects_id = ? LIMIT 1", [$projectId])) {
+            $id = $DBLIB->insert("projectsCrewmailFields", ["projects_id" => $projectId, "projectsCrewmailFields_title" => $settings['texts']['firstField'], "projectsCrewmailFields_body" => ""]);
+            if ($id) $fields = [["projectsCrewmailFields_id" => $id, "projectsCrewmailFields_title" => $settings['texts']['firstField'], "projectsCrewmailFields_body" => ""]];
+        }
+        return $fields;
+    }
+
+    /** "15:00" when a time isn't on the hour boundary of its period */
+    private static function clock(string $date, array $texts): string
+    {
+        return date("H:i", strtotime($date)) . " " . $texts['clock'];
+    }
+
+    /**
+     * Everything the Crewmail shows
+     * @return array{settings: array, job: array, fields: array, tables: array, recipients: array, changedSinceLast: bool}
+     */
+    public static function data(int $projectId, array $instance, bool $showOpen = true): array
+    {
+        global $DBLIB;
+        $settings = self::settings($instance);
+        $texts = $settings['texts'];
+        $project = $DBLIB->rawQueryOne("SELECT projects.projects_id, projects.projects_name, projects.projects_number, projects.projects_dates_deliver_start, projects.projects_dates_deliver_end,
+                projects.projects_crewChanged, clients.clients_name, locations.locations_name, locations.locations_address, manager.users_name1 AS manager1, manager.users_name2 AS manager2
+            FROM projects LEFT JOIN clients ON clients.clients_id = projects.clients_id LEFT JOIN locations ON locations.locations_id = projects.locations_id
+            LEFT JOIN users AS manager ON manager.users_userid = projects.projects_manager
+            WHERE projects.projects_id = ? AND projects.instances_id = ? AND projects_deleted = 0", [$projectId, $instance['instances_id']]);
+        if (!$project) throw new BookingException("Job not found");
+        $number = $project['projects_number'] ?: (string) $project['projects_id'];
+        $job = [
+            "number" => $number, "name" => $project['projects_name'], "heading" => $number . " | " . $project['projects_name'],
+            "projectLead" => trim($project['manager1'] . " " . $project['manager2']),
+            "start" => $project['projects_dates_deliver_start'], "end" => $project['projects_dates_deliver_end'],
+            "client" => $project['clients_name'], "venue" => trim($project['locations_name'] . "\n" . $project['locations_address']),
+            "fileName" => self::fileName((string) ($instance['instances_name'] ?? ''), $number, $project['projects_name']),
+        ];
+
+        $periods = self::periods($projectId);
+        // Crew and vehicle bookings that aren't cancelled, with the people on them. Day rates are never read
+        $resources = $DBLIB->rawQuery("SELECT projectsResources.projectsResources_id, projectsResources.projectsPeriods_id, projectsResources_title, projectsResources_start, projectsResources_end,
+                projectsResources_quantity, resourceTypes.resourceTypes_kind, resourceTypes.resourceTypes_name, crewRoles.crewRoles_name, vehicles.vehicles_id, vehicles.vehicles_name, vehicles.vehicles_licensePlate
+            FROM projectsResources INNER JOIN resourceTypes ON resourceTypes.resourceTypes_id = projectsResources.resourceTypes_id
+            LEFT JOIN crewRoles ON crewRoles.crewRoles_id = projectsResources.crewRoles_id LEFT JOIN vehicles ON vehicles.vehicles_id = projectsResources.vehicles_id
+            WHERE projectsResources.projects_id = ? AND projectsResources_deleted = 0 AND projectsResources_status != 'cancelled' AND resourceTypes.resourceTypes_kind IN ('crew', 'vehicle')
+            ORDER BY projectsResources_start, projectsResources_id", [$projectId]);
+        $people = [];
+        if ($resources) {
+            foreach ($DBLIB->rawQuery("SELECT projectsResourcesPeople.projectsResources_id, projectsResourcesPeople.users_userid, projectsResourcesPeople.crewExternal_id,
+                    users.users_name1, users.users_name2, users.users_email, crewExternal.crewExternal_name1, crewExternal.crewExternal_name2, crewExternal.crewExternal_email
+                FROM projectsResourcesPeople LEFT JOIN users ON users.users_userid = projectsResourcesPeople.users_userid
+                LEFT JOIN crewExternal ON crewExternal.crewExternal_id = projectsResourcesPeople.crewExternal_id
+                WHERE projectsResources_id IN (" . implode(",", array_map('intval', array_column($resources, 'projectsResources_id'))) . ")
+                ORDER BY projectsResourcesPeople_id") as $person) $people[$person['projectsResources_id']][] = $person;
+        }
+
+        $rows = [];
+        $recipients = [];
+        $open = 0;
+        foreach ($resources as $resource) {
+            $isVehicle = $resource['resourceTypes_kind'] === 'vehicle';
+            $label = $isVehicle ? ($resource['projectsResources_title'] ?: $texts['vehicle']) : ($resource['crewRoles_name'] ?: ($resource['projectsResources_title'] ?: $resource['resourceTypes_name']));
+            $who = [];
+            if ($isVehicle) {
+                if ($resource['vehicles_id']) $who[] = ["key" => "v" . $resource['vehicles_id'], "name" => trim($resource['vehicles_name'] . ($resource['vehicles_licensePlate'] ? " (" . $resource['vehicles_licensePlate'] . ")" : "")), "vehicle" => true];
+            } else {
+                foreach ($people[$resource['projectsResources_id']] ?? [] as $person) {
+                    $external = $person['crewExternal_id'] !== null;
+                    $name = trim($external ? $person['crewExternal_name1'] . " " . $person['crewExternal_name2'] : $person['users_name1'] . " " . $person['users_name2']);
+                    $key = $external ? "e" . $person['crewExternal_id'] : "u" . $person['users_userid'];
+                    $who[] = ["key" => $key, "name" => $name, "vehicle" => false];
+                    $email = $external ? $person['crewExternal_email'] : $person['users_email'];
+                    if ($email) $recipients[$key] = ["key" => $key, "name" => $name, "email" => $email, "external" => $external, "users_userid" => $external ? null : (int) $person['users_userid']];
+                }
+                for ($i = count($who); $i < (int) $resource['projectsResources_quantity'] and $showOpen; $i++) $who[] = ["key" => "open" . ($open++), "name" => $texts['open'], "vehicle" => false, "open" => true];
+            }
+            foreach ($periods as $index => $period) {
+                $start = max($resource['projectsResources_start'], $period['projectsPeriods_start']);
+                $end = min($resource['projectsResources_end'], $period['projectsPeriods_end']);
+                $chosen = $resource['projectsPeriods_id'] !== null;
+                if ($chosen ? $resource['projectsPeriods_id'] != $period['projectsPeriods_id'] : $start >= $end) continue;
+                // Times that differ from the period are said
+                $cell = $label;
+                if ($resource['projectsResources_start'] > $period['projectsPeriods_start']) $cell .= " " . $texts['after'] . " " . self::clock($resource['projectsResources_start'], $texts);
+                if ($resource['projectsResources_end'] < $period['projectsPeriods_end']) $cell .= " " . $texts['until'] . " " . self::clock($resource['projectsResources_end'], $texts);
+                if ($chosen and $resource['projectsResources_start'] < $period['projectsPeriods_start']) $cell .= " " . $texts['after'] . " " . self::clock($resource['projectsResources_start'], $texts);
+                foreach ($who as $person) {
+                    $rows[$person['key']] ??= ["name" => $person['name'], "vehicle" => $person['vehicle'], "open" => $person['open'] ?? false, "cells" => []];
+                    $rows[$person['key']]['cells'][$index][] = $cell;
+                }
+            }
+            // Booked outside every period: still listed, so nobody is left out
+            foreach ($who as $person) $rows[$person['key']] ??= ["name" => $person['name'], "vehicle" => $person['vehicle'], "open" => $person['open'] ?? false, "cells" => []];
+        }
+        // People first, then open places, then vehicles
+        uasort($rows, fn($a, $b) => [$a['vehicle'], $a['open']] <=> [$b['vehicle'], $b['open']]);
+        $rows = array_values(array_map(function ($row) use ($periods) {
+            $cells = [];
+            foreach (array_keys($periods) as $index) $cells[] = implode("; ", array_unique($row['cells'][$index] ?? []));
+            return ["name" => $row['name'], "vehicle" => $row['vehicle'], "open" => $row['open'], "cells" => $cells];
+        }, $rows));
+
+        $tables = [];
+        foreach (array_chunk(array_keys($periods), self::PERIODS_PER_TABLE) as $chunk) {
+            $tables[] = [
+                "periods" => array_map(fn($index) => ["name" => $periods[$index]['projectsPeriods_name'], "start" => $periods[$index]['projectsPeriods_start'], "end" => $periods[$index]['projectsPeriods_end']], $chunk),
+                "rows" => array_map(fn($row) => ["name" => $row['name'], "vehicle" => $row['vehicle'], "open" => $row['open'], "cells" => array_map(fn($index) => $row['cells'][$index], $chunk)], $rows),
+            ];
+        }
+        if (!$tables) $tables[] = ["periods" => [], "rows" => array_map(fn($row) => $row + ["cells" => []], $rows)];
+
+        $last = $DBLIB->rawQueryOne("SELECT MAX(s3files_meta_uploaded) AS uploaded, MAX(s3files_id) AS latest, COUNT(*) AS versions FROM s3files WHERE s3files_meta_type = 27 AND s3files_meta_subType = ? AND instances_id = ?", [$projectId, $instance['instances_id']]);
+        return [
+            "settings" => $settings, "job" => $job, "fields" => self::fields($projectId, $settings), "tables" => $tables, "recipients" => array_values($recipients),
+            "versions" => (int) ($last['versions'] ?? 0),
+            "latestFile" => isset($last['latest']) ? (int) $last['latest'] : null,
+            "changedSinceLast" => $last && $last['uploaded'] && $project['projects_crewChanged'] && $project['projects_crewChanged'] > $last['uploaded'],
+        ];
+    }
+
+    /** Like jEvents_Crewmail_2609-01_120_Jahre_Pauli_Jazznacht.pdf */
+    public static function fileName(string $business, string $number, string $name): string
+    {
+        $clean = fn($text) => trim(preg_replace('/[^A-Za-z0-9-]+/', '_', self::ascii($text)), '_');
+        return implode("_", array_filter([$clean($business), "Crewmail", $clean($number), $clean($name)], fn($part) => $part !== '')) . ".pdf";
+    }
+
+    private static function ascii(string $text): string
+    {
+        return strtr($text, ["ä" => "ae", "ö" => "oe", "ü" => "ue", "Ä" => "Ae", "Ö" => "Oe", "Ü" => "Ue", "ß" => "ss"]);
+    }
+}

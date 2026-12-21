@@ -1,0 +1,337 @@
+{# Periods of the job and its Crewmail (PDF for the crew). The PDF is built in the browser by crewmail.js from api/projects/crewmail/data.php #}
+{% set cmCanEdit = "PROJECTS:RESOURCES:EDIT"|instancePermissions %}
+<div class="row">
+    <div class="col-12">
+        <div class="card" id="periodsCard">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h3 class="card-title">Periods</h3>
+                {% if cmCanEdit %}<button type="button" class="btn btn-default btn-sm ml-auto" id="periodAdd"><i class="fas fa-plus mr-1"></i>Add period</button>{% endif %}
+            </div>
+            <div class="card-body p-0">
+                <p class="text-muted p-3 mb-0 d-none" id="periodsEmpty">No periods yet. Add the build, show and strike times, then book crew and vehicles for them.</p>
+                <div class="table-responsive"><table class="table table-sm mb-0 d-none" id="periodsTable">
+                    <thead><tr><th>Name</th><th>From</th><th>To</th>{% if cmCanEdit %}<th></th>{% endif %}</tr></thead>
+                    <tbody></tbody>
+                </table></div>
+            </div>
+            <div class="card-footer small text-muted py-1" id="periodsStatus">&nbsp;</div>
+        </div>
+    </div>
+    <div class="col-12">
+        <div class="card" id="crewmailCard">
+            <div class="card-header d-flex flex-wrap align-items-center">
+                <h3 class="card-title">Crewmail</h3>
+                <span class="badge badge-secondary ml-2 d-none" id="cmVersions"></span>
+                <span class="badge badge-warning ml-2 d-none" id="cmChanged">Changed since the last Crewmail</span>
+                <div class="btn-group ml-auto">
+                    <button type="button" class="btn btn-default btn-sm" id="cmPreview"><i class="fas fa-eye mr-1"></i>Preview</button>
+                    <button type="button" class="btn btn-default btn-sm" id="cmDownload"><i class="fas fa-download mr-1"></i>Download</button>
+                    {% if cmCanEdit %}
+                        <button type="button" class="btn btn-primary btn-sm" id="cmCreate"><i class="fas fa-file-pdf mr-1"></i>Create</button>
+                        <button type="button" class="btn btn-primary btn-sm" id="cmSend"><i class="fas fa-paper-plane mr-1"></i>Send</button>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="custom-control custom-checkbox mb-3">
+                    <input type="checkbox" class="custom-control-input" id="cmShowOpen" checked>
+                    <label class="custom-control-label font-weight-normal" for="cmShowOpen">Show open places</label>
+                </div>
+                <div id="cmFields"></div>
+                {% if cmCanEdit %}<button type="button" class="btn btn-default btn-sm" id="cmFieldAdd"><i class="fas fa-plus mr-1"></i>Add text field</button>{% endif %}
+                <div class="alert d-none mt-3 mb-0" id="cmStatus" role="status"></div>
+            </div>
+            <div class="card-footer small text-muted py-1" id="cmSaved">&nbsp;</div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="cmPreviewModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">Crewmail preview</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button></div>
+        <div class="modal-body p-0"><iframe id="cmPreviewFrame" title="Crewmail preview" style="width: 100%; height: 75vh; border: 0;"></iframe></div>
+    </div></div>
+</div>
+{% if cmCanEdit %}
+<div class="modal fade" id="cmSendModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document"><form class="modal-content" id="cmSendForm">
+        <div class="modal-header"><h5 class="modal-title">Send Crewmail</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button></div>
+        <div class="modal-body">
+            <p class="mb-1">To</p>
+            <div class="border rounded p-2 mb-3" id="cmRecipients" style="max-height: 14rem; overflow-y: auto;"></div>
+            <div class="form-group mb-0">
+                <label for="cmText">Text of the email</label>
+                <textarea class="form-control" id="cmText" rows="4" maxlength="10000"></textarea>
+                <small class="form-text text-muted">The PDF is attached. One email goes to each person.</small>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="cmSendGo">Send</button>
+        </div>
+    </form></div>
+</div>
+{% endif %}
+<script>
+$(function () {
+    $("#cmPreviewModal, #cmSendModal").appendTo("body");
+    var pid = {{ project.projects_id }}, canEdit = {{ cmCanEdit ? 'true' : 'false' }};
+    var data = null, lastFileId = null, pdfLoading = null;
+    function esc(text) { return $("<div>").text(text).html(); }
+    function status(text, kind) { $("#cmStatus").toggleClass("d-none", !text).attr("class", "alert mt-3 mb-0 alert-" + (kind || "info") + (text ? "" : " d-none")).html(text || ""); }
+    function api(path, payload, callback) {
+        ajaxcall("projects/crewmail/" + path, $.extend({projects_id: pid}, payload), callback, false);
+    }
+    function loadScript(src) {
+        return $.ajax({url: src, dataType: "script", cache: true});
+    }
+    function pdfLib() {
+        if (!pdfLoading) {
+            pdfLoading = loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/pdfmake.min.js").then(function () {
+                return loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/vfs_fonts.min.js");
+            }).then(function () { return loadScript("{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/crewmail.js'|withFileVersion }}"); });
+            pdfLoading.fail(function () { pdfLoading = null; status("The PDF library could not be loaded.", "danger"); });
+        }
+        return pdfLoading;
+    }
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    function toInput(sql) { return String(sql || "").substr(0, 16).replace(" ", "T"); }
+
+    // The booking dialog on the Resources tab reads the same list
+    window.hbPeriodCache = null;
+    function fillPeriodNames() {
+        var names = {};
+        $.each(window.hbPeriodCache || [], function (i, p) { names[p.projectsPeriods_id] = p.projectsPeriods_name; });
+        $(".periodName").each(function () { $(this).text(names[$(this).data("period")] || ""); });
+    }
+
+    /* ---- Periods ---- */
+    var $periods = $("#periodsTable tbody");
+    function periodRow(p) {
+        var $row = $("<tr>").attr("data-id", p.projectsPeriods_id || "");
+        function cell(type, value, label) {
+            var $input = $("<input>").attr({type: type, "aria-label": label}).addClass("form-control form-control-sm").val(value).prop("disabled", !canEdit);
+            if (type === "text") $input.attr("maxlength", 100);
+            return $("<td>").append($input);
+        }
+        $row.append(cell("text", p.projectsPeriods_name || "", "Name"), cell("datetime-local", toInput(p.projectsPeriods_start), "From"), cell("datetime-local", toInput(p.projectsPeriods_end), "To"));
+        if (canEdit) $row.append($("<td>").addClass("text-right text-nowrap").append(
+            $("<button type=button>").addClass("btn btn-default btn-sm periodUp").attr("title", "Move up").html("<i class='fas fa-arrow-up'></i>"), " ",
+            $("<button type=button>").addClass("btn btn-default btn-sm periodDown").attr("title", "Move down").html("<i class='fas fa-arrow-down'></i>"), " ",
+            $("<button type=button>").addClass("btn btn-danger btn-sm periodRemove").attr("title", "Remove").html("<i class='fas fa-trash'></i>")));
+        return $row;
+    }
+    function periodsShow() {
+        var any = $periods.children().length > 0;
+        $("#periodsTable").toggleClass("d-none", !any);
+        $("#periodsEmpty").toggleClass("d-none", any);
+    }
+    function periodsList() {
+        return $periods.children().map(function () {
+            var $i = $(this).find("input");
+            return {id: $(this).attr("data-id"), name: $.trim($i.eq(0).val()), start: $i.eq(1).val().replace("T", " "), end: $i.eq(2).val().replace("T", " ")};
+        }).get();
+    }
+    var periodTimer = null;
+    function periodsSave() {
+        clearTimeout(periodTimer);
+        periodTimer = setTimeout(function () {
+            var list = periodsList(), problem = "";
+            $.each(list, function (i, p) {
+                if (!p.name) problem = "Give every period a name.";
+                else if (!p.start || !p.end) problem = "Give every period a start and an end.";
+                else if (p.end <= p.start) problem = "\"" + p.name + "\" ends before it starts.";
+            });
+            if (problem) { $("#periodsStatus").text(problem + " Not saved yet."); return; }
+            ajaxcall("projects/crewmail/periods.php", {projects_id: pid, periods: list}, function (response) {
+                var saved = response.response.periods.slice(), used = {};
+                $periods.children().each(function () {
+                    if ($(this).attr("data-id")) return;
+                    var $i = $(this).find("input"), me = this;
+                    $.each(saved, function (i, s) {
+                        if (!used[s.projectsPeriods_id] && s.projectsPeriods_name === $.trim($i.eq(0).val()) && toInput(s.projectsPeriods_start) === $i.eq(1).val()) { used[s.projectsPeriods_id] = 1; $(me).attr("data-id", s.projectsPeriods_id); return false; }
+                    });
+                });
+                window.hbPeriodCache = saved;
+                fillPeriodNames();
+                $("#periodsStatus").text("Saved.");
+                markChanged();
+            }, false);
+        }, 700);
+    }
+    $periods.on("input change", "input", function () { $("#periodsStatus").text("Saving..."); periodsSave(); });
+    $periods.on("click", ".periodUp", function () { var $r = $(this).closest("tr"); $r.prev().before($r); periodsSave(); });
+    $periods.on("click", ".periodDown", function () { var $r = $(this).closest("tr"); $r.next().after($r); periodsSave(); });
+    $periods.on("click", ".periodRemove", function () {
+        var $row = $(this).closest("tr");
+        bootbox.confirm({
+            message: "Remove this period? Bookings on it keep their times.",
+            buttons: {confirm: {label: "Remove", className: "btn-danger"}, cancel: {label: "Cancel"}},
+            callback: function (yes) { if (yes) { $row.remove(); periodsShow(); periodsSave(); } }
+        });
+    });
+    $("#periodAdd").on("click", function () {
+        var last = periodsList().pop(), start = last && last.end ? last.end.replace(" ", "T") : "", d = new Date();
+        if (!start) start = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T09:00";
+        var end = new Date(start + ":00"); end.setHours(end.getHours() + 1);
+        var $row = periodRow({projectsPeriods_start: start, projectsPeriods_end: end.getFullYear() + "-" + pad(end.getMonth() + 1) + "-" + pad(end.getDate()) + " " + pad(end.getHours()) + ":" + pad(end.getMinutes())});
+        $periods.append($row);
+        periodsShow();
+        $row.find("input:first").trigger("focus");
+        $("#periodsStatus").text("Name it to save.");
+    });
+
+    /* ---- Text fields ---- */
+    var $fields = $("#cmFields");
+    function fieldBox(f) {
+        var $box = $("<div>").addClass("border rounded p-2 mb-3 cmField").attr("data-id", f.projectsCrewmailFields_id || "");
+        var $title = $("<input type=text>").addClass("form-control form-control-sm font-weight-bold cmTitle").attr({maxlength: 200, placeholder: "Title", "aria-label": "Title"}).val(f.projectsCrewmailFields_title || "").prop("disabled", !canEdit);
+        var $body = $("<textarea>").addClass("form-control mt-1 cmBody").attr({rows: 6, maxlength: 50000, "aria-label": "Text"}).val(f.projectsCrewmailFields_body || "").prop("disabled", !canEdit);
+        $box.append($title);
+        if (canEdit) {
+            var tools = [["bold", "fa-bold", "Bold"], ["heading", "fa-heading", "Heading"], ["list", "fa-list-ul", "List"]];
+            var $bar = $("<div>").addClass("d-flex mt-1");
+            $.each(tools, function (i, t) { $bar.append($("<button type=button>").addClass("btn btn-default btn-sm mr-1 cmFormat").attr({"data-format": t[0], title: t[2]}).html("<i class='fas " + t[1] + "'></i>")); });
+            $bar.append($("<span>").addClass("ml-auto").append(
+                $("<button type=button>").addClass("btn btn-default btn-sm cmUp").attr("title", "Move up").html("<i class='fas fa-arrow-up'></i>"), " ",
+                $("<button type=button>").addClass("btn btn-default btn-sm cmDown").attr("title", "Move down").html("<i class='fas fa-arrow-down'></i>"), " ",
+                $("<button type=button>").addClass("btn btn-danger btn-sm cmRemove").attr("title", "Remove").html("<i class='fas fa-trash'></i>")));
+            $box.append($bar);
+        }
+        return $box.append($body);
+    }
+    function fieldsList() {
+        return $fields.children().map(function () { return {id: $(this).attr("data-id"), title: $.trim($(this).find(".cmTitle").val()), body: $(this).find(".cmBody").val()}; }).get();
+    }
+    var fieldTimer = null, fieldSaving = false, fieldDirty = false;
+    function fieldsFlush(done) {
+        clearTimeout(fieldTimer);
+        if (fieldSaving) { fieldDirty = true; if (done) setTimeout(function () { fieldsFlush(done); }, 300); return; }
+        if (!fieldDirty && !done) return;
+        if (!fieldDirty) { done(); return; }
+        var list = fieldsList();
+        if ($.grep(list, function (f) { return !f.title; }).length) { $("#cmSaved").text("Give every text field a title. Not saved yet."); if (done) done(); return; }
+        fieldSaving = true; fieldDirty = false;
+        ajaxcall("projects/crewmail/fields.php", {projects_id: pid, fields: list}, function (response) {
+            fieldSaving = false;
+            $fields.children().each(function (i) { if (response.response.fields[i]) $(this).attr("data-id", response.response.fields[i].projectsCrewmailFields_id); });
+            $("#cmSaved").text(fieldDirty ? "Saving..." : "Saved.");
+            markChanged();
+            if (fieldDirty) fieldsFlush(done); else if (done) done();
+        }, false);
+        $(document).one("ajaxError", function () { fieldSaving = false; });
+    }
+    function fieldsSave() { fieldDirty = true; $("#cmSaved").text("Saving..."); clearTimeout(fieldTimer); fieldTimer = setTimeout(fieldsFlush, 800); }
+    $fields.on("input", ".cmTitle, .cmBody", fieldsSave);
+    $fields.on("click", ".cmUp", function () { var $b = $(this).closest(".cmField"); $b.prev().before($b); fieldsSave(); });
+    $fields.on("click", ".cmDown", function () { var $b = $(this).closest(".cmField"); $b.next().after($b); fieldsSave(); });
+    $fields.on("click", ".cmRemove", function () {
+        var $box = $(this).closest(".cmField");
+        bootbox.confirm({
+            message: "Remove the text field \"" + esc($box.find(".cmTitle").val() || "Untitled") + "\"?",
+            buttons: {confirm: {label: "Remove", className: "btn-danger"}, cancel: {label: "Cancel"}},
+            callback: function (yes) { if (yes) { $box.remove(); fieldsSave(); } }
+        });
+    });
+    $fields.on("click", ".cmFormat", function () {
+        var kind = $(this).data("format"), el = $(this).closest(".cmField").find(".cmBody")[0], text = el.value, a = el.selectionStart, b = el.selectionEnd;
+        if (kind === "bold") {
+            el.value = text.slice(0, a) + "**" + text.slice(a, b) + "**" + text.slice(b);
+            el.setSelectionRange(a + 2, b + 2);
+        } else {
+            var prefix = kind === "heading" ? "# " : "- ";
+            var from = text.lastIndexOf("\n", a - 1) + 1, to = text.indexOf("\n", b);
+            if (to < 0) to = text.length;
+            var lines = text.slice(from, to).split("\n").map(function (line) { return prefix + line; }).join("\n");
+            el.value = text.slice(0, from) + lines + text.slice(to);
+            el.setSelectionRange(from, from + lines.length);
+        }
+        el.focus();
+        fieldsSave();
+    });
+    $("#cmFieldAdd").on("click", function () { var $b = fieldBox({}); $fields.append($b); $b.find(".cmTitle").trigger("focus"); });
+
+    /* ---- Data, preview, create, send ---- */
+    function showMeta() {
+        $("#cmVersions").text("v" + data.versions).toggleClass("d-none", !data.versions);
+        $("#cmChanged").toggleClass("d-none", !data.changedSinceLast || !data.versions);
+    }
+    function markChanged() { if (data && data.versions) $("#cmChanged").removeClass("d-none"); lastFileId = null; }
+    function load(callback) {
+        api("data.php", {showOpen: $("#cmShowOpen").is(":checked") ? 1 : 0}, function (response) { data = response.response; if (!data.changedSinceLast && data.latestFile) lastFileId = data.latestFile; showMeta(); callback(data); });
+    }
+    function build(callback) {
+        // What is on screen is saved first, so the PDF has it
+        fieldsFlush(function () { load(function (d) { pdfLib().done(function () { callback(window.pdfMake.createPdf(window.CrewmailPdf.docDefinition(d)), d); }); }); });
+    }
+    $("#cmPreview").on("click", function () {
+        status("Building the preview...");
+        build(function (pdf) {
+            pdf.getBlob(function (blob) {
+                status("");
+                $("#cmPreviewFrame").attr("src", URL.createObjectURL(blob));
+                $("#cmPreviewModal").modal("show");
+            });
+        });
+    });
+    $("#cmPreviewModal").on("hidden.bs.modal", function () { $("#cmPreviewFrame").attr("src", "about:blank"); });
+    $("#cmDownload").on("click", function () { status("Building the PDF..."); build(function (pdf, d) { status(""); pdf.download(d.job.fileName); }); });
+    function create(callback) {
+        // One at a time: a second click while storing would make a second version
+        var $buttons = $("#cmCreate, #cmSend");
+        if ($buttons.prop("disabled")) return;
+        $buttons.prop("disabled", true);
+        status("Creating the Crewmail...");
+        build(function (pdf, d) {
+            pdf.getBlob(function (blob) {
+                var form = new FormData();
+                form.append("projects_id", pid);
+                form.append("file", blob, d.job.fileName);
+                $.ajax({url: "{{ CONFIG.ROOTURL }}/api/projects/crewmail/save.php", type: "POST", data: form, processData: false, contentType: false, cache: false}).always(function () { $buttons.prop("disabled", false); }).done(function (result) {
+                    if (!result.result) { status(esc(result.error && result.error.message || "The Crewmail could not be stored."), "danger"); return; }
+                    lastFileId = result.response.id;
+                    data.versions = result.response.version; data.changedSinceLast = false; showMeta();
+                    status("Version " + result.response.version + " is in the job's files. <a href='#' onclick='location.reload(); return false;'>Reload</a> to see it there.", "success");
+                    if (callback) callback();
+                }).fail(function () { status("The Crewmail could not be stored.", "danger"); });
+            });
+        });
+    }
+    $("#cmCreate").on("click", function () { create(); });
+    $("#cmSend").on("click", function () {
+        function ask() {
+            if (!data.recipients.length) { status("Nobody with an email address is booked on this job yet.", "warning"); return; }
+            var $list = $("#cmRecipients").empty();
+            $.each(data.recipients, function (i, r) {
+                $list.append($("<div>").addClass("custom-control custom-checkbox").append(
+                    $("<input type=checkbox checked>").addClass("custom-control-input cmRecipient").attr("id", "cmRecipient" + i).val(r.key),
+                    $("<label>").addClass("custom-control-label font-weight-normal").attr("for", "cmRecipient" + i).text(r.name + (r.email ? " (" + r.email + ")" : "")).append(r.external ? " <span class='badge badge-light border'>external</span>" : "")));
+            });
+            $("#cmSendModal").modal("show");
+        }
+        if (lastFileId && data && !data.changedSinceLast) ask(); else create(ask);
+    });
+    $("#cmSendForm").on("submit", function (event) {
+        event.preventDefault();
+        var keys = $(".cmRecipient:checked").map(function () { return this.value; }).get();
+        if (!keys.length) return;
+        $("#cmSendGo").prop("disabled", true);
+        api("send.php", {file: lastFileId, recipients: keys, text: $("#cmText").val()}, function (response) {
+            $("#cmSendModal").modal("hide");
+            var r = response.response, text = r.sent.length ? "Sent to " + esc(r.sent.join(", ")) + "." : "";
+            if (r.failed.length) text += " Could not send to " + esc(r.failed.join(", ")) + ".";
+            status(text, r.failed.length ? "warning" : "success");
+        });
+        $(document).one("ajaxComplete", function () { $("#cmSendGo").prop("disabled", false); });
+    });
+
+    /* ---- First load ---- */
+    load(function (d) {
+        window.hbPeriodCache = d.periods;
+        $.each(d.periods, function (i, p) { $periods.append(periodRow(p)); });
+        periodsShow();
+        $.each(d.fields, function (i, f) { $fields.append(fieldBox(f)); });
+        fillPeriodNames();
+        $(document).trigger("hbPeriods");
+    });
+});
+</script>

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../common/headSecure.php';
+require_once __DIR__ . '/../../common/libs/Booking/Crewmail.php';
 
 $PAGEDATA['pageConfig'] = ["TITLE" => "Business Invoice Settings", "BREADCRUMB" => false];
 
@@ -24,6 +25,16 @@ $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("projects_deleted", 0);
 $DBLIB->orderBy("projects_id", "DESC");
 $PAGEDATA['DOCUMENTTEXTS']['previewProject'] = $AUTH->instancePermissionCheck("PROJECTS:VIEW") ? $DBLIB->getOne("projects", ["projects_id", "projects_name"]) : null;
+
+// The Crewmail: texts (a text equal to its default is not shown as an own text), accent, current logo
+$crewmail = Crewmail::settings($AUTH->data['instance']);
+$PAGEDATA['CREWMAIL'] = [
+    "defaults" => Crewmail::TEXTS,
+    "texts" => array_filter($crewmail['texts'], fn($text, $key) => $text !== Crewmail::TEXTS[$key], ARRAY_FILTER_USE_BOTH),
+    "accent" => $crewmail['accent'],
+    "logoId" => $crewmail['logo'],
+    "logo" => Crewmail::logoDataUri($AUTH->data['instance']),
+];
 
 echo $TWIG->render('instances/configuration/instances_configuration_invoices.twig', $PAGEDATA);
 ?>

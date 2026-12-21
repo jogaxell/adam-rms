@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../../apiHead.php';
-function sendEmail($user, $instanceID, $subject, $html = false, $template = false, $emailData = false) {
+function sendEmail($user, $instanceID, $subject, $html = false, $template = false, $emailData = false, array $attachments = []) {
     global $DBLIB, $CONFIG, $TWIG, $bCMS, $CONFIGCLASS;
 	if (!$user or $user["userData"]["users_email"] == '') return false; //If the user hasn't entered an E-Mail address yet
 
@@ -24,19 +24,19 @@ function sendEmail($user, $instanceID, $subject, $html = false, $template = fals
     switch ($CONFIGCLASS->get('EMAILS_PROVIDER')) {
         case 'Sendgrid':
             require_once __DIR__ . '/../../../common/libs/Email/SendgridHandler.php';
-            return SendgridEmailHandler::sendEmail($user, $subject, $outputHTML);
+            return SendgridEmailHandler::sendEmail($user, $subject, $outputHTML, $attachments);
         case 'Mailgun':
             require_once __DIR__ . '/../../../common/libs/Email/MailgunHandler.php';
-            return MailgunEmailHandler::sendEmail($user, $subject, $outputHTML);
+            return MailgunEmailHandler::sendEmail($user, $subject, $outputHTML, $attachments);
         case 'Postmark':
             require_once __DIR__ . '/../../../common/libs/Email/PostmarkHandler.php';
-            return PostmarkEmailHandler::sendEmail($user, $subject, $outputHTML);
+            return PostmarkEmailHandler::sendEmail($user, $subject, $outputHTML, $attachments);
         case 'SMTP':
             require_once __DIR__ . '/../../../common/libs/Email/SMTPHandler.php';
-            return SMTPEmailHandler::sendEmail($user, $subject, $outputHTML);
+            return SMTPEmailHandler::sendEmail($user, $subject, $outputHTML, $attachments);
         case 'Cloudflare':
             require_once __DIR__ . '/../../../common/libs/Email/CloudflareHandler.php';
-            return CloudflareEmailHandler::sendEmail($user, $subject, $outputHTML);
+            return CloudflareEmailHandler::sendEmail($user, $subject, $outputHTML, $attachments);
         default:
             error_log("AdamRMS - Email not sent: unknown email provider set");
             return false;

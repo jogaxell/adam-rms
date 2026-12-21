@@ -6,7 +6,7 @@ require_once __dir__ . '/EmailHandler.php';
  */
 class MailgunEmailHandler extends EmailHandler
 {
-  public static function sendEmail($user, $subject, $body): bool
+  public static function sendEmail($user, $subject, $body, array $attachments = []): bool
   {
     global $CONFIG, $bCMS, $CONFIGCLASS;
 
@@ -26,6 +26,7 @@ class MailgunEmailHandler extends EmailHandler
       "to" => $userName . " <" . $user["userData"]["users_email"] . ">",
       "subject" => $bCMS->cleanString($subject),
     );
+    if ($attachments) $params["attachment"] = array_map(fn($file) => ["filePath" => $file['path'], "filename" => $file['name']], $attachments);
 
     $response = $mgClient->messages()->send($emailFromDomain, $params);
 

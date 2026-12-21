@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../apiHeadSecure.php';
 require_once __DIR__ . '/../../../common/libs/Booking/JobTotals.php';
+require_once __DIR__ . '/../../../common/libs/Booking/Crewmail.php';
 
 /*
  * Removes a resource from a project (fork). A crew booking's price leaves the project's staff total.
@@ -11,7 +12,7 @@ $DBLIB->where("projectsResources.instances_id", $AUTH->data['instance']['instanc
 $DBLIB->where("projectsResources.projectsResources_deleted", 0);
 $DBLIB->where("projectsResources.projectsResources_id", $_POST['projectsResources_id']);
 $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
-$resource = $DBLIB->getOne("projectsResources", ["projectsResources.*", "resourceTypes.resourceTypes_name"]);
+$resource = $DBLIB->getOne("projectsResources", ["projectsResources.*", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_kind"]);
 if (!$resource) finish(false, ["code" => "NOT-FOUND", "message" => "Resource not found"]);
 
 $DBLIB->startTransaction();
@@ -21,6 +22,7 @@ if (!$DBLIB->update("projectsResources", ["projectsResources_deleted" => 1])) {
     finish(false, ["code" => "SAVE-ERROR", "message" => "Could not remove the resource"]);
 }
 JobTotals::refresh((int) $resource['projects_id']);
+if (in_array($resource['resourceTypes_kind'], ['crew', 'vehicle'], true)) Crewmail::changed((int) $resource['projects_id']);
 $DBLIB->commit();
 $bCMS->auditLog("DELETE-RESOURCE", "projectsResources", "Removed " . ($resource['projectsResources_title'] ?: $resource['resourceTypes_name']), $AUTH->data['users_userid'], null, $resource['projects_id'], $resource['projectsResources_id']);
 finish(true);

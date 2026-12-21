@@ -177,7 +177,7 @@ $DBLIB->orderBy("crewAssignments.crewAssignments_id", "ASC");
 $PAGEDATA['project']['crewAssignments'] = $DBLIB->get("crewAssignments", null, ["crewAssignments.*", "users.users_name1", "users.users_name2", "users.users_email"]);
 
 //Files
-$PAGEDATA['files'] = $bCMS->s3List(7, $PAGEDATA['project']['projects_id']);
+$PAGEDATA['files'] = array_merge($bCMS->s3List(7, $PAGEDATA['project']['projects_id']), $bCMS->s3List(27, $PAGEDATA['project']['projects_id'], 's3files_meta_uploaded', 'DESC')); // Crewmail versions (v2) are among the job's files
 
 $PAGEDATA['invoices'] = $bCMS->s3List(20, $PAGEDATA['project']['projects_id'],'s3files_meta_uploaded', 'DESC');
 $PAGEDATA['quotes'] = $bCMS->s3List(21, $PAGEDATA['project']['projects_id'],'s3files_meta_uploaded', 'DESC');

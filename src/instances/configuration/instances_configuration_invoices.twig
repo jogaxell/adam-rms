@@ -237,4 +237,107 @@
         </div>
    </div>
 </div>
+<div class="row">
+    <div class="col-12 col-xl-10 offset-xl-1">
+        {% set canEditCrewmail = "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
+        {% set canUpload = CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 %}
+        {% set crewmailLabels = {title: "Title", confidential: "Confidentiality line", general: "General information", details: "Details", schedule: "Schedule", projectLead: "Project lead", production: "Production", period: "Period", client: "Client", venue: "Venue", dates: "Dates", from: "From", to: "To", open: "Open place", after: "From (time)", until: "Until (time)", clock: "Clock", vehicle: "Vehicle", firstField: "First text field", emailSubject: "Email subject"} %}
+        <div class="card" id="crewmailCard">
+            <div class="card-header">
+                <h3 class="card-title">Crewmail</h3>
+            </div>
+            <div class="card-body">
+                <p class="text-muted">The PDF for the crew, made in the Crew tab of a job. An empty field uses the default shown in grey. The preview shows the template's example job.</p>
+                <div class="row">
+                    <div class="col-lg-6">
+                        <div class="form-row">
+                            {% for key, default in CREWMAIL.defaults %}
+                            <div class="form-group {{ key in ['confidential', 'emailSubject'] ? 'col-12' : 'col-sm-6' }} mb-2">
+                                <label class="small mb-0" for="crewmailText-{{ key }}">{{ crewmailLabels[key] ?? key }}</label>
+                                <input type="text" class="form-control form-control-sm crewmailText" id="crewmailText-{{ key }}" data-key="{{ key }}" maxlength="300" placeholder="{{ default }}" value="{{ CREWMAIL.texts[key] ?? '' }}"{{ not canEditCrewmail ? ' disabled' }}>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <div class="form-row mt-2">
+                            <div class="form-group col-sm-4 mb-2">
+                                <label class="small mb-0" for="crewmailAccent">Colour</label>
+                                <input type="color" class="form-control form-control-sm" id="crewmailAccent" value="{{ CREWMAIL.accent }}"{{ not canEditCrewmail ? ' disabled' }}>
+                            </div>
+                        </div>
+                        <div class="small mb-1">Logo</div>
+                        <div class="border rounded p-2 mb-2 text-center" style="min-height: 80px;">
+                            {% if CREWMAIL.logo %}<img src="{{ CREWMAIL.logo }}" alt="Crewmail logo" style="max-height: 80px; max-width: 100%;">{% else %}<i class="text-muted">No logo</i>{% endif %}
+                        </div>
+                        <div class="small text-muted mb-2">{{ CREWMAIL.logoId ? "This Crewmail has its own logo." : "It uses the business logo." }}</div>
+                        {% if canEditCrewmail and CREWMAIL.logoId %}
+                        <button type="button" class="btn btn-sm btn-default mb-2" id="crewmailLogoReset">Use business logo</button>
+                        {% endif %}
+                        {% if canEditCrewmail and canUpload %}
+                            <div class="small text-muted">Drop a PNG or JPEG here to replace the logo.</div>
+                            {% embed 'assets/templates/uppy.twig' with {'publicBool': false, 'type': 'CREWMAIL-LOGO', 'paste': false, 'typeId': 28, 'subTypeId': USERDATA.instance.instances_id, 'fileLimit': 1, 'imagesOnly': true } %}
+                                {% block success %}
+                                    crewmailSave(responseJson.id, function () { location.reload(); });
+                                {% endblock %}
+                            {% endembed %}
+                        {% endif %}
+                    </div>
+                    <div class="col-lg-6">
+                        <h6 class="mt-2 mb-2 text-muted text-uppercase small">Preview</h6>
+                        <iframe id="crewmailPreview" title="Crewmail preview" class="w-100 border rounded" style="height: 420px; background: #fff;"></iframe>
+                    </div>
+                </div>
+            </div>
+            {% if canEditCrewmail %}
+            <div class="card-footer">
+                <button id="crewmailSave" class="btn btn-primary">Save</button>
+                <span class="text-muted small ml-2" id="crewmailStatus"></span>
+            </div>
+            {% endif %}
+            <script>
+                var crewmailLogoId = {{ CREWMAIL.logoId ? CREWMAIL.logoId : 'null' }};
+                var crewmailDefaults = {{ CREWMAIL.defaults|json_encode|raw }};
+                var crewmailLogo = {{ CREWMAIL.logo|json_encode|raw }};
+                function crewmailForm() {
+                    var texts = {};
+                    $("#crewmailCard .crewmailText").each(function () { texts[$(this).data("key")] = $(this).val(); });
+                    return texts;
+                }
+                function crewmailSave(logo, done) {
+                    ajaxcall("instances/crewmailSettings.php", {"texts": crewmailForm(), "accent": $("#crewmailAccent").val(), "logo": logo === null ? "" : logo}, done, false);
+                }
+                $(function () {
+                    var loading = null;
+                    function library() {
+                        if (loading) return loading;
+                        loading = $.Deferred();
+                        var urls = ["https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/pdfmake.min.js", "https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/vfs_fonts.min.js", "{{ CONFIG.ROOTURL }}/static-assets/js/crewmail.js"];
+                        (function next() {
+                            if (!urls.length) return loading.resolve();
+                            $.ajax({url: urls.shift(), dataType: "script", cache: true}).done(next).fail(function () { loading.reject(); });
+                        })();
+                        return loading;
+                    }
+                    var timer = null;
+                    function preview() {
+                        library().done(function () {
+                            var texts = {};
+                            Object.keys(crewmailDefaults).forEach(function (key) { texts[key] = $.trim($("#crewmailText-" + key).val()) || crewmailDefaults[key]; });
+                            var data = CrewmailPdf.sample({texts: texts, accent: $("#crewmailAccent").val(), logo: crewmailLogoId});
+                            data.logo = crewmailLogo;
+                            pdfMake.createPdf(CrewmailPdf.docDefinition(data)).getDataUrl(function (url) { $("#crewmailPreview").attr("src", url); });
+                        });
+                    }
+                    preview();
+                    $("#crewmailCard").on("input change", ".crewmailText, #crewmailAccent", function () {
+                        $("#crewmailStatus").text("Unsaved changes");
+                        clearTimeout(timer);
+                        timer = setTimeout(preview, 400);
+                    });
+                    $("#crewmailSave").on("click", function () { crewmailSave(crewmailLogoId, function () { location.reload(); }); });
+                    $("#crewmailLogoReset").on("click", function () { crewmailSave(null, function () { location.reload(); }); });
+                });
+            </script>
+        </div>
+    </div>
+</div>
 {% endblock %}

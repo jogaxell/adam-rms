@@ -44,6 +44,7 @@
                                             {% if booking.crewRoles_deleted %}<span class="badge badge-light border" title="This role has since been deleted">old role</span>{% endif %}
                                             {% if booking.projectsResources_status == 'cancelled' %}<span class="badge badge-secondary">Cancelled</span>{% elseif booking.projectsResources_status == 'confirmed' %}<span class="badge badge-success">Confirmed</span>{% endif %}
                                             {% if booking.projectsResources_title %}<span class="d-block small text-muted">{{ booking.projectsResources_title }}</span>{% endif %}
+                                            {% if booking.projectsPeriods_id %}<span class="d-block small text-muted"><i class="far fa-clock fa-fw"></i><span class="periodName" data-period="{{ booking.projectsPeriods_id }}"></span></span>{% endif %}
                                             {% if not booking.crewRoles_id %}<span class="d-block small text-warning">No role - not priced</span>{% endif %}
                                         </td>
                                         <td class="text-nowrap">
@@ -92,6 +93,7 @@
         </div>
     </div>
 </div>
+{% if canViewResources %}{% include 'project/project_crewmail.twig' %}{% endif %}
 {% if project.crewAssignments|length > 0 %}
 <div class="row">
     <div class="col-12">

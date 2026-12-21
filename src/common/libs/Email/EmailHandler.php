@@ -11,9 +11,10 @@ class EmailHandler
    * @param mixed $user The user causing the email to be sent
    * @param mixed $subject Email subject
    * @param mixed $body HTML body to send
+   * @param array $attachments Files to attach (fork): each ["name" => shown file name, "path" => local file, "mime" => type]
    * @return bool True if sent and logged in the DB, False otherwise
    */
-  public static function sendEmail($user, $subject, $body): bool
+  public static function sendEmail($user, $subject, $body, array $attachments = []): bool
   {
     throw new Exception("Not Implemented");
     // Actual implementations should call logEmail() after a successful email send

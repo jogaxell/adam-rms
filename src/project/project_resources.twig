@@ -53,6 +53,7 @@
                                     <span class="resourceTitle">{{ resource.projectsResources_title ?: (resource.crewRoles_name ? resource.projectsResources_quantity ~ '× ' ~ resource.crewRoles_name : resource.resourceTypes_name) }}</span>
                                     {% if resource.projectsResources_title %}<span class="text-muted small d-block ml-4">{{ resource.crewRoles_name ? resource.projectsResources_quantity ~ '× ' ~ resource.crewRoles_name : resource.resourceTypes_name }}</span>{% endif %}
                                     {% if resource.crewRoles_id and project.projectsTypes_config_finance == 1 %}<span class="text-muted small d-block ml-4 resourcePrice">{{ resource.projectsResources_quantity }} &times; {{ resource.days }} day{{ resource.days == 1 ? '' : 's' }} &times; {{ resource.projectsResources_dayRate|money }} = {{ resource.price|money }}</span>{% endif %}
+                                    {% if resource.projectsPeriods_id %}<span class="text-muted small d-block ml-4"><i class="far fa-clock fa-fw"></i><span class="periodName" data-period="{{ resource.projectsPeriods_id }}"></span></span>{% endif %}
                                     {% if resource.projectsResources_notes %}<span class="text-muted small d-block ml-4" style="white-space: pre-line">{{ resource.projectsResources_notes }}</span>{% endif %}
                                 </td>
                                 <td class="text-nowrap">
@@ -76,7 +77,7 @@
                                 </td>
                                 {% if canEditResources %}
                                     <td class="text-right text-nowrap">
-                                        <button type="button" class="btn btn-default btn-sm editResourceButton" title="Edit" data-resource='{{ {"projectsResources_id": resource.projectsResources_id, "resourceTypes_id": resource.resourceTypes_id, "projectsResources_title": resource.projectsResources_title, "projectsResources_start": resource.projectsResources_start|date("Y-m-d\\TH:i"), "projectsResources_end": resource.projectsResources_end|date("Y-m-d\\TH:i"), "crewRoles_id": resource.crewRoles_id, "projectsResources_quantity": resource.projectsResources_quantity, "projectsResources_dayRate": resource.projectsResources_dayRate is null ? '' : resource.projectsResources_dayRate|moneyDecimal, "people": resource.people|map(p => p.key), "vehicles_id": resource.vehicles_id, "locations_id": resource.locations_id, "projectsResources_notes": resource.projectsResources_notes, "projectsResources_status": resource.projectsResources_status}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
+                                        <button type="button" class="btn btn-default btn-sm editResourceButton" title="Edit" data-resource='{{ {"projectsResources_id": resource.projectsResources_id, "resourceTypes_id": resource.resourceTypes_id, "projectsResources_title": resource.projectsResources_title, "projectsResources_start": resource.projectsResources_start|date("Y-m-d\\TH:i"), "projectsResources_end": resource.projectsResources_end|date("Y-m-d\\TH:i"), "crewRoles_id": resource.crewRoles_id, "projectsResources_quantity": resource.projectsResources_quantity, "projectsResources_dayRate": resource.projectsResources_dayRate is null ? '' : resource.projectsResources_dayRate|moneyDecimal, "people": resource.people|map(p => p.key), "vehicles_id": resource.vehicles_id, "locations_id": resource.locations_id, "projectsResources_notes": resource.projectsResources_notes, "projectsResources_status": resource.projectsResources_status, "projectsPeriods_id": resource.projectsPeriods_id}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
                                         <button type="button" class="btn btn-default btn-sm duplicateResourceButton" title="Duplicate"><i class="far fa-copy"></i></button>
                                         <button type="button" class="btn btn-danger btn-sm deleteResourceButton" title="Remove"><i class="fas fa-trash"></i></button>
                                     </td>
@@ -110,6 +111,11 @@
                     <div class="form-group">
                         <label for="resourceTitle">Title <span class="text-muted font-weight-normal">(optional)</span></label>
                         <input type="text" class="form-control" name="projectsResources_title" id="resourceTitle" maxlength="200" placeholder="e.g. Get-in, Truck to venue, Site visit">
+                    </div>
+                    <div class="form-group d-none" id="resourcePeriodGroup">
+                        <label for="resourcePeriod">Period</label>
+                        <select class="form-control" name="projectsPeriods_id" id="resourcePeriod"></select>
+                        <small class="form-text text-muted">Choosing one fills in its times. You can still change them.</small>
                     </div>
                     <div class="form-row">
                         <div class="form-group col-sm-6">
@@ -222,7 +228,25 @@
                 var kind = $("#resourceType option:selected").data("kind");
                 $form.find(".resourceKind").each(function () { $(this).toggle($(this).data("kind") === kind); });
                 crewState();
+                periodState();
             }
+            // Period: for crew and vehicles, from the job's periods (loaded by the Crew tab)
+            function periodState() {
+                var kind = $("#resourceType option:selected").data("kind"), periods = window.hbPeriodCache || [], chosen = $("#resourcePeriod").val();
+                var $select = $("#resourcePeriod").empty().append($("<option>").val("").text("None"));
+                $.each(periods, function (i, p) { $select.append($("<option>").val(p.projectsPeriods_id).text(p.projectsPeriods_name)); });
+                $select.val(chosen);
+                $("#resourcePeriodGroup").toggleClass("d-none", !periods.length || (kind !== "crew" && kind !== "vehicle"));
+            }
+            $("#resourcePeriod").on("change", function () {
+                var period = $.grep(window.hbPeriodCache || [], function (p) { return p.projectsPeriods_id == $("#resourcePeriod").val(); })[0];
+                if (!period) return;
+                $("#resourceStart").val(String(period.projectsPeriods_start).substr(0, 16).replace(" ", "T"));
+                $("#resourceEnd").val(String(period.projectsPeriods_end).substr(0, 16).replace(" ", "T"));
+                userChoseEnd = true;
+                crewState();
+            });
+            $(document).on("hbPeriods", periodState);
             // Crew (fork): the day rate follows the role until it's changed; no more people than the number
             var currencyFormat = new Intl.NumberFormat("en-GB", {style: "currency", currency: "{{ USERDATA.instance.instances_config_currency|e('js') }}"});
             function crewDays() {
@@ -269,7 +293,7 @@
                 if (resource.crewRoles_id && !$('#resourceRole option[value="' + resource.crewRoles_id + '"]').length) {
                     $("#resourceRole").append($("<option>").val(resource.crewRoles_id).text("(deleted role)")); // A deleted role stays on its bookings
                 }
-                $.each(["projectsResources_id", "resourceTypes_id", "projectsResources_title", "projectsResources_start", "projectsResources_end", "crewRoles_id", "projectsResources_quantity", "projectsResources_dayRate", "vehicles_id", "locations_id", "projectsResources_notes", "projectsResources_status"], function (i, key) {
+                $.each(["projectsResources_id", "resourceTypes_id", "projectsResources_title", "projectsResources_start", "projectsResources_end", "crewRoles_id", "projectsResources_quantity", "projectsResources_dayRate", "vehicles_id", "locations_id", "projectsResources_notes", "projectsResources_status", "projectsPeriods_id"], function (i, key) {
                     if (resource[key] !== undefined && resource[key] !== null) $form.find('[name="' + key + '"]').val(resource[key]);
                     else if (key !== "resourceTypes_id" && key !== "projectsResources_status") $form.find('[name="' + key + '"]').val("");
                 });
@@ -281,6 +305,7 @@
                 userChoseEnd = !!resource.projectsResources_end;
                 defaultEnd();
                 showKind();
+                $('#resourcePeriod').val(resource.projectsPeriods_id || '');
                 editingResource = !!resource.projectsResources_id;
                 $("#resourceBookDriver").prop("checked", true);
                 driverState();

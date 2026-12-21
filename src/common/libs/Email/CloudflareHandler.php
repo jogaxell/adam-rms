@@ -8,7 +8,7 @@ require_once __DIR__ . '/EmailHandler.php';
  */
 class CloudflareEmailHandler extends EmailHandler
 {
-  public static function sendEmail($user, $subject, $body): bool
+  public static function sendEmail($user, $subject, $body, array $attachments = []): bool
   {
     global $CONFIG, $bCMS, $CONFIGCLASS;
 
@@ -27,12 +27,14 @@ class CloudflareEmailHandler extends EmailHandler
 
     $url = "https://api.cloudflare.com/client/v4/accounts/" . rawurlencode($accountId) . "/email/sending/send";
 
-    $payload = json_encode([
+    $message = [
       "to" => $user["userData"]["users_email"],
       "from" => $CONFIG['PROJECT_NAME'] . " <" . $CONFIGCLASS->get('EMAILS_FROMEMAIL') . ">",
       "subject" => $bCMS->cleanString($subject),
       "html" => $body,
-    ]);
+    ];
+    if ($attachments) $message["attachments"] = array_map(fn($file) => ["content" => base64_encode(file_get_contents($file['path'])), "filename" => $file['name'], "type" => $file['mime'], "disposition" => "attachment"], $attachments);
+    $payload = json_encode($message);
 
     if ($payload === false) {
       trigger_error("Cloudflare Email: Failed to encode email payload as JSON: " . json_last_error_msg(), E_USER_WARNING);

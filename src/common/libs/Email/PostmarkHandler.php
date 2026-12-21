@@ -6,7 +6,7 @@ require_once __DIR__ . '/EmailHandler.php';
  */
 class PostmarkEmailHandler extends EmailHandler
 {
-  public static function sendEmail($user, $subject, $body): bool
+  public static function sendEmail($user, $subject, $body, array $attachments = []): bool
   {
     global $CONFIG, $bCMS, $CONFIGCLASS;
 
@@ -25,7 +25,9 @@ class PostmarkEmailHandler extends EmailHandler
         $from_email,
         $user["userData"]["users_email"],
         $bCMS->cleanString($subject),
-        $body
+        $body,
+        null, null, null, null, null, null, null,
+        $attachments ? array_map(fn($file) => \Postmark\Models\PostmarkAttachment::fromFile($file['path'], $file['name'], $file['mime']), $attachments) : null
       );
 
       if ($sendResult->getErrorCode() == 0) {
