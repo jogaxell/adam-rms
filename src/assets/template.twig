@@ -204,7 +204,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 
                 /** keep the sidebar's scroll position across page loads, per browser window */
                 (function () {
-                    var storageKey = "adamrms.sidebarScrollY";
+                    var storageKey = "adamrms.sidebarScrollY{{ settingsMenu().open ? '.settings' }}"; // The settings list has its own position
                     // AdminLTE wraps the sidebar in OverlayScrollbars on window load (layout-fixed), which then does the scrolling
                     function sidebarScroller() {
                         var $sidebar = $(".main-sidebar .sidebar");
@@ -266,10 +266,12 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 
 			/* Sidebar accent, FullCalendar and Select2 dark mode: see static-assets/css/hb-theme.css (fork) */
 			/* Job number in front of each project in the sidebar (fork) */
-			.sidebarJobNumber { margin-right: .4em; font-size: .75em; font-variant-numeric: tabular-nums; opacity: .6; }
-			/* One line per project: long names end in an ellipsis (the full name is in the tooltip) */
-			.nav-sidebar .nav-link > p.sidebarProject { display: inline-block; max-width: calc(100% - 2.6rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
-			.sidebar-collapse .main-sidebar:not(:hover) .nav-sidebar .nav-link > p.sidebarProject { max-width: 0; }
+			.sidebarJobNumber { margin-right: .4em; font-size: .75em; font-variant-numeric: tabular-nums; opacity: .6; white-space: nowrap; }
+			/* Project names wrap onto two lines (the full name is in the tooltip) */
+			.nav-sidebar .nav-link > p.sidebarProject { display: -webkit-inline-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; line-height: 1.25; max-width: calc(100% - 2.6rem); vertical-align: top; overflow-wrap: anywhere; }
+			.nav-sidebar .has-treeview > .nav-link > p.sidebarProject { max-width: calc(100% - 4.4rem); }
+			.sidebar-collapse .main-sidebar:not(:hover) .nav-sidebar .nav-link > p.sidebarProject { display: none; }
+			.sidebarSubCount { margin-left: .35em; }
 
 			/*
             Make disabled buttons easier to tell apart from ones that can be pressed (Bootstrap's default is .65)
@@ -427,6 +429,27 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 								<!-- Add icons to the links using the .nav-icon class
 																								                         with font-awesome or any other icon font library -->
 
+								{% set settings = settingsMenu() %}
+								{% if settings.open %}
+									<li class="nav-item">
+										<a href="{{ CONFIG.ROOTURL }}/" class="nav-link">
+											<i class="nav-icon fas fa-arrow-left"></i>
+											<p>Back</p>
+										</a>
+									</li>
+									<li class="nav-header">BUSINESS SETTINGS</li>
+									{% for group, items in settings.groups %}
+										<li class="nav-header">{{ group|upper }}</li>
+										{% for item in items %}
+											<li class="nav-item">
+												<a href="{{ item.url }}" class="nav-link{% if item.current %} active{% endif %}">
+													<i class="nav-icon {{ item.icon }}"></i>
+													<p>{{ item.label }}</p>
+												</a>
+											</li>
+										{% endfor %}
+									{% endfor %}
+								{% else %}
 								{% if USERDATA.instances|length > 0 %}
 									<li class="nav-item">
 										<a href="{{ CONFIG.ROOTURL }}/" class="nav-link">
@@ -437,20 +460,8 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 										</a>
 									</li>
 								{% endif %}
-{% if CONFIG.LINKS_SUPPORTURL|length > 0 %}
 
-								<li class="nav-item">
-									<a href="{{ CONFIG.LINKS_SUPPORTURL }}" target="_blank" class="nav-link">
-
-										<i class="nav-icon fas fa-question-circle"></i>
-										<p>
-											Support
-										</p>
-									</a>
-								</li>
-{% endif %}
-
-								{% if "TRAINING:VIEW"|instancePermissions %}
+								{% if module('training') and "TRAINING:VIEW"|instancePermissions %}
 									<li class="nav-item">
 										<a href="{{ CONFIG.ROOTURL}}/training/" class="nav-link">
 											<i class="nav-icon fas fa-graduation-cap"></i>
@@ -458,7 +469,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 										</a>
 									</li>
 								{% endif %}
-								{% if "PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES"|instancePermissions %}
+								{% if module('crew') and "PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES"|instancePermissions %}
 									<li class="nav-item">
 										<a href="{{ CONFIG.ROOTURL}}/project/crew/vacancies.php" class="nav-link">
 											<i class="nav-icon fas fa-notes-medical"></i>
@@ -476,16 +487,6 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 											</p>
 										</a>
 										<ul class="nav nav-treeview">
-											{% if "BUSINESS:BUSINESS_STATS:VIEW"|instancePermissions %}
-												<li class="nav-item">
-													<a href="{{ CONFIG.ROOTURL }}/instances/stats.php" class="nav-link">
-														<i class="nav-icon fas fa-chart-bar"></i>
-														<p>
-															Stats
-														</p>
-													</a>
-												</li>
-											{% endif %}
 											<li class="nav-item">
 												<a href="{{ CONFIG.ROOTURL }}/instances/calendar.php" class="nav-link">
 													<i class="nav-icon far fa-calendar-alt"></i>
@@ -505,7 +506,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 													</a>
 												</li>
 											{% endif %}
-											{% if "FINANCE:PAYMENTS_LEDGER:VIEW"|instancePermissions %}
+											{% if module('finance') and "FINANCE:PAYMENTS_LEDGER:VIEW"|instancePermissions %}
 												<li class="nav-item">
 													<a href="{{ CONFIG.ROOTURL }}/ledger.php" class="nav-link">
 														<i class="nav-icon fas fa-coins"></i>
@@ -516,17 +517,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 												</li>
 											{% endif %}
 
-											{% if "LOCATIONS:VIEW"|instancePermissions %}
-												<li class="nav-item">
-													<a href="{{ CONFIG.ROOTURL }}/location/" class="nav-link">
-														<i class="fa fa-map-marked-alt nav-icon"></i>
-														<p>
-															Locations
-														</p>
-													</a>
-												</li>
-											{% endif %}
-											{% if "BUSINESS:VEHICLES:VIEW"|instancePermissions %}
+											{% if module('vehicles') and "BUSINESS:VEHICLES:VIEW"|instancePermissions %}
 												<li class="nav-item">
 													<a href="{{ CONFIG.ROOTURL }}/vehicles.php" class="nav-link">
 														<i class="nav-icon fas fa-truck"></i>
@@ -536,30 +527,22 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 													</a>
 												</li>
 											{% endif %}
-											<li class="nav-item">
-												<a href="{{ CONFIG.ROOTURL }}/manufacturers.php" class="nav-link">
-													<i class="nav-icon fas fa-industry"></i>
-													<p>
-														Manufacturers
-													</p>
-												</a>
-											</li>
-											{% if "CMS:CMS_PAGES:CREATE"|instancePermissions %}
+											{% if module('cmsPages') and "CMS:CMS_PAGES:CREATE"|instancePermissions %}
 												<li class="nav-item">
 													<a href="{{ CONFIG.ROOTURL }}/cms/list.php" class="nav-link">
 														<i class="far fa-newspaper nav-icon"></i>
 														<p>
-															CMS Pages
+															Pages
 														</p>
 													</a>
 												</li>
 											{% endif %}
-											{% if "BUSINESS:SETTINGS:EDIT:TRUSTED_DOMAINS"|instancePermissions or "BUSINESS:USER_SIGNUP_CODES:VIEW"|instancePermissions or "BUSINESS:ROLES_AND_PERMISSIONS:VIEW"|instancePermissions or "BUSINESS:USERS:VIEW:LIST"|instancePermissions or "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions or "PROJECTS:PROJECT_TYPES:VIEW"|instancePermissions or "PROJECTS:PROJECT_STATUSES:VIEW"|instancePermissions or "ASSETS:ASSET_CATEGORIES:VIEW"|instancePermissions %}
+											{% if settings.groups %}
 												<li class="nav-item">
 													<a href="{{ CONFIG.ROOTURL }}/instances/navigation.php" class="nav-link">
 														<i class="nav-icon fas fa-cog"></i>
 														<p>
-															Users &amp; Settings
+															Business settings
 														</p>
 													</a>
 												</li>
@@ -567,7 +550,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 										</ul>
 									</li>
 
-									{% if NAVIGATIONCMSPages %}
+									{% if module('cmsPages') and NAVIGATIONCMSPages %}
 										<li class="nav-header">PAGES</li>
 										{% for page in NAVIGATIONCMSPages %}
 											{% if page.SUBPAGES %}
@@ -629,7 +612,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 											</p>
 										</a>
 									</li>
-									{% if "MAINTENANCE_JOBS:VIEW"|instancePermissions %}
+									{% if module('maintenance') and "MAINTENANCE_JOBS:VIEW"|instancePermissions %}
 										<li class="nav-item">
 											<a href="{{ CONFIG.ROOTURL }}/maintenance/" class="nav-link">
 												<i class="nav-icon fas fa-paint-roller"></i>
@@ -639,7 +622,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 											</a>
 										</li>
 									{% endif %}
-									{% if "INSPECTIONS:VIEW"|instancePermissions %}
+									{% if module('inspections') and "INSPECTIONS:VIEW"|instancePermissions %}
 										<li class="nav-item">
 											<a href="{{ CONFIG.ROOTURL }}/inspections/" class="nav-link">
 												<i class="nav-icon fas fa-clipboard-check"></i>
@@ -649,7 +632,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 											</a>
 										</li>
 									{% endif %}
-									{% if "ASSETS:ASSET_BARCODES:VIEW"|instancePermissions %}
+									{% if module('scanning') and "ASSETS:ASSET_BARCODES:VIEW"|instancePermissions %}
 										<li class="nav-item">
 											<a href="{{ CONFIG.ROOTURL}}/maintenance/barcode.php" class="nav-link">
 												<i class="fas fa-barcode nav-icon"></i>
@@ -674,6 +657,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 																														                                        {% endif %}" style="color: {{ project.projectsStatuses_backgroundColour }}" title="{{ project.projectsStatuses_name }}"></i>
 														<p class="sidebarProject" title="#{{ project|jobNumber }} {{ project.projects_name }}"><span class="sidebarJobNumber">{{ project|jobNumber }}</span>{{ project.projects_name }}</p>
 														<i class="fas fa-angle-left right"></i>
+														<span class="right badge badge-secondary mr-3 sidebarSubCount" title="{{ project.subProjects|length }} sub-project{{ project.subProjects|length == 1 ? '' : 's' }}">{{ project.subProjects|length }}</span>
 													</a>
 													<ul class="nav nav-treeview">
 														<li class="nav-item">
@@ -698,8 +682,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 																																				                                        {% else %}
 																																				                                        far fa-circle
 																																				                                        {% endif %}" style="color: {{ subProject.projectsStatuses_backgroundColour }}" title="{{ subProject.projectsStatuses_name }}"></i>
-																	<p class="sidebarProject" title="#{{ subProject|jobNumber }} {{ subProject.projects_name }}">&#8627;
-																		<span class="sidebarJobNumber">{{ subProject|jobNumber }}</span>{{ subProject.projects_name }}</p>
+																	<p class="sidebarProject" title="#{{ subProject|jobNumber }} {{ subProject.projects_name }}"><span class="sidebarJobNumber">&#8627; {{ subProject|jobNumber }}</span>{{ subProject.projects_name }}</p>
 																</a>
 															</li>
 														{% endfor %}
@@ -808,6 +791,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 
 
 								{% endif %}
+								{% endif %}{# settings.open #}
 							</ul>
 						</nav>
 					</div>
@@ -862,10 +846,10 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 					<div class="float-sm-right text-center text-sm-right mb-2 mb-sm-0">
 						{% include 'assets/templates/hbBranch.twig' %}
 					</div>
-					<strong>&copy;2018-{{ "now"|date("Y") }}
-						<a href="https://bithell.studio">Bithell Studios Ltd</a>.</strong>
-					All rights
-															        reserved.
+					&copy;2018-{{ "now"|date("Y") }}
+					<a href="https://bithell.studio">Bithell Studios Ltd</a> and contributors.
+					Free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">AGPLv3</a>:
+					<a href="{{ CONFIG.LINKS_SOURCECODEURL ?: 'https://github.com/jogaxell/adam-rms' }}" target="_blank" rel="noopener" id="footerSourceLink"><i class="fab fa-github"></i> source code</a>
 				</footer>
 			</div>
 			<script>
@@ -930,6 +914,6 @@ location.reload();
 });
 console.log("Welcome to    {{ CONFIG.PROJECT_NAME|escape("js") }}version    {{ VERSION|escape("js") }}");
 			</script>
-			{{ CONFIG.FOOTER_ANALYTICS|raw }}
+			{% if CONFIG.ANALYTICS_ENABLED != "Disabled" %}{{ CONFIG.FOOTER_ANALYTICS|raw }}{% endif %}
 		</body>
 	</html>

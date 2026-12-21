@@ -1,5 +1,5 @@
 {# Assets chosen for this job with open maintenance jobs that block or flag them - one card instead of an alert per asset #}
-{% set maintenanceIssues = MATERIAL.units()|filter(unit => unit.flagsblocks.COUNT.BLOCK > 0 or unit.flagsblocks.COUNT.FLAG > 0) %}
+{% set maintenanceIssues = module('maintenance') ? MATERIAL.units()|filter(unit => unit.flagsblocks.COUNT.BLOCK > 0 or unit.flagsblocks.COUNT.FLAG > 0) : [] %}
 {% if maintenanceIssues|length > 0 %}
     {% set blockedCount = maintenanceIssues|filter(a => a.flagsblocks.COUNT.BLOCK > 0)|length %}
     <div class="card {{ blockedCount > 0 ? 'card-danger' : 'card-warning' }} card-outline projectMaintenanceIssues">

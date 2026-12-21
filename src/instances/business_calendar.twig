@@ -1,6 +1,15 @@
 {% extends "assets/template.twig" %}
 {% block content %}
-    <div class="row">
+    {% if TIMELINE is defined %}
+        <div class="btn-group btn-group-sm btn-group-toggle mb-2" role="group" aria-label="View">
+            <button type="button" class="btn btn-default active calendarView" data-view="calendar">Calendar</button>
+            <button type="button" class="btn btn-default calendarView" data-view="timeline">Timeline</button>
+        </div>
+        <div id="viewTimeline" style="display: none">
+            {% include 'dashboardTimeline.twig' with {"RIDERS": [], "TIMELINE_RANGES": true} %}
+        </div>
+    {% endif %}
+    <div class="row" id="viewCalendar">
         <div class="col-lg-12">
             <div class="card card-primary">
                 {% embed 'assets/widgets/calendar.twig' with {"projects": calendarProjects } %} {# Overwite the list of projects from the head funciton, to enable us to sort by location if needed #}
@@ -57,4 +66,21 @@
         </div>
     </div>
 
+    <script>
+        $(function () {
+            function show(view) {
+                $(".calendarView").removeClass("active").filter("[data-view='" + view + "']").addClass("active");
+                $("#viewCalendar").toggle(view === "calendar");
+                $("#viewTimeline").toggle(view === "timeline");
+                // FullCalendar measures itself again once it is visible
+                if (view === "calendar") window.dispatchEvent(new Event("resize"));
+            }
+            $(".calendarView").on("click", function () {
+                var view = $(this).data("view");
+                history.replaceState(null, "", view === "timeline" ? "#timeline" : location.pathname + location.search);
+                show(view);
+            });
+            if (location.hash === "#timeline" && $("#viewTimeline").length) show("timeline");
+        });
+    </script>
 {% endblock %}

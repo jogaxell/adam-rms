@@ -67,7 +67,7 @@ margin-bottom: 20px;
 
 
 	{% for key,field in form %}
-		{% if field.form.required %}
+		{% if field.form.required and not field.locked %}
 	
 			<p for="{{ key }}">{{ field.form.name }}<br/>{{ field.form.description }}</p>
 			{% if errors[key] %}

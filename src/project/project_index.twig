@@ -99,7 +99,7 @@
                                 {% if MATERIAL.totals.lines > 0 and project.projectsTypes_config_assets == 1 %}
                                     <li class="nav-item"><a class="nav-link" href="#assets-board" data-toggle="tab"><i class="fas fa-shipping-fast"></i> Asset Dispatch</a></li>
                                 {% endif %}
-                                <li class="nav-item"><a class="nav-link" href="#file-view" data-toggle="tab"><i class="fas fa-file-alt"></i> {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and project.projectsTypes_config_files == 1 %}Files, {% endif %}{% if project.projectsTypes_config_notes == 1 %}Notes, {% endif %} Invoices & Quotes</a></li>
+                                <li class="nav-item"><a class="nav-link" href="#file-view" data-toggle="tab"><i class="fas fa-file-alt"></i> {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and project.projectsTypes_config_files == 1 %}Files, {% endif %}{% if project.projectsTypes_config_notes == 1 %}Notes, {% endif %} {{ module('finance') ? 'Invoices & Quotes' : 'Documents' }}</a></li>
                                 {% if "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 %}
                                     <li class="nav-item"><a class="nav-link" href="#payments-view" data-toggle="tab"><i class="fas fa-coins"></i> Finance</a></li>
                                 {% endif %}
@@ -311,6 +311,7 @@
                                                                 <b class="d-block">{{project.projects_dates_deliver_start ? project.projects_dates_deliver_start|date("Y-m-d h:i:sa") ~ ' - ' ~ project.projects_dates_deliver_end|date("Y-m-d h:i:sa") }}</b>
                                                             {% endif %}
                                                         </div>
+{% if module('finance') %}
                                                         <div id="projectDurationContainer">
                                                             <p class="text-sm">Project duration for asset pricing purposes{% if USERDATA.instance.instances_dayRateMultipliers %} - the days the equipment is used for, which are charged using your <a href="{{ CONFIG.ROOTURL }}/instances/configuration/pricing.php">day rate multipliers</a>{% endif %}</p>
                                                             {% if "PROJECTS:EDIT:DATES"|instancePermissions %}
@@ -340,6 +341,7 @@
                                                                 <b class="d-block">{% if not USERDATA.instance.instances_hideWeekRates or FINANCIALS['priceMaths']["weeks"] > 0 %}{{ FINANCIALS['priceMaths']["weeks"] }} week{{ FINANCIALS['priceMaths']["weeks"] != 1 ? 's' : '' }} and {% endif %}{% if FINANCIALS['priceMaths']["dayRateMultiplier"] is defined %}{{ FINANCIALS['priceMaths']["durationDays"] }} day{{ FINANCIALS['priceMaths']["durationDays"] != 1 ? 's' }} (charged as {{ FINANCIALS['priceMaths']["dayRateMultiplier"] }} day rate{{ FINANCIALS['priceMaths']["dayRateMultiplier"] != 1 ? 's' }}){% else %}{{ FINANCIALS['priceMaths']["days"] }} day{{ FINANCIALS['priceMaths']["days"] != 1 ? 's' : ''}}{% endif %}</b>
                                                             {% endif %}
                                                         </div>
+{% endif %}
                                                         {% endif %}
                                                     </div>
                                                     <br/>
@@ -887,10 +889,12 @@
                                     <input class="form-check-input" type="checkbox" name="totalmass" checked>
                                     <label class="form-check-label">Total Mass</label>
                                 </div>
+{% if module('finance') %}
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" name="totalvalue" checked>
                                     <label class="form-check-label">Total Value</label>
                                 </div>
+{% endif %}
                             {% endif %}
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" name="venue" checked>
@@ -913,10 +917,12 @@
                                     <input class="form-check-input" type="checkbox" name="contents" checked>
                                     <label class="form-check-label">Contents of packages and cases</label>
                                 </div>
+{% if module('maintenance') %}
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" name="flagsBlocks" checked>
                                     <label class="form-check-label">Flags &amp; Blocks in Equipment List</label>
                                 </div>
+{% endif %}
 
 
                                 <div class="form-check">

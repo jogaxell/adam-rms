@@ -64,10 +64,34 @@ This is a fork of [adam-rms/adam-rms](https://github.com/adam-rms/adam-rms). Eve
 - **Project overview at a glance** — when the job is out, how much kit (with its status bar), what's outstanding and how many crew roles are still to fill, each linking to its tab. The project's *Actions* menu (duplicate, rename, archive, delete…) is now at the top of the card instead of hidden behind a caret, the name renames on click, and *Add a description* appears when there's none.
 - **Light visual refresh** — softer cards, clearer headings and table headers, outlined row actions with tooltips and visible focus rings, in light and dark mode. Every list page has the same header: a *View* menu (archived, sort, filters), search, and a labelled *+ New …* button; empty lists say what to do next. The project list opens a project from anywhere on its row, shows dates in readable size and hides the Client column when no project has one; a location's name opens its edit form; the dashboard's number widgets are one row of compact tiles that link to their pages.
 - **Container starts reliably** — the Docker image waits for the database before migrating and exits on a failed migration instead of quietly serving an unmigrated schema after a host reboot, and shell scripts are pinned to LF so a Windows checkout no longer boot-loops the container.
+- **Modules** — each business switches Crew & resources, Vehicles, Finance, Barcodes & scanning, Maintenance, Inspections, Training and Pages on or off under *Business settings → Modules*; a module that is off takes its permissions from everyone, so its menus, tabs, prices and API disappear, and nothing is deleted.
+- **Business settings with their own menu** — settings, people, jobs and assets settings in one grouped sidebar (Locations, Manufacturers and Statistics moved there); one documents page with a picker and shared settings for every document; the main menu loses Support, keeps full job names and shows which jobs have sub-jobs.
+- **Standard roles** — new businesses start with Administrator, Project manager, Warehouse, Technician, Finance and Viewer (server admins change these templates); existing businesses add them with one click. Permissions are grouped by area with a description each; server permission groups and positions can be created and renamed (Support and Read only ship), and changes that would lock everyone out are refused.
+- **Calendar in the dashboard's style** — the business, user and asset calendars look like the dashboard timeline (light and dark), and the business calendar gets the timeline (jobs or people & vehicles, 10 days or a month) as a view.
+- **Shared categories and manufacturers** — server admins rename or remove the shared ones (only when unused); manufacturers can be deleted when unused.
+- **Privacy switches** — telemetry can be turned Off entirely and page-view analytics disabled; the footer and login page link to the source code, as the AGPL asks.
+- **Settings from environment variables** — every server setting can be given as `CONFIG_<NAME>`, which wins over the database and shows as locked on the grouped *Server → Config* page (secrets are never shown), so a Docker Compose file can ship a set-up server.
 
 AdamRMS Open Source is a free rental management system for theatre, AV and broadcast, which you run on your own server. It helps hire businesses track assets, manage projects, handle client relationships and bill for their work, all from one web-based platform.
 
 > **Looking for hosted AdamRMS?** Create an account at [adam-rms.com](https://adam-rms.com).
+
+## Self-hosting with Docker
+
+```sh
+cp .env.example .env                           # set DB_PASSWORD and DB_ROOT_PASSWORD, and CONFIG_ROOTURL if it isn't http://localhost:8080
+cp docker-compose.example.yml docker-compose.yml   # your own copy (git ignores it), to change as you like
+docker compose up -d                           # app on port 8080, MySQL 8, uploaded files on a volume
+```
+
+To keep files in an S3 bucket (MinIO, included) instead, also set `MINIO_PASSWORD` and run `docker compose -f docker-compose.yml -f docker-compose.s3.example.yml up -d`. If browsers aren't on the same machine, set `CONFIG_AWS_S3_BROWSER_ENDPOINT` to an address of port 9000 that they can reach (HTTPS if the app uses HTTPS).
+
+- The database is migrated on every start.
+- Sign in as `test@example.com` with the password `password!` and change both straight away.
+- [`.env.example`](.env.example) lists every setting, including email (SMTP and others). Set `CONFIG_AUTH_JWTKey` and `CONFIG_TELEMETRY_NANOID` there to skip the first-run setup form.
+- The image is built from this repository; `docker-compose.example.yml` shows how to use `ghcr.io/jogaxell/adam-rms:latest` instead.
+
+> **License note**: AdamRMS is licensed under AGPLv3, which means any changes you make to the source code must be kept open source.
 
 ## About this project
 
@@ -147,16 +171,6 @@ AdamRMS follows a server-rendered architecture with a JSON API layer:
 3. **Multi-tenancy**: All data is scoped to an "instance" (business), and users can belong to multiple instances with different permissions in each
 4. **Permissions**: Two-tier system — *server permissions* (global admin actions) and *instance permissions* (per-business actions)
 5. **Database**: All entities use soft deletes (`*_deleted` flags) rather than hard deletes
-
-## Self-Hosting with Docker
-
-A maintained Docker image is published to GitHub Packages as [`adam-rms/adam-rms`](https://github.com/orgs/adam-rms/packages?repo_name=adam-rms), supporting both `linux/amd64` and `linux/arm64` platforms.
-
-The container runs PHP 8.3 with Apache, exposes the application on port 80, and automatically runs database migrations on startup.
-
-For full self-hosting instructions, including required environment variables and database setup, see the [self-hosting guide](https://open-source.adam-rms.com/self-hosting).
-
-> **License note**: AdamRMS is licensed under AGPLv3, which means any changes you make to the source code must be kept open source.
 
 ## Contributing
 

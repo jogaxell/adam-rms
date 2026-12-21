@@ -77,8 +77,10 @@
                                 <div class="form-group col-auto mb-2" style="min-width:14rem;">
                                     <label for="assetSearchSort" class="mb-0"><small class="text-muted">Sort by</small></label>
                                     <select class="form-control select2 select2bs4" name="sort" id="assetSearchSort">
+{% if module('finance') %}
                                         <option {{ searchResults.SEARCH.SORT == "price-a" ? 'selected' : '' }}  value="price-a">Weekly Price (low-high)</option>
                                         <option {{ searchResults.SEARCH.SORT == "price-d" ? 'selected' : '' }}  value="price-d">Weekly Price (high-low)</option>
+{% endif %}
                                         <option {{ searchResults.SEARCH.SORT == "value-a" ? 'selected' : '' }}  value="value-a">Value (low-high)</option>
                                         <option {{ searchResults.SEARCH.SORT == "value-d" ? 'selected' : '' }}  value="value-d">Value (high-low)</option>
                                         <option {{ searchResults.SEARCH.SORT == "alphabet-a" ? 'selected' : '' }}  value="alphabet-a">Alphabetical (A-Z)</option>
@@ -214,7 +216,7 @@
                                     {% if mass and mass != 0 %}<li class="small"><span class="fa-li"><i class="fas fa-weight"></i></span> {{ single and single.assets_mass ? single.assets_mass|number_format(2) : mass|mass }}</li>{% endif %}
                                     <li class="small">
                                         <span class="fa-li"><i class="fas fa-money-bill-wave"></i></span> {{ (single.assets_value ?: asset.assetTypes_value)|money(sr.INSTANCE.instances_config_currency) }}<br/>
-                                        {{ (single.assets_dayRate ?: asset.assetTypes_dayRate)|money(sr.INSTANCE.instances_config_currency) }}/day{% if not sr.INSTANCE.instances_hideWeekRates %}<br/>{{ (single.assets_weekRate ?: asset.assetTypes_weekRate)|money(sr.INSTANCE.instances_config_currency) }}/week{% endif %}
+                                        {% if module('finance') %}{{ (single.assets_dayRate ?: asset.assetTypes_dayRate)|money(sr.INSTANCE.instances_config_currency) }}/day{% if not sr.INSTANCE.instances_hideWeekRates %}<br/>{{ (single.assets_weekRate ?: asset.assetTypes_weekRate)|money(sr.INSTANCE.instances_config_currency) }}/week{% endif %}{% endif %}
                                     </li>
                                     {% if asset.stock %}
                                         {% set free = asset.stock.free %}
@@ -226,7 +228,7 @@
                                             <b class="{{ free == 0 ? 'text-danger' : (free < asset.stock.owned ? 'text-warning' : 'text-success') }}">{{ free }}</b> of {{ asset.stock.owned }} free{% if asset.stock.held > 0 %} &middot; <span title="Held by {{ asset.stock.heldBy|join(', ') }}">{{ asset.stock.held }} reserved</span>{% endif %}{% if sr.PROJECT and asset.onProject > 0 %} &middot; {{ asset.onProject }} on this job{% endif %}
                                         </li>
                                     {% else %}
-                                        <li class="small"><span class="fa-li"><i class="fas fa-boxes"></i></span> {{ asset.count }} owned{% if asset.blocked > 0 %} &middot; <span class="text-danger">{{ asset.blocked }} blocked</span>{% endif %}</li>
+                                        <li class="small"><span class="fa-li"><i class="fas fa-boxes"></i></span> {{ asset.count }} owned{% if asset.blocked > 0 and module('maintenance') %} &middot; <span class="text-danger">{{ asset.blocked }} blocked</span>{% endif %}</li>
                                     {% endif %}
                                     {% if sr.STOCK_INSTANCE != USERDATA.instance.instances_id %}
                                         {% for instance in USERDATA.instances|filter(i => i.instances_id == sr.STOCK_INSTANCE) %}

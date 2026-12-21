@@ -51,6 +51,7 @@
 							{{ FINANCIALS.payments.subHire.total|money }}
 						</td>
 					</tr>
+					{% if module('vehicles') or FINANCIALS.payments.transport.ledger %}
 					<tr>
 						<td style="width: 35%;"></td>
 						<td style="width: 15%;text-align: right;"></td>
@@ -61,6 +62,7 @@
 							{{ FINANCIALS.payments.transport.total|money }}
 						</td>
 					</tr>
+					{% endif %}
 					{# Sub-jobs (fork): each sub-job's total, before its payments #}
 					{% if FINANCIALS.payments.subJobs.ledger|length > 0 or not FINANCIALS.payments.subJobs.total.isZero %}
 					<tr>
@@ -137,7 +139,7 @@
 								<a class="dropdown-item newPayment" data-type="2" href="#">Add Sales Item</a>
 								<a class="dropdown-item newPayment" data-type="3" href="#">Add Additional Hire</a>
 								<a class="dropdown-item newPayment" data-type="4" href="#">Add Staff Cost</a>
-								<a class="dropdown-item" id="newTransportButton" href="#">Add Transport</a>
+								{% if module('vehicles') %}<a class="dropdown-item" id="newTransportButton" href="#">Add Transport</a>{% endif %}
 							</div>
 						</button>
 					{% endif %}
@@ -339,7 +341,7 @@
 									</td>
 									<td style="width:100px;" class="text-nowrap">{{ booking.dayRate|money }}<div class="small text-muted">per day</div></td>
 									<td style="width:100px;text-align: right;">{{ booking.price|money }}</td>
-									<td><a href="#crew-view" class="btn btn-sm btn-default crewFinanceLink projectGlanceTab" title="Change on the Crew tab"><i class="fas fa-users"></i></a></td>
+									<td>{% if module('crew') %}<a href="#crew-view" class="btn btn-sm btn-default crewFinanceLink projectGlanceTab" title="Change on the Crew tab"><i class="fas fa-users"></i></a>{% endif %}</td>
 								</tr>
 							{% endfor %}
 							{% for payment in FINANCIALS.payments.staff.ledger %}
@@ -437,9 +439,9 @@
 									<td class="text-right text-nowrap">{{ payment.payments_amountTotal|money }}</td>
 									<td class="text-nowrap">
 										{% if "PROJECTS:PROJECT_PAYMENTS:CREATE"|instancePermissions %}
-											<button title="Edit" class="btn btn-sm btn-default editTransportButton" data-paymentid="{{ payment.payments_id }}" data-vehicle="{{ payment.payments_vehicles_id }}" data-vehiclename="{{ payment.vehicles_name ?: payment.payments_supplier }}" data-km="{{ payment.payments_distanceKm }}" data-price="{{ payment.payments_amount|moneyDecimal }}" data-comment="{{ payment.payments_comment }}">
+											{% if module('vehicles') %}<button title="Edit" class="btn btn-sm btn-default editTransportButton" data-paymentid="{{ payment.payments_id }}" data-vehicle="{{ payment.payments_vehicles_id }}" data-vehiclename="{{ payment.vehicles_name ?: payment.payments_supplier }}" data-km="{{ payment.payments_distanceKm }}" data-price="{{ payment.payments_amount|moneyDecimal }}" data-comment="{{ payment.payments_comment }}">
 												<i class="fa fa-pen"></i>
-											</button>
+											</button>{% endif %}
 										{% endif %}
 										{% if "PROJECTS:PROJECT_PAYMENTS:DELETE"|instancePermissions %}
 											<button title="Delete" class="btn btn-sm btn-danger deletePaymentButton" data-paymentid="{{ payment.payments_id }}">

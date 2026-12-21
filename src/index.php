@@ -52,6 +52,7 @@ if ($AUTH->instancePermissionCheck("PROJECTS:VIEW")) {
     require_once __DIR__ . '/common/libs/bCMS/dashboardTimeline.php';
     $canResources = $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW");
     $PAGEDATA['RIDERS'] = dashboardTimeline::riders($AUTH->data['instance']['instances_id'], $AUTH->data['users_userid'], $canResources, $AUTH->instancePermissionCheck("MAINTENANCE_JOBS:VIEW"));
+    if (!$AUTH->data['instance']['modules']['crew']) unset($PAGEDATA['RIDERS']['crew']);
     $PAGEDATA['TIMELINE'] = dashboardTimeline::timeline($AUTH->data['instance']['instances_id'], date("Y-m-d"), 10, $canResources);
     $PAGEDATA['TIMELINE_RESOURCES'] = $canResources;
 }

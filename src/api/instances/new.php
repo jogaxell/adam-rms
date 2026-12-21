@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
 require_once __DIR__ . '/../../common/libs/Auth/instanceActions.php';
+require_once __DIR__ . '/../../common/libs/Auth/DefaultRoles.php';
 if (($CONFIG["NEW_INSTANCE_ENABLED"] !== "Enabled" and !$AUTH->serverPermissionCheck("INSTANCES:CREATE")) or !isset($_POST['instances_name'])) die("404");
 $currency = !empty($_POST['instances_config_currency']) ? $_POST['instances_config_currency'] : 'GBP';
 //Every amount the business shows is formatted in this currency, so an unknown one would break its pages (and the server's list of businesses)
@@ -18,6 +19,7 @@ $instance = $DBLIB->insert("instances", [
     "instances_suspended" => ($CONFIGCLASS->get('NEW_INSTANCE_SUSPENDED') == "Suspended") ? 1 : 0,
     "instances_suspendedReason" => $CONFIGCLASS->get('NEW_INSTANCE_SUSPENDED_REASON'),
     "instances_calendarConfig" => '{"showProjectStatus":true,"showSubProjects":true,"useCustomWeekNumbers":true,"defaultView":"dayGridMonth"}',
+    "instances_modules" => Modules::forNewBusiness(),
 ]);
 if (!$instance) finish(false, ["code" => "CREATE-INSTANCE-FAIL", "message" => "Could not create new business"]);
 
@@ -35,6 +37,13 @@ $userPosition = $DBLIB->insert("userInstances", [
     "userInstances_label" => $_POST['role'],
 ]);
 if (!$userPosition) finish(false, ["code" => "ADD-USER-TO-INSTANCE-FAIL", "message" => "Could not create new business"]);
+// The other roles the server gives new businesses (v2): Project manager, Warehouse, Technician, Finance, Viewer ...
+// The creator's Administrator role above always has every permission, whatever the server's templates say
+try {
+    DefaultRoles::addTo((int) $instance, $instanceActions);
+} catch (Exception $e) {
+    finish(false, ["code" => "CREATE-POSITION-FAIL", "message" => $e->getMessage()]);
+}
 
 $projectType = $DBLIB->insert("projectsTypes", [
     "instances_id" => $instance,

@@ -13,6 +13,12 @@ $typeId = $typeIds[$documentType];
 $PAGEDATA['GET']['type'] = $documentType;
 $PAGEDATA['GET']['quote'] = $documentType == "quote";
 $PAGEDATA['GET']['deliveryNote'] = $documentType == "deliveryNote";
+// Switched-off modules: no quotes or invoices and no money on the other documents, no maintenance marks
+if (!$AUTH->data['instance']['modules']['finance']) {
+    if ($documentType == "invoice" or $documentType == "quote") die($TWIG->render('404.twig', $PAGEDATA));
+    unset($PAGEDATA['GET']['totalvalue']);
+}
+if (!$AUTH->data['instance']['modules']['maintenance']) unset($PAGEDATA['GET']['flagsBlocks']);
 $isWarehouse = in_array($documentType, ["pickingList", "returnNote"]);
 // Only the invoice and quote show money, so nothing in the address can switch it on for the others
 if ($documentType != "invoice" and $documentType != "quote") {

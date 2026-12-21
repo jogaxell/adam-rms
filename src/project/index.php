@@ -3,6 +3,8 @@ require_once __DIR__ . '/../common/headSecure.php';
 if (!$AUTH->instancePermissionCheck("PROJECTS:VIEW") or !isset($_GET['id'])) die($TWIG->render('404.twig', $PAGEDATA));
 $PAGEDATA['USE_TWIG_404'] = true;
 require_once __DIR__ . '/../api/projects/data.php'; //Where most of the data comes from
+// With the Finance module off a job shows no money, whatever its type says
+if (!$AUTH->data['instance']['modules']['finance']) $PAGEDATA['project']['projectsTypes_config_finance'] = 0;
 // Suppliers to sub-hire from: clients with the supplier mark
 $PAGEDATA['SUPPLIERS'] = $DBLIB->rawQuery("SELECT clients_id, clients_name FROM clients WHERE instances_id = ? AND clients_deleted = 0 AND clients_supplier = 1 ORDER BY clients_name", [$AUTH->data['instance']['instances_id']]);
 

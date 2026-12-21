@@ -41,6 +41,8 @@
     .tl-bar.is-planned { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px); }
     .tl-bar.is-clash { box-shadow: 0 0 0 2px #dc3545; }
     .tl-empty { padding: 1rem; opacity: .7; }
+    .tl.is-month { --tl-label: 11rem; }
+    .tl.is-month .tl-day { min-width: 0; overflow: hidden; font-size: .7rem; }
     .tl-days { display: none; }
     .tl-dayList h6 { margin: .75rem 0 .35rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; opacity: .75; }
     .tl-dayList .list-group-item { padding: .45rem .75rem; display: flex; align-items: center; gap: .5rem; }
@@ -52,6 +54,8 @@
     }
 </style>
 
+{# The business calendar uses the timeline too: no riders, and TIMELINE_RANGES adds a month range #}
+{% if RIDERS %}
 <div class="riders" id="riders">
     {% for key, rider in RIDERS %}
         <div class="card statTile rider" data-rider="{{ key }}" tabindex="0" role="button" aria-expanded="false" {% if rider.href is defined and rider.href %}data-href="{{ CONFIG.ROOTURL }}{{ rider.href }}"{% endif %}>
@@ -67,6 +71,7 @@
         </div>
     {% endfor %}
 </div>
+{% endif %}
 {% for key, rider in RIDERS %}
     {% if rider.items is not null %}
         <div class="card riderList" id="riderList-{{ key }}" style="display: none">
@@ -97,6 +102,12 @@
                     <button type="button" class="btn btn-default timelineMode" data-mode="lanes">People &amp; vehicles</button>
                 </div>
             {% endif %}
+            {% if TIMELINE_RANGES %}
+                <div class="btn-group btn-group-sm btn-group-toggle" role="group" aria-label="Range">
+                    <button type="button" class="btn btn-default active timelineRange" data-range="days">10 days</button>
+                    <button type="button" class="btn btn-default timelineRange" data-range="month">Month</button>
+                </div>
+            {% endif %}
             <div class="btn-group btn-group-sm" role="group" aria-label="Move the timeline">
                 <button type="button" class="btn btn-default timelineMove" data-move="-10" title="Previous 10 days"><i class="fas fa-chevron-left"></i></button>
                 <button type="button" class="btn btn-default timelineMove" data-move="0">Today</button>
@@ -114,6 +125,8 @@
     (function () {
         var data = {{ TIMELINE|json_encode|raw }};
         var mode = "jobs";
+        var scale = "days";
+        var params = {{ (TIMELINE_PARAMS ?? {})|json_encode|raw }};
         var rootUrl = {{ CONFIG.ROOTURL|json_encode|raw }};
         var dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
         var monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -140,7 +153,9 @@
             var days = [];
             for (var d = 0; d < data.days; d++) days.push(new Date(from.getFullYear(), from.getMonth(), from.getDate() + d));
             var last = days[days.length - 1];
-            $("#timelineTitle").text(ymd(from) === ymd(now) ? "Next " + data.days + " days" : shortDate(from) + " – " + shortDate(last));
+            var month = scale === "month";
+            $("#timelineTitle").text(month ? from.toLocaleDateString("en-GB", {month: "long", year: "numeric"}) : ymd(from) === ymd(now) ? "Next " + data.days + " days" : shortDate(from) + " – " + shortDate(last));
+            $("#timeline").toggleClass("is-month", month);
 
             // Where a time range sits on the track, in %, clipped to the window
             function place(start, end) {
@@ -177,7 +192,7 @@
             var nowLine = (now >= from && now < to) ? '<div class="tl-now" style="left:' + ((now - from) / span * 100) + '%"></div>' : "";
 
             var html = '<div class="tl-row tl-head"><div class="tl-label"><b>' + (mode === "jobs" ? "Job" : "Person / vehicle") + '</b></div><div class="tl-track">' +
-                days.map(function (day) { return '<div class="tl-day' + (day.getDay() % 6 === 0 ? " is-weekend" : "") + (ymd(day) === ymd(now) ? " is-today" : "") + '">' + dayNames[day.getDay()] + '<br>' + day.getDate() + '.' + (day.getMonth() + 1) + '.</div>'; }).join("") + '</div></div>';
+                days.map(function (day) { return '<div class="tl-day' + (day.getDay() % 6 === 0 ? " is-weekend" : "") + (ymd(day) === ymd(now) ? " is-today" : "") + '">' + (month ? dayNames[day.getDay()].charAt(0) + '<br>' + day.getDate() : dayNames[day.getDay()] + '<br>' + day.getDate() + '.' + (day.getMonth() + 1) + '.') + '</div>'; }).join("") + '</div></div>';
             var rows = 0;
             if (mode === "jobs") {
                 data.projects.forEach(function (project) {
@@ -242,8 +257,27 @@
             $("#timelineDays").html('<div class="tl-dayList">' + list + '</div>');
         }
 
+        // 10 days from start, or the whole month start is in
+        function load(start) {
+            var days = 10;
+            if (scale === "month") {
+                start = new Date(start.getFullYear(), start.getMonth(), 1);
+                days = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+            }
+            ajaxcall("dashboard/timeline.php", $.extend({"start": ymd(start), "days": days}, params), function (result) { data = result.response; render(); });
+        }
+
         $(function () {
             render();
+            $(".timelineRange").on("click", function () {
+                $(".timelineRange").removeClass("active");
+                scale = $(this).addClass("active").data("range");
+                $(".timelineMove[data-move='-10']").attr("title", scale === "month" ? "Previous month" : "Previous 10 days");
+                $(".timelineMove[data-move='10']").attr("title", scale === "month" ? "Next month" : "Next 10 days");
+                var from = parse(data.from), now = parse(data.now);
+                // Back to 10 days from today when the month shown is this one
+                load(scale === "days" && from.getMonth() === now.getMonth() && from.getFullYear() === now.getFullYear() ? now : from);
+            });
             $(".timelineMode").on("click", function () {
                 $(".timelineMode").removeClass("active");
                 mode = $(this).addClass("active").data("mode");
@@ -252,8 +286,7 @@
             $(".timelineMove").on("click", function () {
                 var move = parseInt($(this).data("move"), 10);
                 var from = parse(data.from);
-                var start = move === 0 ? new Date() : new Date(from.getFullYear(), from.getMonth(), from.getDate() + move);
-                ajaxcall("dashboard/timeline.php", {"start": ymd(start), "days": 10}, function (result) { data = result.response; render(); });
+                load(move === 0 ? new Date() : scale === "month" ? new Date(from.getFullYear(), from.getMonth() + Math.sign(move), 1) : new Date(from.getFullYear(), from.getMonth(), from.getDate() + move));
             });
             // A rider opens the jobs behind it, or goes to its page
             $(".rider").on("click keydown", function (event) {

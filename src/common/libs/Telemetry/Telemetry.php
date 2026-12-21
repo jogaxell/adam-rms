@@ -10,6 +10,8 @@ class Telemetry
     public function logTelemetry()
     {
         try {
+            global $CONFIGCLASS;
+            if ($CONFIGCLASS->get("TELEMETRY_MODE") === 'Off') return; // Nothing is sent at all (v2)
             if ($this->sentRecently()) return;
             $this->sendTelemetry();
         } catch (Throwable $e) {

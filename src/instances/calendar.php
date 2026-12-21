@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../common/headSecure.php';
+require_once __DIR__ . '/../common/libs/bCMS/dashboardTimeline.php';
 
 $PAGEDATA['pageConfig'] = ["TITLE" => "Business Calendar", "BREADCRUMB" => false];
 
@@ -33,6 +34,14 @@ $DBLIB->join("clients", "projects.clients_id=clients.clients_id", "LEFT");
 $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
 $DBLIB->join("projectsTypes", "projects.projectsTypes_id=projectsTypes.projectsTypes_id", "LEFT");
 $PAGEDATA['calendarProjects'] = $DBLIB->get("projects", null, ["projects_id", "projectsTypes.*","projects_archived", "projects_name", "clients_name", "projects_dates_deliver_start", "projects_dates_deliver_end","projects_dates_use_start", "projects_dates_use_end", "projects_manager", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_foregroundColour","projectsStatuses.projectsStatuses_backgroundColour"]);
+
+// The timeline view: the same jobs as the calendar (every status, one location's archived jobs too)
+if ($AUTH->instancePermissionCheck("PROJECTS:VIEW")) {
+    $locationId = $PAGEDATA['LOCATION'] ? (int) $PAGEDATA['LOCATION']['locations_id'] : null;
+    $PAGEDATA['TIMELINE_RESOURCES'] = $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW");
+    $PAGEDATA['TIMELINE'] = dashboardTimeline::timeline($AUTH->data['instance']['instances_id'], date("Y-m-d"), 10, $PAGEDATA['TIMELINE_RESOURCES'], true, $locationId);
+    $PAGEDATA['TIMELINE_PARAMS'] = ["all" => 1, "locations_id" => $locationId];
+}
 
 echo $TWIG->render('instances/business_calendar.twig', $PAGEDATA);
 ?>

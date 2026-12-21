@@ -92,14 +92,14 @@ test("in the server config, a logo image is dropped or chosen instead of typing 
     const blob: Blob = await new Promise((resolve) => canvas.toBlob((b) => resolve(b!), "image/png"));
     const transfer = new DataTransfer();
     transfer.items.add(new File([blob], "logo.png", { type: "image/png" }));
-    document.querySelector("h2")!.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: transfer }));
-    document.querySelector("h2")!.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    (document.querySelector(".content-wrapper") ?? document.body).dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    (document.querySelector(".content-wrapper") ?? document.body).dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
   });
   await expect.poll(() => page.locator("#BRANDING_LOGO").inputValue()).toMatch(/^data:image\/(png|webp|jpeg);base64,/);
   const value = await page.locator("#BRANDING_LOGO").inputValue();
   expect(value.length).toBeLessThanOrEqual(60000);
   await expect(page.locator("#brandingLogoPreview")).toBeVisible();
-  await Promise.all([page.waitForEvent("domcontentloaded"), page.locator('input[type="submit"][value="Save"]').click()]);
+  await Promise.all([page.waitForEvent("domcontentloaded"), page.getByRole("button", { name: "Save all settings" }).click()]);
   await expect.poll(() => dbQuery<{ v: string }>("SELECT config_value v FROM config WHERE config_key = 'BRANDING_LOGO'")[0]?.v ?? "").toBe(value);
 
   // Choosing an SVG keeps it an SVG; Remove clears it

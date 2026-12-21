@@ -25,16 +25,16 @@
 .materialSectionRow td { background: var(--hb-surface-3); border-top-width: 2px; }
 .materialCategoryRow td { background: var(--hb-surface-2); font-size: .8rem; font-weight: 600; color: var(--hb-text-muted); padding-top: .3rem; padding-bottom: .3rem; }
 .materialUnit td { background: var(--hb-surface-2); border-top-style: dashed; }
-.materialToggle i, .materialTotalsCategory .fa-chevron-right { transition: transform .15s ease-in-out; }
-[aria-expanded="true"] > .fa-chevron-right, .materialTotalsCategory[aria-expanded="true"] .fa-chevron-right { transform: rotate(90deg); }
+.materialToggle i, .materialTotalsCategory .fa-chevron-right, .materialTotalsType .fa-chevron-right { transition: transform .15s ease-in-out; }
+[aria-expanded="true"] > .fa-chevron-right, .materialTotalsCategory[aria-expanded="true"] .fa-chevron-right, .materialTotalsType[aria-expanded="true"] .fa-chevron-right { transform: rotate(90deg); }
 .materialTable tfoot td { border-top: 2px solid var(--hb-border-strong); }
 #materialSaveBar { position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 1040; display: flex; align-items: center; padding: .6rem .8rem .6rem 1.1rem; border-radius: .5rem; background: var(--hb-surface-3); color: var(--hb-text); box-shadow: var(--hb-overlay-shadow); }
 .materialTiles { gap: .75rem; }
 .materialTile { border: 1px solid var(--hb-border-strong); border-radius: .5rem; padding: .6rem .9rem; min-width: 9rem; }
 .materialTileValue { font-size: 1.35rem; font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .materialTileLabel { font-size: .8rem; color: var(--hb-text-muted); }
-.materialTotals .materialTotalsCategory { cursor: pointer; }
-.materialTotals .materialTotalsType td { font-size: .875rem; border-top-style: dashed; }
+.materialTotals .materialTotalsCategory, .materialTotals .materialTotalsType { cursor: pointer; }
+.materialTotals .materialTotalsType td, .materialTotals .materialTotalsLine td { font-size: .875rem; border-top-style: dashed; }
 .materialTotals tfoot th { border-top: 2px solid var(--hb-border-strong); }
 .materialUnitsDialog { max-height: 55vh; overflow-y: auto; }
 @media (max-width: 575.98px) { #materialSaveBar { left: .75rem; right: .75rem; bottom: .75rem; justify-content: flex-end; } }

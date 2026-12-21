@@ -458,8 +458,18 @@ $(function () {
 
     function showTypes($row, open) {
         $row.attr("aria-expanded", open ? "true" : "false");
-        $(".materialTotalsType[data-key='" + $row.data("key") + "']").toggleClass("d-none", !open);
+        const $types = $(".materialTotalsType[data-key='" + $row.data("key") + "']").toggleClass("d-none", !open);
+        if (!open) $types.each(function () { showLines($(this), false); });
     }
+    function showLines($row, open) {
+        $row.attr("aria-expanded", open ? "true" : "false");
+        $(".materialTotalsLine[data-type='" + $row.data("type") + "']").toggleClass("d-none", !open);
+    }
+    $(document).on("click keydown", ".materialTotalsType", function (event) {
+        if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        showLines($(this), $(this).attr("aria-expanded") !== "true");
+    });
     $(document).on("click keydown", ".materialTotalsCategory", function (event) {
         if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();

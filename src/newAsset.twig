@@ -92,7 +92,7 @@
                         <input type="number" step="0.001" min="0" name="assetTypes_value" class="form-control" id="addNewType-value" />
                     </div>
 
-                    <div class="input-group">
+                    <div class="input-group{{ not module('finance') ? ' d-none' }}">
                         <div class="input-group-prepend">
                             <span class="input-group-text">
                               Day Rate - {{ moneySymbol() }}
@@ -103,7 +103,7 @@
                             <div class="input-group-text" id="addNewType-dayRate-guide">Guide 2% of value</div>
                         </div>
                     </div>
-                    <div class="input-group{{ USERDATA.instance.instances_hideWeekRates ? ' d-none' }}">
+                    <div class="input-group{{ (USERDATA.instance.instances_hideWeekRates or not module('finance')) ? ' d-none' }}">
                         <div class="input-group-prepend">
                             <span class="input-group-text">
                               Weekly Rate - {{ moneySymbol() }}

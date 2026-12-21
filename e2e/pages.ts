@@ -40,6 +40,7 @@ export const businessPages: PageCase[] = [
   { url: () => "/instances/importAssets.php" },
   { url: () => "/instances/join.php" },
   { url: () => "/instances/navigation.php" },
+  { url: () => "/instances/modules.php" },
   { url: () => "/instances/new.php" },
   { url: () => "/instances/permissions.php" },
   { url: () => "/instances/projectStatuses.php" },

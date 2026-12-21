@@ -86,15 +86,17 @@ $event = fn($title, $row) => [
     "start" => date("Y-m-d\\TH:i:s", strtotime($row['projects_dates_deliver_start'])),
     "end" => date("Y-m-d\\TH:i:s", strtotime($row['projects_dates_deliver_end'])),
     "url" => $CONFIG['ROOTURL'] . "/project/?id=" . $row['projects_id'],
+    "display" => "block",
+] + (in_array(strtolower((string) $row['projectsStatuses_backgroundColour']), ["", "#ffffff"]) ? [] : [ // none or white: the accent colour
     "backgroundColor" => $row['projectsStatuses_backgroundColour'],
     "textColor" => $row['projectsStatuses_foregroundColour'],
-];
+]);
 foreach ($assets as $asset) {
     $id = (int) $asset['assets_id'];
     $asset['flagsblocks'] = $marks[$id];
     $asset['fileCount'] = $fileCounts[$id] ?? 0;
     $asset['storage_location'] = isset($storage[$asset['assets_storageLocation']]) ? [$storage[$asset['assets_storageLocation']]] : [];
-    if ($single) foreach ($assignments[$id] ?? [] as $row) $PAGEDATA['calendarEvents'][] = $event($bCMS->aTag($asset['assets_tag']), $row);
+    if ($single) foreach ($assignments[$id] ?? [] as $row) if ($row['projects_dates_deliver_start'] and $row['projects_dates_deliver_end']) $PAGEDATA['calendarEvents'][] = $event($bCMS->aTag($asset['assets_tag']), $row);
     $PAGEDATA['assets'][] = $asset;
 }
 
@@ -117,7 +119,7 @@ $PAGEDATA['calendarRange'] = $dates ? ["start" => min($dates), "end" => max(arra
 
 // The business's inspections, and which of them this type needs
 require_once __DIR__ . '/common/libs/Booking/Inspections.php';
-$PAGEDATA['inspectionTemplatesAll'] = Inspections::templates((int) $AUTH->data['instance']['instances_id']);
+$PAGEDATA['inspectionTemplatesAll'] = $AUTH->data['instance']['modules']['inspections'] ? Inspections::templates((int) $AUTH->data['instance']['instances_id']) : [];
 $PAGEDATA['typeInspections'] = array_map('intval', array_column($DBLIB->rawQuery("SELECT inspectionTemplates_id FROM inspectionTemplatesTypes WHERE assetTypes_id = ?", [$typeId]), 'inspectionTemplates_id'));
 
 // What each asset type comes with, and what it is added with

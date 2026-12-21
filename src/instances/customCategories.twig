@@ -1,375 +1,148 @@
 {% extends "assets/template.twig" %}
 {% block content %}
-<div class="row">
-    <div class="col-12">
-        <div class="card">
-			<div class="card-header">
-				<ul class="nav nav-pills">
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/navigation.php"><i class="fas fa-arrow-left"></i> Back to Settings</span></a></li>
-					{% if "ASSETS:ASSET_CATEGORIES:VIEW"|instancePermissions %}
-                    <li class="nav-item"><a class="nav-link active" href="{{CONFIG.ROOTURL}}/instances/customCategories.php">Asset Categories</a></li>
-                    {% endif %}
-				</ul>
-			</div>
-		</div>
+{% set canCreate = "ASSETS:ASSET_CATEGORIES:CREATE"|instancePermissions %}
+{% set canEdit = "ASSETS:ASSET_CATEGORIES:EDIT"|instancePermissions %}
+{% set canDelete = "ASSETS:ASSET_CATEGORIES:DELETE"|instancePermissions %}
+{% set serverAdmin = "ASSETS:EDIT:ANY_ASSET_TYPE"|serverPermissions %}
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">Categories</h3>
+        {% if canCreate %}
+        <div class="card-tools listTools">
+            <button type="button" class="btn btn-default btn-sm text-nowrap newCategory" data-kind="group"><i class="fas fa-plus mr-1"></i>New category group</button>
+            <button type="button" class="btn btn-primary btn-sm text-nowrap newCategory" data-kind="category"><i class="fas fa-plus mr-1"></i>New category</button>
+        </div>
+        {% endif %}
+    </div>
+    <div class="card-body table-responsive p-0">
+        <table class="table table-sm table-hover mb-0">
+            {% for group in categoryGroups %}
+            {% set shared = group.instances_id is null %}
+            <thead>
+                <tr>
+                    <th class="pl-3 text-center" style="width: 3rem;"><i class="{{ group.assetCategoriesGroups_fontAwesome }}"></i></th>
+                    <th>{{ group.assetCategoriesGroups_name }}{% if shared %} <span class="badge badge-secondary" title="Shared by every business on this server">System</span>{% endif %}</th>
+                    <th class="text-right text-nowrap">
+                        <div class="btn-group row-actions">
+                            {% if canEdit and (not shared or serverAdmin) %}
+                            <button type="button" class="btn btn-outline-secondary btn-sm editCategory" title="Edit group" data-kind="group" data-id="{{ group.assetCategoriesGroups_id }}" data-name="{{ group.assetCategoriesGroups_name }}" data-icon="{{ group.assetCategoriesGroups_fontAwesome }}"><i class="fas fa-edit"></i></button>
+                            {% endif %}
+                            {% if canDelete and canEdit and (not shared or (serverAdmin and group.categories|filter(c => c.used > 0)|length == 0)) %}
+                            <button type="button" class="btn btn-outline-danger btn-sm deleteCategory" title="Delete group" data-kind="group" data-id="{{ group.assetCategoriesGroups_id }}"><i class="fas fa-trash"></i></button>
+                            {% endif %}
+                        </div>
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for category in group.categories %}
+                {% set sharedCategory = category.instances_id is null %}
+                <tr>
+                    <td class="pl-3 text-center"><i class="{{ category.assetCategories_fontAwesome }}"></i></td>
+                    <td>{{ category.assetCategories_name }}{% if sharedCategory %} <span class="badge badge-secondary" title="Shared by every business on this server">System</span>{% endif %}</td>
+                    <td class="text-right text-nowrap">
+                        <div class="btn-group row-actions">
+                            <a class="btn btn-outline-secondary btn-sm" title="View assets" href="{{ CONFIG.ROOTURL }}/assets.php?category%5B%5D={{ category.assetCategories_id }}&showlinked=1&showarchived=1"><i class="fas fa-warehouse"></i></a>
+                            {% if canEdit and (not sharedCategory or serverAdmin) %}
+                            <button type="button" class="btn btn-outline-secondary btn-sm editCategory" title="Edit" data-kind="category" data-id="{{ category.assetCategories_id }}" data-name="{{ category.assetCategories_name }}" data-icon="{{ category.assetCategories_fontAwesome }}" data-group="{{ category.assetCategoriesGroups_id }}" data-shared="{{ sharedCategory ? 1 : 0 }}"><i class="fas fa-edit"></i></button>
+                            {% endif %}
+                            {% if canDelete and canEdit and (not sharedCategory or (serverAdmin and category.used == 0)) %}
+                            <button type="button" class="btn btn-outline-danger btn-sm deleteCategory" title="Delete" data-kind="category" data-id="{{ category.assetCategories_id }}"><i class="fas fa-trash"></i></button>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td></td><td colspan="2" class="text-muted">No categories in this group.</td></tr>
+                {% endfor %}
+            </tbody>
+            {% endfor %}
+        </table>
     </div>
 </div>
-<div class="row">
-    <div class="col-lg-12">
-        <div class="card ">
-            <div class="card-header">
-                <h3 class="card-title">
-                    Categories
-                </h3>
-                <div class="card-tools listTools">
-{% if "ASSETS:ASSET_CATEGORIES:CREATE"|instancePermissions %}<button type="button" class="btn btn-default btn-sm text-nowrap" data-toggle="modal" data-target="#newGroupModal"><i class="fas fa-plus mr-1"></i>New category group</button>
-<button type="button" class="btn btn-primary btn-sm text-nowrap" data-toggle="modal" data-target="#newModal"><i class="fas fa-plus mr-1"></i>New category</button>{% endif %}
-</div>
-            </div>
-            <div class="card-body table-responsive p-0">
-                <table class="table table-bordered">
-                    {% for group in categoryGroups %}
-                        {% if group.categories|length > 0 %}
-                        <thead>
-                            <tr>
-                                <td style="width:15px;"><i class="{{ group.assetCategoriesGroups_fontAwesome }}"></i></td>
-                                <td>
-                                    <b>{{ group.assetCategoriesGroups_name }}</b>
-                                </td>
-                                <td>
-                                    <div class="btn-group">
-                                    {% if group.instances_id is not null %}
-                                        {% if "ASSETS:ASSET_CATEGORIES:EDIT"|instancePermissions %}
-                                            <button title="Edit" type="button" class="btn btn-outline-secondary btn-sm" data-toggle="modal" data-target="#editModal{{ group.assetCategoriesGroups_id }}"><i class="fas fa-edit"></i></button>
-                                        {% endif %}
-                                        {% if "ASSETS:ASSET_CATEGORIES:DELETE"|instancePermissions %}
-                                            <button title="Delete group" type="button" class="btn btn-outline-danger btn-sm deleteGroupButton" data-id="{{ group.assetCategoriesGroups_id }}"><i class="fas fa-trash"></i></button>
-                                        {% endif %}
-                                    {% endif %}
-                                    </div>
-                                </td>
-                            </tr>
-                            {% if group.instances_id is not null %}
-                                    <div class="modal fade" id="editModal{{ group.assetCategoriesGroups_id }}">
-                                        <div class="modal-dialog">
-                                            <div class="modal-content">
-                                                <div class="modal-header">
-                                                    <h4 class="modal-title">Edit {{group.assetCategoriesGroups_name}}</h4>
-                                                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                                                        <span aria-hidden="true">&times;</span>
-                                                    </button>
-                                                </div>
-                                                <div class="modal-body">
-                                                    <form class="editGroup-form" data-id="{{ group.assetCategoriesGroups_id }}">
-                                                        <input type="hidden" name="assetCategoriesGroups_id" value="{{ group.assetCategoriesGroups_id }}"/>
-                                                        <div class="input-group" style="margin-bottom: 5px;">
-                                                            <div class="input-group-prepend">
-                                                                <span class="input-group-text">Name</span>
-                                                            </div>
-                                                            <input type="text" class="form-control" name="assetCategoriesGroups_name" value="{{ group.assetCategoriesGroups_name }}">
-                                                        </div>
-                                                        <div class="input-group" style="margin-bottom: 5px;">
-                                                            <div class="input-group-prepend">
-                                                                <span class="input-group-text">Icon</span>
-                                                            </div>
-                                                            <select class="form-control rms-icon-picker" name="assetCategoriesGroups_fontAwesome">
-                                                                {% if group.assetCategoriesGroups_fontAwesome %}
-                                                                    <option value="{{ group.assetCategoriesGroups_fontAwesome }}"></option>
-                                                                {% endif %}
-                                                            </select>
-                                                        </div>
-                                                    </form>
-                                                </div>
-                                                <div class="modal-footer justify-content-between">
-                                                    <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
-                                                    <button type="button" class="btn btn-primary saveEditGroup-button" data-id="{{ group.assetCategoriesGroups_id }}">Save changes</button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                {% endif %}
-                        </thead>
-                        <tbody>
-                            {% for category in group.categories %}
-                            <tr>
-                                <td>
-                                    <i class="{{ category.assetCategories_fontAwesome }}"></i>
-                                </td>
-                                <td>
-                                    {{category.assetCategories_name}}
-                                </td>
-                                <td style="width:70px;">
-                                    <div class="btn-group row-actions">
-                                        <a type="button" title="View assets" class="btn btn-outline-secondary btn-sm" href="{{CONFIG.ROOTURL}}/assets.php?category%5B%5D={{ category.assetCategories_id }}&showlinked=1&showarchived=1"><i class="nav-icon fas fa-warehouse"></i></a>
-                                        {% if category.instances_id is not null %}
-                                            {% if "ASSETS:ASSET_CATEGORIES:EDIT"|instancePermissions %}
-                                                <button title="Edit" type="button" class="btn btn-outline-secondary btn-sm" data-toggle="modal" data-target="#editModal{{ category.assetCategories_id }}"><i class="fas fa-edit"></i></button>
-                                            {% endif %}
-                                            {% if "ASSETS:ASSET_CATEGORIES:DELETE"|instancePermissions %}
-                                                <button title="Delete" type="button" class="btn btn-outline-danger btn-sm deleteButton" data-id="{{ category.assetCategories_id }}"><i class="fas fa-trash"></i></button>
-                                            {% endif %}
-                                        {% endif %}
-                                    </div>
-                                </td>
-                            </tr>
-                                {% if category.instances_id is not null %}
-                                    <div class="modal fade" id="editModal{{ category.assetCategories_id }}">
-                                        <div class="modal-dialog">
-                                            <div class="modal-content">
-                                                <div class="modal-header">
-                                                    <h4 class="modal-title">Edit {{category.assetCategories_name}}</h4>
-                                                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                                                        <span aria-hidden="true">&times;</span>
-                                                    </button>
-                                                </div>
-                                                <div class="modal-body">
-                                                    <form class="edit-form" data-id="{{ category.assetCategories_id }}">
-                                                        <input type="hidden" name="assetCategories_id" value="{{ category.assetCategories_id }}"/>
-                                                        <div class="input-group" style="margin-bottom: 5px;">
-                                                            <div class="input-group-prepend">
-                                                                <span class="input-group-text">Name</span>
-                                                            </div>
-                                                            <input type="text" class="form-control" name="assetCategories_name" value="{{ category.assetCategories_name }}">
-                                                        </div>
-                                                        <div class="input-group" style="margin-bottom: 5px;">
-                                                            <div class="input-group-prepend">
-                                                                <span class="input-group-text">Icon</span>
-                                                            </div>
-                                                            <select class="form-control rms-icon-picker" name="assetCategories_fontAwesome">
-                                                                {% if category.assetCategories_fontAwesome %}
-                                                                    <option value="{{ category.assetCategories_fontAwesome }}"></option>
-                                                                {% endif %}
-                                                            </select>
-                                                        </div>
-                                                        <div class="input-group">
-                                                            <div class="input-group-prepend">
-                                                                <span class="input-group-text">Category Group</span>
-                                                            </div>
-                                                            <select class="form-control" name="assetCategoriesGroups_id">
-                                                                {% for localgroup in categoryGroups %}
-                                                                        <option {% if category.assetCategoriesGroups_id == localgroup.assetCategoriesGroups_id %}selected{% endif %} value="{{ localgroup.assetCategoriesGroups_id }}">{{ localgroup.assetCategoriesGroups_name }}</option>
-                                                                {% endfor %}
-                                                            </select>
-                                                        </div>
-                                                    </form>
-                                                </div>
-                                                <div class="modal-footer justify-content-between">
-                                                    <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
-                                                    <button type="button" class="btn btn-primary saveEdit-button" data-id="{{ category.assetCategories_id }}">Save changes</button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                {% endif %}
-                            {% endfor %}
-                        </tbody>
-                        {% endif %}
-                    {% endfor %}
-                </table>
-            </div>
-        </div>
-    </div>
-    {% if "ASSETS:ASSET_CATEGORIES:CREATE"|instancePermissions %}
-    <div class="modal fade" id="newModal">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h4 class="modal-title">New Asset Category</h4>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                        <span aria-hidden="true">&times;</span>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <form id="newCategoryForm">
-                        <div class="input-group" style="margin-bottom: 5px;">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text">Name</span>
-                            </div>
-                            <input required type="text" class="form-control" name="assetCategories_name">
-                        </div>
-                        <div class="input-group" style="margin-bottom: 5px;">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text">Icon</span>
-                            </div>
-                            <select class="form-control rms-icon-picker" name="assetCategories_fontAwesome"></select>
-                        </div>
-                        <div class="input-group">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text">Category Group</span>
-                            </div>
-                            <select required class="form-control" name="assetCategoriesGroups_id">
-                                {% for group in categoryGroups %}
-                                        <option value="{{ group.assetCategoriesGroups_id }}">{{ group.assetCategoriesGroups_name }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                    </form>
-                </div>
-                <div class="modal-footer justify-content-between">
-                    <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
-                    <button type="button" class="btn btn-primary" id="saveNewCategory">Create</button>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="modal fade" id="newGroupModal">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h4 class="modal-title">New Asset Category Group</h4>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                        <span aria-hidden="true">&times;</span>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <form id="newCategoryGroupForm">
-                        <div class="input-group" style="margin-bottom: 5px;">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text">Name</span>
-                            </div>
-                            <input required type="text" class="form-control" name="assetCategoriesGroups_name">
-                        </div>
-                        <div class="input-group" style="margin-bottom: 5px;">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text">Icon</span>
-                            </div>
-                            <select class="form-control rms-icon-picker" name="assetCategoriesGroups_fontAwesome"></select>
-                        </div>
-                    </form>
-                </div>
-                <div class="modal-footer justify-content-between">
-                    <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
-                    <button type="button" class="btn btn-primary" id="saveNewCategoryGroup">Create</button>
-                </div>
-            </div>
-        </div>
-    </div>
-    {% endif %}
-    <script>
-        $(document).ready(function () {
-            $('.modal').on('shown.bs.modal', function () {
-                $(this).find('.rms-icon-picker').first().select2({
-                    tags: false,
-                    multiple: false,
-                    theme: "bootstrap4",
-                    minimumInputLength: 1,
-                    minimumResultsForSearch: 1,
-                    placeholder: "Search for an Icon",
-                    ajax: {
-                        url: "{{ CONFIG.ROOTURL }}/api/icons/getIcons.php",
-                        dataType: "json",
-                        type: "POST",
-                        data: function (params) {
-                            var queryParameters = {
-                                search: params.term,
-                            }
-                            return queryParameters;
-                        },
-                        processResults: function (data) {
-                            if (data && data.result && data.response) {
-                                return {
-                                    results: $.map(data.response, function (item) {
-                                        return {
-                                            text: item.label,
-                                            id: "fas fa-" + item.code
-                                        }
-                                    })
-                                };
-                            } else return {
-                                results: []
-                            };
-                        }
-                    },
-                    templateResult: input => $('<span><i class="' + input.id + '"></i>&nbsp;' + input.text + '</span>'),
-                    templateSelection: input => $('<span><i class="' + input.id + '"></i></span>')
-                });
-            });
-            $('.modal').on('hidden.bs.modal', function () {
-                $(this).find('.rms-icon-picker').first().select2('destroy');
-            });
-            {% if "ASSETS:ASSET_CATEGORIES:CREATE"|instancePermissions %}
-            $("#saveNewCategory").click(function () {
-                var formData = $("#newCategoryForm").serializeArray();
-                ajaxcall("categories/new.php", {formData}, function (data) {
-                    location.reload();
-                });
-            });
-            $("#saveNewCategoryGroup").click(function () {
-                var formData = $("#newCategoryGroupForm").serializeArray();
-                ajaxcall("categories/groups/new.php", {formData}, function (data) {
-                    location.reload();
-                });
-            });
-            {% endif %}
-            {% if "ASSETS:ASSET_CATEGORIES:EDIT"|instancePermissions %}
-            $(".saveEdit-button").click(function () {
-                var formData = $(".edit-form[data-id=" + $(this).data("id") + "]").serializeArray();
-                ajaxcall("categories/edit.php", {formData}, function (data) {
-                    location.reload();
-                });
-            });
-            $(".saveEditGroup-button").click(function () {
-                var formData = $(".editGroup-form[data-id=" + $(this).data("id") + "]").serializeArray();
-                ajaxcall("categories/groups/edit.php", {formData}, function (data) {
-                    location.reload();
-                });
-            });
-            {% endif %}
-            {% if "ASSETS:ASSET_CATEGORIES:DELETE"|instancePermissions %}
-            $(".deleteButton").click(function () {
-                var id = $(this).data("id");
-                bootbox.confirm({
-                    title:"Are you sure?",
-                    message: "Categories aren't fully deleted until all assets in the category are moved to other categories",
-                    buttons: {
-                        confirm: {
-                            label: 'Yes',
-                            className: 'btn-danger'
-                        },
-                        cancel: {
-                            label: 'No',
-                            className: 'btn-success'
-                        }
-                    },
-                    callback: function (result) {
-                        if (result) {
-                            var formData = [{"name": "assetCategories_id", "value":id },{"name": "assetCategories_deleted", "value":"1" }];
-                            ajaxcall("categories/edit.php", {formData}, function (data) {
-                                location.reload();
-                            });
-                        }
-                    }
-                });
-            });
-            $(".deleteGroupButton").click(function () {
-                var id = $(this).data("id");
-                bootbox.confirm({
-                    title:"Are you sure?",
-                    message: "This will delete this group and any categories within it. Categories aren't fully deleted until all assets in the category are moved to other categories",
-                    buttons: {
-                        confirm: {
-                            label: 'Yes',
-                            className: 'btn-danger'
-                        },
-                        cancel: {
-                            label: 'No',
-                            className: 'btn-success'
-                        }
-                    },
-                    callback: function (result) {
-                        if (result) {
-                            var formData = [{"name": "assetCategoriesGroups_id", "value":id },{"name": "assetCategoriesGroups_deleted", "value":"1" }];
-                            ajaxcall("categories/groups/edit.php", {formData}, function (data) {
-                                location.reload();
-                            });
-                        }
-                    }
-                });
-            });
-            {% endif %}
 
+<div class="modal fade" id="categoryModal">
+    <div class="modal-dialog">
+        <form class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title"></h4>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group"><label for="categoryName">Name</label><input type="text" class="form-control" id="categoryName" required maxlength="200"></div>
+                <div class="form-group"><label for="categoryIcon">Icon</label><select class="form-control" id="categoryIcon" style="width: 100%;"></select></div>
+                <div class="form-group mb-0" id="categoryGroupField">
+                    <label for="categoryGroup">Category group</label>
+                    <select class="form-control" id="categoryGroup">
+                        {% for group in categoryGroups %}<option value="{{ group.assetCategoriesGroups_id }}" data-shared="{{ group.instances_id is null ? 1 : 0 }}">{{ group.assetCategoriesGroups_name }}</option>{% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    $(function () {
+        var kinds = {
+            category: {prefix: "assetCategories", path: "categories/", label: "category"},
+            group: {prefix: "assetCategoriesGroups", path: "categories/groups/", label: "category group"}
+        };
+        var editing = null; // {kind, id}, id is null for a new one
+        function icon(option) {
+            return $("<span>").append($("<i>").addClass(option.id + " mr-1"), document.createTextNode(option.text || ""));
+        }
+        $("#categoryIcon").select2({
+            theme: "bootstrap4", dropdownParent: $("#categoryModal"), minimumInputLength: 1, placeholder: "Search for an icon",
+            ajax: {
+                url: "{{ CONFIG.ROOTURL }}/api/icons/getIcons.php", dataType: "json", type: "POST",
+                data: function (params) { return {search: params.term}; },
+                processResults: function (data) {
+                    return {results: data.result ? $.map(data.response, function (item) { return {text: item.label, id: "fas fa-" + item.code}; }) : []};
+                }
+            },
+            templateResult: icon,
+            templateSelection: icon
         });
-    </script>
-</div>
-
+        function open(button, isNew) {
+            var kind = button.data("kind");
+            editing = {kind: kind, id: isNew ? null : button.data("id")};
+            var current = isNew ? "" : button.attr("data-icon");
+            $("#categoryModal .modal-title").text((isNew ? "New " : "Edit ") + kinds[kind].label);
+            $("#categoryName").val(isNew ? "" : button.attr("data-name"));
+            $("#categoryIcon").empty();
+            if (current) $("#categoryIcon").append(new Option("", current, true, true));
+            $("#categoryIcon").trigger("change");
+            $("#categoryGroupField").toggle(kind === "category");
+            // A shared category can only be in a shared group
+            $("#categoryGroup option").each(function () { $(this).prop("disabled", button.attr("data-shared") === "1" && $(this).attr("data-shared") !== "1"); });
+            if (!isNew) $("#categoryGroup").val(button.attr("data-group"));
+            else $("#categoryGroup").prop("selectedIndex", 0);
+            $("#categoryModal").modal("show");
+        }
+        $(".newCategory").on("click", function () { open($(this), true); });
+        $(".editCategory").on("click", function () { open($(this), false); });
+        $("#categoryModal form").on("submit", function (event) {
+            event.preventDefault();
+            var kind = kinds[editing.kind];
+            var formData = [
+                {name: kind.prefix + "_name", value: $("#categoryName").val()},
+                {name: kind.prefix + "_fontAwesome", value: $("#categoryIcon").val() || ""}
+            ];
+            if (editing.kind === "category") formData.push({name: "assetCategoriesGroups_id", value: $("#categoryGroup").val()});
+            if (editing.id) formData.push({name: kind.prefix + "_id", value: editing.id});
+            ajaxcall(kind.path + (editing.id ? "edit.php" : "new.php"), {formData: formData}, function () { location.reload(); });
+        });
+        $(".deleteCategory").on("click", function () {
+            var kind = kinds[$(this).data("kind")], id = $(this).data("id");
+            var message = $(this).data("kind") === "group" ? "Delete this group and the categories in it?" : "Delete this category? Assets already in it keep it until you move them.";
+            bootbox.confirm(message, function (yes) {
+                if (yes) ajaxcall(kind.path + "edit.php", {formData: [{name: kind.prefix + "_id", value: id}, {name: kind.prefix + "_deleted", value: "1"}]}, function () { location.reload(); });
+            });
+        });
+    });
+</script>
 {% endblock %}

@@ -5,9 +5,9 @@
         <th>ID</th>
         {% for field in asset.fields %}<th>{{ field }}</th>{% endfor %}
         <th>Storage location</th>
-        <th>Cost/day</th>
-        {% if not sr.INSTANCE.instances_hideWeekRates %}<th>Cost/week</th>{% endif %}
-        <th style="width:1%" title="Maintenance: blocked or flagged"><i class="fas fa-tools"></i></th>
+        {% if module('finance') %}<th>Cost/day</th>{% endif %}
+        {% if module('finance') and not sr.INSTANCE.instances_hideWeekRates %}<th>Cost/week</th>{% endif %}
+        {% if module('maintenance') %}<th style="width:1%" title="Maintenance: blocked or flagged"><i class="fas fa-tools"></i></th>{% endif %}
         {% if sr.BOOKABLE or sr.DATES %}
             <th style="width:30px;"></th>
         {% endif %}
@@ -17,9 +17,9 @@
             <td>{{ unit.assets_tag|aTag }}</td>
             {% for field in asset.fields %}<td>{{ unit['asset_definableFields_' ~ loop.index] }}</td>{% endfor %}
             <td>{{ unit.locations_name ?: '-' }}</td>
-            <td>{{ (unit.assets_dayRate ?: asset.assetTypes_dayRate)|money(money) }}</td>
-            {% if not sr.INSTANCE.instances_hideWeekRates %}<td>{{ (unit.assets_weekRate ?: asset.assetTypes_weekRate)|money(money) }}</td>{% endif %}
-            <td>{% include 'maintenance/flagIcons.twig' with {flagsblocks: unit.flagsblocks} %}</td>
+            {% if module('finance') %}<td>{{ (unit.assets_dayRate ?: asset.assetTypes_dayRate)|money(money) }}</td>{% endif %}
+            {% if module('finance') and not sr.INSTANCE.instances_hideWeekRates %}<td>{{ (unit.assets_weekRate ?: asset.assetTypes_weekRate)|money(money) }}</td>{% endif %}
+            {% if module('maintenance') %}<td>{% include 'maintenance/flagIcons.twig' with {flagsblocks: unit.flagsblocks} %}</td>{% endif %}
             {% if sr.BOOKABLE or sr.DATES %}
                 <td>{% include 'assets/unitButton.twig' %}</td>
             {% endif %}

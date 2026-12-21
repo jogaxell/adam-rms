@@ -51,12 +51,14 @@
                     <th style="width: 6rem;">
                         Manager
                     </th>
+{% if module('finance') %}
                     <th style="width: 8rem;">
                         Outstanding
                     </th>
                     <th style="width: 11rem;">
                         Payments Received
                     </th>
+{% endif %}
                     <th style="width: 15%">
                         Status
                     </th>
@@ -102,6 +104,7 @@
                                 </li>
                             </ul>
                         </td>
+{% if module('finance') %}
                         <td>
                             {% if project.projectsTypes_config_finance == 1 %}
                             {{ (project.finance.projectsFinanceCache_grandTotal|moneyPositive ? project.finance.projectsFinanceCache_grandTotal|money(USERDATA.instance['instances_config_currency']) : '') }}
@@ -112,6 +115,7 @@
                             {{ project.finance.projectsFinanceCache_paymentsReceived|money(USERDATA.instance['instances_config_currency']) }}
                             {% endif %}
                         </td>
+{% endif %}
                         <td class="project_progress">
                             {{ project.projectsStatuses_name }}<br/>
                             <small>
@@ -153,6 +157,7 @@
                                         </li>
                                     </ul>
                                 </td>
+{% if module('finance') %}
                                 <td>
                                     {% if subProject.projectsTypes_config_finance == 1 %}
                                         {{ (subProject.finance.projectsFinanceCache_grandTotal|moneyPositive ? subProject.finance.projectsFinanceCache_grandTotal|money(USERDATA.instance['instances_config_currency']) : '') }}
@@ -163,6 +168,7 @@
                                         {{ subProject.finance.projectsFinanceCache_paymentsReceived|money(USERDATA.instance['instances_config_currency']) }}
                                     {% endif %}
                                 </td>
+{% endif %}
                                 <td class="project_progress">
                                     {{ subProject.projectsStatuses_name }}<br/>
                                     <small>

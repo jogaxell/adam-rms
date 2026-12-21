@@ -7,19 +7,34 @@ $array = [];
 foreach ($_POST['formData'] as $item) {
     $array[$item['name']] = $item['value'];
 }
-if (strlen($array['assetCategories_id']) <1) finish(false, ["code" => "PARAM-ERROR", "message"=> "No data for action"]);
-unset($array['instances_id']); //Records can't be moved to another business
-if (isset($array['assetCategoriesGroups_id'])) {
-    $DBLIB->where("(instances_id IS NULL OR instances_id = ?)", [$AUTH->data['instance']['instances_id']]);
+$array = array_intersect_key($array, array_flip(["assetCategories_id", "assetCategories_name", "assetCategories_fontAwesome", "assetCategoriesGroups_id", "assetCategories_deleted"]));
+if (strlen($array['assetCategories_id'] ?? "") < 1) finish(false, ["code" => "PARAM-ERROR", "message" => "No data for action"]);
+if (isset($array['assetCategories_name']) and trim($array['assetCategories_name']) === "") finish(false, ["code" => "PARAM-ERROR", "message" => "The name can't be empty"]);
+
+$DBLIB->where("assetCategories_deleted", 0);
+$DBLIB->where("assetCategories_id", $array['assetCategories_id']);
+$category = $DBLIB->getOne("assetCategories", ["instances_id"]);
+if (!$category) finish(false, ["code" => "PARAM-ERROR", "message" => "Category not found"]);
+// A shared category belongs to the whole server, so only server admins change it
+if ($category['instances_id'] === null) {
+    if (!$AUTH->serverPermissionCheck("ASSETS:EDIT:ANY_ASSET_TYPE")) finish(false, ["code" => "AUTH-ERROR", "message" => "Only server admins can change shared categories"]);
+} elseif ($category['instances_id'] != $AUTH->data['instance']['instances_id']) finish(false, ["code" => "PARAM-ERROR", "message" => "Category not found"]);
+
+if (isset($array['assetCategoriesGroups_id'])) { // a shared category stays in a shared group
+    if ($category['instances_id'] === null) $DBLIB->where("instances_id IS NULL");
+    else $DBLIB->where("(instances_id IS NULL OR instances_id = ?)", [$AUTH->data['instance']['instances_id']]);
+    $DBLIB->where("assetCategoriesGroups_deleted", 0);
     $DBLIB->where("assetCategoriesGroups_id", $array['assetCategoriesGroups_id']);
     if (!$DBLIB->getOne("assetCategoriesGroups", ["assetCategoriesGroups_id"])) finish(false, ["code" => "PARAM-ERROR", "message" => "Category group not found"]);
 }
+if (!empty($array['assetCategories_deleted']) and $category['instances_id'] === null) { // business ones may be deleted while in use, as before
+    $DBLIB->where("assetCategories_id", $array['assetCategories_id']);
+    $DBLIB->where("assetTypes_deleted", 0);
+    if ($DBLIB->getValue("assetTypes", "count(*)") > 0) finish(false, ["code" => "IN-USE", "message" => "Asset types still use this category. Move them to another category first."]);
+}
 
-$DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
-$DBLIB->where("assetCategories_deleted", 0);
 $DBLIB->where("assetCategories_id", $array['assetCategories_id']);
-$category = $DBLIB->update("assetCategories", $array);
-if (!$category) finish(false);
+if (!$DBLIB->update("assetCategories", $array)) finish(false);
 
 $bCMS->auditLog("EDIT", "assetCategories", json_encode($array), $AUTH->data['users_userid']);
 finish(true);

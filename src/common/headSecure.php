@@ -32,7 +32,7 @@ $PAGEDATA['USERDATA'] = $AUTH->data;
 $PAGEDATA['USERDATA']['users_email_md5'] = md5($PAGEDATA['USERDATA']['users_email']);
 
 $analyticsPayload = count($_GET) > 0 ? $bCMS->sanitizeLoggedPayload($_GET) : null;
-$DBLIB->insert("analyticsEvents", [
+if ($CONFIGCLASS->get("ANALYTICS_ENABLED") !== "Disabled") $DBLIB->insert("analyticsEvents", [
     "analyticsEvents_timestamp" => date("Y-m-d H:i:s"),
     "users_userid" => $AUTH->data['users_userid'],
     "adminUser_users_userid" => $AUTH->data['viewSiteAs'] ? $AUTH->data['viewSiteAs']['users_userid'] : null,

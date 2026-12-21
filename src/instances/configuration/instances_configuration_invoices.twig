@@ -1,86 +1,56 @@
 {% extends "assets/template.twig" %}
 {% block content %}
+{% set canEdit = "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
+{% set canEditTexts = canEdit %}
+{% set finance = module('finance') %}
+{% set crew = module('crew') %}
 <div class="row">
-    <div class="col-12">
+    <div class="col-md-3 col-xl-2">
         <div class="card">
-			<div class="card-header">
-				<ul class="nav nav-pills">
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/navigation.php"><i class="fas fa-arrow-left"></i> Back to Settings</span></a></li>
-					{% if "PROJECTS:PROJECT_TYPES:VIEW"|instancePermissions %}
-                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectTypes.php">Project Types</a></li>
+            <div class="card-body p-2">
+                <div class="nav flex-column nav-pills" id="documentPicker" role="tablist" aria-orientation="vertical">
+                    <a class="nav-link active" data-toggle="pill" href="#shared" role="tab">All documents</a>
+                    {% for type, label in DOCUMENTTEXTS.types %}
+                    {% if finance or type not in ['invoice', 'quote'] %}
+                    <a class="nav-link" data-toggle="pill" href="#{{ type }}" role="tab">{{ label }}{% if DOCUMENTTEXTS.stored[type]|length > 0 %} <span class="badge badge-light border" title="Own texts">{{ DOCUMENTTEXTS.stored[type]|length }}</span>{% endif %}</a>
                     {% endif %}
-					{% if "PROJECTS:PROJECT_STATUSES:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectStatuses.php">Project Statuses</a></li>
-                    {% endif %}
-                    {% if "BUSINESS:RESOURCE_TYPES:EDIT"|instancePermissions %}
-                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/resourceTypes.php">Resource Types</a></li>
-                    {% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}
-                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/crewRoles.php">Crew Roles</a></li>
-                    {% endif %}
-                    {% if "BUSINESS:EXTERNAL_CREW:EDIT"|instancePermissions %}
-                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/externalCrew.php">External Crew</a></li>
-                    {% endif %}
-                    {% endif %}
-					{% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/asset-status.php">Asset Statuses</a></li>
-					<li class="nav-item"><a class="nav-link active" href="{{CONFIG.ROOTURL}}/instances/configuration/invoices.php">Invoices</a></li>
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/pricing.php">Pricing</a></li>
-                    {% endif %}
-				</ul>
-			</div>
-		</div>
-    </div>
-</div>
-<div class="row">
-    <div class="col-12 col-md-8 offset-md-2">
-        <div class="card ">
-                <div class="card-header">
-                    <h3 class="card-title">Project Invoice Footer</h3>
+                    {% endfor %}
+                    {% if crew %}<a class="nav-link" data-toggle="pill" href="#crewmail" role="tab">Crewmail</a>{% endif %}
                 </div>
-                <div class="card-body">
-                    <div class="form-group">
-                        <label for="instances_quoteTerms">Quotation Footer</label>
-                        <textarea class="form-control" id="instances_quoteTerms" placeholder="Place some text here" style="width: 100%; height: 200px; font-size: 14px; line-height: 18px; border: 1px solid #dddddd; padding: 10px;">{{ USERDATA.instance.instances_quoteTerms }}</textarea>
-                    </div>
-                    <div class="form-group">
-                        <label for="instances_termsAndPayment">Invoice Footer</label>
-                        <textarea class="form-control" id="instances_termsAndPayment" placeholder="Place some text here" style="width: 100%; height: 200px; font-size: 14px; line-height: 18px; border: 1px solid #dddddd; padding: 10px;">{{ USERDATA.instance.instances_termsAndPayment }}</textarea>
-                    </div>
-                </div>
-                <div class="card-footer">
-                    {% if "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
-                    <button id="saveTermsAndPayment" class="btn btn-default">Save</button>
-                    {% endif %}
-                </div>
-            <script>
-                $(document).ready(function() {
-                    {% if "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
-                    $('#saveTermsAndPayment').on('click', function() {
-                        ajaxcall("instances/editInstance.php", {
-                            'formData': [
-                                { 'name': 'instances_termsAndPayment','value':$('#instances_termsAndPayment').val() },
-                                { 'name': 'instances_quoteTerms','value':$('#instances_quoteTerms').val() }
-                            ]
-                        }, function (data) {
-                            location.reload();
-                        }, false);
-                    });
-                    {% endif %}
-                });
-            </script>
-        </div>
-        <div class="card">
-            <div class="card-header">
-                <h3 class="card-title">Document Defaults</h3>
             </div>
-            <div class="card-body p-0">
-                <p class="text-muted px-3 pt-3 mb-2">Choose what is ticked by default when you print an invoice, quote, delivery note, picking list or return note from a project. You can still change the ticks before printing. Options only show in the print dialog when they apply to the project, for example equipment options for projects that have equipment.</p>
+        </div>
+    </div>
+    <div class="col-md-9 col-xl-10">
+        <div class="tab-content" id="documentTextsCard">
+            <div class="tab-pane active" id="shared" role="tabpanel">
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">All documents</h3></div>
+                    <div class="card-body">
+                        <div class="form-row{{ not finance ? ' d-none' }}">
+                            <div class="form-group col-lg-6">
+                                <label for="instances_termsAndPayment">Invoice footer: terms and payment details</label>
+                                <textarea class="form-control" rows="7" id="instances_termsAndPayment"{{ not canEdit ? ' disabled' }}>{{ USERDATA.instance.instances_termsAndPayment }}</textarea>
+                            </div>
+                            <div class="form-group col-lg-6">
+                                <label for="instances_quoteTerms">Quotation footer</label>
+                                <textarea class="form-control" rows="7" id="instances_quoteTerms"{{ not canEdit ? ' disabled' }}>{{ USERDATA.instance.instances_quoteTerms }}</textarea>
+                            </div>
+                        </div>
+                        <h6>Logo</h6>
+                        {% set logo = CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and USERDATA.instance.instances_logo ? USERDATA.instance.instances_logo|s3URL("medium") : null %}
+                        <div class="d-flex align-items-center flex-wrap">
+                            {% if logo %}<img src="{{ logo }}" alt="Business logo" class="mr-3 p-1 rounded" style="max-height: 60px; max-width: 200px; background: #fff;">{% else %}<span class="text-muted mr-3">No logo set.</span>{% endif %}
+                            <a class="btn btn-sm btn-default" href="{{ CONFIG.ROOTURL }}/instances/configuration/logo.php"><i class="far fa-images mr-1"></i>Change logo</a>
+                        </div>
+                        <h6 class="mt-4 mb-1">Printed by default</h6>
+                        <p class="text-muted small mb-2">What is ticked when you print from a job. You can still change the ticks before printing.</p>
+                        <div class="table-responsive">
                 <table class="table table-sm table-striped mb-0" id="documentDefaults">
                     <thead>
                         <tr>
                             <th class="pl-3">Include</th>
                             {% for type, label in DOCUMENTDEFAULTS.types %}
-                            <th class="text-center" style="width: 8rem;">{{ label }}</th>
+                            <th class="text-center{{ not finance and type in ['invoice', 'quote'] ? ' d-none' }}" style="width: 8rem;">{{ label }}</th>
                             {% endfor %}
                         </tr>
                     </thead>
@@ -89,7 +59,7 @@
                         <tr>
                             <td class="pl-3">{{ option.label }}</td>
                             {% for type, label in DOCUMENTDEFAULTS.types %}
-                            <td class="text-center">
+                            <td class="text-center{{ not finance and type in ['invoice', 'quote'] ? ' d-none' }}">
                                 {% if DOCUMENTDEFAULTS.current[type][key] is defined %}
                                 <input type="checkbox" data-document="{{ type }}" data-option="{{ key }}" aria-label="{{ option.label }} on {{ label }}"{% if DOCUMENTDEFAULTS.current[type][key] %} checked{% endif %}{% if not "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %} disabled{% endif %}>
                                 {% else %}
@@ -101,56 +71,25 @@
                         {% endfor %}
                     </tbody>
                 </table>
-            </div>
-            <div class="card-footer">
-                {% if "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
-                <button id="saveDocumentDefaults" class="btn btn-default">Save</button>
-                {% endif %}
-            </div>
-            <script>
-                $(document).ready(function() {
-                    {% if "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
-                    $('#saveDocumentDefaults').on('click', function() {
-                        var defaults = {};
-                        $('#documentDefaults input[data-document]').each(function () {
-                            var type = $(this).data('document');
-                            defaults[type] = defaults[type] || {};
-                            defaults[type][$(this).data('option')] = $(this).prop('checked');
-                        });
-                        ajaxcall("instances/editInstance.php", {
-                            'formData': [
-                                { 'name': 'instances_documentDefaults', 'value': JSON.stringify(defaults) }
-                            ]
-                        }, function (data) {
-                            location.reload();
-                        }, false);
-                    });
+                        </div>
+                    </div>
+                    {% if canEdit %}
+                    <div class="card-footer">
+                        <button type="button" id="saveShared" class="btn btn-primary">Save</button>
+                        <span class="text-muted small ml-2" id="sharedStatus"></span>
+                    </div>
                     {% endif %}
-                });
-            </script>
-        </div>
-   </div>
-</div>
-<div class="row">
-    <div class="col-12 col-xl-10 offset-xl-1">
-        {% set canEditTexts = "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
-        <div class="card" id="documentTextsCard">
-            <div class="card-header">
-                <h3 class="card-title">Document Texts</h3>
+                </div>
             </div>
-            <div class="card-body">
-                <p class="text-muted mb-2">Your own wording for each document: its title, a text before the details and one at the end, every heading and label, and the page footer. An empty field uses the default shown in grey; a single <code>-</code> leaves that text out. The payment terms are the footers above.</p>
-                <p class="small text-muted mb-3">Placeholders:
-                    {% for placeholder, meaning in DOCUMENTTEXTS.placeholders %}<code title="{{ meaning }}">{{ placeholder }}</code> {{ meaning|lower }}{{ not loop.last ? ' · ' }}{% endfor %}
-                </p>
-                <ul class="nav nav-tabs" role="tablist">
-                    {% for type, label in DOCUMENTTEXTS.types %}
-                        <li class="nav-item"><a class="nav-link{{ loop.first ? ' active' }}" data-toggle="tab" href="#documentTexts-{{ type }}" role="tab">{{ label }}{% if DOCUMENTTEXTS.stored[type]|length > 0 %} <span class="badge badge-light border">{{ DOCUMENTTEXTS.stored[type]|length }}</span>{% endif %}</a></li>
-                    {% endfor %}
-                </ul>
-                <div class="tab-content pt-3">
-                    {% for type, label in DOCUMENTTEXTS.types %}
-                        <div class="tab-pane{{ loop.first ? ' active' }}" id="documentTexts-{{ type }}" role="tabpanel" data-document="{{ type }}">
+            {% for type, label in DOCUMENTTEXTS.types %}
+            <div class="tab-pane documentPane" id="{{ type }}" role="tabpanel" data-document="{{ type }}">
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">{{ label }}</h3></div>
+                    <div class="card-body">
+                        <p class="text-muted mb-2">Your own wording: title, text before and after the details, headings, labels and page footer. An empty field uses the default shown in grey; a single <code>-</code> leaves that text out.</p>
+                        <p class="small text-muted mb-3">Placeholders:
+                            {% for placeholder, meaning in DOCUMENTTEXTS.placeholders %}<code title="{{ meaning }}">{{ placeholder }}</code> {{ meaning|lower }}{{ not loop.last ? ' · ' }}{% endfor %}
+                        </p>
                             <div class="row">
                                 <div class="col-lg-7">
                                     {% set group = "" %}
@@ -181,64 +120,18 @@
                                     {% endif %}
                                 </div>
                             </div>
-                        </div>
-                    {% endfor %}
+                    </div>
+                    {% if canEdit %}
+                    <div class="card-footer">
+                        <button type="button" class="btn btn-primary saveDocumentTexts">Save</button>
+                        <span class="text-muted small ml-2 documentTextsStatus"></span>
+                    </div>
+                    {% endif %}
                 </div>
             </div>
-            {% if canEditTexts %}
-                <div class="card-footer">
-                    <button id="saveDocumentTexts" class="btn btn-primary">Save</button>
-                    <span class="text-muted small ml-2" id="documentTextsStatus"></span>
-                </div>
-            {% endif %}
-            <script>
-                $(function () {
-                    var defaults = {{ DOCUMENTTEXTS.defaults|json_encode|raw }};
-                    var business = {{ USERDATA.instance.instances_name|json_encode|raw }};
-                    function value($pane, field) {
-                        var v = $.trim($pane.find('.documentText[data-field="' + field + '"]').val() || "");
-                        if (v === "" || (v === "-" && field === "title")) return defaults[$pane.data("document")][field];
-                        return v === "-" ? "" : v;
-                    }
-                    function fill(text, title) {
-                        var now = new Date();
-                        return text.replace(/\{job_number\}/g, "2026-042").replace(/\{project\}/g, "Stadtfest").replace(/\{client\}/g, "Example Client").replace(/\{business\}/g, business)
-                            .replace(/\{date\}/g, now.getDate() + " " + ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][now.getMonth()] + " " + now.getFullYear())
-                            .replace(/\{document\}/g, title).replace(/\{page\}/g, "2").replace(/\{pages\}/g, "3");
-                    }
-                    function esc(text) { return $("<div>").text(text).html().replace(/\n/g, "<br>"); }
-                    function preview($pane) {
-                        var title = value($pane, "title");
-                        var t = function (field) { return esc(fill(value($pane, field), title)); };
-                        var rows = [["reference", "2026-042"], ["deliver", "12 Jun 2027 08:00am"], ["start", "12 Jun 2027 10:00am"], ["finish", "14 Jun 2027 10:00pm"], ["collect", "15 Jun 2027 09:00am"]];
-                        var totals = [["equipmentSubTotal", "1,200.00"], ["discounts", "-120.00"], ["equipmentTotal", "1,080.00"], ["transportTotal", "144.38"], ["subJobsTotal", "2,500.00"], ["subTotal", "3,724.38"], ["paymentsReceived", "-0.00"], ["grandTotal", "3,724.38"]];
-                        var html = '<div style="font-size:1.6em;font-weight:700">Stadtfest</div><div style="font-size:1.15em">' + esc(fill(title, title)) + '</div>' +
-                            (value($pane, "intro") ? '<div class="mt-2">' + t("intro") + '</div>' : "") +
-                            '<table class="mt-2 mb-2" style="background:#f5f5f5;width:100%"><tr><td class="p-2">' + rows.map(function (r) { return '<div><span style="display:inline-block;min-width:8.5em">' + t(r[0]) + '</span>' + r[1] + '</div>'; }).join("") + '</td><td class="p-2 text-right align-top"><b>' + t("venue") + '</b><br>Festplatz</td></tr></table>' +
-                            '<table style="width:100%">' + totals.map(function (r, i) { return '<tr' + (i === 2 || i === totals.length - 1 || i === 4 ? ' style="font-weight:700"' : "") + '><td>' + t(r[0]) + '</td><td class="text-right">' + r[1] + '</td></tr>'; }).join("") + '</table>' +
-                            '<div class="mt-2" style="font-size:1.25em;font-weight:700">' + t("notes") + '</div><div class="text-muted">…</div>' +
-                            (value($pane, "closing") ? '<div class="mt-2">' + t("closing") + '</div>' : "") +
-                            '<div class="mt-3 pt-1 border-top d-flex justify-content-between text-muted"><span>2/3</span><span>' + t("pageFooter") + '</span></div>';
-                        $pane.find(".documentTextPreview").html(html);
-                    }
-                    $("#documentTextsCard .tab-pane").each(function () { preview($(this)); });
-                    $("#documentTextsCard").on("input", ".documentText", function () { preview($(this).closest(".tab-pane")); $("#documentTextsStatus").text("Unsaved changes"); });
-                    $("#saveDocumentTexts").on("click", function () {
-                        var texts = {};
-                        $("#documentTextsCard .tab-pane").each(function () {
-                            var type = $(this).data("document");
-                            texts[type] = {};
-                            $(this).find(".documentText").each(function () { texts[type][$(this).data("field")] = $(this).val(); });
-                        });
-                        ajaxcall("instances/documentTexts.php", {"texts": JSON.stringify(texts)}, function () { location.reload(); }, false);
-                    });
-                });
-            </script>
-        </div>
-   </div>
-</div>
-<div class="row">
-    <div class="col-12 col-xl-10 offset-xl-1">
+            {% endfor %}
+            {% if crew %}
+            <div class="tab-pane" id="crewmail" role="tabpanel">
         {% set canEditCrewmail = "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
         {% set canUpload = CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 %}
         {% set crewmailLabels = {title: "Title", confidential: "Confidentiality line", general: "General information", details: "Details", schedule: "Schedule", projectLead: "Project lead", production: "Production", period: "Period", client: "Client", venue: "Venue", dates: "Dates", from: "From", to: "To", open: "Open place", after: "From (time)", until: "Until (time)", clock: "Clock", vehicle: "Vehicle", firstField: "First text field", emailSubject: "Email subject"} %}
@@ -327,7 +220,11 @@
                             pdfMake.createPdf(CrewmailPdf.docDefinition(data)).getDataUrl(function (url) { $("#crewmailPreview").attr("src", url); });
                         });
                     }
-                    preview();
+                    // made when first looked at: it loads pdfmake
+                    var shown = false;
+                    function show() { if (!shown) { shown = true; preview(); } }
+                    $('a[href="#crewmail"]').on("shown.bs.tab", show);
+                    if ($("#crewmail").hasClass("active")) show();
                     $("#crewmailCard").on("input change", ".crewmailText, #crewmailAccent", function () {
                         $("#crewmailStatus").text("Unsaved changes");
                         clearTimeout(timer);
@@ -337,7 +234,83 @@
                     $("#crewmailLogoReset").on("click", function () { crewmailSave(null, function () { location.reload(); }); });
                 });
             </script>
+                </div>
+            </div>
+            {% endif %}
         </div>
     </div>
 </div>
+<script>
+    $(function () {
+        // the chosen document stays chosen over the reload after saving
+        $("#documentPicker a").on("shown.bs.tab", function () { history.replaceState(null, "", $(this).attr("href")); });
+        if (location.hash) $("#documentPicker a").filter('[href="' + location.hash + '"]').tab("show");
+        $("#saveShared").on("click", function () {
+            var printed = {};
+            $("#documentDefaults input[data-document]").each(function () {
+                var type = $(this).data("document");
+                printed[type] = printed[type] || {};
+                printed[type][$(this).data("option")] = $(this).prop("checked");
+            });
+            ajaxcall("instances/editInstance.php", {formData: [
+                {name: "instances_termsAndPayment", value: $("#instances_termsAndPayment").val()},
+                {name: "instances_quoteTerms", value: $("#instances_quoteTerms").val()},
+                {name: "instances_documentDefaults", value: JSON.stringify(printed)}
+            ]}, function () { location.reload(); }, false);
+        });
+    });
+</script>
+<script>
+                $(function () {
+                    var finance = {{ finance ? 'true' : 'false' }};
+                    var logo = $("#shared img").attr("src") || null;
+                    var defaults = {{ DOCUMENTTEXTS.defaults|json_encode|raw }};
+                    var business = {{ USERDATA.instance.instances_name|json_encode|raw }};
+                    function value($pane, field) {
+                        var v = $.trim($pane.find('.documentText[data-field="' + field + '"]').val() || "");
+                        if (v === "" || (v === "-" && field === "title")) return defaults[$pane.data("document")][field];
+                        return v === "-" ? "" : v;
+                    }
+                    function fill(text, title) {
+                        var now = new Date();
+                        return text.replace(/\{job_number\}/g, "2026-042").replace(/\{project\}/g, "Stadtfest").replace(/\{client\}/g, "Example Client").replace(/\{business\}/g, business)
+                            .replace(/\{date\}/g, now.getDate() + " " + ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][now.getMonth()] + " " + now.getFullYear())
+                            .replace(/\{document\}/g, title).replace(/\{page\}/g, "2").replace(/\{pages\}/g, "3");
+                    }
+                    function esc(text) { return $("<div>").text(text).html().replace(/\n/g, "<br>"); }
+                    function preview($pane) {
+                        var title = value($pane, "title");
+                        var t = function (field) { return esc(fill(value($pane, field), title)); };
+                        var rows = [["reference", "2026-042"], ["deliver", "12 Jun 2027 08:00am"], ["start", "12 Jun 2027 10:00am"], ["finish", "14 Jun 2027 10:00pm"], ["collect", "15 Jun 2027 09:00am"]];
+                        var totals = [["equipmentSubTotal", "1,200.00"], ["discounts", "-120.00"], ["equipmentTotal", "1,080.00"], ["transportTotal", "144.38"], ["subJobsTotal", "2,500.00"], ["subTotal", "3,724.38"], ["paymentsReceived", "-0.00"], ["grandTotal", "3,724.38"]];
+                        var type = $pane.data("document");
+                        var ticked = function (option) { return $('#documentDefaults input[data-document="' + type + '"][data-option="' + option + '"]').prop("checked"); };
+                        var footer = {invoice: "#instances_termsAndPayment", quote: "#instances_quoteTerms"}[type];
+                        var terms = footer && ticked("paymentTerms") ? $.trim($(footer).val()) : "";
+                        var picture = logo && ticked("instancelogo") ? $("<div class='text-right'>").append($("<img alt='Logo' style='max-height: 48px; max-width: 45%;'>").attr("src", logo)).prop("outerHTML") : "";
+                        var html = picture + '<div style="font-size:1.6em;font-weight:700">Stadtfest</div><div style="font-size:1.15em">' + esc(fill(title, title)) + '</div>' +
+                            (value($pane, "intro") ? '<div class="mt-2">' + t("intro") + '</div>' : "") +
+                            '<table class="mt-2 mb-2" style="background:#f5f5f5;width:100%"><tr><td class="p-2">' + rows.map(function (r) { return '<div><span style="display:inline-block;min-width:8.5em">' + t(r[0]) + '</span>' + r[1] + '</div>'; }).join("") + '</td><td class="p-2 text-right align-top"><b>' + t("venue") + '</b><br>Festplatz</td></tr></table>' +
+                            (finance ? '<table style="width:100%">' + totals.map(function (r, i) { return '<tr' + (i === 2 || i === totals.length - 1 || i === 4 ? ' style="font-weight:700"' : "") + '><td>' + t(r[0]) + '</td><td class="text-right">' + r[1] + '</td></tr>'; }).join("") + '</table>' : "") +
+                            '<div class="mt-2" style="font-size:1.25em;font-weight:700">' + t("notes") + '</div><div class="text-muted">…</div>' +
+                            (value($pane, "closing") ? '<div class="mt-2">' + t("closing") + '</div>' : "") +
+                            (terms ? '<div class="mt-2">' + esc(terms) + '</div>' : "") +
+                            '<div class="mt-3 pt-1 border-top d-flex justify-content-between text-muted"><span>2/3</span><span>' + t("pageFooter") + '</span></div>';
+                        $pane.find(".documentTextPreview").html(html);
+                    }
+                    function previews() { $(".documentPane").each(function () { preview($(this)); }); }
+                    previews();
+                    $("#shared").on("input change", "textarea, input", function () { previews(); $("#sharedStatus").text("Unsaved changes"); });
+                    $(".documentPane").on("input", ".documentText", function () { preview($(this).closest(".documentPane")); $(".documentTextsStatus").text("Unsaved changes"); });
+                    $(".saveDocumentTexts").on("click", function () {
+                        var texts = {};
+                        $(".documentPane").each(function () {
+                            var type = $(this).data("document");
+                            texts[type] = {};
+                            $(this).find(".documentText").each(function () { texts[type][$(this).data("field")] = $(this).val(); });
+                        });
+                        ajaxcall("instances/documentTexts.php", {"texts": JSON.stringify(texts)}, function () { location.reload(); }, false);
+                    });
+                });
+</script>
 {% endblock %}

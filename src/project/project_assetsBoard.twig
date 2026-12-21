@@ -100,7 +100,7 @@
     <div class="card-body py-2">
         <b>Still to choose:</b>
         {% for line in openLines %}{{ line.open }}x {{ line.name }}{% if line.projectsLines_stockInstance != USERDATA.instance.instances_id %} ({{ ownerNames[line.projectsLines_stockInstance] ?? line.owner_name }}){% endif %}{{ loop.last ? '' : ', ' }}{% endfor %}.
-        <span class="text-muted small">Scanning an asset of that type chooses it.</span>
+        {% if module('scanning') %}<span class="text-muted small">Scanning an asset of that type chooses it.</span>{% endif %}
     </div>
 </div>
 {% endif %}
@@ -178,11 +178,13 @@
                         <i class="fas fas fa-shipping-fast"></i>
                     </button>
                 </li>
+{% if module('scanning') %}
                 <li class="nav-item" id="navItemBarcodeDispatch">
                     <button type="button" class="nav-link" title="Barcode Dispatch" data-toggle="modal" data-target="#barcodeDispatchModal">
                         <i class="fas fa-barcode"></i>
                     </button>
                 </li>
+{% endif %}
                 <li class="nav-item" id="navItemLocationDispatch">
                     <button type="button" class="nav-link" title="Location Dispatch" data-toggle="modal" data-target="#locationDispatchModal">
                         <i class="fas fa-map-marked-alt"></i>
@@ -253,6 +255,7 @@
         </div>
     </div>
 </div>
+{% if module('scanning') %}
 <div class="modal fade" id="barcodeDispatchModal" tabindex="-1" aria-labelledby="barcodeDispatchModalTitle">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
@@ -321,6 +324,7 @@
         </div>
     </div>
 </div>
+{% endif %}
 <div class="modal fade" id="locationDispatchModal">
     <div class="modal-dialog modal-xl">
         <div class="modal-content">

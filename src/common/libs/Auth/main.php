@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/Modules.php';
 require_once __DIR__ . '/instanceActions.php';
 require_once __DIR__ . '/serverActions.php';
 require_once __DIR__ . '/../Telemetry/Telemetry.php';
@@ -196,7 +197,9 @@ class bID
             }
             $permissionsArray = array_unique($permissionsArray);
             $instance['permissions'] = [];
+            $instance['modules'] = Modules::enabled($instance);
             foreach ($permissionsArray as $permission) {
+                if (!Modules::permits($permission, $instance['modules'])) continue; // Its module is switched off (v2)
                 if (in_array($permission, array_keys($instanceActions)) and in_array($this->token['authTokens_type'], $instanceActions[$permission]['Supported Token Types'])) {
                     array_push($instance['permissions'], $permission);
                 }
@@ -221,7 +224,8 @@ class bID
                 if (!$instance) $this->data['instance'] = false;
                 else {
                     $instance['userInstances_label'] = 'Server Admin Login';
-                    $instance['permissions'] = array_keys($instanceActions);
+                    $instance['modules'] = Modules::enabled($instance);
+                    $instance['permissions'] = array_values(array_filter(array_keys($instanceActions), fn($permission) => Modules::permits($permission, $instance['modules'])));
                     array_push($this->data['instance_ids'], $_SESSION['instanceID']);
                     $this->data['instance'] = $instance;
                     $this->data['instances'][] = $instance;

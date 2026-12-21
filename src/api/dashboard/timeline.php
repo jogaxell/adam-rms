@@ -13,7 +13,7 @@ if (!$date or $date->format('Y-m-d') !== $start) finish(false, ["code" => "PARAM
 $days = (int) ($_POST['days'] ?? 10);
 if ($days < 1 or $days > 31) finish(false, ["code" => "PARAM-ERROR", "message" => "The timeline shows 1 to 31 days"]);
 
-finish(true, null, dashboardTimeline::timeline($AUTH->data['instance']['instances_id'], $start, $days, $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")));
+finish(true, null, dashboardTimeline::timeline($AUTH->data['instance']['instances_id'], $start, $days, $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW"), !empty($_POST['all']), (int) ($_POST['locations_id'] ?? 0) ?: null));
 
 /** @OA\Post(
  *     path="/dashboard/timeline.php",
@@ -26,5 +26,7 @@ Requires Instance Permission PROJECTS:VIEW (resources: PROJECTS:RESOURCES:VIEW)
  *     @OA\Response(response="200", description="Success", @OA\MediaType(mediaType="application/json", @OA\Schema(type="object", @OA\Property(property="result", type="boolean", description="Whether the request was successful")))),
  *     @OA\Parameter(name="start", in="query", description="First day, Y-m-d (default today)", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="days", in="query", description="Number of days, 1-31 (default 10)", required="false", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="all", in="query", description="1 to include jobs whose status has released their kit, as the business calendar does", required="false", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="locations_id", in="query", description="Only jobs at this location (including archived ones)", required="false", @OA\Schema(type="number")),
  * )
  */

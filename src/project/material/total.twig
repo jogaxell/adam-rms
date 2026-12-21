@@ -1,17 +1,23 @@
 {# The Total tab: where the material is in the job, and what each business, category and type adds up to #}
 {% set sum = MATERIAL.totals %}
+{% set showValue = module('finance') %}
 {% if MATERIAL.lines|length == 0 %}
     <p class="text-muted mb-0">Nothing on this job yet.</p>
 {% else %}
 <div class="materialTiles d-flex flex-wrap mb-3">
     <div class="materialTile"><div class="materialTileValue">{{ sum.units }}</div><div class="materialTileLabel">asset{{ sum.units != 1 ? 's' }}{% if sum.open > 0 %} &middot; {{ sum.open }} to choose{% endif %}</div></div>
     <div class="materialTile"><div class="materialTileValue">{{ sum.mass|mass }}</div><div class="materialTileLabel">mass</div></div>
-    <div class="materialTile"><div class="materialTileValue">{{ sum.value|money }}</div><div class="materialTileLabel">replacement value</div></div>
+    {% if showValue %}<div class="materialTile"><div class="materialTileValue">{{ sum.value|money }}</div><div class="materialTileLabel">replacement value</div></div>{% endif %}
     {% if finance %}
         <div class="materialTile"><div class="materialTileValue">{{ sum.subTotal|money }}</div><div class="materialTileLabel">price</div></div>
         <div class="materialTile"><div class="materialTileValue text-primary">{{ sum.total|money }}</div><div class="materialTileLabel">after discounts</div></div>
     {% endif %}
 </div>
+{% set linesByRow = {} %}
+{% for line in MATERIAL.lines %}
+    {% set rowKey = line.projectsLines_kind == 'type' ? line.projectsLines_stockInstance ~ '-' ~ line.assetTypes_id : project.instances_id ~ '-' ~ line.projectsLines_kind ~ line.id %}
+    {% set linesByRow = linesByRow|merge({(rowKey): (linesByRow[rowKey] ?? [])|merge([line])}) %}
+{% endfor %}
 {% if sum.units > 0 %}
     {% set colours = ['secondary', 'info', 'primary', 'warning', 'success', 'teal', 'indigo', 'orange', 'pink', 'olive'] %}
     <div class="mb-1 small text-muted">Status</div>
@@ -26,34 +32,48 @@
     <thead>
         <tr>
             <th>{{ MATERIAL.summary|length > 1 ? 'Business / category' : 'Category' }} <button type="button" class="btn btn-link btn-sm p-0 ml-2" id="materialTotalsAll">show all</button></th>
-            <th class="text-right">Quantity</th><th class="text-right">Mass</th><th class="text-right">Value</th>
+            <th class="text-right">Quantity</th><th class="text-right">Mass</th>{% if showValue %}<th class="text-right">Value</th>{% endif %}
             {% if finance %}<th class="text-right">Price</th><th class="text-right">Discounted</th>{% endif %}
         </tr>
     </thead>
     {% for business in MATERIAL.summary %}
         <tbody>
         {% if MATERIAL.summary|length > 1 %}
-            <tr class="materialTotalsBusiness"><th>{{ business.name ?? USERDATA.instance.instances_name }}</th><th class="text-right">{{ business.count }}</th><th class="text-right text-nowrap">{{ business.mass|mass }}</th><th class="text-right text-nowrap">{{ business.value|money }}</th>
+            <tr class="materialTotalsBusiness"><th>{{ business.name ?? USERDATA.instance.instances_name }}</th><th class="text-right">{{ business.count }}</th><th class="text-right text-nowrap">{{ business.mass|mass }}</th>{% if showValue %}<th class="text-right text-nowrap">{{ business.value|money }}</th>{% endif %}
             {% if finance %}<th class="text-right text-nowrap">{{ business.price|money }}</th><th class="text-right text-nowrap">{{ business.discountPrice|money }}</th>{% endif %}</tr>
         {% endif %}
         {% for categoryId, category in business.categories %}
             {% set key = business.id ~ '-' ~ categoryId %}
             <tr class="materialTotalsCategory" data-key="{{ key }}" role="button" tabindex="0" aria-expanded="false">
                 <td><i class="fas fa-chevron-right fa-fw small text-muted mr-1"></i><i class="{{ category.icon }} fa-fw text-muted mr-2"></i>{{ category.name }} <span class="text-muted small">({{ category.types|length }})</span></td>
-                <td class="text-right">{{ category.count ?: '' }}</td><td class="text-right text-nowrap">{{ category.mass > 0 ? category.mass|mass }}</td><td class="text-right text-nowrap">{{ categoryId ? category.value|money }}</td>
+                <td class="text-right">{{ category.count ?: '' }}</td><td class="text-right text-nowrap">{{ category.mass > 0 ? category.mass|mass }}</td>{% if showValue %}<td class="text-right text-nowrap">{{ categoryId ? category.value|money }}</td>{% endif %}
                 {% if finance %}<td class="text-right text-nowrap">{{ category.price|money }}</td><td class="text-right text-nowrap">{{ category.discountPrice|money }}</td>{% endif %}
             </tr>
-            {% for type in category.types %}
-                <tr class="materialTotalsType d-none" data-key="{{ key }}">
-                    <td class="pl-5">{{ type.name }}</td><td class="text-right">{{ type.quantity + 0 }}</td><td class="text-right text-nowrap">{{ type.mass > 0 ? type.mass|mass }}</td><td class="text-right text-nowrap">{{ categoryId ? type.value|money }}</td>
+            {% for typeKey, type in category.types %}
+                {% set rowKey = business.id ~ '-' ~ typeKey %}
+                <tr class="materialTotalsType d-none" data-key="{{ key }}" data-type="{{ rowKey }}" role="button" tabindex="0" aria-expanded="false">
+                    <td class="pl-4"><i class="fas fa-chevron-right fa-fw small text-muted mr-1"></i>{{ type.name }}</td><td class="text-right">{{ type.quantity + 0 }}</td><td class="text-right text-nowrap">{{ type.mass > 0 ? type.mass|mass }}</td>{% if showValue %}<td class="text-right text-nowrap">{{ categoryId ? type.value|money }}</td>{% endif %}
                     {% if finance %}<td class="text-right text-nowrap">{{ type.price|money }}</td><td class="text-right text-nowrap">{{ type.discountPrice|money }}</td>{% endif %}
                 </tr>
+                {% for line in linesByRow[rowKey] ?? [] %}
+                    <tr class="materialTotalsLine d-none" data-type="{{ rowKey }}">
+                        <td class="pl-5">
+                            {{ line.section and MATERIAL.sections[line.section].name ? MATERIAL.sections[line.section].name : (MATERIAL.sections|length > 1 ? 'No section' : 'On the list') }}
+                            {% if line.projectsLines_comment %}<span class="text-muted ml-2"><i class="far fa-comment mr-1"></i>{{ line.projectsLines_comment }}</span>{% endif %}
+                            {% if line.units|length > 0 %}<div class="text-muted">{% for unit in line.units %}<span class="mr-3 text-nowrap">{{ unit.assets_tag|aTag }}{% if unit.assetsAssignmentsStatus_name %} ({{ unit.assetsAssignmentsStatus_name }}){% endif %}</span>{% endfor %}</div>{% endif %}
+                            {% if line.open > 0 %}<div class="text-muted">{{ line.open }} not chosen yet</div>{% endif %}
+                            {% if line.subHired > 0 %}<div class="text-muted">{{ line.subHired }} sub-hired</div>{% endif %}
+                        </td>
+                        <td class="text-right">{{ line.quantity + 0 }}</td><td class="text-right text-nowrap">{{ line.mass > 0 ? line.mass|mass }}</td>{% if showValue %}<td class="text-right text-nowrap">{{ categoryId ? line.value|money }}</td>{% endif %}
+                        {% if finance %}<td class="text-right text-nowrap">{{ line.price|money }}</td><td class="text-right text-nowrap">{{ line.discountPrice|money }}</td>{% endif %}
+                    </tr>
+                {% endfor %}
             {% endfor %}
         {% endfor %}
         </tbody>
     {% endfor %}
     <tfoot>
-        <tr><th>Total</th><th class="text-right">{{ sum.units }}</th><th class="text-right text-nowrap">{{ sum.mass|mass }}</th><th class="text-right text-nowrap">{{ sum.value|money }}</th>
+        <tr><th>Total</th><th class="text-right">{{ sum.units }}</th><th class="text-right text-nowrap">{{ sum.mass|mass }}</th>{% if showValue %}<th class="text-right text-nowrap">{{ sum.value|money }}</th>{% endif %}
         {% if finance %}<th class="text-right text-nowrap">{{ sum.subTotal|money }}</th><th class="text-right text-nowrap text-primary">{{ sum.total|money }}</th>{% endif %}</tr>
     </tfoot>
 </table>

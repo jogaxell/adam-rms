@@ -797,6 +797,49 @@ $configStructureArray = [
     "default" => 90,
     "envFallback" => "CONFIG_ANALYTICS_RETENTION_DAYS",
   ],
+  "LINKS_SOURCECODEURL" => [
+    "form" => [
+      "type" => "url",
+      "default" => function () {
+        return "https://github.com/jogaxell/adam-rms";
+      },
+      "name" => "Source code link",
+      "group" => "Customisation",
+      "description" => "Shown in the footer and on the login page. AdamRMS is licensed under the AGPLv3, which requires offering the source code of the version you run to everyone using it over the network: if you change the code, link to your own copy here.",
+      "required" => false,
+      "maxlength" => 500,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $valid = filter_var($value, FILTER_VALIDATE_URL) !== false and preg_match('#^https?://#i', $value);
+        return ["valid" => $valid, "value" => $value, "error" => $valid ? '' : "Must be a web address starting with http:// or https://"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "https://github.com/jogaxell/adam-rms",
+    "envFallback" => false,
+  ],
+  "ANALYTICS_ENABLED" => [
+    "form" => [
+      "type" => "select",
+      "default" => function () {
+        return "Enabled";
+      },
+      "name" => "Record page views and API calls",
+      "group" => "Telemetry",
+      "description" => "Disabled records no page views or API calls at all (the server analytics pages then stay empty) and leaves out the footer analytics code. The audit log of changes is kept either way.",
+      "required" => false,
+      "maxlength" => 8,
+      "minlength" => 7,
+      "options" => ["Enabled", "Disabled"],
+      "verifyMatch" => function ($value, $options) {
+        return ["valid" => in_array($value, $options), "value" => $value, "error" => in_array($value, $options) ? '' : "Invalid option selected"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "Enabled",
+    "envFallback" => false,
+  ],
   "FILES_ENABLED" => [
     "form" => [
       "type" => "select",
@@ -1222,13 +1265,13 @@ $configStructureArray = [
       "default" => function () {
         return "Standard";
       },
-      "name" => "Reduce Telemetry collected",
+      "name" => "Telemetry sent to Bithell Studios",
       "group" => "Telemetry",
-      "description" => "What level of telemetry should be collected? When set to limited, this will reduce the amount of information about the installation sent to the Bithell Studios telemetry server, such as the number of assets on the server. More details: https://telemetry.bithell.studio/privacy-and-security",
+      "description" => "What is sent to the Bithell Studios telemetry server once a day. Limited leaves out counts such as the number of assets on the server; Off sends nothing at all. More details: https://telemetry.bithell.studio/privacy-and-security",
       "required" => false,
       "maxlength" => 10,
-      "minlength" => 5,
-      "options" => ["Standard", "Limited"],
+      "minlength" => 3,
+      "options" => ["Standard", "Limited", "Off"],
       "verifyMatch" => function ($value, $options) {
         return ["valid" => in_array($value, $options), "value" => $value, "error" => in_array($value, $options) ? '' : "Invalid option selected"];
       }

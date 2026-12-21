@@ -18,6 +18,24 @@
                 editable  : false,
                 droppable : false,
                 themeSystem: 'bootstrap',
+                // Look like the dashboard timeline (the rest is in hb-theme.css)
+                eventDisplay: 'block',
+                nowIndicator: true,
+                eventDataTransform: function (event) {
+                    // No status colour, or white: the accent colour, as on the timeline
+                    if (!event.backgroundColor || event.backgroundColor.toLowerCase() === '#ffffff') {
+                        delete event.backgroundColor;
+                        delete event.textColor;
+                    }
+                    return event;
+                },
+                views: {
+                    timeGrid: {
+                        dayHeaderContent: function (header) {
+                            return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][header.date.getDay()] + " " + header.date.getDate() + "." + (header.date.getMonth() + 1) + ".";
+                        }
+                    }
+                },
                 initialView: '{{USERDATA['instance']['calendarSettings'].defaultView ?: "dayGridMonth"}}',
                 nextDayThreshold: '05:00:00',
                 height: 800,

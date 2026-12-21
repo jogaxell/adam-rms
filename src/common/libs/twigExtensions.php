@@ -270,3 +270,16 @@ $TWIG->addFilter(new \Twig\TwigFilter('nbsp', function ($string) {
     'pre_escape' => 'html',
     'is_safe' => ['html'],
 ]));
+// Whether a module is switched on for the current business (v2). Without a business everything counts as on
+$TWIG->addFunction(new \Twig\TwigFunction('module', function (string $key) {
+    global $AUTH;
+    if (!$AUTH->login or !$AUTH->data['instance']) return true;
+    return (Modules::enabled($AUTH->data['instance'])[$key] ?? true) === true;
+}));
+// The business settings sidebar (v2), see SettingsMenu
+$TWIG->addFunction(new \Twig\TwigFunction('settingsMenu', function () {
+    global $AUTH, $CONFIG;
+    if (!$AUTH->login or !$AUTH->data['instance']) return ["open" => false, "groups" => []];
+    require_once __DIR__ . '/SettingsMenu.php';
+    return SettingsMenu::build($AUTH, $CONFIG, $_SERVER['REQUEST_URI'] ?? '');
+}));

@@ -1,0 +1,44 @@
+{% extends "assets/template.twig" %}
+{% block content %}
+{% set canEdit = "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
+<div class="row">
+    <div class="col-12">
+        <p class="text-muted">
+            Modules are the parts of {{ CONFIG.PROJECT_NAME }} your business uses. Switching one off hides it for everyone in
+            the business. Nothing is deleted, and switching it back on brings everything back.
+            {% if not canEdit %}You don't have permission to change them.{% endif %}
+        </p>
+    </div>
+    {% for key, module_ in modules %}
+        <div class="col-12 col-md-6 col-xl-4 d-flex">
+            <div class="card w-100">
+                <div class="card-body d-flex align-items-start">
+                    <div class="flex-grow-1 mr-3">
+                        <h2 class="h5 mb-1">{{ module_[0] }}</h2>
+                        <p class="text-muted mb-0">{{ module_[1] }}</p>
+                    </div>
+                    <div class="custom-control custom-switch">
+                        <input type="checkbox" class="custom-control-input moduleSwitch" id="module-{{ key }}" data-module="{{ key }}" {% if module(key) %}checked{% endif %} {% if not canEdit %}disabled{% endif %}>
+                        <label class="custom-control-label" for="module-{{ key }}"><span class="sr-only">{{ module_[0] }}</span></label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+{% if canEdit %}
+<script>
+    $(function () {
+        $(".moduleSwitch").on("change", function () {
+            var modules = {};
+            modules[$(this).data("module")] = this.checked ? 1 : 0;
+            $(".moduleSwitch").prop("disabled", true);
+            // Reload afterwards: the sidebar and permissions depend on the modules. ajaxcall reports a failed save itself
+            ajaxcall("instances/modules.php", {modules: modules}, function () {
+                location.reload();
+            });
+        });
+    });
+</script>
+{% endif %}
+{% endblock %}

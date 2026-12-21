@@ -50,6 +50,7 @@
                             <li class="list-group-item">
                                 <b>Value</b> <span class="float-right text-primary">{{ (assets[0]['assets_value'] ?: asset.assetTypes_value)|money(ASSET_INSTANCE['instances_config_currency']) }}</span>
                             </li>
+{% if module('finance') %}
                             <li class="list-group-item">
                                 <b>Day Rate</b> <span class="float-right text-primary">{{ (assets[0]['assets_dayRate'] ?: asset.assetTypes_dayRate)|money(ASSET_INSTANCE['instances_config_currency']) }}</span>
                             </li>
@@ -58,6 +59,7 @@
                                 <b>Week Rate</b> <span class="float-right text-primary">{{ (assets[0]['assets_weekRate'] ?: asset.assetTypes_weekRate)|money(ASSET_INSTANCE['instances_config_currency']) }}</span>
                             </li>
                             {% endif %}
+{% endif %}
                             {% if assets[0]['storage_location'] %}
                             <li class="list-group-item">
                                 <b>Storage Location</b>
@@ -112,6 +114,7 @@
                         <li class="list-group-item">
                             <b>Value</b> <span class="float-right text-primary">{{ asset.assetTypes_value|money(ASSET_INSTANCE['instances_config_currency']) }}</span>
                         </li>
+{% if module('finance') %}
                         <li class="list-group-item">
                             <b>Day Rate</b> <span class="float-right text-primary">{{ asset.assetTypes_dayRate|money(ASSET_INSTANCE['instances_config_currency']) }}</span>
                         </li>
@@ -120,6 +123,7 @@
                             <b>Week Rate</b> <span class="float-right text-primary">{{ asset.assetTypes_weekRate|money(ASSET_INSTANCE['instances_config_currency']) }}</span>
                         </li>
                         {% endif %}
+{% endif %}
                         {% if asset.assetTypes_bufferHours > 0 %}
                         <li class="list-group-item">
                             <b>Rest after a return</b> <span class="float-right text-primary">{{ asset.assetTypes_bufferHours }} h</span>
@@ -143,7 +147,7 @@
             {% endif %}
             {% if assets|length == 1 %}
                 {% for kind in ['BLOCK', 'FLAG'] %}
-                    {% for flag in assets[0].flagsblocks[kind]|filter(f => kind == 'BLOCK' or f.maintenanceJobs_blockAssets != 1) %}
+                    {% for flag in module('maintenance') ? assets[0].flagsblocks[kind]|filter(f => kind == 'BLOCK' or f.maintenanceJobs_blockAssets != 1) : [] %}
                         <div class="alert {{ kind == 'BLOCK' ? 'alert-danger' : 'alert-warning' }} d-flex align-items-start">
                             <i class="{{ kind == 'BLOCK' ? 'fas fa-ban' : 'fas fa-flag' }} fa-lg mr-3 mt-1"></i>
                             <div class="flex-grow-1" style="min-width: 0;">
@@ -214,10 +218,10 @@
                 </script>
                 {% endif %}
             {% endif %}
-            {% if assets|length == 1 and assets[0].caseWarning and assets[0].caseWarning.inspectionDue > 0 %}
+            {% if assets|length == 1 and assets[0].caseWarning and assets[0].caseWarning.inspectionDue > 0 and module('inspections') %}
                 <div class="alert alert-warning py-2"><i class="fas fa-clipboard-check mr-1"></i>{{ assets[0].caseWarning.inspectionDue }} of {{ assets[0].caseWarning.fixed }} fixed in this case {{ assets[0].caseWarning.inspectionDue == 1 ? 'is' : 'are' }} due for inspection.</div>
             {% endif %}
-            {% if assets|length == 1 and assets[0].caseWarning and (assets[0].caseWarning.blocked > 0 or assets[0].caseWarning.flagged > 0) %}
+            {% if assets|length == 1 and assets[0].caseWarning and (assets[0].caseWarning.blocked > 0 or assets[0].caseWarning.flagged > 0) and module('maintenance') %}
                 {% set cw = assets[0].caseWarning %}
                 <div class="alert {{ cw.blocked > 0 ? 'alert-danger' : 'alert-warning' }} py-2"><i class="fas {{ cw.blocked > 0 ? 'fa-ban' : 'fa-flag' }} mr-1"></i>
                     {% if cw.blocked > 0 %}{{ cw.blocked }} of {{ cw.fixed }} fixed in this case {{ cw.blocked == 1 ? 'is' : 'are' }} blocked by maintenance.{% endif %}
@@ -472,7 +476,7 @@
                                                             <input type="number" step="0.001" min="0" name="assets_value" value="{{ assets[0].assets_value|moneyDecimal }}" class="form-control" />
                                                         </div>
 
-                                                        <div class="input-group">
+                                                        <div class="input-group{{ module('finance') ? '' : ' d-none' }}">
                                                             <div class="input-group-prepend">
                                                     <span class="input-group-text">
                                                       Day Rate - {{ moneySymbol() }}
@@ -480,7 +484,7 @@
                                                             </div>
                                                             <input type="number" step="0.001" min="0" name="assets_dayRate" value="{{ assets[0].assets_dayRate|moneyDecimal }}" class="form-control"  />
                                                         </div>
-                                                        <div class="input-group{{ ASSET_INSTANCE.instances_hideWeekRates ? ' d-none' }}">
+                                                        <div class="input-group{{ ASSET_INSTANCE.instances_hideWeekRates or not module('finance') ? ' d-none' }}">
                                                             <div class="input-group-prepend">
                                                             <span class="input-group-text">
                                                               Weekly Rate - {{ moneySymbol() }}
@@ -857,11 +861,11 @@
                                     {% endfor %}
                                     <th>Storage Location</th>
                                     <th>Value</th>
-                                    <th>Cost/day</th>
-                                    {% if not ASSET_INSTANCE.instances_hideWeekRates %}<th>Cost/week</th>{% endif %}
+                                    {% if module('finance') %}<th>Cost/day</th>{% endif %}
+                                    {% if module('finance') and not ASSET_INSTANCE.instances_hideWeekRates %}<th>Cost/week</th>{% endif %}
                                     <th title="File attachments"><i class="fas fa-paperclip"></i></th>
-                                    <th style="width:1%"><i class="fas fa-flag"></i></th>
-                                    <th style="width:1%"><i class="fas fa-ban"></i></th>
+                                    {% if module('maintenance') %}<th style="width:1%"><i class="fas fa-flag"></i></th>
+                                    <th style="width:1%"><i class="fas fa-ban"></i></th>{% endif %}
                                     <th style="width:30px;"></th>
                                 </tr>
                                 {% for thisasset in assets %}
@@ -874,22 +878,26 @@
                                         <td>
                                             {{ (thisasset.assets_value ?: asset.assetTypes_value)|money(ASSET_INSTANCE['instances_config_currency']) }}
                                         </td>
+{% if module('finance') %}
                                         <td>
                                             {{ (thisasset.assets_dayRate ?: asset.assetTypes_dayRate)|money(ASSET_INSTANCE['instances_config_currency']) }}
                                         </td>
-                                        {% if not ASSET_INSTANCE.instances_hideWeekRates %}
+{% endif %}
+                                        {% if module('finance') and not ASSET_INSTANCE.instances_hideWeekRates %}
                                         <td>
                                             {{ (thisasset.assets_weekRate ?: asset.assetTypes_weekRate)|money(ASSET_INSTANCE['instances_config_currency']) }}
                                         </td>
                                         {% endif %}
                                         <td>{{ thisasset.fileCount > 0 ?: "" }}</td>
 
+{% if module('maintenance') %}
                                         <td>
                                             {{ thisasset.flagsblocks.COUNT.FLAG > 0 ?: '' }}
                                         </td>
                                         <td>
                                             {{ thisasset.flagsblocks.COUNT.BLOCK > 0 ?: '' }}
                                         </td>
+{% endif %}
                                         <td>
                                             <div class="btn-group">
                                                 {% if "ASSETS:ARCHIVE"|instancePermissions and (thisasset.assets_endDate is null or thisasset.assets_endDate|date("U") > "now"|date("U"))  and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
@@ -1003,7 +1011,7 @@
                                                 <input type="number" step="0.001" min="0" name="assetTypes_value" value="{{ asset.assetTypes_value|moneyDecimal }}" class="form-control" id="addNewType-value" />
                                             </div>
 
-                                            <div class="input-group">
+                                            <div class="input-group{{ module('finance') ? '' : ' d-none' }}">
                                                 <div class="input-group-prepend">
                                                     <span class="input-group-text">
                                                       Day Rate - {{ moneySymbol() }}
@@ -1014,7 +1022,7 @@
                                                     <div class="input-group-text" id="addNewType-dayRate-guide">Guide 2% of value</div>
                                                 </div>
                                             </div>
-                                            <div class="input-group{{ ASSET_INSTANCE.instances_hideWeekRates ? ' d-none' }}">
+                                            <div class="input-group{{ ASSET_INSTANCE.instances_hideWeekRates or not module('finance') ? ' d-none' }}">
                                                 <div class="input-group-prepend">
                                                     <span class="input-group-text">
                                                       Weekly Rate - {{ moneySymbol() }}

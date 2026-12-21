@@ -22,7 +22,14 @@ if (isset($array['manufacturers_website']) && trim($array['manufacturers_website
   }
 }
 
-$DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+$DBLIB->where("manufacturers_id", $array['manufacturers_id']);
+$manufacturer = $DBLIB->getOne("manufacturers", ["instances_id"]);
+if (!$manufacturer) finish(false, ["code" => "PARAM-ERROR", "message" => "Manufacturer not found"]);
+// A shared manufacturer belongs to the whole server, so only server admins change it
+if ($manufacturer['instances_id'] === null) {
+  if (!$AUTH->serverPermissionCheck("ASSETS:EDIT:ANY_ASSET_TYPE")) finish(false, ["code" => "AUTH-ERROR", "message" => "Only server admins can change shared manufacturers"]);
+} elseif ($manufacturer['instances_id'] != $AUTH->data['instance']['instances_id']) finish(false, ["code" => "PARAM-ERROR", "message" => "Manufacturer not found"]);
+
 $DBLIB->where("manufacturers_id", $array['manufacturers_id']);
 $result = $DBLIB->update("manufacturers", array_intersect_key($array, array_flip(['manufacturers_name', 'manufacturers_website', 'manufacturers_notes'])), 1);
 if (!$result) {

@@ -1,0 +1,46 @@
+# Files in an S3 bucket (MinIO) instead of a folder. Use together with docker-compose.example.yml:
+#   docker compose -f docker-compose.example.yml -f docker-compose.s3.example.yml up -d
+# MinIO no longer publishes minio/minio on Docker Hub, hence the Chainguard images. MINIO_IMAGE and MC_IMAGE replace them.
+
+services:
+  app:
+    environment:
+      CONFIG_FILES_STORAGE_DRIVER: S3
+      CONFIG_AWS_S3_KEY: ${MINIO_USER:-adamrms}
+      CONFIG_AWS_S3_SECRET: ${MINIO_PASSWORD:?Set MINIO_PASSWORD in .env}
+      CONFIG_AWS_S3_BUCKET: ${MINIO_BUCKET:-adamrms}
+      CONFIG_AWS_S3_REGION: us-east-1
+      CONFIG_AWS_S3_ENDPOINT_PATHSTYLE: Enabled
+      # The app reaches MinIO by its container name, browsers at this address
+      CONFIG_AWS_S3_SERVER_ENDPOINT: http://minio:9000
+      CONFIG_AWS_S3_BROWSER_ENDPOINT: ${CONFIG_AWS_S3_BROWSER_ENDPOINT:-http://localhost:9000}
+    depends_on:
+      minio-bucket:
+        condition: service_completed_successfully
+
+  minio:
+    image: ${MINIO_IMAGE:-cgr.dev/chainguard/minio:latest}
+    restart: unless-stopped
+    # So it can write to a new volume
+    user: "0"
+    command: server /data
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USER:-adamrms}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?Set MINIO_PASSWORD in .env}
+    volumes:
+      - minio:/data
+
+  # Creates the bucket, then stops. Retried until MinIO answers
+  minio-bucket:
+    image: ${MC_IMAGE:-cgr.dev/chainguard/minio-client:latest}
+    restart: on-failure
+    command: mb --ignore-existing local/${MINIO_BUCKET:-adamrms}
+    environment:
+      MC_HOST_local: http://${MINIO_USER:-adamrms}:${MINIO_PASSWORD:?Set MINIO_PASSWORD in .env}@minio:9000
+    depends_on:
+      - minio
+
+volumes:
+  minio:

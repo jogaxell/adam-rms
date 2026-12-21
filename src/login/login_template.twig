@@ -158,6 +158,7 @@
 						{% include 'assets/templates/hbBranch.twig' %}
 					</div>
 					<div class="col-6" style="text-align: right;">
+						<a style="margin-right: 15px;" href="{{ CONFIG.LINKS_SOURCECODEURL ?: 'https://github.com/jogaxell/adam-rms' }}" target="_blank" rel="noopener" id="loginSourceLink">Source code (AGPLv3)</a>
 						<a style="margin-right: 15px;" href="https://open-source.adam-rms.com">About</a>
 {% if CONFIG.LINKS_TERMSOFSERVICEURL %}
 	<a href="{{ CONFIG.LINKS_TERMSOFSERVICEURL }}" target="_blank">Terms &amp; Privacy</a>
@@ -183,6 +184,6 @@
 				});
 			});
 		</script>
-		{{ CONFIG.FOOTER_ANALYTICS|raw }}
+		{% if CONFIG.ANALYTICS_ENABLED != "Disabled" %}{{ CONFIG.FOOTER_ANALYTICS|raw }}{% endif %}
 	</body>
 </html>

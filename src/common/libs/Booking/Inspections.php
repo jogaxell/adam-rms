@@ -126,6 +126,9 @@ class Inspections
      */
     public static function dueBefore(array $assetIds, ?string $before): array
     {
+        // With the Inspections module switched off nothing is inspected, so nothing can be due (v2)
+        global $AUTH;
+        if (isset($AUTH->data['instance']['modules']) and !($AUTH->data['instance']['modules']['inspections'] ?? true)) return [];
         $due = [];
         $limit = $before ? strtotime($before) : time();
         foreach (self::status($assetIds) as $assetId => $templates) {

@@ -33,7 +33,7 @@ RUN --mount=type=bind,source=composer.json,target=composer.json \
 
 FROM php:8.3-apache AS final
 
-LABEL org.opencontainers.image.source=https://github.com/adam-rms/adam-rms
+LABEL org.opencontainers.image.source=https://github.com/jogaxell/adam-rms
 LABEL org.opencontainers.image.documentation=https://open-source.adam-rms.com/self-hosting
 LABEL org.opencontainers.image.url=https://open-source.adam-rms.com
 LABEL org.opencontainers.image.vendor="Bithell Studios Ltd."

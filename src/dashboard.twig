@@ -5,7 +5,7 @@
         {% include 'dashboardTimeline.twig' %}
     {% endif %}
 
-    {% set widgets = WIDGETS.getAllDashboard() %}
+    {% set widgets = WIDGETS.getAllDashboard()|filter(w => module('maintenance') or w not in ['maintenanceOutstanding', 'myMaintenance']) %}
     {# Number widgets as one row of compact tiles, the larger ones (graphs, lists) below (fork) #}
     {% set tileWidgets = ['inventoryTotal', 'userCount', 'maintenanceOutstanding', 'storageUsage'] %}
     {% if widgets|filter(w => w in tileWidgets)|length > 0 %}

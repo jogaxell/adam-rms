@@ -1,5 +1,5 @@
 {# Small icons for an asset's open maintenance blocks and flags, each linking to its job. Pass: flagsblocks #}
-{% if flagsblocks is defined and flagsblocks %}
+{% if module('maintenance') and flagsblocks is defined and flagsblocks %}
     {% for kind in ['BLOCK', 'FLAG'] %}
         {% for job in flagsblocks[kind]|filter(j => kind == 'BLOCK' or j.maintenanceJobs_blockAssets != 1) %}
             {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" target="_blank"{% else %}<span{% endif %} class="badge {{ kind == 'BLOCK' ? 'badge-danger' : 'badge-warning' }} maintenanceIcon" title="{{ kind == 'BLOCK' ? 'Blocked' : 'Flagged' }}: {{ job.maintenanceJobs_title }}"><i class="fas {{ kind == 'BLOCK' ? 'fa-ban' : 'fa-flag' }}"></i></{{ "MAINTENANCE_JOBS:VIEW"|instancePermissions ? 'a' : 'span' }}>

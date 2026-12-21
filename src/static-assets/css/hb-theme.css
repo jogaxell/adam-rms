@@ -195,13 +195,38 @@ body.dark-mode, .dark-mode .wrapper, .dark-mode .content-wrapper { background-co
 /* DataTables */
 .dark-mode .dataTables_wrapper .page-link { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); }
 .dark-mode table.dataTable thead th { border-bottom-color: var(--hb-border-strong); }
-/* FullCalendar */
-.dark-mode .fc-theme-standard td, .dark-mode .fc-theme-standard th, .dark-mode .fc-theme-standard .fc-scrollgrid { border-color: var(--hb-border); }
-.dark-mode .fc .fc-col-header-cell, .dark-mode .fc-week-number, .dark-mode .fc-day-header { background-color: var(--hb-surface-2) !important; }
-.dark-mode .fc .fc-daygrid-day.fc-day-today, .dark-mode .fc-today { background-color: rgba(0, 123, 255, .14) !important; }
-.dark-mode .fc .fc-list-day-cushion, .dark-mode .fc-theme-standard .fc-list-day-cushion { background-color: var(--hb-surface-2); }
-.dark-mode .fc .fc-list-event:hover td { background-color: var(--hb-surface-3); }
-.dark-mode .fc .fc-button-primary { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); }
+/* FullCalendar, in the style of the dashboard timeline */
+.fc {
+    font-size: .82rem;
+    --fc-border-color: var(--hb-border);
+    --fc-page-bg-color: var(--hb-surface-1);
+    --fc-neutral-bg-color: var(--hb-surface-2);
+    --fc-today-bg-color: color-mix(in srgb, var(--hb-accent) 10%, transparent);
+    --fc-event-bg-color: var(--hb-accent);
+    --fc-event-border-color: transparent;
+    --fc-event-text-color: var(--hb-accent-contrast);
+    --fc-now-indicator-color: var(--hb-accent);
+}
+.fc-theme-bootstrap table, .fc-theme-bootstrap td, .fc-theme-bootstrap th, .fc-theme-bootstrap .fc-list { border-color: var(--hb-border); }
+.fc .fc-toolbar.fc-header-toolbar { flex-wrap: wrap; gap: .4rem; margin: 0; padding: .75rem; }
+.fc .fc-toolbar-title { font-size: 1.1rem; font-weight: 600; }
+.fc .fc-toolbar .btn { padding: .25rem .5rem; font-size: .875rem; line-height: 1.5; background-color: var(--hb-surface-2) !important; border-color: var(--hb-border-strong) !important; color: var(--hb-text) !important; box-shadow: none !important; }
+.fc .fc-toolbar .btn:hover:not(:disabled), .fc .fc-toolbar .btn.active { background-color: var(--hb-surface-3) !important; }
+.fc .fc-col-header-cell-cushion { font-weight: 400; color: inherit; font-size: .75rem; }
+.fc .fc-col-header-cell.fc-day-today .fc-col-header-cell-cushion, .fc .fc-day-today .fc-daygrid-day-number { color: var(--hb-accent); font-weight: 700; }
+.fc .fc-daygrid-day-number { color: inherit; }
+.fc .fc-col-header-cell.fc-day-sat, .fc .fc-col-header-cell.fc-day-sun,
+.fc .fc-daygrid-day.fc-day-sat:not(.fc-day-today), .fc .fc-daygrid-day.fc-day-sun:not(.fc-day-today),
+.fc .fc-timegrid-col.fc-day-sat:not(.fc-day-today), .fc .fc-timegrid-col.fc-day-sun:not(.fc-day-today) { background-color: rgba(127, 127, 127, .08); }
+.fc .fc-daygrid-week-number { background: none; color: var(--hb-text-muted); font-size: .7rem; }
+.fc .fc-h-event, .fc .fc-v-event { border: 0; border-radius: .3rem; font-size: .75rem; }
+.fc .fc-h-event { padding: 0 .25rem; line-height: 1.35rem; }
+.fc .fc-h-event:not(.fc-event-start) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.fc .fc-h-event:not(.fc-event-end) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.fc .fc-event:hover { filter: brightness(1.12); }
+.fc .fc-timegrid-now-indicator-line { border-top-width: 2px; }
+.fc .fc-list-day-cushion { background-color: var(--hb-surface-2); text-transform: uppercase; letter-spacing: .05em; font-size: .75rem; }
+.fc .fc-list-event:hover td { background-color: var(--hb-surface-3); }
 /* Summernote */
 .dark-mode .note-editor.note-frame, .dark-mode .note-toolbar { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
 .dark-mode .note-editor .note-editing-area .note-editable { background-color: var(--hb-surface-1); color: var(--hb-text); }
