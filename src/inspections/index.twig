@@ -1,0 +1,111 @@
+{% extends "assets/template.twig" %}
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">Inspections</h3>
+        <div class="card-tools">
+            {% if "INSPECTIONS:TEMPLATES:EDIT"|instancePermissions or templates %}
+                <a href="{{ CONFIG.ROOTURL }}/inspections/templates.php" class="btn btn-default btn-sm"><i class="fas fa-list-check mr-1"></i>Templates</a>
+            {% endif %}
+        </div>
+    </div>
+    <div class="card-body">
+        {% if "INSPECTIONS:INSPECT"|instancePermissions %}
+            <div class="mb-3" style="max-width: 32rem">
+                <div class="d-flex align-items-center mb-1"><label class="mb-0 flex-grow-1">Scan a unit to inspect it</label><button type="button" class="btn btn-sm btn-default" data-scan-sound-toggle></button></div>
+                <div id="scanMessage" class="alert alert-warning py-1 px-2 d-none" role="alert"></div>
+                {% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "unitScanned", "scannerIdSuffix": "Inspect"} %}{% endembed %}
+            </div>
+        {% endif %}
+        {% if not templates %}
+            <p class="text-muted mb-0">There are no templates yet. {% if "INSPECTIONS:TEMPLATES:EDIT"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/inspections/templates.php">Create one</a>.{% endif %}</p>
+        {% else %}
+            <div class="d-flex flex-wrap align-items-center mb-2">
+                <div class="btn-group btn-group-sm mr-2 mb-1" id="sections">
+                    <button type="button" class="btn btn-outline-danger" data-section="overdue">Overdue <span class="badge badge-light">{{ counts.overdue }}</span></button>
+                    <button type="button" class="btn btn-outline-warning" data-section="soon">Due in 30 days <span class="badge badge-light">{{ counts.soon }}</span></button>
+                    <button type="button" class="btn btn-outline-danger" data-section="failed">Failed <span class="badge badge-light">{{ counts.failed }}</span></button>
+                    <button type="button" class="btn btn-outline-secondary active" data-section="all">All <span class="badge badge-light">{{ counts.all }}</span></button>
+                </div>
+                {% if templates|length > 1 %}
+                    <select id="templateFilter" class="form-control form-control-sm mb-1" style="width: auto" aria-label="Template">
+                        <option value="">All templates</option>
+                        {% for template in templates %}<option value="{{ template.id }}">{{ template.name }}</option>{% endfor %}
+                    </select>
+                {% endif %}
+            </div>
+            {% if capped %}<div class="alert alert-info py-1">Only the first 3000 units are listed.</div>{% endif %}
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0">
+                    <thead><tr><th>Unit</th><th>Type</th><th>Template</th><th>Last inspection</th><th>Next due</th><th></th></tr></thead>
+                    <tbody>
+                    {% for unit in units %}
+                        <tr class="unit" data-template="{{ unit.inspectionTemplates_id }}" data-overdue="{{ unit.overdue ? 1 : 0 }}" data-soon="{{ unit.soon ? 1 : 0 }}" data-failed="{{ unit.failed ? 1 : 0 }}">
+                            <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ unit.assetTypes_id }}&amp;asset={{ unit.assets_id }}"><b>{{ unit.assets_tag }}</b></a></td>
+                            <td>{{ unit.assetTypes_name }}</td>
+                            <td>{{ unit.template }}</td>
+                            <td>
+                                {% if unit.last %}
+                                    <a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ unit.last.inspectionRecords_id }}">{{ unit.last.inspectionRecords_timestamp|date("d M Y") }}</a>
+                                    {% if unit.failed %}<span class="badge badge-danger">Failed</span>{% else %}<span class="badge badge-success">Passed</span>{% endif %}
+                                    {% if unit.tester %}<span class="text-muted small">{{ unit.tester }}</span>{% endif %}
+                                {% else %}<span class="text-muted">Never</span>{% endif %}
+                            </td>
+                            <td>
+                                {% if unit.nextDue is null %}<span class="text-muted">No due date</span>
+                                {% elseif unit.overdue %}<span class="text-danger font-weight-bold">{{ unit.last ? unit.nextDue|date("d M Y") : "Now" }}</span>{% if unit.last %} <span class="badge badge-danger">Overdue</span>{% endif %}
+                                {% elseif unit.soon %}<span class="text-warning font-weight-bold">{{ unit.nextDue|date("d M Y") }}</span>
+                                {% else %}{{ unit.nextDue|date("d M Y") }}{% endif %}
+                            </td>
+                            <td class="text-right">
+                                {% if "INSPECTIONS:INSPECT"|instancePermissions %}
+                                    <a href="{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset={{ unit.assets_id }}&amp;template={{ unit.inspectionTemplates_id }}" class="btn btn-sm btn-primary">Inspect</a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p id="nothingListed" class="text-muted mt-2 mb-0 d-none">Nothing here.</p>
+        {% endif %}
+    </div>
+</div>
+{% include 'inspections/js.twig' %}
+<script>
+    var section = "all";
+    function filterUnits() {
+        var template = $("#templateFilter").val() || "";
+        var shown = 0;
+        $("tr.unit").each(function () {
+            var show = (section === "all" || $(this).data(section) == 1) && (template === "" || String($(this).data("template")) === template);
+            $(this).toggle(show);
+            if (show) shown++;
+        });
+        $("#nothingListed").toggleClass("d-none", shown > 0);
+    }
+    $("#sections button").on("click", function () {
+        section = $(this).data("section");
+        $("#sections button").removeClass("active");
+        $(this).addClass("active");
+        filterUnits();
+    });
+    $("#templateFilter").on("change", filterUnits);
+
+    function showMessage(html) { $("#scanMessage").html(html).removeClass("d-none"); }
+    function unitScanned(value, type, done) {
+        $("#scanMessage").addClass("d-none");
+        inspectionLookup(value, function (unit) {
+            if (!unit.templates.length) return showMessage("No template is used for " + unit.assets_tag + " (" + unit.assetTypes_name + ").");
+            var open = function (templateId) { location.href = "{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset=" + unit.assets_id + "&template=" + templateId; };
+            if (unit.templates.length === 1) return open(unit.templates[0].inspectionTemplates_id);
+            var buttons = {};
+            unit.templates.forEach(function (template, index) {
+                buttons["t" + index] = {label: template.name + (template.overdue ? " (overdue)" : ""), className: "btn-primary", callback: function () { open(template.inspectionTemplates_id); }};
+            });
+            bootbox.dialog({title: "Which inspection for " + unit.assets_tag + "?", message: "Choose a template.", onEscape: true, buttons: buttons});
+        }, showMessage, done);
+    }
+    filterUnits();
+</script>
+{% endblock %}

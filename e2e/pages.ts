@@ -60,6 +60,8 @@ export const businessPages: PageCase[] = [
   { url: () => "/maintenance/barcode.php" },
   { url: () => "/maintenance/barcodeGenerator.php?all" },
   { url: (t) => `/maintenance/barcodePrint.php?ids=${t.assetId}` },
+  { url: () => "/inspections/" },
+  { url: () => "/inspections/templates.php" },
   { url: () => "/project/new.php" },
   { url: () => "/project/list.php" },
   { url: (t) => `/project/?id=${t.projectId}` },

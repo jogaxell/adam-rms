@@ -1,0 +1,26 @@
+{# The PDF of an inspection record, made in the browser. data is what record.php?json gives #}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/pdfmake.min.js" integrity="sha512-7BzHjLXs8xehClrkJEtJtAwXxcbLast87k+XekuItHxrMr/v6POWkoKS2/8CU6DHdIjY+A4NwvsBQ8PxoRH7xQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/vfs_fonts.min.js" integrity="sha512-P0bOMePRS378NwmPDVPU455C/TuxDS+8QwJozdc7PGgN8kLqR4ems0U/3DeJkmiE31749vYWHvBOtR+37qDCZQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>
+    function inspectionPdf(data) {
+        var rows = [[{text: "Check", bold: true}, {text: "Answer", bold: true}, {text: "Result", bold: true}]];
+        data.answers.forEach(function (answer) {
+            rows.push([answer.label, answer.answer || "-", {text: answer.passed ? "Passed" : "Failed", color: answer.passed ? "#1e7e34" : "#c82333", bold: !answer.passed}]);
+        });
+        var details = [["Unit", data.tag + " (" + data.type + ")"], ["Inspection", data.template], ["Date", data.date], ["Tester", data.tester || "-"]];
+        if (data.nextDue) details.push(["Next due", data.nextDue]);
+        if (data.corrects) details.push(["Corrects the record of", data.corrects]);
+        var content = [
+            {text: data.business, color: "#666666"},
+            {text: "Inspection record " + data.tag, fontSize: 18, bold: true, margin: [0, 2, 0, 2]},
+            {text: data.passed ? "Passed" : "Failed", fontSize: 14, bold: true, color: data.passed ? "#1e7e34" : "#c82333", margin: [0, 0, 0, 10]},
+            {table: {widths: [110, "*"], body: details.map(function (row) { return [{text: row[0], bold: true}, row[1]]; })}, layout: "noBorders", margin: [0, 0, 0, 12]},
+            {table: {headerRows: 1, widths: ["*", "auto", "auto"], body: rows}, layout: "lightHorizontalLines"}
+        ];
+        if (data.comment) content.push({text: "Comment", bold: true, margin: [0, 12, 0, 2]}, data.comment);
+        return pdfMake.createPdf({content: content, defaultStyle: {fontSize: 10}, info: {title: "Inspection record " + data.tag}});
+    }
+    function inspectionPdfName(data) {
+        return "Inspection " + data.tag.replace(/[^\w.-]+/g, "_") + " " + data.template.replace(/[^\w.-]+/g, "_") + " #" + data.id + ".pdf";
+    }
+</script>

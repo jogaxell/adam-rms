@@ -593,6 +593,10 @@
                 var name = response.assets_tag ? aTag(response.assets_tag) + " " + (response.assetTypes_name || "") : value;
                 var inside = response.inside ? ", with " + response.inside + " inside" : "";
                 lookupEl("div").text(name + (response.already ? " already has this status" + inside + "." : " is now " + $("#checkOutStatus option:selected").text() + inside + (response.bound ? " (chosen for this job)" : "") + (response.packedInto ? ", packed into " + aTag(response.packedInto) : "") + ".")).appendTo(line);
+                if (response.inspection) {
+                    lookupEl("div", "font-weight-bold").text($("<div>").html(response.inspection).text()).appendTo(line.removeClass("alert-success").addClass("alert-warning"));
+                    scanFeedback("problem");
+                }
                 // A case: what is scanned next goes into it, until packing stops
                 if (response.inside !== null && response.inside !== undefined) checkOutPackInto(response.assets_id, name);
                 return;

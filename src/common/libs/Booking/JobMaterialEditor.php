@@ -301,6 +301,13 @@ class JobMaterialEditor
         if (count($assets) < count($assetIds)) throw new BookingException("Asset not found");
         $refused = self::unavailable($assetIds, $this->project);
         foreach ($assets as $asset) if (isset($refused[$asset['assets_id']])) throw new BookingException($asset['assets_tag'] . " can't be used: " . $refused[$asset['assets_id']]);
+        // An inspection that blocks when due mustn't be due before the job ends
+        require_once __DIR__ . '/Inspections.php';
+        foreach (Inspections::dueBefore(array_column($assets, 'assets_id'), $this->project['projects_dates_deliver_end'] ?? null) as $assetId => $due) {
+            if ($due['dueEffect'] !== 'block') continue;
+            $tag = array_column($assets, 'assets_tag', 'assets_id')[$assetId] ?? $assetId;
+            throw new BookingException($tag . " can't be used: its " . $due['name'] . " inspection is due " . date("d M Y", strtotime($due['nextDue'])) . ", before the job ends.");
+        }
         // A unit fixed in a case only goes with its case
         foreach ($assets as $asset) {
             if (!$asset['assets_caseFixed'] or !$asset['assets_linkedTo'] or in_array((int) $asset['assets_linkedTo'], array_map('intval', [...$with, ...$assetIds]))) continue;

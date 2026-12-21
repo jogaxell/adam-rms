@@ -74,9 +74,11 @@ class JobMaterial
         $scans = AssetInfo::latestScans($ids);
         require_once __DIR__ . '/Cases.php';
         $caseWarnings = Cases::warnings(array_column(array_filter($rows, fn($unit) => $unit['assets_isCase']), 'assets_id'));
+        require_once __DIR__ . '/Inspections.php';
+        $inspections = Inspections::dueBefore($ids, $this->project['projects_dates_deliver_end'] ?? null);
         $units = [];
         foreach ($rows as $unit) $units[$unit['projectsLines_id']][] = $unit + ["flagsblocks" => $marks[$unit['assets_id']], "latestScan" => $scans[$unit['assets_id']] ?? null, "taken" => null,
-            "caseWarning" => $caseWarnings[$unit['assets_id']] ?? null];
+            "caseWarning" => $caseWarnings[$unit['assets_id']] ?? null, "inspectionDue" => $inspections[$unit['assets_id']] ?? null];
         return $units;
     }
 

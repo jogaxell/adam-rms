@@ -49,6 +49,7 @@ if (!$recordLocationOnly) {
 $status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id']); // Before choosing the asset, so a bad status doesn't change the job
 scanOtherJob($projectId, $assetId, $assetInfo);
 scanFixed($projectId, $assetId, $assetInfo);
+$inspection = scanInspection($projectId, $assetId, $status, $assetInfo);
 $bound = scanClaim($projectId, $assetId, $assetInfo);
 $unit = scanUnit($projectId, $assetId);
 if (!$unit) scanNotOnJob($assetInfo);
@@ -110,7 +111,7 @@ finish(true, null, $assetInfo + [
     "bound" => $bound,
     "already" => $already,
     "inside" => $inside,
-    "packedInto" => $packedInto,
+    "packedInto" => $packedInto, "inspection" => $inspection,
 ]);
 
 /** @OA\Post(

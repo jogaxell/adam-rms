@@ -639,6 +639,16 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 											</a>
 										</li>
 									{% endif %}
+									{% if "INSPECTIONS:VIEW"|instancePermissions %}
+										<li class="nav-item">
+											<a href="{{ CONFIG.ROOTURL }}/inspections/" class="nav-link">
+												<i class="nav-icon fas fa-clipboard-check"></i>
+												<p>
+													Inspections
+												</p>
+											</a>
+										</li>
+									{% endif %}
 									{% if "ASSETS:ASSET_BARCODES:VIEW"|instancePermissions %}
 										<li class="nav-item">
 											<a href="{{ CONFIG.ROOTURL}}/maintenance/barcode.php" class="nav-link">

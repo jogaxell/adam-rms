@@ -1,0 +1,17 @@
+{# Shared by the inspection pages: post to the API without ajaxcall's reload on errors, and look a scanned code up #}
+<script src="{{ CONFIG.ROOTURL }}/static-assets/js/scanFeedback.js"></script>
+<script>
+    function inspectionPost(path, data, ok, fail) {
+        $.ajax({url: "{{ CONFIG.ROOTURL }}/api/inspections/" + path, type: "POST", data: data, cache: false,
+            success: function (result) {
+                if (result.result) ok(result.response);
+                else fail((result.error && result.error.message) || "Something went wrong");
+            },
+            error: function () { fail("Could not reach the server. Check your connection."); }
+        });
+    }
+    // Looks up a scanned code. onUnit(unit) gets {assets_id, assets_tag, assetTypes_name, templates[]}; any problem goes to onProblem(message)
+    function inspectionLookup(text, onUnit, onProblem, done) {
+        inspectionPost("lookup.php", {text: text}, function (unit) { scanFeedback(unit.templates.length ? "done" : "problem"); onUnit(unit); done(); }, function (message) { scanFeedback("unknown"); onProblem(message); done(); });
+    }
+</script>

@@ -204,6 +204,18 @@ if ($single) {
     require_once __DIR__ . '/common/libs/Booking/Cases.php';
     $thisAsset['caseWarning'] = $thisAsset['assets_isCase'] ? (Cases::warnings([$thisAssetId])[$thisAssetId] ?? null) : null;
 
+    // Inspections: where it stands with each template of its type, and its latest records
+    if ($AUTH->instancePermissionCheck("INSPECTIONS:VIEW")) {
+        require_once __DIR__ . '/common/libs/Booking/Inspections.php';
+        $thisAsset['inspections'] = array_values(Inspections::status([$thisAssetId])[$thisAssetId] ?? []);
+        $thisAsset['inspectionRecords'] = $thisAsset['inspections'] ? $DBLIB->rawQuery("SELECT inspectionRecords.inspectionRecords_id, inspectionRecords_timestamp, inspectionRecords_passed, inspectionRecords_corrects,
+                inspectionTemplates.inspectionTemplates_name, users.users_name1, users.users_name2
+            FROM inspectionRecords INNER JOIN inspectionTemplates ON inspectionTemplates.inspectionTemplates_id = inspectionRecords.inspectionTemplates_id
+            LEFT JOIN users ON users.users_userid = inspectionRecords.users_userid
+            WHERE inspectionRecords.assets_id = ? AND inspectionRecords.instances_id = ? ORDER BY inspectionRecords_timestamp DESC, inspectionRecords_id DESC LIMIT 20", [$thisAssetId, $instanceId]) : [];
+        $thisAsset['inspectionIntervals'] = array_column($DBLIB->rawQuery("SELECT inspectionTemplates_id, inspectionIntervals_months FROM inspectionIntervals WHERE assets_id = ?", [$thisAssetId]), 'inspectionIntervals_months', 'inspectionTemplates_id');
+    }
+
     $DBLIB->where("assetsLinkedTypes.assets_id", $thisAssetId);
     $DBLIB->where("assetsLinkedTypes.instances_id", $instanceId);
     $DBLIB->where("assetsLinkedTypes.assetsLinkedTypes_deleted", 0);

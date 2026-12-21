@@ -1,0 +1,51 @@
+{% extends "assets/template.twig" %}
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">Inspection record <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ record.assetTypes_id }}&amp;asset={{ record.assets_id }}"><b>{{ record.assets_tag }}</b></a> {{ record.assetTypes_name }}</h3>
+        <div class="card-tools"><a href="{{ CONFIG.ROOTURL }}/inspections/" class="btn btn-default btn-sm">Inspections</a></div>
+    </div>
+    <div class="card-body">
+        {% if record.inspectionRecords_passed %}<div class="alert alert-success py-2"><b><i class="fas fa-check-circle mr-1"></i>Passed</b></div>
+        {% else %}<div class="alert alert-danger py-2"><b><i class="fas fa-times-circle mr-1"></i>Failed</b>
+            {% if record.maintenanceJobs_id %} &middot; Maintenance job <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ record.maintenanceJobs_id }}">#{{ record.maintenanceJobs_id }}</a>{% endif %}</div>{% endif %}
+        <dl class="row mb-2">
+            <dt class="col-sm-3">Inspection</dt><dd class="col-sm-9">{{ record.inspectionTemplates_name }}</dd>
+            <dt class="col-sm-3">Date</dt><dd class="col-sm-9">{{ record.inspectionRecords_timestamp|date("d M Y H:i") }}</dd>
+            <dt class="col-sm-3">Tester</dt><dd class="col-sm-9">{{ tester ?: "Unknown" }}</dd>
+            {% if record.inspectionRecords_nextDue %}<dt class="col-sm-3">Next due</dt><dd class="col-sm-9">{{ record.inspectionRecords_nextDue|date("d M Y") }}</dd>{% endif %}
+            {% if record.inspectionRecords_corrects %}<dt class="col-sm-3">Corrects</dt><dd class="col-sm-9"><a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ record.inspectionRecords_corrects }}">The record of {{ record.correctedTimestamp|date("d M Y H:i") }}</a></dd>{% endif %}
+        </dl>
+        <table class="table table-sm">
+            <thead><tr><th>Check</th><th>Answer</th><th>Result</th></tr></thead>
+            <tbody>
+            {% for answer in record.answers %}
+                <tr>
+                    <td>{{ answer.label }}</td>
+                    <td>{{ answer.answer }}</td>
+                    <td>{% if answer.passed %}<span class="badge badge-success">Passed</span>{% else %}<span class="badge badge-danger">Failed</span>{% endif %}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% if record.inspectionRecords_comment %}<p><b>Comment</b><br>{{ record.inspectionRecords_comment|nl2br }}</p>{% endif %}
+        {% if files %}
+            <p class="mb-1"><b>Files</b></p>
+            <ul>{% for file in files %}<li><a href="{{ file.s3files_id|s3URL }}" target="_blank">{{ file.s3files_name }}</a> <span class="text-muted small">{{ file.s3files_meta_uploaded|date("d M Y H:i") }}</span></li>{% endfor %}</ul>
+        {% endif %}
+        <button type="button" class="btn btn-default" id="pdfDownload"><i class="fas fa-file-pdf mr-1"></i>Download PDF</button>
+        {% if "INSPECTIONS:INSPECT"|instancePermissions %}
+            <a href="{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset={{ record.assets_id }}&amp;template={{ record.inspectionTemplates_id }}&amp;corrects={{ record.inspectionRecords_id }}" class="btn btn-default"><i class="fas fa-pen mr-1"></i>Correct this record</a>
+        {% endif %}
+    </div>
+</div>
+{% include 'inspections/pdf.twig' %}
+<script>
+    $("#pdfDownload").on("click", function () {
+        var $button = $(this).prop("disabled", true);
+        $.getJSON("{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ record.inspectionRecords_id }}&json=1", function (data) {
+            inspectionPdf(data).download(inspectionPdfName(data));
+        }).always(function () { $button.prop("disabled", false); });
+    });
+</script>
+{% endblock %}

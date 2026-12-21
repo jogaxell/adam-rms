@@ -624,6 +624,11 @@
             barcodeDispatchBoardStale = true;
             $("#barcodeDispatchStale").show();
         }
+        if (response.inspection) {
+            // Out with an inspection due before the job ends: allowed, but said
+            barcodeDispatchLog("warning", aTag(response.assets_tag) + " " + response.assetTypes_name, detail + " · " + $("<div>").html(response.inspection).text(), "problem");
+            return;
+        }
         if (response.location_name) {
             detail += " · " + response.location_name;
             barcodeDispatchLog("success", aTag(response.assets_tag) + " " + response.assetTypes_name, detail, response.already ? "already" : "done");

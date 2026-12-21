@@ -156,6 +156,67 @@
                     {% endfor %}
                 {% endfor %}
             {% endif %}
+            {% if assets|length == 1 and assets[0].inspections is defined and assets[0].inspections|length > 0 %}
+                {% set unit = assets[0] %}
+                <div class="card" id="inspectionsCard">
+                    <div class="card-header">
+                        <h3 class="card-title"><i class="fas fa-clipboard-check mr-1"></i>Inspections</h3>
+                        <div class="card-tools"><a class="btn btn-tool" href="{{ CONFIG.ROOTURL }}/inspections/">Due list</a></div>
+                    </div>
+                    <div class="card-body p-0">
+                        <table class="table table-sm mb-0">
+                            {% for inspection in unit.inspections %}
+                                <tr>
+                                    <td class="align-middle"><b>{{ inspection.name }}</b>
+                                        {% if inspection.failed %}<span class="badge badge-danger ml-1">Failed</span>
+                                        {% elseif inspection.overdue %}<span class="badge {{ inspection.dueEffect == 'block' ? 'badge-danger' : 'badge-warning' }} ml-1">{{ inspection.last ? 'Overdue' : 'Never inspected' }}</span>
+                                        {% elseif inspection.last %}<span class="badge badge-success ml-1">Passed</span>{% endif %}
+                                        <br><small class="text-muted">
+                                            {{ inspection.last ? 'Last ' ~ inspection.last.inspectionRecords_timestamp|date("d M Y") : 'Not inspected yet' }}
+                                            · {{ inspection.nextDue ? 'next due ' ~ inspection.nextDue|date("d M Y") : 'no due date' }}
+                                            · every {{ inspection.interval ? inspection.interval ~ ' months' : '- (no interval set)' }}{% if unit.inspectionIntervals[inspection.inspectionTemplates_id] is defined %} (own interval){% endif %}
+                                        </small>
+                                    </td>
+                                    <td class="text-right align-middle text-nowrap">
+                                        {% if "INSPECTIONS:TEMPLATES:EDIT"|instancePermissions %}<button type="button" class="btn btn-sm btn-default inspectionInterval" data-template="{{ inspection.inspectionTemplates_id }}" data-months="{{ unit.inspectionIntervals[inspection.inspectionTemplates_id] ?? '' }}" title="An interval for this unit only"><i class="far fa-clock"></i></button>{% endif %}
+                                        {% if "INSPECTIONS:INSPECT"|instancePermissions %}<a class="btn btn-sm btn-primary" href="{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset={{ unit.assets_id }}&template={{ inspection.inspectionTemplates_id }}">Inspect</a>{% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </table>
+                        {% if unit.inspectionRecords|length > 0 %}
+                            <div class="px-3 pt-2 pb-1 small text-muted text-uppercase">Records</div>
+                            <ul class="list-unstyled px-3 mb-2 small">
+                                {% for record in unit.inspectionRecords %}
+                                    <li><a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ record.inspectionRecords_id }}">{{ record.inspectionRecords_timestamp|date("d M Y H:i") }}</a>
+                                        {{ record.inspectionTemplates_name }} · <span class="{{ record.inspectionRecords_passed ? 'text-success' : 'text-danger' }}">{{ record.inspectionRecords_passed ? 'passed' : 'failed' }}</span>
+                                        · {{ record.users_name1 }} {{ record.users_name2 }}{% if record.inspectionRecords_corrects %} · correction{% endif %}</li>
+                                {% endfor %}
+                            </ul>
+                        {% endif %}
+                    </div>
+                </div>
+                {% if "INSPECTIONS:TEMPLATES:EDIT"|instancePermissions %}
+                <script>
+                    $(function () {
+                        $(".inspectionInterval").on("click", function () {
+                            var button = $(this);
+                            bootbox.prompt({
+                                title: "Interval for this unit, in months (empty: the template's)",
+                                inputType: "number", min: 1, max: 240, value: button.data("months"),
+                                callback: function (months) {
+                                    if (months === null) return;
+                                    ajaxcall("inspections/interval.php", {assets_id: "{{ unit.assets_id }}", inspectionTemplates_id: button.data("template"), months: months}, function () { location.reload(); });
+                                }
+                            });
+                        });
+                    });
+                </script>
+                {% endif %}
+            {% endif %}
+            {% if assets|length == 1 and assets[0].caseWarning and assets[0].caseWarning.inspectionDue > 0 %}
+                <div class="alert alert-warning py-2"><i class="fas fa-clipboard-check mr-1"></i>{{ assets[0].caseWarning.inspectionDue }} of {{ assets[0].caseWarning.fixed }} fixed in this case {{ assets[0].caseWarning.inspectionDue == 1 ? 'is' : 'are' }} due for inspection.</div>
+            {% endif %}
             {% if assets|length == 1 and assets[0].caseWarning and (assets[0].caseWarning.blocked > 0 or assets[0].caseWarning.flagged > 0) %}
                 {% set cw = assets[0].caseWarning %}
                 <div class="alert {{ cw.blocked > 0 ? 'alert-danger' : 'alert-warning' }} py-2"><i class="fas {{ cw.blocked > 0 ? 'fa-ban' : 'fa-flag' }} mr-1"></i>

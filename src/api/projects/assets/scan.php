@@ -156,3 +156,20 @@ function scanInside(int $projectId, int $assetId, array $status): ?int
     $DBLIB->update("assetsAssignments", $values);
     return count($inside);
 }
+
+/**
+ * A unit going out whose inspection is due before the job ends: refused with INSPECTIONDUE when its template blocks,
+ * otherwise a warning to show
+ */
+function scanInspection(int $projectId, int $assetId, array $status, array $asset): ?string
+{
+    global $DBLIB, $bCMS;
+    if (!in_array($status['assetsAssignmentsStatus_step'], ['prepared', 'out'], true)) return null;
+    require_once __DIR__ . '/../../../common/libs/Booking/Inspections.php';
+    $project = $DBLIB->rawQueryOne("SELECT projects_dates_deliver_end FROM projects WHERE projects_id = ?", [$projectId]);
+    $due = Inspections::dueBefore([$assetId], $project['projects_dates_deliver_end'] ?? null)[$assetId] ?? null;
+    if (!$due) return null;
+    $message = "Its " . $due['name'] . " inspection is due " . date("d M Y", strtotime($due['nextDue'])) . ", before the job ends.";
+    if ($due['dueEffect'] === 'block') finish(false, ["message" => $bCMS->sanitizeString($message), "code" => "INSPECTIONDUE"] + $asset);
+    return $bCMS->sanitizeString($message);
+}

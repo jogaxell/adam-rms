@@ -1,0 +1,182 @@
+{% extends "assets/template.twig" %}
+{% block htmlIncludes %}
+    <style>
+        .answer-buttons .btn { min-width: 6rem; padding: .75rem 1.25rem; font-size: 1.1rem; margin: 0 .5rem .5rem 0; }
+        .check-card.unanswered { border-left: 3px solid var(--danger, #dc3545); }
+        .reading-bad { color: var(--danger, #dc3545); font-weight: bold; }
+        .reading-bad input { border-color: var(--danger, #dc3545); }
+    </style>
+{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&amp;asset={{ asset.assets_id }}"><b>{{ asset.assets_tag }}</b></a> {{ asset.assetTypes_name }} &middot; {{ template.inspectionTemplates_name }}</h3>
+        <div class="card-tools"><a href="{{ CONFIG.ROOTURL }}/inspections/" class="btn btn-default btn-sm">Inspections</a></div>
+    </div>
+    <div class="card-body">
+        <p class="text-muted mb-2">
+            {% if state.last %}
+                Last inspected {{ state.last.inspectionRecords_timestamp|date("d M Y") }}:
+                {% if state.failed %}<span class="text-danger">failed</span>{% else %}<span class="text-success">passed</span>{% endif %}
+                (<a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ state.last.inspectionRecords_id }}">record</a>).
+            {% else %}Never inspected.{% endif %}
+            {% if state.nextDue %}Next due {{ state.last ? state.nextDue|date("d M Y") : "now" }}.{% else %}No due date.{% endif %}
+        </p>
+        {% if template.inspectionTemplates_description %}<p class="small text-muted">{{ template.inspectionTemplates_description }}</p>{% endif %}
+        {% if corrects %}<div class="alert alert-info">Correcting the record of {{ corrects.inspectionRecords_timestamp|date("d M Y H:i") }}. The old record stays; this one replaces it as the newest.</div>{% endif %}
+        <div id="formError" class="alert alert-danger d-none" role="alert"></div>
+
+        <div id="inspectForm">
+            {% for check in template.checks %}
+                <div class="card check-card mb-2" data-id="{{ check.inspectionChecks_id }}" data-kind="{{ check.inspectionChecks_kind }}" {% if check.inspectionChecks_kind == "reading" %}data-min="{{ check.minText }}" data-max="{{ check.maxText }}"{% endif %}>
+                    <div class="card-body py-2">
+                        <div class="mb-1"><b>{{ check.inspectionChecks_label }}</b></div>
+                        {% if check.inspectionChecks_kind == "yesno" %}
+                            <div class="answer-buttons">
+                                <button type="button" class="btn btn-outline-success" data-value="yes">Yes</button>
+                                <button type="button" class="btn btn-outline-danger" data-value="no">No</button>
+                            </div>
+                        {% elseif check.inspectionChecks_kind == "choice" %}
+                            <div class="answer-buttons">
+                                {% for choice in check.choices %}<button type="button" class="btn btn-outline-primary" data-value="{{ loop.index0 }}">{{ choice.label }}</button>{% endfor %}
+                            </div>
+                        {% elseif check.inspectionChecks_kind == "reading" %}
+                            <div class="input-group reading" style="max-width: 18rem">
+                                <input type="text" inputmode="decimal" class="form-control form-control-lg" autocomplete="off" aria-label="{{ check.inspectionChecks_label }}">
+                                {% if check.inspectionChecks_unit %}<div class="input-group-append"><span class="input-group-text">{{ check.inspectionChecks_unit }}</span></div>{% endif %}
+                            </div>
+                            {% if check.minText is not null or check.maxText is not null %}
+                                <div class="small text-muted mt-1">{% if check.minText is not null %}min {{ check.minText }} {{ check.inspectionChecks_unit }}{% endif %}{% if check.minText is not null and check.maxText is not null %} &middot; {% endif %}{% if check.maxText is not null %}max {{ check.maxText }} {{ check.inspectionChecks_unit }}{% endif %}</div>
+                            {% endif %}
+                        {% else %}
+                            <input type="text" class="form-control" maxlength="2000" autocomplete="off" aria-label="{{ check.inspectionChecks_label }}">
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+            <div class="form-group mt-3">
+                <label for="comment">Comment</label>
+                <textarea id="comment" class="form-control" rows="2" maxlength="5000">{{ corrects ? corrects.inspectionRecords_comment }}</textarea>
+            </div>
+            <button type="button" class="btn btn-primary btn-lg" id="save"><i class="fas fa-check mr-1"></i>Save</button>
+        </div>
+
+        <div id="result" class="d-none">
+            <div id="resultAlert" class="alert" role="alert"></div>
+            <p id="resultNext"></p>
+            <p>
+                <button type="button" class="btn btn-default" id="pdfDownload" disabled><i class="fas fa-file-pdf mr-1"></i>Download PDF record</button>
+                {% if filesOn %}<button type="button" class="btn btn-default" id="attachShow"><i class="fas fa-paperclip mr-1"></i>Attach test device file</button>{% endif %}
+                <a href="#" class="btn btn-default" id="recordLink">Open record</a>
+            </p>
+            {% if filesOn %}
+                <div id="attachBox" class="d-none mb-3">
+                    {% embed 'assets/templates/uppy.twig' with {'type': 'INSPECTION-FILE', 'paste': false, 'typeId': 25, 'subTypeId': 0, 'imagesOnly': false } %}
+                        {% block success %}$("#attachInfo").removeClass("d-none");{% endblock %}
+                    {% endembed %}
+                    <div id="attachInfo" class="text-success mt-1 d-none">File attached. It is listed on the record.</div>
+                </div>
+            {% endif %}
+            <div class="mt-3" style="max-width: 32rem">
+                <div class="d-flex align-items-center mb-1"><label class="mb-0 flex-grow-1">Next unit of the same type</label><button type="button" class="btn btn-sm btn-default" data-scan-sound-toggle></button></div>
+                <div id="scanMessage" class="alert alert-warning py-1 px-2 d-none" role="alert"></div>
+                {% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "nextScanned", "scannerIdSuffix": "Next"} %}{% endembed %}
+            </div>
+        </div>
+    </div>
+</div>
+{% include 'inspections/js.twig' %}
+{% include 'inspections/pdf.twig' %}
+<script>
+    var assetId = {{ asset.assets_id }}, templateId = {{ template.inspectionTemplates_id }}, correctsId = {{ corrects ? corrects.inspectionRecords_id : 'null' }};
+    var prefill = {{ prefillJson|raw }};
+    var filesOn = {{ filesOn ? 'true' : 'false' }};
+    var pdf = null, pdfData = null;
+
+    function readingBad($card, text) {
+        var number = parseFloat(String(text).replace(",", "."));
+        if (text.trim() === "" || isNaN(number)) return false;
+        var min = $card.data("min"), max = $card.data("max");
+        return (min !== "" && number < parseFloat(min)) || (max !== "" && number > parseFloat(max));
+    }
+    $(".check-card").each(function () {
+        var $card = $(this), kind = $card.data("kind"), value = prefill[$card.data("id")];
+        if (value === undefined) return;
+        if (kind === "yesno" || kind === "choice") $card.find("[data-value='" + value + "']").addClass("active");
+        else $card.find("input").val(value);
+        if (kind === "reading") $card.find(".reading").toggleClass("reading-bad", readingBad($card, String(value)));
+    });
+    // The buttons are toggles that act like radio buttons; solid fill shows the choice
+    $("#inspectForm").on("click", ".answer-buttons .btn", function () {
+        var $card = $(this).closest(".check-card");
+        $card.find(".btn").removeClass("active");
+        $(this).addClass("active");
+        $card.removeClass("unanswered");
+    });
+    $("#inspectForm").on("input", ".check-card input", function () {
+        var $card = $(this).closest(".check-card");
+        $card.removeClass("unanswered");
+        if ($card.data("kind") === "reading") $card.find(".reading").toggleClass("reading-bad", readingBad($card, this.value));
+    });
+
+    function fail(message) { $("#formError").html(message).removeClass("d-none"); $("html, body").animate({scrollTop: 0}, 150); }
+    $("#save").on("click", function () {
+        var answers = {}, missing = 0;
+        $(".check-card").each(function () {
+            var $card = $(this), kind = $card.data("kind"), value;
+            if (kind === "yesno" || kind === "choice") value = $card.find(".btn.active").data("value");
+            else value = $card.find("input").val().trim();
+            if (value === undefined || value === "") { if (kind !== "text") { missing++; $card.addClass("unanswered"); } return; }
+            answers[$card.data("id")] = value;
+        });
+        if (missing) return fail("Answer every check. " + missing + (missing === 1 ? " is" : " are") + " still open.");
+        $("#formError").addClass("d-none");
+        var $button = $(this).prop("disabled", true);
+        inspectionPost("record.php", {assets_id: assetId, inspectionTemplates_id: templateId, answers: JSON.stringify(answers), comment: $("#comment").val(), corrects: correctsId === null ? "" : correctsId}, saved, function (message) {
+            $button.prop("disabled", false);
+            fail(message);
+        });
+    });
+
+    function saved(record) {
+        $("#inspectForm, #formError").addClass("d-none");
+        var $alert = $("#resultAlert").addClass(record.passed ? "alert-success" : "alert-danger");
+        if (record.passed) $alert.html("<h4 class='mb-0'><i class='fas fa-check-circle mr-1'></i>Passed</h4>");
+        else {
+            var job = record.maintenanceJobs_id ? " Maintenance job <a href='{{ CONFIG.ROOTURL }}/maintenance/job.php?id=" + record.maintenanceJobs_id + "'>#" + record.maintenanceJobs_id + "</a> is open." : "";
+            $alert.html("<h4 class='mb-1'><i class='fas fa-times-circle mr-1'></i>Failed</h4>The unit is now blocked." + job);
+        }
+        if (record.nextDue) $("#resultNext").text("Next due " + new Date(record.nextDue.replace(" ", "T")).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}) + ".");
+        $("#recordLink").attr("href", "{{ CONFIG.ROOTURL }}/inspections/record.php?id=" + record.inspectionRecords_id);
+        $("#result").removeClass("d-none");
+        if (window.hbUploaders && window.hbUploaders.length) window.hbUploaders[window.hbUploaders.length - 1].uppy.setMeta({subtype: String(record.inspectionRecords_id)});
+        window.barcodeScanner.Next.focus();
+        scanFeedback(record.passed ? "done" : "problem");
+
+        // The PDF is made here from the saved record, then kept with it when file storage is on
+        $.getJSON("{{ CONFIG.ROOTURL }}/inspections/record.php?id=" + record.inspectionRecords_id + "&json=1", function (data) {
+            pdfData = data;
+            pdf = inspectionPdf(data);
+            $("#pdfDownload").prop("disabled", false);
+            if (filesOn) pdf.getBlob(function (blob) {
+                var form = new FormData();
+                form.append("file", blob, "inspection.pdf");
+                form.append("id", record.inspectionRecords_id);
+                $.ajax({url: "{{ CONFIG.ROOTURL }}/api/inspections/uploadPdf.php", type: "POST", data: form, processData: false, contentType: false});
+            });
+        });
+    }
+    $("#pdfDownload").on("click", function () { if (pdf) pdf.download(inspectionPdfName(pdfData)); });
+    $("#attachShow").on("click", function () { $("#attachBox").toggleClass("d-none"); });
+
+    function nextScanned(value, type, done) {
+        $("#scanMessage").addClass("d-none");
+        var show = function (html) { $("#scanMessage").html(html).removeClass("d-none"); };
+        inspectionLookup(value, function (unit) {
+            var found = unit.templates.filter(function (template) { return template.inspectionTemplates_id === templateId; })[0];
+            if (found) location.href = "{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset=" + unit.assets_id + "&template=" + templateId;
+            else show("{{ template.inspectionTemplates_name|e|escape('js') }} doesn't apply to " + unit.assets_tag + " (" + unit.assetTypes_name + ").");
+        }, show, done);
+    }
+</script>
+{% endblock %}

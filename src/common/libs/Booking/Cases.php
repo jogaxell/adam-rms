@@ -66,8 +66,8 @@ class Cases
     }
 
     /**
-     * Fixed contents of these cases that maintenance blocks or flags, so the case can say "1 of 2 is blocked"
-     * @return array<int, array{fixed: int, blocked: int, flagged: int}> by case
+     * Fixed contents of these cases that maintenance blocks or flags, or whose inspection is due, so the case can say "1 of 2 is blocked"
+     * @return array<int, array{fixed: int, blocked: int, flagged: int, inspectionDue: int}> by case
      */
     public static function warnings(array $caseIds): array
     {
@@ -76,6 +76,8 @@ class Cases
         $contents = array_filter(self::contents($caseIds), fn($unit) => $unit['assets_caseFixed']);
         if (!$contents) return [];
         $marks = AssetInfo::marks(array_keys($contents));
+        require_once __DIR__ . '/Inspections.php';
+        $due = Inspections::dueBefore(array_keys($contents), null);
         // Each fixed unit counts for the case at the top
         $top = function (int $assetId) use ($contents, $caseIds): int {
             while (isset($contents[$assetId]) and !in_array($assetId, $caseIds)) $assetId = (int) $contents[$assetId]['assets_linkedTo'];
@@ -83,7 +85,8 @@ class Cases
         };
         foreach ($contents as $id => $unit) {
             $case = $top((int) $unit['assets_linkedTo']);
-            $warnings[$case] ??= ["fixed" => 0, "blocked" => 0, "flagged" => 0];
+            $warnings[$case] ??= ["fixed" => 0, "blocked" => 0, "flagged" => 0, "inspectionDue" => 0];
+            if (isset($due[$id])) $warnings[$case]['inspectionDue']++;
             $warnings[$case]['fixed']++;
             if (($marks[$id]['COUNT']['BLOCK'] ?? 0) > 0) $warnings[$case]['blocked']++;
             elseif (($marks[$id]['COUNT']['FLAG'] ?? 0) > 0) $warnings[$case]['flagged']++;
