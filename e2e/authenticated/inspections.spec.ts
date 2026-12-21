@@ -1,5 +1,5 @@
 import { assign, newProject, newType, type Dates } from "../projects";
-import { dbQuery, expect, newSession, test, type Session, type Tenant } from "../tenants";
+import { dbQuery, expect, formData, newSession, test, type Session, type Tenant } from "../tenants";
 
 /** v2 step 6: inspections with templates, intervals, records that can't change, and what due or failed inspections do */
 
@@ -98,4 +98,24 @@ test("templates are checked, and inspections stay inside the business", async ({
   // B's own type can't be put on A's template through A either
   expect(dbQuery<any>("SELECT COUNT(*) n FROM inspectionRecords WHERE assets_id = ?", [type.assets[0]])[0].n).toBe(0);
   expect(dbQuery<any>("SELECT inspectionTemplates_name n FROM inspectionTemplates WHERE inspectionTemplates_id = ?", [t.id])[0].n).not.toBe("Taken");
+});
+
+test("an asset type says which inspections it needs, also when it is created", async ({ asA, request, tenants }) => {
+  const a = tenants.a;
+  const t = await template(asA, a, []);
+  const created = (await asA.api("/api/assets/newAssetType.php", { instances_id: a.instanceId, formData: formData({
+    manufacturers_id: a.manufacturerId, assetCategories_id: a.categoryId, assetTypes_name: `Needs check ${Date.now()}`, [`inspectionTemplate_${t.id}`]: "1",
+  }) })).json;
+  expect(created.result).toBe(true);
+  const typeId = created.response.assetTypes_id;
+  const needs = () => dbQuery<{ id: number }>("SELECT inspectionTemplates_id id FROM inspectionTemplatesTypes WHERE assetTypes_id = ?", [typeId]).map((row) => row.id);
+  expect(needs()).toEqual([t.id]);
+  expect((await asA.api("/api/inspections/typeTemplates.php", { instances_id: a.instanceId, assetTypes_id: typeId })).json.result).toBe(true);
+  expect(needs()).toEqual([]);
+  // Another business's template can't be given to a type
+  const asB = await newSession(request, tenants.b.users.full.email, tenants.password);
+  const theirs = (await asB.api("/api/inspections/saveTemplate.php", { name: "B check", checks: CHECKS, types: "[]" })).json.response.inspectionTemplates_id;
+  expect((await asA.api("/api/inspections/typeTemplates.php", { instances_id: a.instanceId, assetTypes_id: typeId, "templates[]": theirs } as any)).json.result).toBe(false);
+  expect((await asB.api("/api/inspections/typeTemplates.php", { assetTypes_id: typeId, "templates[]": theirs } as any)).json.result).toBe(false);
+  expect(needs()).toEqual([]);
 });

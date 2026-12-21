@@ -120,6 +120,17 @@
                         <input type="number" step="1" min="0" name="assetTypes_bufferHours" class="form-control" id="addNewType-bufferHours" />
                         <small class="form-text text-muted">Only a hint: jobs starting sooner after a return are marked, not blocked.</small>
                     </div>
+                    {% if inspectionTemplates|length > 0 %}
+                    <div class="form-group">
+                        <label>Inspections it needs</label>
+                        {% for template in inspectionTemplates %}
+                            <div class="custom-control custom-checkbox">
+                                <input type="checkbox" class="custom-control-input" id="newTypeInspection{{ template.inspectionTemplates_id }}" name="inspectionTemplate_{{ template.inspectionTemplates_id }}" value="1">
+                                <label class="custom-control-label font-weight-normal" for="newTypeInspection{{ template.inspectionTemplates_id }}">{{ template.inspectionTemplates_name }}{% if template.inspectionTemplates_intervalMonths %} <span class="text-muted">(every {{ template.inspectionTemplates_intervalMonths }} months)</span>{% endif %}</label>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
                     <div class="form-group">
                         <label>Category</label>
                         <select class="form-control  select2bs4" id="category" name="assetCategories_id">

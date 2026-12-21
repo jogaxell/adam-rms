@@ -64,6 +64,25 @@ class Inspections
     }
 
     /**
+     * Sets which of the business's templates an asset type needs. Templates of other businesses are left alone,
+     * as shared types can be used by several businesses
+     * @param int[] $templateIds
+     */
+    public static function setTypeTemplates(int $typeId, array $templateIds, int $instanceId): void
+    {
+        global $DBLIB;
+        $own = array_map('intval', array_column(self::templates($instanceId), 'inspectionTemplates_id'));
+        $wanted = array_values(array_intersect($own, array_map('intval', $templateIds)));
+        if (count($wanted) !== count(array_unique(array_map('intval', $templateIds)))) throw new BookingException("Template not found");
+        if ($own) {
+            $DBLIB->where("assetTypes_id", $typeId);
+            $DBLIB->where("inspectionTemplates_id", $own, "IN");
+            $DBLIB->delete("inspectionTemplatesTypes");
+        }
+        foreach ($wanted as $templateId) $DBLIB->insert("inspectionTemplatesTypes", ["inspectionTemplates_id" => $templateId, "assetTypes_id" => $typeId]);
+    }
+
+    /**
      * Where these units stand with each template of their type
      * @return array<int, array<int, array>> by asset, then template: template name, dueEffect, interval (months or null), last (newest record or null), nextDue (date or null), overdue
      */

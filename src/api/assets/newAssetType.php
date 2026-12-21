@@ -51,7 +51,18 @@ if ($array['assetTypes_bufferHours'] === false) finish(false, ["code" => "PARAM-
 
 $result = $DBLIB->insert("assetTypes", array_intersect_key( $array, array_flip( ['assetTypes_name','assetTypes_productLink','assetCategories_id','manufacturers_id','assetTypes_description','assetTypes_definableFields','assetTypes_mass','assetTypes_inserted',"instances_id","assetTypes_dayRate","assetTypes_weekRate","assetTypes_value","assetTypes_bufferHours"] ) ));
 if (!$result) finish(false, ["code" => "INSERT-FAIL", "message"=> "Could not insert asset type"]);
-else finish(true, null, ["assetTypes_id" => $result]);
+// The inspections it needs, ticked as inspectionTemplate_<id>
+$templates = [];
+foreach ($array as $name => $value) if (preg_match('/^inspectionTemplate_(\d+)$/', $name, $match) and $value) $templates[] = (int) $match[1];
+if ($templates) {
+    require_once __DIR__ . '/../../common/libs/Booking/Inspections.php';
+    try {
+        Inspections::setTypeTemplates((int) $result, $templates, (int) $AUTH->data['instance']['instances_id']);
+    } catch (BookingException $error) {
+        finish(false, ["code" => "PARAM-ERROR", "message" => "The type was created, but its inspections weren't saved: " . $error->getMessage()]);
+    }
+}
+finish(true, null, ["assetTypes_id" => $result]);
 
 /** @OA\Post(
  *     path="/assets/newAssetType.php", 

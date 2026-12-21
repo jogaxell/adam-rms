@@ -115,6 +115,11 @@ if (!$single) foreach ($PAGEDATA['typeBookings'] as $row) $PAGEDATA['calendarEve
 $dates = array_column($PAGEDATA['calendarEvents'], 'start');
 $PAGEDATA['calendarRange'] = $dates ? ["start" => min($dates), "end" => max(array_column($PAGEDATA['calendarEvents'], 'end'))] : null;
 
+// The business's inspections, and which of them this type needs
+require_once __DIR__ . '/common/libs/Booking/Inspections.php';
+$PAGEDATA['inspectionTemplatesAll'] = Inspections::templates((int) $AUTH->data['instance']['instances_id']);
+$PAGEDATA['typeInspections'] = array_map('intval', array_column($DBLIB->rawQuery("SELECT inspectionTemplates_id FROM inspectionTemplatesTypes WHERE assetTypes_id = ?", [$typeId]), 'inspectionTemplates_id'));
+
 // What each asset type comes with, and what it is added with
 $DBLIB->where("assetTypesLinkedTypes.assetTypes_id", $typeId);
 $DBLIB->where("assetTypesLinkedTypes.instances_id", $instanceId);

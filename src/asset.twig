@@ -959,6 +959,7 @@
                                         <li class="nav-item"><a class="nav-link" href="#fields" data-toggle="tab">Custom Fields</a></li>
                                         <li class="nav-item"><a class="nav-link" href="#thumbnail" data-toggle="tab">Thumbnails</a></li>
                                         {% if "ASSETS:EDIT"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#accessories" data-toggle="tab">Accessories</a></li>{% endif %}
+                                        {% if inspectionTemplatesAll|length > 0 %}<li class="nav-item"><a class="nav-link" href="#typeInspections" data-toggle="tab">Inspections</a></li>{% endif %}
                                     </ul>
                                 </div><!-- /.card-header -->
                                 <div class="card-body" style="padding: 0;">
@@ -1066,6 +1067,26 @@
                                         {% if "ASSETS:EDIT"|instancePermissions %}
                                         <div class="tab-pane" style="padding: 1.25rem" id="accessories">
                                             {% include 'assets/templates/accessories.twig' %}
+                                        </div>
+                                        {% endif %}
+                                        {% if inspectionTemplatesAll|length > 0 %}
+                                        <div class="tab-pane" style="padding: 1.25rem" id="typeInspections">
+                                            <p class="text-muted small">The inspections every {{ asset.assetTypes_name }} needs. Templates are set up under <a href="{{ CONFIG.ROOTURL }}/inspections/templates.php">Inspections, Templates</a>.</p>
+                                            {% for template in inspectionTemplatesAll %}
+                                                <div class="custom-control custom-checkbox mb-1">
+                                                    <input type="checkbox" class="custom-control-input typeInspection" id="typeInspection{{ template.inspectionTemplates_id }}" value="{{ template.inspectionTemplates_id }}"{{ template.inspectionTemplates_id in typeInspections ? ' checked' }}>
+                                                    <label class="custom-control-label" for="typeInspection{{ template.inspectionTemplates_id }}">{{ template.inspectionTemplates_name }}
+                                                        <span class="text-muted small">{{ template.inspectionTemplates_intervalMonths ? 'every ' ~ template.inspectionTemplates_intervalMonths ~ ' months' : 'no interval set' }} · {{ template.inspectionTemplates_dueEffect == 'block' ? 'blocks when due' : 'warns when due' }}</span></label>
+                                                </div>
+                                            {% endfor %}
+                                            <button type="button" class="btn btn-primary mt-2" id="typeInspectionsSave">Save</button>
+                                            <script>
+                                                $("#typeInspectionsSave").on("click", function () {
+                                                    ajaxcall("inspections/typeTemplates.php", {assetTypes_id: "{{ asset.assetTypes_id }}", "templates[]": $(".typeInspection:checked").map(function () { return this.value; }).get()}, function () {
+                                                        Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, type: 'success', title: 'Saved'});
+                                                    });
+                                                });
+                                            </script>
                                         </div>
                                         {% endif %}
                                         <div class="tab-pane" style="padding: 1.25rem" id="thumbnail">

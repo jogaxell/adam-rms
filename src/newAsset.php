@@ -17,6 +17,9 @@ $DBLIB->where("assetCategoriesGroups.assetCategoriesGroups_deleted", 0);
 $DBLIB->where("(assetCategoriesGroups.instances_id IS NULL OR assetCategoriesGroups.instances_id = '" . $AUTH->data['instance']["instances_id"] . "')");
 $DBLIB->join("assetCategoriesGroups", "assetCategoriesGroups.assetCategoriesGroups_id=assetCategories.assetCategoriesGroups_id", "LEFT");
 $PAGEDATA['categories'] = $DBLIB->get('assetCategories');
+// The inspections a new type can need
+require_once __DIR__ . '/common/libs/Booking/Inspections.php';
+$PAGEDATA['inspectionTemplates'] = Inspections::templates((int) $AUTH->data['instance']['instances_id']);
 
 //Storage locations, flattened into tree order with a tier for indenting sub-locations
 $PAGEDATA['locations'] = [];
