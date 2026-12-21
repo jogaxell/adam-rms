@@ -1,0 +1,27 @@
+{# The picking list: per section what to pick and where it is stored. No prices, no suppliers, no shortages #}
+{% set cb = GET.checkboxes %}
+{% set sectioned = MATERIAL.sections|filter(s => s.lines|length > 0)|length > 1 %}
+{% if MATERIAL.lines|length > 0 %}
+{
+    table: {
+        headerRows: 1,
+        dontBreakRows: true,
+        widths: [ {% if cb %}'auto', {% endif %}'auto', '*', 110, 120 ],
+        body: [
+            [ {% if cb %}' ',{% endif %}' ', 'Item', 'Location', 'Still to pick' ],
+            {% for section in MATERIAL.sections|filter(s => s.lines|length > 0) %}
+                {% if sectioned %}
+                    [ { text: {{ (section.name ?? 'Not in a section')|json_encode(constant('JSON_HEX_TAG'))|raw }}, bold: true, fontSize: 12, fillColor: '#E0E0E0', colSpan: {{ cb ? 5 : 4 }}, margin: [ 3, 5, 3, 3 ] }, {{ cb ? '{}, {}, {}, {}' : '{}, {}, {}' }} ],
+                {% endif %}
+                {% for line in section.lines|sort((a, b) => (PICKORDER[a.id] ?? '~')|lower <=> (PICKORDER[b.id] ?? '~')|lower) %}
+                    {% include 'project/pdf/pickLine.twig' with {"line": line, "depth": 0} %}
+                {% endfor %}
+            {% endfor %}
+        ],
+    },
+    layout: 'lightHorizontalLines',
+    margin: [ 0, 10, 0, 10 ]
+},
+{% else %}
+{ text: 'There is nothing on this job yet.', margin: [ 0, 10, 0, 10 ] },
+{% endif %}

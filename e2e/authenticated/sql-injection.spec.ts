@@ -158,7 +158,7 @@ test("assets.php doesn't paste ?project= into SQL", async ({ playwright, seeded,
   // business's project IDs finds it; that value was then pasted into the asset availability query
   const context = await playwright.request.newContext({ baseURL: BASE_URL });
   const session = await newSession(context, seeded.a.users.full.email, seeded.password);
-  const response = await session.page(`/assets.php?project=${encodeURIComponent(`${a.projectId}${PAYLOAD.slice(1)}`)}`);
+  const response = await session.page(`/assets.php?resultsperpage=100&project=${encodeURIComponent(`${a.projectId}${PAYLOAD.slice(1)}`)}`);
   await context.dispose();
   expect(response.body).not.toMatch(SQL_ERROR);
   expect(response.body).toContain(`${a.marker} asset type`);

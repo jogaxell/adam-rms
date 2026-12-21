@@ -383,6 +383,54 @@ $(function () {
         });
     });
 
+    /* ---- Sub-hire: units a supplier covers. Internal, never on client documents ---- */
+
+    // The list fetched again after a change (?part=material) doesn't carry the suppliers, so they are kept from the first page
+    let suppliers = [];
+    if ($("#materialSuppliers").length) suppliers = JSON.parse($("#materialSuppliers").text());
+
+    function subHireDialog(line, row, short, max) {
+        const $material = $("#material"), costs = $material.data("costs") === 1;
+        const data = row ? $(row).data() : {};
+        const quantity = row ? data.count : Math.min(Math.max(short, 1), max);
+        const options = ["<option value=''>No supplier</option>"].concat(suppliers.map(supplier => "<option value='" + supplier.value + "'" + (String(data.supplier) === String(supplier.value) ? " selected" : "") + ">" + escapeHtml(supplier.text) + "</option>")).join("");
+        const field = (id, label, input) => "<div class='form-group col'><label for='materialSubHire" + id + "'>" + label + "</label>" + input + "</div>";
+        const input = (id, type, value, extra) => "<input class='form-control' id='materialSubHire" + id + "' name='" + id + "' type='" + type + "' value='" + escapeHtml(value === undefined ? "" : value) + "' " + (extra || "") + ">";
+        const $form = $("<form autocomplete='off'><p class='small text-muted'><span class='badge badge-secondary'>internal</span> The client doesn't see sub-hires. They still pay the line's price.</p>"
+            + (suppliers.length ? "" : "<p class='small text-muted'>Mark clients as suppliers on the Clients page to choose one here.</p>")
+            + "<div class='form-row'>" + field("quantity", "Quantity (of " + max + ")", input("quantity", "number", quantity, "min='1' max='" + max + "' required"))
+            + field("clients_id", "Supplier", "<select class='form-control' id='materialSubHireclients_id' name='clients_id'>" + options + "</select>")
+            + field("reference", "Their reference", input("reference", "text", data.reference, "maxlength='100'")) + "</div>"
+            + "<div class='form-row'>" + field("pickup", "Pick-up", input("pickup", "datetime-local", row ? data.pickup : $material.data("deliverStart"))) + field("return", "Return", input("return", "datetime-local", row ? data.return : $material.data("deliverEnd")))
+            + (costs ? field("cost", "Cost of the whole sub-hire", input("cost", "text", data.cost, "inputmode='decimal' placeholder='0.00'")) : "") + "</div>"
+            + "<div class='form-group mb-0'><label for='materialSubHirecomment'>Comment</label>" + input("comment", "text", data.comment, "maxlength='2000'") + "</div></form>");
+        const submit = function () {
+            if (!$form[0].reportValidity()) return false;
+            const values = {projectsLines_id: line, projectsSubHires_id: row ? data.subhire : ""};
+            $form.serializeArray().forEach(item => { values[item.name] = item.value; });
+            ["pickup", "return"].forEach(name => { values[name] = (values[name] || "").replace("T", " "); });
+            post("subHire", values, response => { close(dialog); reload(shortNote(response)); });
+            return false;
+        };
+        const dialog = bootbox.dialog({title: row ? "Change the sub-hire" : "Sub-hire from a supplier", message: $form, onEscape: true, buttons: {cancel: {label: "Cancel", className: "btn-default"}, ok: {label: "Save", className: "btn-primary", callback: submit}}});
+        $form.on("submit", event => { event.preventDefault(); submit(); });
+    }
+    $(document).on("click", ".materialSubHire", function () {
+        if (!ready()) return;
+        const $row = $(this).closest("tr");
+        subHireDialog($row.data("line"), null, parseInt($(this).data("short"), 10) || 0, parseInt($(this).data("quantity"), 10) || 1);
+    });
+    $(document).on("click", ".materialSubHireEdit", function () {
+        if (!ready()) return;
+        const $row = $(this).closest("tr");
+        subHireDialog($row.data("line"), $row, 0, parseInt($row.data("quantity"), 10) || 1);
+    });
+    $(document).on("click", ".materialSubHireRemove", function () {
+        if (!ready()) return;
+        const id = $(this).closest("tr").data("subhire");
+        bootbox.confirm("Remove this sub-hire?", yes => { if (yes) post("removeSubHire", {projectsSubHires_id: id}); });
+    });
+
     /* ---- Status filter ---- */
 
     function applyFilter(remember) {

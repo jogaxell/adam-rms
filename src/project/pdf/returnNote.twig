@@ -1,0 +1,32 @@
+{# The return note: what is back, what is missing, what is still out. No prices, no suppliers, no shortages #}
+{% set back = [] %}{% set missing = [] %}{% set out = [] %}
+{% for group in MATERIAL.byCase() %}
+    {% for unit in group.units %}
+        {% set row = {"unit": unit, "case": group.case} %}
+        {% if unit.assetsAssignments_missing %}{% set missing = missing|merge([row]) %}
+        {% elseif unit.assetsAssignmentsStatus_step == 'back' %}{% set back = back|merge([row]) %}
+        {% elseif unit.assetsAssignmentsStatus_step == 'out' %}{% set out = out|merge([row]) %}{% endif %}
+    {% endfor %}
+{% endfor %}
+{% set subHired = MATERIAL.lines|filter(l => l.subHired > 0) %}
+{% for part in [{"title": TEXTS.back, "rows": back}, {"title": TEXTS.missing, "rows": missing}, {"title": TEXTS.stillOut, "rows": out}] %}
+    { text: {{ (part.title ~ ' (' ~ part.rows|length ~ ')')|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 14, bold: true }, margin: [ 0, 10, 0, 0 ] },
+    {% if part.rows|length %}{% include 'project/pdf/unitTable.twig' with {"rows": part.rows, "showCase": true} %}{% else %}{ text: 'None.', margin: [ 0, 4, 0, 4 ] },{% endif %}
+{% endfor %}
+{% if subHired|length %}
+    { text: 'Sub-hired', style: { fontSize: 14, bold: true }, margin: [ 0, 10, 0, 4 ] },
+    {
+        table: {
+            headerRows: 1,
+            widths: [ '*', 'auto' ],
+            body: [
+                [ 'Item', { text: 'Back', alignment: 'right' } ],
+                {% for line in subHired %}
+                [ {{ line.name|json_encode(constant('JSON_HEX_TAG'))|raw }}, { text: {{ (line.subHires|map(s => s.projectsSubHires_back)|reduce((sum, n) => sum + n, 0) ~ ' of ' ~ line.subHired ~ ' back')|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' } ],
+                {% endfor %}
+            ],
+        },
+        layout: 'lightHorizontalLines',
+        margin: [ 0, 0, 0, 10 ]
+    },
+{% endif %}

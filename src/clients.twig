@@ -15,11 +15,12 @@
                     </h3>
                     <div class="card-tools listTools">
                         <div class="dropdown">
-                            <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View{% if includeFuture or includeReleased or showArchived %} <span class="badge badge-warning">{{ [includeFuture, includeReleased, showArchived]|filter(v => v)|length }}</span>{% endif %}</button>
+                            <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View{% if includeFuture or includeReleased or showArchived or suppliersOnly %} <span class="badge badge-warning">{{ [includeFuture, includeReleased, showArchived, suppliersOnly]|filter(v => v)|length }}</span>{% endif %}</button>
                             <div class="dropdown-menu dropdown-menu-right">
                                 <h6 class="dropdown-header">Clients</h6>
                                 <a class="dropdown-item{{ not showArchived ? ' active' }}" href="?{{ toggleGet('archive', false) }}">Active clients</a>
                                 <a class="dropdown-item{{ showArchived ? ' active' }}" href="?{{ toggleGet('archive', true) }}">Archived clients</a>
+                                <a class="dropdown-item" href="?{{ toggleGet('suppliers') }}"><i class="fas fa-check mr-2 {{ suppliersOnly ? '' : 'invisible' }}"></i>Suppliers only</a>
                                 <div class="dropdown-divider"></div>
                                 <h6 class="dropdown-header">Totals include</h6>
                                 <a class="dropdown-item" href="?{{ toggleGet('future') }}"><i class="fas fa-check mr-2 {{ includeFuture ? '' : 'invisible' }}"></i>Future projects</a>
@@ -61,6 +62,7 @@
                                         <a {% if "PROJECTS:VIEW"|instancePermissions %}href="{{ CONFIG.ROOTURL }}/project/list.php?client={{ client.clients_id }}"{% endif %}>
                                             {{ client.clients_name }}
                                         </a>
+                                        {% if client.clients_supplier %}<span class="badge badge-info ml-1" title="Can be chosen as the supplier of a sub-hire">Supplier</span>{% endif %}
                                     </td>
                                     <td>
                                         {% if client.clients_address %}
@@ -124,6 +126,11 @@
                                                                     <span class="input-group-text">Email</span>
                                                                 </div>
                                                                 <input type="text" class="form-control" name="clients_email" value="{{ client.clients_email }}">
+                                                            </div>
+                                                            <div class="custom-control custom-checkbox mb-2">
+                                                                <input type="hidden" name="clients_supplier" value="0">
+                                                                <input type="checkbox" class="custom-control-input" id="clientSupplier{{ client.clients_id }}" name="clients_supplier" value="1"{{ client.clients_supplier ? ' checked' }}>
+                                                                <label class="custom-control-label" for="clientSupplier{{ client.clients_id }}">Supplier: jobs can sub-hire material from them</label>
                                                             </div>
                                                             <div class="input-group" style="margin-bottom: 5px;">
                                                                 <div class="input-group-prepend"><span class="input-group-text">Notes</span></div>

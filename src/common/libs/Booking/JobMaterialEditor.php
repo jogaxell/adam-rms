@@ -53,6 +53,7 @@ class JobMaterialEditor
             $others = array_filter(array_map(fn($line) => $line['others'], $cover));
             if (($short or $others) and $editor->instance['instances_blockOverbooking']) throw new BookingException("Not enough free: " . $editor->describe($short + $others) . ". This business doesn't allow overbooking.");
             JobTotals::refresh($projectId);
+            if ($editor->saved) JobTotals::changed($projectId);
             $DBLIB->commit();
             return ["result" => $result, "short" => $short, "others" => $others];
         } catch (Throwable $error) {
@@ -75,9 +76,13 @@ class JobMaterialEditor
         $bCMS->auditLog($action, "projectsLines", $what, $this->userId, null, $this->id, $target);
     }
 
+    /** Whether anything was written, so documents made before are out of date */
+    private bool $saved = false;
+
     private function save(bool $saved): void
     {
         global $DBLIB;
+        $this->saved = true;
         if (!$saved) throw new RuntimeException("Could not save the material list: " . $DBLIB->getLastError());
     }
 
@@ -574,7 +579,81 @@ class JobMaterialEditor
         $this->releaseUnits(array_column($units, 'assetsAssignments_id'));
         $DBLIB->where("projectsLines_id", $all, "IN");
         $this->save($DBLIB->update("projectsLines", ["projectsLines_deleted" => 1]));
+        // Sub-hires were for these lines
+        $DBLIB->where("projectsLines_id", $all, "IN");
+        $DBLIB->where("projects_id", $this->id);
+        $DBLIB->update("projectsSubHires", ["projectsSubHires_deleted" => 1]);
         $this->log("REMOVE-LINES", implode(", ", $all));
+    }
+
+    /**
+     * Sub-hires units for a line, to cover a shortage. The client keeps paying the line's price; the cost is yours.
+     * @param array $values quantity, clients_id (a supplier or null), reference, pickup, return, cost (minor units), comment
+     * @return int The sub-hire
+     */
+    public function saveSubHire(?int $subHireId, int $lineId, array $values): int
+    {
+        global $DBLIB;
+        $line = $this->line($lineId);
+        if ($line['projectsLines_kind'] !== 'type') throw new BookingException("Only a line of an asset type can be sub-hired");
+        $quantity = (int) ($values['quantity'] ?? 0);
+        if ($quantity < 1 or $quantity > (int) $line['projectsLines_quantity']) throw new BookingException("Sub-hire between 1 and " . (int) $line['projectsLines_quantity'] . " for this line");
+        $supplier = $values['clients_id'] ?? null;
+        if ($supplier !== null) {
+            $DBLIB->where("clients_id", (int) $supplier);
+            $DBLIB->where("instances_id", $this->project['instances_id']);
+            $DBLIB->where("clients_deleted", 0);
+            if (!$DBLIB->getOne("clients", ["clients_id"])) throw new BookingException("Supplier not found");
+        }
+        $dates = [];
+        foreach (["pickup", "return"] as $field) {
+            $value = $values[$field] ?? null;
+            if ($value !== null and $value !== '' and strtotime((string) $value) === false) throw new BookingException("Invalid " . $field . " date");
+            $dates[$field] = ($value === null or $value === '') ? null : date("Y-m-d H:i:s", strtotime((string) $value));
+        }
+        if ($dates['pickup'] and $dates['return'] and $dates['return'] < $dates['pickup']) throw new BookingException("It can't be returned before it is picked up");
+        $cost = (int) ($values['cost'] ?? 0);
+        if ($cost < 0) throw new BookingException("The cost can't be negative");
+        $row = ["projectsLines_id" => $lineId, "clients_id" => $supplier === null ? null : (int) $supplier, "projectsSubHires_quantity" => $quantity,
+            "projectsSubHires_reference" => mb_substr(trim((string) ($values['reference'] ?? '')), 0, 200) ?: null, "projectsSubHires_pickup" => $dates['pickup'], "projectsSubHires_return" => $dates['return'],
+            "projectsSubHires_cost" => $cost, "projectsSubHires_comment" => trim((string) ($values['comment'] ?? '')) ?: null];
+        if ($subHireId) {
+            $existing = $this->subHire($subHireId);
+            if ($quantity < max($existing['projectsSubHires_prepared'], $existing['projectsSubHires_out'], $existing['projectsSubHires_back'])) throw new BookingException("More of it went through the warehouse already");
+            $DBLIB->where("projectsSubHires_id", $subHireId);
+            $this->save($DBLIB->update("projectsSubHires", $row));
+        } else {
+            $subHireId = $DBLIB->insert("projectsSubHires", $row + ["projects_id" => $this->id, "users_userid" => $this->userId, "projectsSubHires_added" => date("Y-m-d H:i:s")]);
+            $this->save((bool) $subHireId);
+        }
+        $this->grown[$lineId] = true; // Others may be covered now, or this may still be short
+        $this->log("SUB-HIRE", $quantity . "x for line " . $lineId, $subHireId);
+        return (int) $subHireId;
+    }
+
+    public function removeSubHire(int $subHireId): void
+    {
+        global $DBLIB;
+        $subHire = $this->subHire($subHireId);
+        if ($subHire['projectsSubHires_out'] > $subHire['projectsSubHires_back'] or ($subHire['projectsSubHires_back'] > 0 and !$subHire['projectsSubHires_returned'])) {
+            throw new BookingException("It is still out or not returned to the supplier yet");
+        }
+        $DBLIB->where("projectsSubHires_id", $subHireId);
+        $this->save($DBLIB->update("projectsSubHires", ["projectsSubHires_deleted" => 1]));
+        $this->grown[(int) $subHire['projectsLines_id']] = true;
+        $this->log("REMOVE-SUB-HIRE", "line " . $subHire['projectsLines_id'], $subHireId);
+    }
+
+    /** A sub-hire of this job */
+    private function subHire(int $subHireId): array
+    {
+        global $DBLIB;
+        $DBLIB->where("projectsSubHires_id", $subHireId);
+        $DBLIB->where("projects_id", $this->id);
+        $DBLIB->where("projectsSubHires_deleted", 0);
+        $subHire = $DBLIB->getOne("projectsSubHires");
+        if (!$subHire) throw new BookingException("Sub-hire not found. Please reload the page.");
+        return $subHire;
     }
 
     /** @return int The section */

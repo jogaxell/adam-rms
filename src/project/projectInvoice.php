@@ -6,30 +6,51 @@ require_once __DIR__ . '/../api/projects/data.php'; //Where most of the data com
 $PAGEDATA['GET'] = $_GET;
 $PAGEDATA['GET']['generate'] = true;
 
-$isQuote = $_GET['type'] == "quote";
-$isDeliveryNote = $_GET['type'] == "deliveryNote";
-$PAGEDATA['GET']['quote'] = $isQuote;
-$PAGEDATA['GET']['deliveryNote'] = $isDeliveryNote;
+// Document type => file type of the stored PDF (s3files_meta_type)
+$typeIds = ["invoice" => 20, "quote" => 21, "deliveryNote" => 22, "pickingList" => 23, "returnNote" => 24];
+$documentType = array_key_exists($_GET['type'] ?? '', $typeIds) ? $_GET['type'] : 'invoice';
+$typeId = $typeIds[$documentType];
+$PAGEDATA['GET']['type'] = $documentType;
+$PAGEDATA['GET']['quote'] = $documentType == "quote";
+$PAGEDATA['GET']['deliveryNote'] = $documentType == "deliveryNote";
+$isWarehouse = in_array($documentType, ["pickingList", "returnNote"]);
+// Only the invoice and quote show money, so nothing in the address can switch it on for the others
+if ($documentType != "invoice" and $documentType != "quote") {
+    foreach (["finance", "prices", "discounts", "subHires", "sales", "staff", "transport", "subJobs", "paymentTerms", "contents"] as $key) unset($PAGEDATA['GET'][$key]);
+    $PAGEDATA['GET']['contents'] = true;
+}
+if ($isWarehouse) foreach (["totalmass", "totalvalue", "invoiceNotes"] as $key) unset($PAGEDATA['GET'][$key]);
 
-$typeId = 20;
-$PAGEDATA['GET']['fileType'] = 'Invoice';
+// Picking list: each line's first storage location, so a section can be sorted in the order of the shelves
+if ($documentType == "pickingList") {
+    $PAGEDATA['PICKORDER'] = [];
+    $lines = $PAGEDATA['MATERIAL']->lines;
+    foreach ($lines as $line) {
+        foreach ($line['units'] as $unit) {
+            if (!$unit['storage_name']) continue;
+            for ($walk = $line; $walk; $walk = $lines[$walk['projectsLines_parent']] ?? null) {
+                $first = $PAGEDATA['PICKORDER'][$walk['id']] ?? null;
+                if ($first === null or strcasecmp($unit['storage_name'], $first) < 0) $PAGEDATA['PICKORDER'][$walk['id']] = $unit['storage_name'];
+            }
+        }
+    }
+}
 
-switch ($_GET['type']) {
-    case 'quote':
-        $typeId = 21;
-        $PAGEDATA['GET']['fileType'] = 'Quotation';
-        break;
-    case 'deliveryNote':
-        $typeId = 22;
-        $PAGEDATA['GET']['fileType'] = 'Delivery Note';
-        break;
-    default:
-        break;
+// Packages that are charged by their contents (no price of their own) show the sum of what is in them when the contents are left out
+if ($documentType == "invoice" or $documentType == "quote") {
+    $PAGEDATA['CONTENTSUMS'] = [];
+    $lines = $PAGEDATA['MATERIAL']->lines;
+    foreach ($lines as $line) {
+        for ($parent = $lines[$line['projectsLines_parent']] ?? null; $parent; $parent = $lines[$parent['projectsLines_parent']] ?? null) {
+            if ($parent['projectsLines_kind'] != 'package') continue;
+            $sum = $PAGEDATA['CONTENTSUMS'][$parent['id']] ?? ["price" => $line['price']->multiply(0), "discountPrice" => $line['price']->multiply(0)];
+            $PAGEDATA['CONTENTSUMS'][$parent['id']] = ["price" => $sum['price']->add($line['price']), "discountPrice" => $sum['discountPrice']->add($line['discountPrice'])];
+        }
+    }
 }
 
 // The business's own texts for this kind of document (fork), placeholders filled in
-$textsType = array_key_exists($_GET['type'] ?? '', bCMS::PROJECT_DOCUMENT_TYPES) ? $_GET['type'] : 'invoice';
-$texts = $bCMS->projectDocumentTexts($AUTH->data['instance'])[$textsType];
+$texts = $bCMS->projectDocumentTexts($AUTH->data['instance'])[$documentType];
 $placeholderValues = [
     "job_number" => $PAGEDATA['project']['projects_number'] ?: $PAGEDATA['project']['projects_id'],
     "project" => $PAGEDATA['project']['projects_name'],
@@ -57,9 +78,8 @@ if ($PAGEDATA['USERDATA']['instance']['instances_logo'] and $PAGEDATA['GET']['in
 // Preview (fork): the options that can be changed next to the preview - the same ones, with the same rules, as the
 // Create dialog on the project page - and whether this user may edit the notes the document shows
 if (isset($_GET['preview'])) {
-    $documentType = array_key_exists($_GET['type'] ?? '', bCMS::PROJECT_DOCUMENT_TYPES) ? $_GET['type'] : 'invoice';
     $applies = $bCMS->projectDocumentDefaults($AUTH->data['instance'])[$documentType];
-    $assetOptions = ["totalmass", "totalvalue", "assets", "showAll", "flagsBlocks", "checkboxes", "comments", "masses", "prices", "discounts"];
+    $assetOptions = ["totalmass", "totalvalue", "assets", "showAll", "contents", "flagsBlocks", "checkboxes", "comments", "masses", "prices", "discounts"];
     $financeOptions = ["finance", "prices", "discounts", "subHires", "sales", "staff", "transport", "subJobs", "paymentTerms"];
     $showFinance = $AUTH->instancePermissionCheck("PROJECTS:PROJECT_PAYMENTS:VIEW") && $PAGEDATA['project']['projectsTypes_config_finance'] == 1;
     $PAGEDATA['PREVIEWOPTIONS'] = [];

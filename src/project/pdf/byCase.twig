@@ -1,0 +1,5 @@
+{# The delivery note's "What is out, by case": a table per case, then the units in no case. Needs groups #}
+{% for group in groups|filter(g => g.case)|merge(groups|filter(g => not g.case)) %}
+    { text: {{ (group.case ? (group.case.assets_tag|aTag) ~ ' ' ~ group.case.assetTypes_name : TEXTS.notInCase)|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 12, bold: true }, margin: [ 0, 10, 0, 0 ], keepWithNext: true },
+    {% if group.units|length %}{% include 'project/pdf/unitTable.twig' with {"rows": group.units|map(u => {"unit": u, "case": null}), "showCase": false} %}{% endif %}
+{% endfor %}

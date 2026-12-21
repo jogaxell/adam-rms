@@ -46,6 +46,8 @@ class JobMaterial
         $this->totals['texts'] = count($this->lines) - $this->totals['lines'];
         $this->totals['short'] = array_sum(array_column($this->lines, 'short'));
         $this->totals['open'] = array_sum(array_column($this->lines, 'open'));
+        // Your costs, which no client document shows
+        $this->totals['subHireCost'] = new Money(array_sum(array_map(fn($subHire) => (int) $subHire['projectsSubHires_cost'], $this->subHires())), $this->currency);
         $this->buildSections();
         $this->buildSummary();
         $this->countStatuses();
@@ -65,7 +67,7 @@ class JobMaterial
         $DBLIB->orderBy("assets.assets_tag", "ASC");
         $rows = $DBLIB->get("assetsAssignments", null, ["assetsAssignments.assetsAssignments_id", "assetsAssignments.projectsLines_id", "assetsAssignments.assetsAssignments_missing", "assetsAssignments.assetsAssignmentsStatus_id",
             "assetsAssignmentsStatus.assetsAssignmentsStatus_name", "assetsAssignmentsStatus.assetsAssignmentsStatus_order", "assetsAssignmentsStatus.assetsAssignmentsStatus_step",
-            "assets.assets_id", "assets.assets_tag", "assets.assets_isCase", "assets.instances_id", "assets.assetTypes_id", "assets.assets_mass", "assets.assets_value", "assets.assets_notes", "assets.assets_storageLocation", "locations.locations_name AS storage_name",
+            "assetsAssignments.assetsAssignments_case", "assets.assets_linkedTo", "assets.assets_id", "assets.assets_tag", "assets.assets_isCase", "assets.instances_id", "assets.assetTypes_id", "assets.assets_mass", "assets.assets_value", "assets.assets_notes", "assets.assets_storageLocation", "locations.locations_name AS storage_name",
             ...array_map(fn($number) => "assets.asset_definableFields_" . $number, range(1, 10))]);
         $ids = array_column($rows, 'assets_id');
         $marks = AssetInfo::marks($ids);
@@ -94,6 +96,11 @@ class JobMaterial
         $DBLIB->orderBy("projectsLines.projectsLines_id", "ASC");
         $rows = $DBLIB->get("projectsLines", null, self::LINE_FIELDS);
         $cover = BookingAvailability::forProject((int) $this->project['projects_id']);
+        $subHires = [];
+        foreach ($DBLIB->rawQuery("SELECT projectsSubHires.*, clients.clients_name FROM projectsSubHires LEFT JOIN clients ON clients.clients_id = projectsSubHires.clients_id
+            WHERE projectsSubHires.projects_id = ? AND projectsSubHires_deleted = 0 ORDER BY projectsSubHires_id", [$this->project['projects_id']]) as $subHire) {
+            $subHires[$subHire['projectsLines_id']][] = $subHire;
+        }
         foreach ($rows as $row) {
             $id = (int) $row['projectsLines_id'];
             $isText = $row['projectsLines_kind'] === 'text';
@@ -109,13 +116,23 @@ class JobMaterial
                 "name" => $isType ? self::typeName($row) : $row['projectsLines_name'],
                 "quantity" => (float) $row['projectsLines_quantity'],
                 "units" => $chosen,
-                "open" => $isType ? max(0, (int) $row['projectsLines_quantity'] - count($chosen)) : 0,
+                "subHires" => $subHires[$id] ?? [],
+                "subHired" => array_sum(array_column($subHires[$id] ?? [], 'projectsSubHires_quantity')),
+                "open" => $isType ? max(0, (int) $row['projectsLines_quantity'] - count($chosen) - array_sum(array_column($subHires[$id] ?? [], 'projectsSubHires_quantity'))) : 0,
                 "autoPrice" => BookingTotals::unitPrice(["projectsLines_customPrice" => null] + $row, $maths, $this->currency),
                 "unitPrice" => $price['unit'], "price" => $price['price'], "discountPrice" => $price['discountPrice'],
                 "mass" => $sum['mass'], "value" => $sum['value'],
                 "children" => [],
             ] + $state;
         }
+    }
+
+    /** Every sub-hire of the job, with its line's name */
+    public function subHires(): array
+    {
+        $all = [];
+        foreach ($this->lines as $line) foreach ($line['subHires'] as $subHire) $all[] = $subHire + ["lineName" => $line['name']];
+        return $all;
     }
 
     /** "Shure - SM58". The manufacturer with id 1 stands for "generic" */
@@ -207,6 +224,25 @@ class JobMaterial
         foreach ($this->lines as $line) foreach ($line['units'] as $unit) $units[] = $unit + ["line" => $line['id'], "name" => $line['name'], "assetTypes_name" => $line['assetTypes_name'], "manufacturers_id" => $line['manufacturers_id'], "manufacturers_name" => $line['manufacturers_name'],
             "assetCategories_name" => $line['assetCategories_name'], "assetTypes_mass" => $line['assetTypes_mass'], "assetTypes_definableFields" => $line['assetTypes_definableFields'], "comment" => $line['projectsLines_comment']];
         return $units;
+    }
+
+    /**
+     * The units by the case they travel in on this job (packed into it, or linked into it), for delivery and return notes.
+     * Units in no case come first, under case null. Optionally only units in these steps
+     * @return array[] [case => unit or null, units => unit[]]
+     */
+    public function byCase(?array $steps = null): array
+    {
+        $units = $this->units();
+        $onJob = array_column($units, null, 'assets_id');
+        $groups = [0 => ["case" => null, "units" => []]];
+        foreach ($units as $unit) if ($unit['assets_isCase']) $groups[$unit['assets_id']] = ["case" => $unit, "units" => []];
+        foreach ($units as $unit) {
+            if ($steps !== null and !in_array($unit['assetsAssignmentsStatus_step'], $steps, true)) continue;
+            $case = (int) ($unit['assetsAssignments_case'] ?: $unit['assets_linkedTo']);
+            $groups[isset($onJob[$case], $groups[$case]) ? $case : 0]['units'][] = $unit;
+        }
+        return array_values(array_filter($groups, fn($group) => $group['units'] or ($group['case'] and ($steps === null or in_array($group['case']['assetsAssignmentsStatus_step'], $steps, true)))));
     }
 
     /** The other businesses whose stock is on this job: id => name */

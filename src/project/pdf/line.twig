@@ -1,5 +1,7 @@
 {# One line of the equipment table for the PDF, its chosen assets (showAll) and the lines that come with it. Needs lead, prices, discounts, cols from pdf/material.twig #}
 {% set isText = line.projectsLines_kind == 'text' %}
+{# A package without its contents, charged by them (no price of its own): its price columns add up what is in it #}
+{% set aloneSum = line.projectsLines_kind == 'package' and not GET.contents and line.projectsLines_dayRate is null and line.projectsLines_weekRate is null and line.projectsLines_customPrice is null ? CONTENTSUMS[line.id] ?? null %}
 {% set stockOwner = line.projectsLines_stockInstance and line.projectsLines_stockInstance != project.instances_id ? line.owner_name %}
 [
     {% if GET.checkboxes and not GET.showAll %}"[  ]",{% endif %}
@@ -20,12 +22,12 @@
     {% if GET.comments %}{ text: {{ (line.projectsLines_comment ?? '')|json_encode(constant('JSON_HEX_TAG'))|raw }}, fontSize: 9 },{% endif %}
     {% if GET.masses %}{ text: {{ (line.mass > 0 ? line.mass|mass : '')|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },{% endif %}
     {% if prices %}
-        { text: {{ line.unitPrice|money|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },
-        { text: {{ line.price|money|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },
+        { text: {{ (aloneSum ? '' : line.unitPrice|money)|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },
+        { text: {{ (aloneSum ? aloneSum.price|money : line.price|money)|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },
     {% endif %}
     {% if discounts %}
         { text: {{ (line.projectsLines_discount > 0 ? (line.projectsLines_discount + 0) ~ '%' : '')|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },
-        { text: {{ line.discountPrice|money|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },
+        { text: {{ (aloneSum ? aloneSum.discountPrice|money : line.discountPrice|money)|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },
     {% endif %}
 ],
-{% for child in line.children %}{% include 'project/pdf/line.twig' with {"line": child, "depth": depth + 1} %}{% endfor %}
+{% if line.projectsLines_kind != 'package' or GET.contents %}{% for child in line.children %}{% include 'project/pdf/line.twig' with {"line": child, "depth": depth + 1} %}{% endfor %}{% endif %}

@@ -182,6 +182,8 @@ $PAGEDATA['files'] = $bCMS->s3List(7, $PAGEDATA['project']['projects_id']);
 $PAGEDATA['invoices'] = $bCMS->s3List(20, $PAGEDATA['project']['projects_id'],'s3files_meta_uploaded', 'DESC');
 $PAGEDATA['quotes'] = $bCMS->s3List(21, $PAGEDATA['project']['projects_id'],'s3files_meta_uploaded', 'DESC');
 $PAGEDATA['deliveryNotes'] = $bCMS->s3List(22, $PAGEDATA['project']['projects_id'],'s3files_meta_uploaded', 'DESC');
+$PAGEDATA['pickingLists'] = $bCMS->s3List(23, $PAGEDATA['project']['projects_id'], 's3files_meta_uploaded', 'DESC');
+$PAGEDATA['returnNotes'] = $bCMS->s3List(24, $PAGEDATA['project']['projects_id'], 's3files_meta_uploaded', 'DESC');
 
 $DBLIB->orderBy("assetsAssignmentsStatus_order","ASC");
 $DBLIB->where("assetsAssignmentsStatus_deleted", 0);
@@ -196,6 +198,20 @@ $DATA = [
     'FINANCIALS' => $PAGEDATA['FINANCIALS'],
     'MATERIAL' => ["sections" => array_values($PAGEDATA['MATERIAL']->sections), "totals" => $PAGEDATA['MATERIAL']->totals, "statuses" => array_values($PAGEDATA['MATERIAL']->statuses)],
 ]; //Data that's safe to return to the app
+// Sub-hire costs only for those who may see costs
+if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_COSTS:VIEW")) {
+    unset($DATA['MATERIAL']['totals']['subHireCost']);
+    $withoutCosts = function (array $line) use (&$withoutCosts): array {
+        $line['subHires'] = array_map(function ($subHire) {
+            unset($subHire['projectsSubHires_cost']);
+            return $subHire;
+        }, $line['subHires'] ?? []);
+        $line['children'] = array_map($withoutCosts, $line['children'] ?? []);
+        return $line;
+    };
+    foreach ($DATA['MATERIAL']['sections'] as &$section) $section['lines'] = array_map($withoutCosts, $section['lines']);
+    unset($section);
+}
 
 
 if (basename(__FILE__) == basename($_SERVER["SCRIPT_FILENAME"])) finish(true, null, $DATA);

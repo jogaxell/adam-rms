@@ -189,9 +189,13 @@
                     { text: {{ TEXTS.deliveryNotes|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 20, bold: true }, margin: [ 0, 20, 0, 0 ] },
                     "{{ project.projects_deliveryNotes|escape("js") }}",
                 {% endif %}
-                {% if GET['assets'] and project.projectsTypes_config_assets == 1 %}
-                    { text: {{ TEXTS.equipment|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 20, bold: true }, pageBreak: 'before' },
-                    {% include 'project/pdf/material.twig' %}
+                {% set outByCase = GET.type == 'deliveryNote' ? MATERIAL.byCase(['prepared', 'out']) : [] %}
+                {% if project.projectsTypes_config_assets == 1 and (GET.type == 'pickingList' or GET.type == 'returnNote' or GET['assets']) %}
+                    { text: {{ (GET.type == 'deliveryNote' and outByCase|length ? TEXTS.outByCase : TEXTS.equipment)|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 20, bold: true }, pageBreak: 'before' },
+                    {% if GET.type == 'pickingList' %}{% include 'project/pdf/pickingList.twig' %}
+                    {% elseif GET.type == 'returnNote' %}{% include 'project/pdf/returnNote.twig' %}
+                    {% elseif outByCase|length %}{% include 'project/pdf/byCase.twig' with {"groups": outByCase} %}
+                    {% else %}{% include 'project/pdf/material.twig' %}{% endif %}
                 {% endif %}
                 {% if FINANCIALS.payments.subHire.ledger|length > 0 and project.projectsTypes_config_finance == 1 and GET['subHires']  %}
                     { text: {{ TEXTS.additionalHires|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 20, bold: true }, pageBreak: 'before' },
@@ -199,20 +203,7 @@
                         table: {
                             widths: ['auto', '*'{% if GET['prices'] %},'auto','auto'{% endif %}],
                             body: [
-                                {% set currentSupplier = "" %}
                                 {% for payment in FINANCIALS.payments.subHire.ledger %}
-                                {% if currentSupplier != payment.payments_supplier %}
-                                    {% set currentSupplier = payment.payments_supplier %}
-                                    [{ 
-                                        text: "{{ payment.payments_supplier|escape("js") }}", 
-                                        style: { bold: true },
-                                        fillColor: '#F5F5F5',
-                                        colSpan: {{ GET['prices'] ? 4 : 2 }},
-                                        margin: 3
-                                    },
-                                    {% for i in range(2, (GET['prices'] ? 4 : 2)) %}{},{% endfor %}
-                                    ],
-                                {% endif %}
                                 [
                                     "{{ payment.payments_quantity > 1 ? payment.payments_quantity ~ "x" : "" }}",
                                     "{{ payment.payments_comment|escape("js") }}",
@@ -443,7 +434,7 @@
                     },
                     {% endif %}
                 {% endif %}
-                {% if GET['paymentTerms'] and GET['type'] != 'deliveryNote'  %}
+                {% if GET['paymentTerms'] and (GET['type'] == 'invoice' or GET['type'] == 'quote') %}
                 {
                     table: {
                         widths: [ "100%"],
@@ -687,7 +678,7 @@
         #pdfStatus, #pdfActions { color: #fff; }
     </style>
     <div id="previewBar" role="region" aria-label="Preview">
-        <strong>Preview: {{ GET['fileType']|escape("js") }}{% if canStore %} v{{ fileNumber }}{% endif %}</strong>
+        <strong>Preview: {{ GET['fileType'] }}{% if canStore %} v{{ fileNumber }}{% endif %}</strong>
         <span id="previewNote">{% if canStore %}Not saved yet. Check it, then create it to store it in the project's files. Want to change something? Cancel, change the project or the options, and preview again.{% else %}File storage is off for this business, so the document is only downloaded, not stored.{% endif %}</span>
         <button type="button" id="previewEditToggle" aria-controls="previewEdit" aria-expanded="true" title="Show or hide what you can change">Edit</button>
         <button type="button" id="previewOpen" title="Open the preview in its own tab">Open full screen</button>

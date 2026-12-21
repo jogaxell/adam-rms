@@ -3,6 +3,9 @@ require_once __DIR__ . '/../common/headSecure.php';
 if (!$AUTH->instancePermissionCheck("PROJECTS:VIEW") or !isset($_GET['id'])) die($TWIG->render('404.twig', $PAGEDATA));
 $PAGEDATA['USE_TWIG_404'] = true;
 require_once __DIR__ . '/../api/projects/data.php'; //Where most of the data comes from
+// Suppliers to sub-hire from: clients with the supplier mark
+$PAGEDATA['SUPPLIERS'] = $DBLIB->rawQuery("SELECT clients_id, clients_name FROM clients WHERE instances_id = ? AND clients_deleted = 0 AND clients_supplier = 1 ORDER BY clients_name", [$AUTH->data['instance']['instances_id']]);
+
 if (($_GET['part'] ?? '') === 'material') { // The material list on its own, fetched again after each change to it
     if ($PAGEDATA['project']['projectsTypes_config_assets'] == 1) echo $TWIG->render('project/material/material.twig', $PAGEDATA);
     exit;

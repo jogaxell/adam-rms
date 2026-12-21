@@ -49,6 +49,10 @@ class JobTotals
             $values = ["projectsFinanceCache_timestampUpdated" => date("Y-m-d H:i:s")];
             foreach (self::calculate($projectId) as $field => $value) $values["projectsFinanceCache_" . $field] = $value;
             $stored = projectFinance::latestCache($projectId);
+            // A different total means documents made before are out of date
+            $changed = !$stored;
+            foreach ($values as $field => $value) if ($field !== "projectsFinanceCache_timestampUpdated" and $stored and (string) ($stored[$field] ?? '') !== (string) $value) $changed = true;
+            if ($changed) self::changed($projectId);
             if ($stored) {
                 $DBLIB->where("projectsFinanceCache_id", $stored['projectsFinanceCache_id']);
                 $saved = $DBLIB->update("projectsFinanceCache", $values);
@@ -58,6 +62,14 @@ class JobTotals
             if ($parent) $parents[$parent] = true;
         }
         foreach (array_keys($parents) as $parent) projectFinance::refreshSubJobsTotal($parent);
+    }
+
+    /** Notes that a job's material, dates or prices changed, so a quote made before is marked out of date */
+    public static function changed(int $projectId): void
+    {
+        global $DBLIB;
+        $DBLIB->where("projects_id", $projectId);
+        $DBLIB->update("projects", ["projects_changed" => date("Y-m-d H:i:s")]);
     }
 
     /** The jobs in the user's business with any of these types on them, e.g. after a type's weight changed */

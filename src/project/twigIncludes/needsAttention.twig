@@ -3,7 +3,8 @@
 {% set attentionOpen = project.projects_archived != 1 ? MATERIAL.totals.open : 0 %}
 {% set attentionPick = (ATTENTION_SOON and project.projects_archived != 1) ? ATTENTION.toPick : 0 %}
 {% set attentionMissing = ATTENTION.missing|filter(unit => not unit.writtenOff) %}
-{% if ATTENTION and (attentionShort > 0 or attentionOpen > 0 or attentionPick > 0 or ATTENTION.overdue > 0 or ATTENTION.missing|length > 0) %}
+{% set attentionReturn = MATERIAL ? MATERIAL.subHires()|filter(subHire => subHire.projectsSubHires_return and not subHire.projectsSubHires_returned and date(subHire.projectsSubHires_return) < date('+1 day')) : [] %}
+{% if ATTENTION and (attentionShort > 0 or attentionOpen > 0 or attentionPick > 0 or ATTENTION.overdue > 0 or ATTENTION.missing|length > 0 or attentionReturn|length > 0) %}
 <div class="card {{ attentionShort > 0 or attentionMissing|length > 0 ? 'card-danger' : 'card-warning' }} card-outline" id="needsAttention">
     <div class="card-header">
         <h3 class="card-title"><i class="fas fa-clipboard-check mr-2"></i>Needs attention</h3>
@@ -15,6 +16,7 @@
             {% if attentionOpen > attentionShort %}<li><i class="fas fa-fw fa-hand-pointer text-warning mr-1"></i><b>{{ attentionOpen - attentionShort }}</b> {{ attentionOpen - attentionShort == 1 ? 'unit' : 'units' }} still to choose. <a href="#assets-view" data-toggle="tab" class="needsAttentionTab">Material</a></li>{% endif %}
             {% if attentionPick > 0 %}<li><i class="fas fa-fw fa-dolly text-warning mr-1"></i><b>{{ attentionPick }}</b> chosen {{ attentionPick == 1 ? 'unit' : 'units' }} not picked yet. <a href="#assets-board" data-toggle="tab" class="needsAttentionTab">Asset Dispatch</a></li>{% endif %}
             {% if ATTENTION.overdue > 0 %}<li><i class="fas fa-fw fa-clock text-warning mr-1"></i><b>{{ ATTENTION.overdue }}</b> {{ ATTENTION.overdue == 1 ? 'unit is' : 'units are' }} still out although the job has ended. Check {{ ATTENTION.overdue == 1 ? 'it' : 'them' }} in, or mark {{ ATTENTION.overdue == 1 ? 'it' : 'them' }} missing on the scanner page.</li>{% endif %}
+            {% for subHire in attentionReturn %}<li><i class="fas fa-fw fa-truck-loading {{ date(subHire.projectsSubHires_return) < date() ? 'text-danger' : 'text-warning' }} mr-1"></i>Sub-hire of <b>{{ subHire.projectsSubHires_quantity }}× {{ subHire.lineName }}</b> is due back {{ subHire.clients_name ? 'at ' ~ subHire.clients_name }} {{ subHire.projectsSubHires_return|date("d M H:i") }}{{ subHire.projectsSubHires_back < subHire.projectsSubHires_quantity ? ' (' ~ subHire.projectsSubHires_back ~ ' of ' ~ subHire.projectsSubHires_quantity ~ ' back here)' }}. <a href="#assets-board" data-toggle="tab" class="needsAttentionTab">Asset Dispatch</a></li>{% endfor %}
         </ul>
         {% if ATTENTION.missing|length > 0 %}
         <table class="table table-sm mt-2 mb-0">

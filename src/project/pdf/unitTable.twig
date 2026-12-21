@@ -1,0 +1,17 @@
+{# A table of units: rows = [{unit, case}] (case is a unit or null). Needs showCase #}
+{% set j = constant('JSON_HEX_TAG') %}
+{
+    table: {
+        headerRows: 1,
+        dontBreakRows: true,
+        widths: [ 'auto', '*'{% if showCase %}, 'auto'{% endif %} ],
+        body: [
+            [ 'Tag', 'Item'{% if showCase %}, 'Case'{% endif %} ],
+            {% for row in rows %}
+            [ {{ (row.unit.assets_tag|aTag)|json_encode(j)|raw }}, {{ row.unit.name|json_encode(j)|raw }}{% if showCase %}, {{ (row.case ? row.case.assets_tag|aTag : '')|json_encode(j)|raw }}{% endif %} ],
+            {% endfor %}
+        ],
+    },
+    layout: 'lightHorizontalLines',
+    margin: [ 0, 4, 0, 10 ]
+},

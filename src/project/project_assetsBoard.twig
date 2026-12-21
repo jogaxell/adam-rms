@@ -104,6 +104,66 @@
     </div>
 </div>
 {% endif %}
+{% set subHires = MATERIAL.subHires() %}
+{% if subHires %}
+{% set canSteps = "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS"|instancePermissions %}
+<div class="card card-secondary card-outline" id="subHiredCard">
+    <div class="card-header"><h3 class="card-title"><i class="fas fa-truck-loading mr-1"></i>Sub-hired <span class="badge badge-secondary ml-1" title="Only you see this. It is not on the client's documents">internal</span></h3></div>
+    <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+            <tbody>
+            {% for subHire in subHires %}
+                {% set overdue = subHire.projectsSubHires_return and not subHire.projectsSubHires_returned and date(subHire.projectsSubHires_return) < date() %}
+                <tr class="subHiredRow" data-subhire="{{ subHire.projectsSubHires_id }}" data-quantity="{{ subHire.projectsSubHires_quantity }}">
+                    <td>
+                        <b>{{ subHire.projectsSubHires_quantity }}× {{ subHire.lineName }}</b><br>
+                        <span class="small text-muted">{{ subHire.clients_name ?: 'No supplier' }}{% if subHire.projectsSubHires_reference %} (ref {{ subHire.projectsSubHires_reference }}){% endif %}
+                        {% if subHire.projectsSubHires_pickup %} · pick-up {{ subHire.projectsSubHires_pickup|date('d M H:i') }}{% endif %}{% if subHire.projectsSubHires_return %} · return {{ subHire.projectsSubHires_return|date('d M H:i') }}{% endif %}</span>
+                        <div class="small subHiredDue{{ overdue ? ' text-danger font-weight-bold' : ' d-none' }}"><i class="fas fa-exclamation-circle mr-1"></i>Due back at supplier {{ subHire.projectsSubHires_return ? subHire.projectsSubHires_return|date('d M H:i') }}</div>
+                    </td>
+                    {% for step, label in {"prepared": "Prepared", "out": "Out", "back": "Back"} %}
+                        <td class="text-nowrap text-center">
+                            <div class="small text-muted">{{ label }}</div>
+                            {% if canSteps %}<button type="button" class="btn btn-xs btn-default subHiredStep" data-step="{{ step }}" data-change="-1" aria-label="One less {{ label|lower }}"><i class="fas fa-minus"></i></button>{% endif %}
+                            <b class="mx-1"><span class="subHiredCount" data-step="{{ step }}">{{ attribute(subHire, 'projectsSubHires_' ~ step) }}</span>/{{ subHire.projectsSubHires_quantity }}</b>
+                            {% if canSteps %}<button type="button" class="btn btn-xs btn-default subHiredStep" data-step="{{ step }}" data-change="1" aria-label="One more {{ label|lower }}"><i class="fas fa-plus"></i></button>{% endif %}
+                        </td>
+                    {% endfor %}
+                    <td class="text-right text-nowrap">
+                        {% if canSteps %}
+                            <button type="button" class="btn btn-sm subHiredReturned {{ subHire.projectsSubHires_returned ? 'btn-success' : 'btn-default' }}" data-returned="{{ subHire.projectsSubHires_returned ? 1 : 0 }}"><i class="fas fa-check mr-1"></i>Returned to supplier</button>
+                        {% elseif subHire.projectsSubHires_returned %}<span class="badge badge-success">Returned to supplier</span>{% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<script>
+    $(function () {
+        function update($row, subHire) {
+            ["prepared", "out", "back"].forEach(step => $row.find(".subHiredCount[data-step=" + step + "]").text(subHire["projectsSubHires_" + step]));
+            const returned = subHire.projectsSubHires_returned !== null;
+            $row.find(".subHiredReturned").data("returned", returned ? 1 : 0).toggleClass("btn-success", returned).toggleClass("btn-default", !returned);
+            // Only a return date that has passed and isn't returned yet stands out
+            const overdue = !returned && $row.data("overdue");
+            $row.find(".subHiredDue").toggleClass("text-danger font-weight-bold", overdue).toggleClass("d-none", !overdue);
+        }
+        function save($row, values) {
+            ajaxcall("projects/material/subHireSteps.php", Object.assign({projects_id: {{ project.projects_id }}, projectsSubHires_id: $row.data("subhire")}, values), result => update($row, result.response.subHire), false);
+        }
+        $(".subHiredRow").each(function () { $(this).data("overdue", $(this).find(".subHiredDue").hasClass("text-danger")); });
+        $(".subHiredStep").on("click", function () {
+            const $row = $(this).closest("tr"), step = $(this).data("step");
+            const value = parseInt($row.find(".subHiredCount[data-step=" + step + "]").text(), 10) + $(this).data("change");
+            if (value < 0 || value > $row.data("quantity")) return;
+            save($row, {[step]: value});
+        });
+        $(".subHiredReturned").on("click", function () { save($(this).closest("tr"), {returned: $(this).data("returned") ? 0 : 1}); });
+    });
+</script>
+{% endif %}
 <div class="card card-primary card-outline card-outline-tabs">
     <div class="card-header p-0 border-bottom-0 card-tabs">
         <ul class="nav nav-tabs" id="asset-list-tabs-tab" role="tablist">

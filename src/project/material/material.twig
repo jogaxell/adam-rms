@@ -6,12 +6,13 @@
     "comment": "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT"|instancePermissions,
     "price": finance and "PROJECTS:PROJECT_ASSETS:EDIT:CUSTOM_PRICE"|instancePermissions,
     "discount": finance and "PROJECTS:PROJECT_ASSETS:EDIT:DISCOUNT"|instancePermissions,
-    "status": "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS"|instancePermissions
+    "status": "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS"|instancePermissions,
+    "costs": "PROJECTS:PROJECT_COSTS:VIEW"|instancePermissions
 } %}
 {% set select = can.book or can.text or can.comment or can.price or can.discount or can.status %}
 {% set hasDates = project.projects_dates_deliver_start and project.projects_dates_deliver_end %}
 {% set columns = 5 + (select ? 1 : 0) + (finance ? 2 : 0) %}
-<div id="material" data-project="{{ project.projects_id }}" data-api="{{ CONFIG.ROOTURL }}/api/projects/material/">
+<div id="material" data-project="{{ project.projects_id }}" data-api="{{ CONFIG.ROOTURL }}/api/projects/material/" data-costs="{{ can.costs ? 1 : 0 }}" data-deliver-start="{{ project.projects_dates_deliver_start ? project.projects_dates_deliver_start|date('Y-m-d\\TH:i') }}" data-deliver-end="{{ project.projects_dates_deliver_end ? project.projects_dates_deliver_end|date('Y-m-d\\TH:i') }}">
 {% if project.projectsStatuses_stockEffect == 'release' %}
     <div class="alert alert-danger"><b>This job doesn't hold any stock.</b> Its status is "{{ project.projectsStatuses_name }}", so everything on it can be booked by others. Change the status before confirming with the client.</div>
 {% elseif project.projectsStatuses_stockEffect == 'hold' and MATERIAL.totals.lines > 0 %}
@@ -160,5 +161,6 @@
     <button type="button" class="btn btn-sm btn-outline-secondary mr-2" id="materialDiscard">Discard</button>
     <button type="button" class="btn btn-sm btn-primary" id="materialSave"><i class="fas fa-save"></i> Save</button>
 </div>
+{% if SUPPLIERS is defined %}<script type="application/json" id="materialSuppliers">{{ SUPPLIERS|map(s => {"value": s.clients_id, "text": s.clients_name})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>{% endif %}
 <script type="application/json" id="materialStatuses">{{ assetsAssignmentsStatus|map(s => {"value": s.assetsAssignmentsStatus_id, "text": s.assetsAssignmentsStatus_name})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </div>

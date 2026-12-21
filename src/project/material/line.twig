@@ -22,7 +22,8 @@
             <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ line.assetTypes_id }}" class="text-reset"><b>{{ line.name }}</b></a>
         {% endif %}
         {% if line.projectsLines_stockInstance and line.projectsLines_stockInstance != project.instances_id %}<span class="badge badge-info" title="Stock of another business">{{ line.owner_name }}</span>{% endif %}
-        {% if line.short > 0 %}<span class="badge badge-danger materialShort" title="Not enough free stock for this job's dates">{{ line.short }} short</span>{% endif %}
+        {% if line.short > 0 %}<span class="badge badge-danger materialShort" title="Not enough free stock for this job's dates">{{ line.short }} short</span>
+            {% if can.book and not isText %}<button type="button" class="btn btn-xs btn-outline-danger materialSubHire" data-short="{{ line.short }}" data-quantity="{{ quantityText }}" title="Cover the missing units from a supplier. Internal: the client doesn't see it">Sub-hire</button>{% endif %}{% endif %}
         {% if line.others > 0 %}<span class="badge badge-warning" title="Jobs booked later than this one are missing {{ line.others }} of these on these dates">Others {{ line.others }} short</span>{% endif %}
         {% if line.tight %}<span class="badge badge-light border materialTight" title="{{ line.tight.units }} of these come back from another job only {{ line.tight.hours }} hours before this one starts"><i class="far fa-clock"></i> {{ line.tight.hours }} h after return</span>{% endif %}
     </td>
@@ -65,6 +66,26 @@
         </td>
     {% endif %}
 </tr>
+{% for subHire in line.subHires %}
+    <tr class="materialSubHireRow table-active" data-line="{{ line.id }}" data-quantity="{{ line.quantity + 0 }}" data-subhire="{{ subHire.projectsSubHires_id }}" data-count="{{ subHire.projectsSubHires_quantity }}" data-supplier="{{ subHire.clients_id }}"
+        data-reference="{{ subHire.projectsSubHires_reference }}" data-pickup="{{ subHire.projectsSubHires_pickup ? subHire.projectsSubHires_pickup|date('Y-m-d\\TH:i') }}" data-return="{{ subHire.projectsSubHires_return ? subHire.projectsSubHires_return|date('Y-m-d\\TH:i') }}"
+        data-cost="{{ can.costs ? subHire.projectsSubHires_cost|moneyDecimal }}" data-comment="{{ subHire.projectsSubHires_comment }}">
+        {% if select %}<td></td>{% endif %}
+        <td colspan="{{ columns - (select ? 1 : 0) }}" class="small" style="padding-left: {{ 2 + depth * 1.5 }}rem;">
+            <span class="badge badge-secondary" title="Only you see this. It is not on the client's documents">internal</span>
+            <i class="fas fa-truck-loading text-muted mx-1"></i>{{ subHire.projectsSubHires_quantity }}× sub-hired from <b>{{ subHire.clients_name ?: 'no supplier' }}</b>
+            {% if subHire.projectsSubHires_reference %}(ref {{ subHire.projectsSubHires_reference }}){% endif %}
+            {% if subHire.projectsSubHires_pickup %}· pick-up {{ subHire.projectsSubHires_pickup|date('d M') }}{% endif %}{% if subHire.projectsSubHires_return %} – return {{ subHire.projectsSubHires_return|date('d M') }}{% endif %}
+            {% if can.costs %}· cost {{ subHire.projectsSubHires_cost|money }}{% endif %}
+            {% if subHire.projectsSubHires_comment %}<span class="text-muted">· {{ subHire.projectsSubHires_comment }}</span>{% endif %}
+            {% if can.book %}
+                <button type="button" class="btn btn-xs btn-default materialSubHireEdit ml-2"><i class="fas fa-pen"></i> Edit</button>
+                <button type="button" class="btn btn-xs btn-default materialSubHireRemove"><i class="fas fa-trash text-danger"></i> Remove</button>
+                {% if not isText %}<button type="button" class="btn btn-xs btn-link materialSubHire" data-short="{{ line.short }}" data-quantity="{{ quantityText }}">+ Sub-hire</button>{% endif %}
+            {% endif %}
+        </td>
+    </tr>
+{% endfor %}
 {% for unit in line.units %}
     <tr class="materialUnit d-none" data-line="{{ line.id }}" data-unit="{{ unit.assetsAssignments_id }}" data-status="{{ unit.assetsAssignmentsStatus_id ?: 0 }}">
         {% if select %}<td class="materialCheck"><input type="checkbox" class="materialUnitCheck" aria-label="Select {{ unit.assets_tag }}"></td>{% endif %}

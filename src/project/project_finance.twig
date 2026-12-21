@@ -104,6 +104,25 @@
 							{{ FINANCIALS.payments.total|money }}
 						</td>
 					</tr>
+					{% if "PROJECTS:PROJECT_COSTS:VIEW"|instancePermissions and MATERIAL is defined and MATERIAL %}
+						{% set costs = MATERIAL.totals.subHireCost %}
+						{% set margin = FINANCIALS.payments.subTotal.subtract(costs) %}
+						<tr class="border-top" title="Only people who may see costs see this. It never appears on documents">
+							<td style="width: 35%;"><small class="text-muted"><i class="fas fa-lock mr-1"></i>Internal</small></td>
+							<td style="width: 15%;"></td>
+							<td style="width: 35%;">Sub-hire costs ({{ MATERIAL.subHires()|length }})</td>
+							<td style="width: 15%;text-align: right;">{{ costs.isZero ? '' : '‑' }}{{ costs|money }}</td>
+						</tr>
+						<tr>
+							<td style="width: 35%;"></td>
+							<td style="width: 15%;"></td>
+							<td style="width: 35%;"><b>Margin</b></td>
+							<td style="width: 15%;text-align: right;">
+								<b>{{ margin|money }}</b>
+								{% if not FINANCIALS.payments.subTotal.isZero %}<br><small class="text-muted">{{ (margin.getAmount / FINANCIALS.payments.subTotal.getAmount * 100)|round(1) }}%</small>{% endif %}
+							</td>
+						</tr>
+					{% endif %}
 				</table>
 			</div>
 			<div class="card-footer">

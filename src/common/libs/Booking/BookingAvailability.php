@@ -180,9 +180,10 @@ class BookingAvailability
         foreach ($DBLIB->get("projectsLines", null, ["projectsLines.projectsLines_id", "projectsLines.assetTypes_id", "projectsLines.projectsLines_quantity", "projectsLines.projectsLines_rank", "projects.projects_id", "projects.projects_name",
             "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "projects.projects_booked", "projectsStatuses.projectsStatuses_stockEffect",
             "(SELECT COUNT(*) FROM assetsAssignments INNER JOIN assets AS fixed ON fixed.assets_id = assetsAssignments.assets_id WHERE assetsAssignments.projectsLines_id = projectsLines.projectsLines_id
-                AND assetsAssignments_deleted = 0 AND fixed.assets_caseFixed = 1 AND fixed.assets_linkedTo IS NOT NULL) AS fixedUnits"]) as $row) {
+                AND assetsAssignments_deleted = 0 AND fixed.assets_caseFixed = 1 AND fixed.assets_linkedTo IS NOT NULL) AS fixedUnits",
+            "(SELECT COALESCE(SUM(projectsSubHires_quantity), 0) FROM projectsSubHires WHERE projectsSubHires.projectsLines_id = projectsLines.projectsLines_id AND projectsSubHires_deleted = 0) AS subHired"]) as $row) {
             $types[$row['assetTypes_id']]['lines'][] = [
-                "id" => (int) $row['projectsLines_id'], "project" => (int) $row['projects_id'], "name" => $row['projects_name'], "quantity" => max(0, (int) $row['projectsLines_quantity'] - (int) $row['fixedUnits']), // Fixed units come from their case
+                "id" => (int) $row['projectsLines_id'], "project" => (int) $row['projects_id'], "name" => $row['projects_name'], "quantity" => max(0, (int) $row['projectsLines_quantity'] - (int) $row['fixedUnits'] - (int) $row['subHired']), // Fixed units come from their case, sub-hired ones from the supplier
                 "start" => self::time($row['projects_dates_deliver_start']), "end" => self::time($row['projects_dates_deliver_end']),
                 "effect" => $row['projectsStatuses_stockEffect'], "booked" => self::time($row['projects_booked']), "sort" => (int) $row['projectsLines_rank'],
             ];

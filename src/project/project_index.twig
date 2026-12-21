@@ -910,6 +910,10 @@
                                     <label class="form-check-label">Individual Items in Equipment List</label>
                                 </div>
                                 <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="contents" checked>
+                                    <label class="form-check-label">Contents of packages and cases</label>
+                                </div>
+                                <div class="form-check">
                                     <input class="form-check-input" type="checkbox" name="flagsBlocks" checked>
                                     <label class="form-check-label">Flags &amp; Blocks in Equipment List</label>
                                 </div>
@@ -1011,16 +1015,9 @@
                 });
             });
             $('#pdfGenerateModal').on('show.bs.modal', function (e) {
-                var type = "invoice";
-                if ($(e.relatedTarget).data('delivery-note')) {
-                    type = "deliveryNote";
-                    $("#pdfGenerateModal .modal-title").text("Create Delivery Note");
-                } else if ($(e.relatedTarget).data('quote')) {
-                    type = "quote";
-                    $("#pdfGenerateModal .modal-title").text("Create Quote");
-                } else {
-                    $("#pdfGenerateModal .modal-title").text("Create Invoice");
-                }
+                var titles = {invoice: "Create Invoice", quote: "Create Quote", deliveryNote: "Create Delivery Note", pickingList: "Create Picking List", returnNote: "Create Return Note"};
+                var type = $(e.relatedTarget).data('document') || ($(e.relatedTarget).data('delivery-note') ? "deliveryNote" : $(e.relatedTarget).data('quote') ? "quote" : "invoice");
+                $("#pdfGenerateModal .modal-title").text(titles[type]);
                 $('#pdfGenerateModal input[name="type"]').val(type);
                 $('#pdfGenerateModal input.form-check-input').each(function () {
                     var known = Object.keys(documentDefaults).some(function (documentType) { return this.name in documentDefaults[documentType]; }, this);

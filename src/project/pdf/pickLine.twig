@@ -1,0 +1,36 @@
+{# One line of the picking list, and what comes with it. Needs cb (checkbox column) #}
+{% set j = constant('JSON_HEX_TAG') %}
+{% set qty = ((line.quantity + 0) ~ 'x') %}
+{% if line.projectsLines_kind == 'package' %}
+[
+    {% if cb %}"",{% endif %}
+    { text: {{ qty|json_encode(j)|raw }}, alignment: 'right', bold: true, fillColor: '#F5F5F5' },
+    { text: {{ line.name|json_encode(j)|raw }}, bold: true, fillColor: '#F5F5F5', colSpan: 3, margin: [ {{ depth * 12 }}, 0, 0, 0 ] }, {}, {},
+],
+{% elseif line.projectsLines_kind == 'text' %}
+[
+    {% if cb %}"[  ]",{% endif %}
+    { text: {{ qty|json_encode(j)|raw }}, alignment: 'right' },
+    { text: {{ line.name|json_encode(j)|raw }}, colSpan: 3, margin: [ {{ depth * 12 }}, 0, 0, 0 ] }, {}, {},
+],
+{% else %}
+{% set places = {} %}
+{% set toPick = [] %}
+{% for unit in line.units %}
+    {% set place = '@' ~ (unit.storage_name ?: 'No location') %}
+    {% set places = places|merge({(place): (places[place] ?? [])|merge([unit.assets_tag|aTag])}) %}
+    {% if not unit.assetsAssignmentsStatus_step or unit.assetsAssignmentsStatus_step == 'pick' %}{% set toPick = toPick|merge([unit.assets_tag|aTag]) %}{% endif %}
+{% endfor %}
+{% set rest = [] %}
+{% if toPick|length %}{% set rest = rest|merge([toPick|join(', ')]) %}{% endif %}
+{% if line.open > 0 %}{% set rest = rest|merge([line.open ~ ' still to choose']) %}{% endif %}
+{% if line.subHired > 0 %}{% set rest = rest|merge([line.subHired ~ ' sub-hired']) %}{% endif %}
+[
+    {% if cb %}"[  ]",{% endif %}
+    { text: {{ qty|json_encode(j)|raw }}, alignment: 'right' },
+    { text: {{ ((depth > 0 ? '+ ' : '') ~ line.name)|json_encode(j)|raw }}, bold: {{ depth == 0 ? 'true' : 'false' }}, margin: [ {{ depth * 12 }}, 0, 0, 0 ] },
+    { stack: [ {% for place in places|keys|sort %}{ text: {{ (place|slice(1) ~ ': ' ~ places[place]|join(', '))|json_encode(j)|raw }}, fontSize: 9 },{% endfor %} ] },
+    { stack: [ {% for text in rest %}{ text: {{ text|json_encode(j)|raw }}, fontSize: 9 },{% endfor %} ] },
+],
+{% endif %}
+{% for child in line.children %}{% include 'project/pdf/pickLine.twig' with {"line": child, "depth": depth + 1} %}{% endfor %}

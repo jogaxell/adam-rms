@@ -21,6 +21,9 @@ if (isset($_GET['archive'])) {
 	$PAGEDATA['showArchived'] = false;
 }
 
+$PAGEDATA['suppliersOnly'] = isset($_GET['suppliers']);
+if ($PAGEDATA['suppliersOnly']) $DBLIB->where("clients.clients_supplier", 1);
+
 if (isset($_GET['page'])) $page = $bCMS->sanitizeString($_GET['page']);
 else $page = 1;
 $DBLIB->pageLimit = 20; //Users per page
