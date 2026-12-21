@@ -62,7 +62,6 @@ const readCases: ReadCase[] = [
   { endpoint: "/api/barcodes/searchAsset.php", params: (t) => ({ term: t.assetTag }), shows: (t) => t.assetTag },
   { endpoint: "/api/maintenance/searchAsset.php", params: (t) => ({ term: t.assetTag }), shows: (t) => t.assetTag },
   { endpoint: "/api/maintenance/searchUser.php", params: () => ({ term: "E2E_TENANT" }) },
-  { endpoint: "/api/groups/search.php", params: () => ({ term: "E2E_TENANT" }) },
   { endpoint: "/api/categories/search.php", params: () => ({ term: "E2E_TENANT" }) },
   { endpoint: "/api/manufacturer/search.php", params: () => ({ term: "E2E_TENANT" }) },
   { endpoint: "/api/search/search.php", params: () => ({ term: "E2E_TENANT" }), method: "GET" },
@@ -102,7 +101,7 @@ const pageCases: PageCase[] = [
   { file: "location/barcode.php", url: (t) => `/location/barcode.php?location=${t.locationId}`, shows: (t) => t.locationBarcodeValue, hides: (t) => t.locationBarcodeValue },
   { file: "maintenance/barcodeGenerator.php", url: (t) => `/maintenance/barcodeGenerator.php?type=${t.assetTypeId}&category=${t.categoryId}&manufacturer=${t.manufacturerId}`, shows: (t) => t.assetTag, hides: (t) => t.assetTag },
   { file: "maintenance/barcodeGenerator.php", label: "all", url: () => `/maintenance/barcodeGenerator.php?all`, shows: (t) => t.assetTag, hides: (t) => t.assetTag },
-  { file: "maintenance/barcodePrint.php", url: (t) => `/maintenance/barcodePrint.php?ids=${t.assetId}&groups=${t.assetGroupId}`, shows: (t) => t.assetTag, hides: (t) => t.assetTag },
+  { file: "maintenance/barcodePrint.php", url: (t) => `/maintenance/barcodePrint.php?ids=${t.assetId}`, shows: (t) => t.assetTag, hides: (t) => t.assetTag },
   { file: "cms/list.php", url: () => `/cms/list.php`, shows: (t) => `${t.marker} page` },
   { file: "cms/customDashboards.php", url: () => `/cms/customDashboards.php`, shows: (t) => `${t.marker} page` },
   { file: "cms/edit.php", url: (t) => `/cms/edit.php?p=${t.cmsPageId}`, shows: (t) => `${t.marker} page` },
@@ -118,7 +117,7 @@ const pageCases: PageCase[] = [
   ].map((file) => ({ file, url: () => `/${file}`, shows: (t: Tenant) => `${t.marker} Ltd` })),
   { file: "instances/configuration/asset-status.php", url: () => `/instances/configuration/asset-status.php`, shows: (t) => `${t.marker} picked` },
   { file: "instances/customCategories.php", url: () => `/instances/customCategories.php`, shows: (t) => `${t.marker} category` },
-  { file: "instances/groups.php", url: () => `/instances/groups.php`, shows: (t) => `${t.marker} asset group` },
+  { file: "packages.php", url: () => `/packages.php`, shows: (t) => `${t.marker} package` },
   { file: "instances/projectStatuses.php", url: () => `/instances/projectStatuses.php`, shows: (t) => `${t.marker} status second` },
   { file: "instances/projectTypes.php", url: () => `/instances/projectTypes.php`, shows: (t) => `${t.marker} project type` },
   { file: "instances/signupCodes.php", url: () => `/instances/signupCodes.php`, shows: (t) => `${t.marker} signup code` },
@@ -201,10 +200,8 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/assets/barcodes/delete.php", params: (t) => ({ barcodes_id: t.barcodeId }) },
   { endpoint: "/api/assets/barcodes/edit.php", params: (t) => ({ barcodes_id: t.barcodeId, text: `E2E-EDIT-${Date.now()}`, type: "CODE_128" }) },
   { endpoint: "/api/assets/barcodes/edit.php", label: "main", params: (t) => ({ barcodes_id: t.barcodeId, main: 1 }) },
-  { endpoint: "/api/groups/edit.php", params: (t) => ({ formData: formData({ assetGroups_id: t.assetGroupId, assetGroups_name: "Renamed by e2e" }) }) },
-  // The target's asset, the caller's own group
-  { endpoint: "/api/groups/addAsset.php", params: (t, self) => ({ assets_id: t.spareAssetId, assetGroups_id: self.assetGroupId }) },
-  { endpoint: "/api/groups/removeAsset.php", params: (t) => ({ assetGroups_id: t.assetGroupId, assets_id: t.assetId }) },
+  { endpoint: "/api/packages/save.php", params: (t) => ({ packages_id: t.packageId, name: "Renamed by e2e", items: "[]" }) },
+  { endpoint: "/api/packages/delete.php", params: (t) => ({ packages_id: t.packageId }) },
   { endpoint: "/api/categories/edit.php", params: (t) => ({ formData: formData({ assetCategories_id: t.categoryId, assetCategories_name: "Renamed by e2e" }) }) },
   { endpoint: "/api/categories/groups/edit.php", params: (t) => ({ formData: formData({ assetCategoriesGroups_id: t.categoryGroupId, assetCategoriesGroups_name: "Renamed by e2e" }) }) },
   { endpoint: "/api/manufacturer/edit.php", params: (t) => ({ formData: formData({ manufacturers_id: t.manufacturerId, manufacturers_name: "Renamed by e2e" }) }) },
@@ -279,7 +276,6 @@ const moveCases: WriteCase[] = (
   [
     ["/api/clients/edit.php", "clients", "clients_id", "clientId"],
     ["/api/locations/edit.php", "locations", "locations_id", "locationId"],
-    ["/api/groups/edit.php", "assetGroups", "assetGroups_id", "assetGroupId"],
     ["/api/categories/edit.php", "assetCategories", "assetCategories_id", "categoryId"],
     ["/api/categories/groups/edit.php", "assetCategoriesGroups", "assetCategoriesGroups_id", "categoryGroupId"],
     ["/api/cms/editPageConfig.php", "cmsPages", "cmsPages_id", "cmsPageId"],
@@ -318,7 +314,6 @@ const linkCases: LinkCase[] = [
   { endpoint: "/api/assets/editAsset.php", params: (t, a) => ({ assets_id: a.assetId, assetTypes_id: t.assetTypeId }), linked: (b, a) => ["SELECT COUNT(*) n FROM assets WHERE assets_id = ? AND assetTypes_id = ?", [a.assetId, b.assetTypeId]] },
   { endpoint: "/api/assets/editAssetType.php", params: (t, a) => ({ formData: formData({ assetTypes_id: a.assetTypeId, assetTypes_name: `${a.marker} asset type`, manufacturers_id: t.manufacturerId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetTypes WHERE assetTypes_id = ? AND manufacturers_id = ?", [a.assetTypeId, b.manufacturerId]] },
   { endpoint: "/api/categories/edit.php", params: (t, a) => ({ formData: formData({ assetCategories_id: a.categoryId, assetCategoriesGroups_id: t.categoryGroupId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetCategories WHERE assetCategories_id = ? AND assetCategoriesGroups_id = ?", [a.categoryId, b.categoryGroupId]] },
-  { endpoint: "/api/groups/addAsset.php", params: (t, a) => ({ assets_id: a.assetId, assetGroups_id: t.assetGroupId }), linked: (b, a) => ["SELECT COUNT(*) n FROM assets WHERE assets_id = ? AND FIND_IN_SET(?, assets_assetGroups)", [a.assetId, b.assetGroupId]] },
   { endpoint: "/api/locations/edit.php", params: (t, a) => ({ formData: formData({ locations_id: a.locationId, clients_id: t.clientId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM locations WHERE locations_id = ? AND clients_id = ?", [a.locationId, b.clientId]] },
   { endpoint: "/api/locations/new.php", label: "client", params: (t) => ({ formData: formData({ locations_name: "Location by e2e", clients_id: t.clientId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM locations WHERE instances_id = ? AND clients_id = ?", [a.instanceId, b.clientId]] },
   { endpoint: "/api/locations/new.php", label: "parent location", params: (t) => ({ formData: formData({ locations_name: "Location by e2e", locations_subOf: t.locationId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM locations WHERE instances_id = ? AND locations_subOf = ?", [a.instanceId, b.locationId]] },
@@ -332,8 +327,6 @@ const linkCases: LinkCase[] = [
   { endpoint: "/api/assets/newAssetType.php", label: "category", params: (t, a) => ({ formData: formData({ assetTypes_name: "Type by e2e", manufacturers_id: a.manufacturerId, assetCategories_id: t.categoryId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetTypes WHERE instances_id = ? AND assetCategories_id = ?", [a.instanceId, b.categoryId]] },
   { endpoint: "/api/categories/new.php", params: (t) => ({ formData: formData({ assetCategories_name: "Category by e2e", assetCategoriesGroups_id: t.categoryGroupId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetCategories WHERE instances_id = ? AND assetCategoriesGroups_id = ?", [a.instanceId, b.categoryGroupId]] },
   { endpoint: "/api/modules/steps/edit.php", params: (t, a) => ({ formData: formData({ modulesSteps_id: a.moduleStepId, modules_id: t.moduleId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM modulesSteps WHERE modulesSteps_id = ? AND modules_id = ?", [a.moduleStepId, b.moduleId]] },
-  // Watchers are notified when assets are added to or removed from the group
-  { endpoint: "/api/groups/watch.php", params: (t) => ({ assetGroups_id: t.assetGroupId }), linked: (b, a) => ["SELECT COUNT(*) n FROM users WHERE users_userid = ? AND FIND_IN_SET(?, users_assetGroupsWatching)", [a.users.full.id, b.assetGroupId]] },
 ];
 
 const maybeFixme = (fixme: string | undefined) => (fixme ? test.fixme : test);
@@ -459,17 +452,6 @@ test.describe("a user with full access to A and a limited role in B", () => {
     seedTenants();
     expect(after.data).toEqual(before.data);
     expect(succeeded(control), `control: B's asset can still go on A's project\n${control.body.slice(0, 500)}`).toBe(true);
-  });
-});
-
-test.describe("watching asset groups", () => {
-  test("drops groups outside the user's businesses the next time they change what they watch", async ({ asA, tenants: { a, b } }) => {
-    // As it could be left by the time before watch.php checked the group
-    dbQuery("UPDATE users SET users_assetGroupsWatching = ? WHERE users_userid = ?", [String(b.assetGroupId), a.users.full.id]);
-    expect(succeeded(await asA.api("/api/groups/watch.php", { assetGroups_id: a.assetGroupId }))).toBe(true);
-    const [row] = dbQuery<{ users_assetGroupsWatching: string }>("SELECT users_assetGroupsWatching FROM users WHERE users_userid = ?", [a.users.full.id]);
-    seedTenants();
-    expect(row.users_assetGroupsWatching.split(",")).toEqual([String(a.assetGroupId)]);
   });
 });
 

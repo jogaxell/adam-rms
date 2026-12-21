@@ -23,7 +23,7 @@ export type Tenant = {
   categoryGroupId: number;
   categoryId: number;
   assetTypeId: number;
-  assetGroupId: number;
+  packageId: number;
   assetTag: string;
   assetId: number;
   spareAssetTag: string;

@@ -1,5 +1,7 @@
 {# One line of the material list, its chosen assets (shown when opened) and the lines that come with it #}
 {% set isText = line.projectsLines_kind == 'text' %}
+{% set isPackage = line.projectsLines_kind == 'package' %}
+{% set byContents = isPackage and line.projectsLines_dayRate is null and line.projectsLines_weekRate is null and line.projectsLines_customPrice is null %}
 {% set quantityText = line.quantity + 0 %}
 <tr class="materialLine" id="materialLine{{ line.id }}" data-line="{{ line.id }}" data-kind="{{ line.projectsLines_kind }}" data-open="{{ line.open }}"{% if isText %} data-mass="{{ line.projectsLines_mass is null ? '' : line.projectsLines_mass + 0 }}"{% endif %}>
     {% if select %}<td class="materialCheck"><input type="checkbox" class="materialLineCheck" aria-label="Select {{ line.name }}"></td>{% endif %}
@@ -9,11 +11,13 @@
         {% else %}{{ quantityText }}{% endif %}
     </td>
     <td class="materialItem" style="padding-left: {{ 0.75 + depth * 1.5 }}rem;">
-        {% if depth > 0 %}<i class="fas fa-level-up-alt fa-rotate-90 small text-muted mr-1" title="Comes with the item above"></i>{% endif %}
+        {% if depth > 0 %}<i class="fas {{ line.projectsLines_included ? 'fa-link' : 'fa-level-up-alt fa-rotate-90' }} small text-muted mr-1" title="{{ line.projectsLines_included ? 'Always included with the item above' : 'Comes with the item above' }}"></i>{% endif %}
         {% if isText %}
             {% if can.text %}
                 <input type="text" class="form-control form-control-sm font-weight-bold materialField" data-field="name" maxlength="200" aria-label="Text" value="{{ line.name }}" data-original="{{ line.name }}">
             {% else %}<b>{{ line.name }}</b>{% endif %}
+        {% elseif isPackage %}
+            <i class="fas fa-box-open text-muted mr-1" title="Package"></i><b>{{ line.name }}</b>
         {% else %}
             <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ line.assetTypes_id }}" class="text-reset"><b>{{ line.name }}</b></a>
         {% endif %}
@@ -28,6 +32,7 @@
     </td>
     <td class="materialUnits text-nowrap">
         {% if isText %}<span class="badge badge-light border" title="Not in stock: an item with its own quantity and price">Free text</span>
+        {% elseif isPackage %}<span class="badge badge-light border" title="The lines below are what it holds. They can be changed for this job">Package</span>
         {% else %}
             {% if line.units|length > 0 %}<button type="button" class="btn btn-xs btn-default materialToggle" aria-expanded="false" title="Show the chosen assets"><i class="fas fa-chevron-right fa-fw small"></i>{{ line.units|length }}{{ line.open > 0 ? ' of ' ~ (line.units|length + line.open) }}</button>{% endif %}
             {% if line.open > 0 %}
@@ -41,9 +46,9 @@
         <td class="materialMoney">
             {% set typed = line.projectsLines_customPrice is null ? '' : line.unitPrice|moneyDecimal %}
             {% if can.price or (isText and can.text) %}
-                <div class="input-group input-group-sm flex-nowrap"{% if not isText %} title="Empty: priced by the job's length ({{ line.autoPrice|money }})"{% endif %}>
+                <div class="input-group input-group-sm flex-nowrap"{% if byContents %} title="Empty: its contents are charged"{% elseif not isText %} title="Empty: priced by the job's length ({{ line.autoPrice|money }})"{% endif %}>
                     <div class="input-group-prepend"><span class="input-group-text">{{ moneySymbol() }}</span></div>
-                    <input type="text" inputmode="decimal" class="form-control materialField" data-field="customPrice" placeholder="{{ isText ? '0.00' : line.autoPrice|moneyDecimal }}" aria-label="Price each of {{ line.name }}" value="{{ typed }}" data-original="{{ typed }}">
+                    <input type="text" inputmode="decimal" class="form-control materialField" data-field="customPrice" placeholder="{{ isText ? '0.00' : (byContents ? 'contents' : line.autoPrice|moneyDecimal) }}" aria-label="Price each of {{ line.name }}" value="{{ typed }}" data-original="{{ typed }}">
                 </div>
             {% else %}{{ line.unitPrice|money }}{% endif %}
             <div class="small text-muted text-nowrap mt-1 materialPrice">{{ line.price|money }}</div>
@@ -68,6 +73,7 @@
             <a class="text-nowrap" target="_blank" href="{{ CONFIG.ROOTURL }}/asset.php?id={{ line.assetTypes_id }}&amp;asset={{ unit.assets_id }}&amp;instance={{ unit.instances_id }}">{{ unit.assets_tag }}</a>
             {% for job in unit.flagsblocks.BLOCK %}<a target="_blank" href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="badge badge-danger" title="Blocked: {{ job.maintenanceJobs_title }}"><i class="fas fa-ban"></i> Blocked</a>{% endfor %}
             {% for job in unit.flagsblocks.FLAG %}<a target="_blank" href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="badge badge-warning" title="Flagged: {{ job.maintenanceJobs_title }}"><i class="far fa-flag"></i> Flagged</a>{% endfor %}
+            {% if unit.caseWarning and unit.caseWarning.blocked > 0 %}<span class="badge badge-danger" title="Fixed in this case and blocked by maintenance"><i class="fas fa-ban"></i> {{ unit.caseWarning.blocked }} of {{ unit.caseWarning.fixed }} inside blocked</span>{% elseif unit.caseWarning and unit.caseWarning.flagged > 0 %}<span class="badge badge-warning" title="Fixed in this case and flagged by maintenance"><i class="far fa-flag"></i> {{ unit.caseWarning.flagged }} of {{ unit.caseWarning.fixed }} inside flagged</span>{% endif %}
             {% if unit.taken %}<span class="badge badge-danger" title="Chosen on both jobs at the same time">Also on {{ unit.taken.projects_name }}</span>{% endif %}
             {% if unit.assetsAssignments_missing %}<span class="badge badge-dark">Missing</span>{% endif %}
             {% for field in (line.assetTypes_definableFields ?? '')|split(',') %}{% set value = unit['asset_definableFields_' ~ loop.index] ?? '' %}{% if field and value %}<span class="small text-muted ml-2">{{ field }}: {{ value }}</span>{% endif %}{% endfor %}

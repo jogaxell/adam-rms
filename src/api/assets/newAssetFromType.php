@@ -45,17 +45,6 @@ if (isset($array['assets_storageLocation']) and $array['assets_storageLocation']
     if (!$DBLIB->getValue("locations", "count(*)")) finish(false, ["code" => "PARAM-ERROR", "message" => "Could not find that storage location"]);
 } else unset($array['assets_storageLocation']);
 
-// Only keep the IDs of groups the user can see in this business
-$groupIds = isset($array['assets_assetGroups']) ? array_values(array_filter(explode(",", (string) $array['assets_assetGroups']), 'ctype_digit')) : [];
-if (count($groupIds) > 0) {
-    $DBLIB->where("(users_userid IS NULL OR users_userid = '" . $AUTH->data['users_userid'] . "')");
-    $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
-    $DBLIB->where("assetGroups_deleted", 0);
-    $DBLIB->where("assetGroups_id", $groupIds, "IN");
-    $groupIds = array_column($DBLIB->get("assetGroups", null, ["assetGroups_id"]), "assetGroups_id");
-}
-$array['assets_assetGroups'] = count($groupIds) > 0 ? implode(",", $groupIds) : null;
-
 
 function checkDuplicate($value, $type)
 {
@@ -71,7 +60,7 @@ $DBLIB->startTransaction(); //All or nothing - rolled back by MysqliDb's shutdow
 $created = [];
 for ($i = 0; $i < $quantity; $i++) {
     if ($i > 0) $array['assets_tag'] = generateNewTag(); //Sees the tags inserted so far, as they're in the same transaction
-    $result = $DBLIB->insert("assets", array_intersect_key($array, array_flip(['assets_tag', 'assetTypes_id', 'assets_notes', 'assets_storageLocation', 'instances_id', 'asset_definableFields_1', 'asset_definableFields_2', 'asset_definableFields_3', 'asset_definableFields_4', 'asset_definableFields_5', 'asset_definableFields_6', 'asset_definableFields_7', 'asset_definableFields_8', 'asset_definableFields_9', 'asset_definableFields_10', 'assets_assetGroups'])));
+    $result = $DBLIB->insert("assets", array_intersect_key($array, array_flip(['assets_tag', 'assetTypes_id', 'assets_notes', 'assets_storageLocation', 'instances_id', 'asset_definableFields_1', 'asset_definableFields_2', 'asset_definableFields_3', 'asset_definableFields_4', 'asset_definableFields_5', 'asset_definableFields_6', 'asset_definableFields_7', 'asset_definableFields_8', 'asset_definableFields_9', 'asset_definableFields_10'])));
     if (!$result) finish(false, ["code" => "INSERT-FAIL", "message" => "Could not insert asset"]);
 
     //Generate asset barcode
@@ -186,10 +175,6 @@ Optional assets_quantity (1-500) in formData creates that many assets with gener
  *                 type="integer",
  *                 description="The ID of the location the asset is stored at (optional)",
  *             ),
- *             @OA\Property(
- *                 property="assets_assetGroups",
- *                 type="string", 
- *                 description="undefined",
  *             ),
  *             @OA\Property(
  *                 property="asset_definableFields_1", 

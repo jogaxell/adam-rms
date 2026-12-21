@@ -13,8 +13,6 @@ $limit = min(100, max(1, (int) ($_GET['resultsperpage'] ?? 20)));
 $showLinked = ($_GET['showlinked'] ?? 0) == 1;
 $showArchived = ($_GET['showarchived'] ?? 0) == 1;
 $hideImages = ($_GET['hideimages'] ?? 0) == 1;
-$showGroups = ($_GET['showgroups'] ?? '1') == '1';
-$groupFilter = $ids('group');
 $categories = $ids('category');
 $manufacturers = $ids('manufacturer');
 $tags = $strings('tags');
@@ -60,16 +58,12 @@ if ($project) {
 $projectId = $project ? (int) $project['projects_id'] : null;
 
 // The conditions every asset shown has to meet, for the table with this alias: [sql, values]
-$assetFilter = function (string $a) use ($instanceId, $locationId, $showArchived, $showLinked, $groupFilter, $tags) {
+$assetFilter = function (string $a) use ($instanceId, $locationId, $showArchived, $showLinked, $tags) {
     $sql = ["$a.instances_id = ?", "$a.assets_deleted = 0"];
     $values = [$instanceId];
     if ($locationId) [$sql[], $values[]] = ["$a.assets_storageLocation = ?", $locationId];
     if (!$showArchived) [$sql[], $values[]] = ["($a.assets_endDate IS NULL OR $a.assets_endDate >= ?)", date('Y-m-d H:i:s')];
     if (!$showLinked) $sql[] = "$a.assets_linkedTo IS NULL";
-    if ($groupFilter) {
-        $sql[] = "(" . implode(" OR ", array_fill(0, count($groupFilter), "FIND_IN_SET(?, $a.assets_assetGroups)")) . ")";
-        array_push($values, ...$groupFilter);
-    }
     if ($tags) {
         $sql[] = "(" . implode(" OR ", array_fill(0, count($tags), "$a.assets_tag LIKE ?")) . ")";
         array_push($values, ...array_map(fn($tag) => "%$tag%", $tags));
@@ -102,7 +96,7 @@ $types = $DBLIB->arraybuilder()->paginate('assetTypes', $page, ["assetTypes.asse
 $typeIds = array_column($types, 'assetTypes_id');
 
 // Their assets, all at once
-const ASSET_COLUMNS = ["assets.assets_id", "assets.assetTypes_id", "assets.assets_tag", "assets.assets_notes", "assets.assets_dayRate", "assets.assets_weekRate", "assets.assets_value", "assets.assets_mass", "assets.assets_endDate", "assets.assets_assetGroups",
+const ASSET_COLUMNS = ["assets.assets_id", "assets.assetTypes_id", "assets.assets_tag", "assets.assets_notes", "assets.assets_dayRate", "assets.assets_weekRate", "assets.assets_value", "assets.assets_mass", "assets.assets_endDate",
     "asset_definableFields_1", "asset_definableFields_2", "asset_definableFields_3", "asset_definableFields_4", "asset_definableFields_5", "asset_definableFields_6", "asset_definableFields_7", "asset_definableFields_8", "asset_definableFields_9", "asset_definableFields_10", "locations.locations_name"];
 $joinLocations = fn() => $DBLIB->join("locations", "locations.locations_id=assets.assets_storageLocation AND locations.instances_id=assets.instances_id AND locations.locations_deleted=0 AND locations.locations_archived=0", "LEFT");
 $assetsOfType = [];
@@ -115,40 +109,8 @@ if ($typeIds) {
     foreach ($DBLIB->get("assets", null, ASSET_COLUMNS) as $asset) $assetsOfType[$asset['assetTypes_id']][] = $asset;
 }
 
-// Asset groups lead page 1 as cards of their own. They are only listed for the business whose groups the user is in
-$groups = [];
-$members = [];
-if ($showGroups and !$locationId and $page == 1 and $instanceId == $AUTH->data['instance']['instances_id']) {
-    $DBLIB->where("(assetGroups.users_userid IS NULL OR assetGroups.users_userid = ?)", [$AUTH->data['users_userid']]);
-    $DBLIB->where("assetGroups.instances_id", $instanceId);
-    $DBLIB->where("assetGroups.assetGroups_deleted", 0);
-    if ($groupFilter) $DBLIB->where("assetGroups.assetGroups_id", $groupFilter, "IN"); // Names the groups, so the keyword isn't used
-    foreach ($groupFilter ? [] : $terms as $term) {
-        $like = "%$term%";
-        $DBLIB->where("(assetGroups.assetGroups_name LIKE ? OR assetGroups.assetGroups_description LIKE ? OR EXISTS (SELECT 1 FROM assets a3
-            LEFT JOIN assetTypes at3 ON a3.assetTypes_id = at3.assetTypes_id
-            LEFT JOIN manufacturers m3 ON at3.manufacturers_id = m3.manufacturers_id
-            LEFT JOIN assetCategories ac3 ON at3.assetCategories_id = ac3.assetCategories_id
-            WHERE FIND_IN_SET(assetGroups.assetGroups_id, a3.assets_assetGroups) AND a3.instances_id = ? AND a3.assets_deleted = 0
-            AND (at3.assetTypes_name LIKE ? OR at3.assetTypes_description LIKE ? OR m3.manufacturers_name LIKE ? OR ac3.assetCategories_name LIKE ? OR a3.assets_tag LIKE ?)))",
-            [$like, $like, $instanceId, $like, $like, $like, $like, $like]);
-    }
-    $DBLIB->orderBy("assetGroups.assetGroups_name", "ASC");
-    $groups = $DBLIB->get("assetGroups", 25, ["assetGroups_id", "assetGroups_name", "assetGroups_description", "users_userid"]);
-    if ($groups) {
-        $joinLocations();
-        $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "INNER");
-        $DBLIB->where("(" . implode(" OR ", array_fill(0, count($groups), "FIND_IN_SET(?, assets.assets_assetGroups)")) . ")", array_column($groups, 'assetGroups_id'));
-        $DBLIB->where("assets.instances_id", $instanceId);
-        $DBLIB->where("assets.assets_deleted", 0);
-        $DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
-        $DBLIB->orderBy("assets.assets_tag", "ASC");
-        $members = $DBLIB->get("assets", 3000, [...ASSET_COLUMNS, "assetTypes.assetTypes_name", "assetTypes.assetTypes_dayRate", "assetTypes.assetTypes_weekRate"]);
-    }
-}
-
 // What stops an asset from being chosen, for all of them at once
-$assetIds = array_merge(array_column($members, 'assets_id'), ...array_map(fn($assets) => array_column($assets, 'assets_id'), $assetsOfType));
+$assetIds = array_merge(...array_map(fn($assets) => array_column($assets, 'assets_id'), $assetsOfType));
 $marks = AssetInfo::marks($assetIds);
 $why = [];
 $onJob = [];
@@ -209,20 +171,6 @@ foreach ($types as $type) {
         "ownLines" => array_map(fn($line) => [(int) $line['projectsLines_id'], (int) $line['projectsLines_quantity']], array_values($mine)), // What taking some off lowers
     ];
 }
-$cards = [];
-foreach ($groups as $group) {
-    $inGroup = array_values(array_filter($members, fn($member) => in_array($group['assetGroups_id'], explode(",", (string) $member['assets_assetGroups']))));
-    if (!$inGroup) continue; // An empty group is not worth a card
-    $units = array_map($describe, array_slice($inGroup, 0, 200));
-    $cards[] = $group + [
-        "isGroup" => true,
-        "personal" => $group['users_userid'] != null,
-        "count" => count($inGroup),
-        "assets" => $units,
-        "addable" => array_column(array_filter($units, fn($unit) => !$unit['mine'] and !$unit['why'] and !$unit['flagsblocks']['COUNT']['BLOCK']), 'assets_id'),
-    ];
-}
-
 $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("projects.projects_deleted", 0);
 $DBLIB->where("projects.projects_archived", 0);
@@ -234,14 +182,7 @@ $DBLIB->orderBy("projects.projects_name", "ASC");
 $PAGEDATA['searchOptions']['projects'] = $DBLIB->get("projects", null, ["projects_id", "projects_name", "clients_name"]);
 
 // The names of what the filters hold, as the boxes load their choices when typing
-$selected = ["GROUPS" => [], "MANUFACTURER" => [], "CATEGORY" => []];
-if ($groupFilter) {
-    $DBLIB->where("(users_userid IS NULL OR users_userid = ?)", [$AUTH->data['users_userid']]);
-    $DBLIB->where("assetGroups_id", $groupFilter, "IN");
-    $DBLIB->where("instances_id", $instanceId);
-    $DBLIB->where("assetGroups_deleted", 0);
-    $selected['GROUPS'] = $DBLIB->get('assetGroups', null, ["assetGroups_name", "assetGroups_id"]);
-}
+$selected = ["MANUFACTURER" => [], "CATEGORY" => []];
 if ($manufacturers) {
     $DBLIB->where("manufacturers_id", $manufacturers, "IN");
     $DBLIB->where("(manufacturers.instances_id IS NULL OR manufacturers.instances_id = ?)", [$instanceId]);
@@ -256,8 +197,7 @@ if ($categories) {
 }
 
 $PAGEDATA['searchResults'] = [
-    "ASSETS" => [...$cards, ...$results],
-    "GROUP_COUNT" => count($cards),
+    "ASSETS" => $results,
     "PAGINATION" => ["PAGE" => $page, "TOTAL-PAGES" => $totalPages, "COUNT" => $totalCount, "OFFSET" => $limit * ($page - 1)],
     "PROJECT" => $project ? ["ID" => $projectId, "NAME" => $project['projects_name'], "HAS_DATES" => $from and $to] : null,
     "BOOKABLE" => $project and $from and $to,
@@ -268,7 +208,7 @@ $PAGEDATA['searchResults'] = [
     "SEARCH" => [
         "INSTANCE_ID" => $instanceId, "LOCATION_ID" => $locationId, "LOCATION_NAME" => $location['locations_name'] ?? null, "PROJECT_ID" => $projectId, "PROJECT_REFERER" => $_GET['project_referer'] ?? null,
         "PAGE_LIMIT" => $limit, "KEYWORD" => $keyword, "SORT" => $sort, "TAGS" => $tags, "SELECTED" => $selected,
-        "SHOWLINKED" => $showLinked, "SHOWARCHIVED" => $showArchived, "HIDEIMAGES" => $hideImages, "SHOWGROUPS" => $showGroups,
+        "SHOWLINKED" => $showLinked, "SHOWARCHIVED" => $showArchived, "HIDEIMAGES" => $hideImages,
     ],
 ];
 echo $TWIG->render('assets.twig', $PAGEDATA);

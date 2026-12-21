@@ -1,27 +1,24 @@
-{# The assets of a type or group, one per row, with what stops each from being added. Pass: asset (type or group card), sr (searchResults) #}
-{% set isGroup = asset.isGroup is defined %}
+{# The assets of a type, one per row, with what stops each from being added. Pass: asset (type card), sr (searchResults) #}
 {% set money = sr.INSTANCE.instances_config_currency %}
 <table class="table table-striped mb-0">
     <tr>
         <th>ID</th>
-        {% if isGroup %}<th>Asset type</th>{% else %}{% for field in asset.fields %}<th>{{ field }}</th>{% endfor %}{% endif %}
+        {% for field in asset.fields %}<th>{{ field }}</th>{% endfor %}
         <th>Storage location</th>
         <th>Cost/day</th>
         {% if not sr.INSTANCE.instances_hideWeekRates %}<th>Cost/week</th>{% endif %}
         <th style="width:1%" title="Maintenance: blocked or flagged"><i class="fas fa-tools"></i></th>
         {% if sr.BOOKABLE or sr.DATES %}
-            <th style="width:30px;">
-                {% if isGroup and sr.BOOKABLE %}<button type="button" class="btn btn-success btn-sm assetAddMany" {% if not asset.addable %}disabled{% endif %} title="Add every free asset of this group to the job" data-assets="{{ asset.addable|join(',') }}"><i class="fas fa-dolly"></i></button>{% endif %}
-            </th>
+            <th style="width:30px;"></th>
         {% endif %}
     </tr>
     {% for unit in asset.assets %}
         <tr>
             <td>{{ unit.assets_tag|aTag }}</td>
-            {% if isGroup %}<td>{{ unit.assetTypes_name }}</td>{% else %}{% for field in asset.fields %}<td>{{ unit['asset_definableFields_' ~ loop.index] }}</td>{% endfor %}{% endif %}
+            {% for field in asset.fields %}<td>{{ unit['asset_definableFields_' ~ loop.index] }}</td>{% endfor %}
             <td>{{ unit.locations_name ?: '-' }}</td>
-            <td>{{ (unit.assets_dayRate ?: (isGroup ? unit.assetTypes_dayRate : asset.assetTypes_dayRate))|money(money) }}</td>
-            {% if not sr.INSTANCE.instances_hideWeekRates %}<td>{{ (unit.assets_weekRate ?: (isGroup ? unit.assetTypes_weekRate : asset.assetTypes_weekRate))|money(money) }}</td>{% endif %}
+            <td>{{ (unit.assets_dayRate ?: asset.assetTypes_dayRate)|money(money) }}</td>
+            {% if not sr.INSTANCE.instances_hideWeekRates %}<td>{{ (unit.assets_weekRate ?: asset.assetTypes_weekRate)|money(money) }}</td>{% endif %}
             <td>{% include 'maintenance/flagIcons.twig' with {flagsblocks: unit.flagsblocks} %}</td>
             {% if sr.BOOKABLE or sr.DATES %}
                 <td>{% include 'assets/unitButton.twig' %}</td>
@@ -29,4 +26,3 @@
         </tr>
     {% endfor %}
 </table>
-{% if isGroup and asset.count > asset.assets|length %}<div class="p-2 text-muted small">The first {{ asset.assets|length }} of {{ asset.count }} assets are listed.</div>{% endif %}

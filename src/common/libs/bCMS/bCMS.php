@@ -403,18 +403,6 @@ class bCMS
     $DBLIB->where("instancePositions_deleted", 0);
     return $DBLIB->getValue("instancePositions", "COUNT(*)") > 0;
   }
-  function usersWatchingGroup($groupid)
-  {
-    global $DBLIB;
-    if (!is_numeric($groupid)) return false;
-    $DBLIB->where("FIND_IN_SET(" . $groupid . ", users_assetGroupsWatching)");
-    $users = $DBLIB->get("users", null, ["users_userid"]);
-    $return = [];
-    foreach ($users as $user) {
-      array_push($return, $user['users_userid']);
-    }
-    return $return;
-  }
   /**
    * The version shown in the footer and sent to Sentry and telemetry. H&B Branch (fork): releases are numbered
    * MAJOR.MINOR.PATCH (VERSION file in the repo root, checked against the release tag when the image is built),

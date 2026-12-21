@@ -4,7 +4,7 @@
 class AssetBarcodes
 {
     /** What else in the business already uses this value, as plain text, or null if it is free. The asset's own codes and tag don't count: a scan still finds the same asset */
-    public static function usedBy(string $value, int $instanceId, int $assetId, int $exceptBarcodeId = 0): ?string
+    public static function usedBy(string $value, int $instanceId, int $assetId, int $exceptBarcodeId = 0, int $exceptPackageId = 0): ?string
     {
         global $DBLIB;
         $row = $DBLIB->rawQuery("SELECT assets.assets_id, assets.assets_tag FROM assetsBarcodes JOIN assets ON assets.assets_id = assetsBarcodes.assets_id
@@ -17,6 +17,8 @@ class AssetBarcodes
         if ($row) return "a location's code (" . $row[0]['locations_name'] . ")";
         $row = $DBLIB->rawQuery("SELECT assets_tag FROM assets WHERE instances_id = ? AND assets_deleted = 0 AND assets_id != ? AND assets_tag = ? LIMIT 1", [$instanceId, $assetId, $value]);
         if ($row) return "the asset tag of " . $row[0]['assets_tag'];
+        $row = $DBLIB->rawQuery("SELECT packages_name FROM packages WHERE instances_id = ? AND packages_deleted = 0 AND packages_barcode = ? AND packages_id != ? LIMIT 1", [$instanceId, $value, $exceptPackageId]);
+        if ($row) return "the package " . $row[0]['packages_name'];
         return null;
     }
 

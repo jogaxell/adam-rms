@@ -84,3 +84,75 @@ function scanSetStatus(array $unit, int $assetId, int $projectId, int $statusId,
     $DBLIB->where("assetsAssignmentsStatus_id", $statusId);
     return (bool) $DBLIB->getOne("assetsAssignments", ["assetsAssignments_id"]);
 }
+
+/** A package's code adds the package to the job, as the code doesn't say which units were taken. Finishes with PACKAGEADDED if it was one */
+function scanPackage(int $projectId, string $code): void
+{
+    global $DBLIB, $AUTH, $bCMS;
+    $package = $DBLIB->rawQueryOne("SELECT packages_id, packages_name FROM packages WHERE instances_id = ? AND packages_deleted = 0 AND packages_barcode = ? AND (users_userid IS NULL OR users_userid = ?)",
+        [$AUTH->data['instance']['instances_id'], $code, $AUTH->data['users_userid']]);
+    if (!$package) return;
+    if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN")) finish(false, ["message" => "This is the code of the package " . $bCMS->sanitizeString($package['packages_name']) . ", and you can't add material to jobs", "code" => "ISPACKAGE"]);
+    require_once __DIR__ . '/../../../common/libs/Booking/JobMaterialEditor.php';
+    try {
+        $result = JobMaterialEditor::run($projectId, fn($job) => $job->addPackage((int) $package['packages_id'], 1));
+    } catch (BookingException $error) {
+        finish(false, ["message" => $bCMS->sanitizeString($error->getMessage()), "code" => "CONFLICT"]);
+    }
+    finish(false, ["message" => "Added the package " . $bCMS->sanitizeString($package['packages_name']) . ". Now scan what goes out with it.", "code" => "PACKAGEADDED",
+        "package" => ["packages_id" => (int) $package['packages_id'], "packages_name" => $bCMS->sanitizeString($package['packages_name'])], "short" => $result['short']]);
+}
+
+/** Finishes with FIXEDINCASE if the asset is fixed in a case that isn't on this job: it goes out with its case */
+function scanFixed(int $projectId, int $assetId, array $asset): void
+{
+    global $DBLIB, $bCMS;
+    require_once __DIR__ . '/../../../common/libs/Booking/Cases.php';
+    $case = Cases::fixedIn($assetId);
+    if (!$case) return;
+    if ($DBLIB->rawQueryOne("SELECT assetsAssignments_id FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL", [$projectId, $case['assets_id']])) return;
+    finish(false, ["message" => $bCMS->sanitizeString("It is fixed in the case " . $case['assets_tag'] . " (" . $case['assetTypes_name'] . "). Book or scan the case instead."), "code" => "FIXEDINCASE",
+        "case" => ["assets_id" => (int) $case['assets_id'], "assets_tag" => $bCMS->sanitizeString($case['assets_tag'])]] + $asset);
+}
+
+/**
+ * Packs a unit into a case on the same job, when "case" (the case's assets_id) is posted. Finishes with INVALIDCASE if it can't be
+ * @return string|null The case's tag
+ */
+function scanPackInto(int $projectId, array $unit, int $assetId): ?string
+{
+    global $DBLIB, $AUTH;
+    if (!isset($_POST['case']) or $_POST['case'] === '') return null;
+    $caseId = (int) $_POST['case'];
+    $case = $DBLIB->rawQueryOne("SELECT assets.assets_id, assets.assets_tag FROM assets INNER JOIN assetsAssignments ON assetsAssignments.assets_id = assets.assets_id
+        WHERE assets.assets_id = ? AND assets.assets_isCase = 1 AND assets.assets_deleted = 0 AND assets.instances_id IN (" . implode(",", array_map('intval', $AUTH->data['instance_ids'])) . ")
+        AND assetsAssignments.projects_id = ? AND assetsAssignments_deleted = 0 AND assetsAssignments.projectsLines_id IS NOT NULL", [$caseId, $projectId]);
+    if (!$case) finish(false, ["message" => "That case isn't on this job", "code" => "INVALIDCASE"]);
+    if ($caseId === $assetId) return null; // Scanning the case itself
+    $scanned = $DBLIB->rawQueryOne("SELECT assets_isCase FROM assets WHERE assets_id = ?", [$assetId]);
+    if ($scanned and $scanned['assets_isCase']) return null; // Another case starts being packed instead of going inside
+    require_once __DIR__ . '/../../../common/libs/Booking/Cases.php';
+    if (isset(Cases::contents([$assetId])[$caseId])) finish(false, ["message" => "A case can't go inside what it holds", "code" => "INVALIDCASE"]);
+    $DBLIB->where("assetsAssignments_id", $unit['assetsAssignments_id']);
+    $DBLIB->update("assetsAssignments", ["assetsAssignments_case" => $caseId]);
+    return $case['assets_tag'];
+}
+
+/**
+ * A case takes what is in it along: the same status for its contents and what was packed into it on this job
+ * @return int|null How many units inside got the status, null if it isn't a case
+ */
+function scanInside(int $projectId, int $assetId, array $status): ?int
+{
+    global $DBLIB;
+    $isCase = $DBLIB->rawQueryOne("SELECT assets_isCase FROM assets WHERE assets_id = ?", [$assetId]);
+    if (!$isCase or !$isCase['assets_isCase']) return null;
+    require_once __DIR__ . '/../../../common/libs/Booking/Cases.php';
+    $inside = Cases::onJob($projectId, $assetId);
+    if (!$inside) return 0;
+    $values = ["assetsAssignmentsStatus_id" => $status['assetsAssignmentsStatus_id']];
+    if ($status['assetsAssignmentsStatus_step'] === 'back') $values["assetsAssignments_missing"] = null;
+    $DBLIB->where("assetsAssignments_id", array_column($inside, 'assetsAssignments_id'), "IN");
+    $DBLIB->update("assetsAssignments", $values);
+    return count($inside);
+}

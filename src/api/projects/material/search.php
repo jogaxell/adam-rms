@@ -31,6 +31,13 @@ $DBLIB->orderBy("(assetTypes.assetTypes_name LIKE '" . $DBLIB->escape(addcslashe
 $DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
 $types = $DBLIB->get("assetTypes", 12, ["assetTypes.assetTypes_id", "assetTypes.assetTypes_name", "manufacturers.manufacturers_id", "manufacturers.manufacturers_name", "assetCategories.assetCategories_name"]);
 $stock = BookingAvailability::forPeriod(array_column($types, 'assetTypes_id'), (int) $AUTH->data['instance']['instances_id'], $project['projects_dates_deliver_start'], $project['projects_dates_deliver_end'], (int) $project['projects_id']);
-finish(true, null, ["asset" => $asset, "types" => array_map(fn($type) => [
-    "id" => (int) $type['assetTypes_id'], "name" => JobMaterial::typeName($type), "category" => $type['assetCategories_name'],
+// Packages by name, or by their code
+$like = "%" . addcslashes($term, '%_\\') . "%";
+$packages = $DBLIB->rawQuery("SELECT packages_id AS id, packages_name AS name, packages_description AS description, packages_barcode <=> ? AS exact,
+        (SELECT COUNT(*) FROM packagesItems WHERE packagesItems.packages_id = packages.packages_id AND packagesItems_deleted = 0) AS types
+    FROM packages WHERE instances_id = ? AND packages_deleted = 0 AND (users_userid IS NULL OR users_userid = ?) AND (packages_name LIKE ? OR packages_barcode = ?)
+    ORDER BY packages_barcode = ? DESC, packages_name LIMIT 5", [$term, $AUTH->data['instance']['instances_id'], $AUTH->data['users_userid'], $like, $term, $term]);
+$extras = JobMaterialEditor::extras(array_column($types, 'assetTypes_id'), (int) $AUTH->data['instance']['instances_id']);
+finish(true, null, ["asset" => $asset, "packages" => $packages, "types" => array_map(fn($type) => [
+    "id" => (int) $type['assetTypes_id'], "name" => JobMaterial::typeName($type), "category" => $type['assetCategories_name'], "extras" => $extras[$type['assetTypes_id']] ?? [],
 ] + array_intersect_key($stock[$type['assetTypes_id']], ["owned" => 0, "free" => 0, "held" => 0]), $types)]);

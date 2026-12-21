@@ -160,13 +160,13 @@ function tenant(string $letter): array {
         "assetCategories_id" => $t['categoryId'], "manufacturers_id" => $t['manufacturerId'], "assetTypes_definableFields" => ",,,,,,,,,",
         "assetTypes_mass" => 1, "assetTypes_value" => 10000, "assetTypes_dayRate" => 1000, "assetTypes_weekRate" => 3000, "assetTypes_inserted" => "2024-01-01 00:00:00",
     ], $remembered['assetTypeId'] ?? null);
-    $t['assetGroupId'] = upsert("assetGroups", "assetGroups_id", ["instances_id" => $instance, "assetGroups_description" => "e2e-$lower"], [
-        "assetGroups_name" => "$marker asset group", "assetGroups_deleted" => 0, "users_userid" => null,
-    ], $remembered['assetGroupId'] ?? null);
+    $t['packageId'] = upsert("packages", "packages_id", ["instances_id" => $instance, "packages_barcode" => "E2E{$letter}PACKAGE"], [
+        "packages_name" => "$marker package", "packages_deleted" => 0, "users_userid" => null, "packages_dayRate" => null, "packages_weekRate" => null,
+    ], $remembered['packageId'] ?? null);
     $t['assetTag'] = "E2E-$letter-0001";
     $t['assetId'] = upsert("assets", "assets_id", ["instances_id" => $instance, "assets_tag" => $t['assetTag']], [
         "assetTypes_id" => $t['assetTypeId'], "assets_notes" => "$marker asset notes", "assets_deleted" => 0, "assets_archived" => null,
-        "assets_endDate" => null, "assets_linkedTo" => null, "assets_assetGroups" => (string) $t['assetGroupId'], "assets_storageLocation" => null,
+        "assets_endDate" => null, "assets_linkedTo" => null, "assets_storageLocation" => null,
         "assets_value" => null, "assets_dayRate" => null, "assets_weekRate" => null, "assets_mass" => null, "assets_showPublic" => 0,
         "asset_definableFields_1" => null, "assets_inserted" => "2024-01-01 00:00:00",
     ], $remembered['assetId'] ?? null);
@@ -174,7 +174,7 @@ function tenant(string $letter): array {
     $t['spareAssetTag'] = "E2E-$letter-0002";
     $t['spareAssetId'] = upsert("assets", "assets_id", ["instances_id" => $instance, "assets_tag" => $t['spareAssetTag']], [
         "assetTypes_id" => $t['assetTypeId'], "assets_notes" => "$marker spare asset notes", "assets_deleted" => 0, "assets_archived" => null,
-        "assets_endDate" => null, "assets_linkedTo" => null, "assets_assetGroups" => null, "assets_storageLocation" => null,
+        "assets_endDate" => null, "assets_linkedTo" => null, "assets_storageLocation" => null,
         "assets_value" => null, "assets_dayRate" => null, "assets_weekRate" => null, "assets_mass" => null, "assets_showPublic" => 0,
         "asset_definableFields_1" => null, "assets_inserted" => "2024-01-01 00:00:00",
     ], $remembered['spareAssetId'] ?? null);

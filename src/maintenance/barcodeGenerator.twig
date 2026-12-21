@@ -24,17 +24,6 @@
             </div>
             <div class="card">
                 <div class="card-header">
-                    <h3 class="card-title">Groups</h3>
-                </div>
-                <div class="card-body">
-                    <div class="row">
-                        <select class="form-control" multiple="multiple" placeholder="Select groups of assets to print barcodes for" id="assetGroups" lines>
-                        </select>
-                    </div>
-                </div>
-            </div>
-            <div class="card">
-                <div class="card-header">
                     <h3 class="card-title">Blanks</h3>
                 </div>
                 <div class="card-body">
@@ -260,8 +249,7 @@
         $(document).ready(function () {
             $(".generateButton").click(function () {
                 var assets = $("#assetSearch").val();
-                var groups = $("#assetGroups").val();
-                window.location="{{ CONFIG.ROOTURL }}/maintenance/barcodePrint.php?" + $('#settings').serialize() + "&ids=" + assets.join() + "&blanks=" + $("#blanksInput").val() + "&groups=" + groups.join() + "&type=" + $(this).data("type");
+                window.location="{{ CONFIG.ROOTURL }}/maintenance/barcodePrint.php?" + $('#settings').serialize() + "&ids=" + assets.join() + "&blanks=" + $("#blanksInput").val() + "&type=" + $(this).data("type");
             });
 
             $("#assetSearch").select2({
@@ -290,40 +278,6 @@
                                     return {
                                         text: aTag(item.assets_tag) + " | " + item.assetTypes_name + " (" + item.manufacturers_name + ")",
                                         id: item.assets_id
-                                    }
-                                })
-                            };
-                        } else return {
-                            results: []
-                        };
-                    }
-                }
-            });
-            $("#assetGroups").select2({
-                tags: false,
-                multiple: true,
-                theme: "bootstrap4",
-                minimumInputLength: 1,
-                width: '100%',
-                minimumResultsForSearch: 1,
-                placeholder: "Enter group name to search",
-                ajax: {
-                    url: "{{ CONFIG.ROOTURL }}/api/groups/search.php",
-                    dataType: "json",
-                    type: "POST",
-                    data: function (params) {
-                        var queryParameters = {
-                            term: params.term
-                        }
-                        return queryParameters;
-                    },
-                    processResults: function (data) {
-                        if (data && data.result && data.response) {
-                            return {
-                                results: $.map(data.response, function (item) {
-                                    return {
-                                        text: item.assetGroups_name,
-                                        id: item.assetGroups_id
                                     }
                                 })
                             };

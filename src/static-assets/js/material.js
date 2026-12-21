@@ -132,10 +132,14 @@ $(function () {
         $.post($("#material").data("api") + "search.php", {projects_id: project, term: term}, function (answer) {
             if (current !== searchNumber) return;
             if (!answer.result) { closeResults(); return; }
-            results = (answer.response.asset ? [{asset: answer.response.asset}] : []).concat(answer.response.types.map(type => ({type: type})));
+            const packages = (answer.response.packages || []).map(item => ({package: item}));
+            results = (answer.response.asset ? [{asset: answer.response.asset}] : []).concat(packages.filter(entry => entry.package.exact), answer.response.types.map(type => ({type: type})), packages.filter(entry => !entry.package.exact));
             $("#materialAddResults").html(results.map(function (entry, index) {
                 let name, side;
-                if (entry.asset) {
+                if (entry.package) {
+                    name = "<i class='fas fa-box-open text-muted mr-1'></i><b>" + escapeHtml(entry.package.name) + "</b> <span class='text-muted'>package</span>";
+                    side = "<span class='text-muted'>" + entry.package.types + (entry.package.types == 1 ? " type" : " types") + "</span>";
+                } else if (entry.asset) {
                     name = "<b>" + escapeHtml(entry.asset.tag) + "</b> " + escapeHtml(entry.asset.name);
                     side = entry.asset.reason ? "<span class='text-danger'>" + escapeHtml(entry.asset.reason) + "</span>" : "<span class='text-success'>this asset</span>";
                 } else {
@@ -163,11 +167,28 @@ $(function () {
         if (!entry || !ready()) return;
         const data = {projectsSections_id: $("#materialAddTo").val() || ""};
         if (entry.asset) data.assets_id = [entry.asset.id];
+        else if (entry.package) { data.packages_id = entry.package.id; data.quantity = addQuantity(); }
         else { data.assetTypes_id = entry.type.id; data.quantity = addQuantity(); }
         closeResults();
-        post("add", data, function (response) {
-            $("#materialAddSearch").val("").trigger("focus");
-            reload(shortNote(response));
+        const send = function () {
+            post("add", data, function (response) {
+                $("#materialAddSearch").val("").trigger("focus");
+                reload(shortNote(response));
+            });
+        };
+        if (!entry.type || !entry.type.extras || !entry.type.extras.length) { send(); return; }
+        /* Optional accessories are offered, not added */
+        const $form = $("<form>").append(entry.type.extras.map((extra, index) => "<div class='custom-control custom-checkbox'><input type='checkbox' class='custom-control-input' id='materialExtra" + index + "' value='" + extra.id + "'>"
+            + "<label class='custom-control-label' for='materialExtra" + index + "'>" + (extra.quantity * data.quantity) + "× " + escapeHtml(extra.name) + "</label></div>").join(""));
+        bootbox.dialog({
+            title: "Add extras for " + escapeHtml(entry.type.name) + "?", message: $form, onEscape: true,
+            buttons: {
+                cancel: {label: "Cancel", className: "btn-default"},
+                confirm: {label: "Add", className: "btn-primary", callback: function () {
+                    data.extras = $form.find(":checked").map(function () { return this.value; }).get();
+                    send();
+                }}
+            }
         });
     }
 
@@ -181,7 +202,7 @@ $(function () {
             clearTimeout(searchTimer);
             // A barcode scanner types and presses Enter faster than the search answers. Without a list to choose from, only an exact tag is added
             if (active !== undefined && $(this).data("searched") === $(this).val()) add(results[active]);
-            else search(() => { if (results[0] && results[0].asset) add(results[0]); });
+            else search(() => { if (results[0] && (results[0].asset || (results[0].package && results[0].package.exact == 1))) add(results[0]); });
         }
     });
     $(document).on("input", "#materialAddQuantity", () => { if (results.length) search(); });

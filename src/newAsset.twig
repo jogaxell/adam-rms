@@ -178,10 +178,6 @@
                     <div class="input-group-prepend"><span class="input-group-text definableFieldsLabel" data-fieldcount="10"></span></div>
                     <input type="text" class="definableFieldsInput form-control" name="asset_definableFields_10"  data-fieldcount="10" />
                 </div>
-                <div class="form-group" id="assetGroupsDiv">
-                    <label>Asset Groups</label>
-                    <select class="form-control" id="assetGroups" multiple></select>
-                </div>
                 {% if "LOCATIONS:VIEW"|instancePermissions %}
                 <div class="form-group" id="storageLocationDiv">
                     <label>Storage Location</label>
@@ -224,7 +220,6 @@
         $(document).ready(function () {
             $(".overlay").hide();
             $(".definableFieldsGroup").hide();
-            $("#assetGroupsDiv").hide();
             $("#storageLocationDiv").hide();
             $("#assetTagDiv").hide();
             $("#assetQuantityDiv").hide();
@@ -286,7 +281,6 @@
                 $(".definableFieldsGroup").hide();
                 $("#addNewTypeGroup").hide();
                 $("#assetNotes").show();
-                $("#assetGroupsDiv").show();
                 $("#storageLocationDiv").show();
                 $("#assetTagDiv").show();
                 $("#assetQuantityDiv").show();
@@ -312,7 +306,6 @@
                 $('#assetType').trigger('change');
                 $('#addNewTypeGroup').show();
                 $("#assetNotes").hide();
-                $("#assetGroupsDiv").hide();
                 $("#storageLocationDiv").hide();
                 $("#assetTagDiv").hide();
                 $("#assetQuantityDiv").hide();
@@ -343,8 +336,6 @@
                 formData.push({"name": "manufacturers_id", "value":$('#manufacturer').val()}, {"name": "assetTypes_id", "value": $('#assetType').val()},{"name":"assets_tag", "value":$('#assetTag').val()});
                 if ($('#assetType').val() != null) {
                     //Existing asset type
-                    var assetGroups = $("#assetGroups").select2("val");
-                    formData.push({"name": "assets_assetGroups", "value":assetGroups.join(',')});
                     ajaxcall("assets/newAssetFromType.php", {formData}, function (data) {
                         $("#saveButton").text("Add Another");
                         $('#assetTag').val("");
@@ -382,41 +373,6 @@
             $("#addNewType-value").change(function() {
                 $("#addNewType-dayRate-guide").html("2% = {{ moneySymbol() }}" + ($(this).val()*0.02).toFixed(2));
                 $("#addNewType-weekRate-guide").html("6% = {{ moneySymbol() }}" + ($(this).val()*0.06).toFixed(2));
-            });
-
-            $("#assetGroups").select2({
-                tags: false,
-                multiple: true,
-                theme: "bootstrap4",
-                minimumInputLength: 1,
-                width: '100%',
-                minimumResultsForSearch: 1,
-                placeholder: "Enter group name to search",
-                ajax: {
-                    url: "{{ CONFIG.ROOTURL }}/api/groups/search.php",
-                    dataType: "json",
-                    type: "POST",
-                    data: function (params) {
-                        var queryParameters = {
-                            term: params.term
-                        }
-                        return queryParameters;
-                    },
-                    processResults: function (data) {
-                        if (data && data.result && data.response) {
-                            return {
-                                results: $.map(data.response, function (item) {
-                                    return {
-                                        text: item.assetGroups_name,
-                                        id: item.assetGroups_id
-                                    }
-                                })
-                            };
-                        } else return {
-                            results: []
-                        };
-                    }
-                }
             });
         });
     </script>

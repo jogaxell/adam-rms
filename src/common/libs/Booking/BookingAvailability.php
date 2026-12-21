@@ -151,6 +151,8 @@ class BookingAvailability
         $DBLIB->where("assets.assetTypes_id", $typeIds, "IN");
         $DBLIB->where("assets.instances_id", $stockInstance);
         $DBLIB->where("assets.assets_deleted", 0);
+        // Units fixed in a case aren't stock of their type: they only go out with their case
+        $DBLIB->where("(assets.assets_caseFixed = 0 OR assets.assets_linkedTo IS NULL)");
         $assets = $DBLIB->get("assets", null, ["assets_id", "assetTypes_id", "assets_endDate",
             "EXISTS (SELECT 1 FROM assetsAssignments WHERE assetsAssignments.assets_id = assets.assets_id AND assetsAssignments_deleted = 0 AND assetsAssignments_missing IS NOT NULL) AS missing"]);
         $blocked = self::blockedAssets([$stockInstance]);
@@ -176,9 +178,11 @@ class BookingAvailability
             $DBLIB->where("projects.projects_dates_deliver_end", date('Y-m-d H:i:s', strtotime($start) - ($longestBuffer + 1) * 3600), ">=");
         }
         foreach ($DBLIB->get("projectsLines", null, ["projectsLines.projectsLines_id", "projectsLines.assetTypes_id", "projectsLines.projectsLines_quantity", "projectsLines.projectsLines_rank", "projects.projects_id", "projects.projects_name",
-            "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "projects.projects_booked", "projectsStatuses.projectsStatuses_stockEffect"]) as $row) {
+            "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "projects.projects_booked", "projectsStatuses.projectsStatuses_stockEffect",
+            "(SELECT COUNT(*) FROM assetsAssignments INNER JOIN assets AS fixed ON fixed.assets_id = assetsAssignments.assets_id WHERE assetsAssignments.projectsLines_id = projectsLines.projectsLines_id
+                AND assetsAssignments_deleted = 0 AND fixed.assets_caseFixed = 1 AND fixed.assets_linkedTo IS NOT NULL) AS fixedUnits"]) as $row) {
             $types[$row['assetTypes_id']]['lines'][] = [
-                "id" => (int) $row['projectsLines_id'], "project" => (int) $row['projects_id'], "name" => $row['projects_name'], "quantity" => (int) $row['projectsLines_quantity'],
+                "id" => (int) $row['projectsLines_id'], "project" => (int) $row['projects_id'], "name" => $row['projects_name'], "quantity" => max(0, (int) $row['projectsLines_quantity'] - (int) $row['fixedUnits']), // Fixed units come from their case
                 "start" => self::time($row['projects_dates_deliver_start']), "end" => self::time($row['projects_dates_deliver_end']),
                 "effect" => $row['projectsStatuses_stockEffect'], "booked" => self::time($row['projects_booked']), "sort" => (int) $row['projectsLines_rank'],
             ];

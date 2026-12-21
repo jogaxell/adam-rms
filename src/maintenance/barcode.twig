@@ -141,6 +141,10 @@
                                 <option value="{{ job.projects_id }}">#{{ job|jobNumber }} {{ job.projects_name }}{{ job.clients_name ? ' · ' ~ job.clients_name : '' }}{{ job.projects_dates_deliver_start ? ' · ' ~ job.projects_dates_deliver_start|date("d M") ~ (job.projects_dates_deliver_end ? ' – ' ~ job.projects_dates_deliver_end|date("d M") : '') : '' }}</option>
                             {% endfor %}
                         </select>
+                        <div class="alert alert-info py-1 px-2 mb-1 small align-items-center d-none" id="checkOutPacking">
+                            <i class="fas fa-box mr-2"></i><span class="flex-grow-1">Packing into <b class="checkOutPackingName"></b>: what you scan next goes inside.</span>
+                            <button type="button" class="btn btn-xs btn-light ml-2" id="checkOutPackingStop">Stop</button>
+                        </div>
                         <select class="form-control form-control-sm" id="checkOutStatus" aria-label="Status to set">
                             {% for status in checkOut.statuses %}
                                 <option value="{{ status.assetsAssignmentsStatus_id }}" data-step="{{ status.assetsAssignmentsStatus_step }}">{{ status.assetsAssignmentsStatus_name }}</option>
@@ -587,10 +591,17 @@
                 var response = result.response || {};
                 var line = checkInLine(response.already ? "already" : "done");
                 var name = response.assets_tag ? aTag(response.assets_tag) + " " + (response.assetTypes_name || "") : value;
-                lookupEl("div").text(name + (response.already ? " already has this status." : " is now " + $("#checkOutStatus option:selected").text() + (response.bound ? " (chosen for this job)" : "") + ".")).appendTo(line);
+                var inside = response.inside ? ", with " + response.inside + " inside" : "";
+                lookupEl("div").text(name + (response.already ? " already has this status" + inside + "." : " is now " + $("#checkOutStatus option:selected").text() + inside + (response.bound ? " (chosen for this job)" : "") + (response.packedInto ? ", packed into " + aTag(response.packedInto) : "") + ".")).appendTo(line);
+                // A case: what is scanned next goes into it, until packing stops
+                if (response.inside !== null && response.inside !== undefined) checkOutPackInto(response.assets_id, name);
                 return;
             }
             var error = (result && result.error) || {};
+            if (error.code === "PACKAGEADDED") {
+                lookupEl("div").text($("<div>").html(error.message).text()).appendTo(checkInLine("done"));
+                return;
+            }
             var line = checkInLine(error.code === "NOTFOUND" ? "unknown" : "problem");
             var row = lookupEl("div", "d-flex align-items-start").appendTo(line);
             var title = error.assets_tag ? aTag(error.assets_tag) + " " + (error.assetTypes_name || "") : value;
@@ -619,8 +630,14 @@
                 $("<button>").attr("type", "button").addClass("btn btn-xs btn-light ml-2 ci-assign text-nowrap").data({code: value, type: data.type}).text("Assign to an asset").appendTo(row);
             }
         }
+        var checkOutCase = null;
+        function checkOutPackInto(caseId, name) {
+            checkOutCase = caseId;
+            $("#checkOutPacking").toggleClass("d-none", !caseId).toggleClass("d-flex", !!caseId).find(".checkOutPackingName").text(name || "");
+        }
         function barcodeCheckOut(value, type, done) {
             var data = {projects_id: $("#checkOutJob").val(), assetsAssignments_status: $("#checkOutStatus").val(), text: value, type: type};
+            if (checkOutCase) data["case"] = checkOutCase;
             var failed = function () {
                 lookupEl("div", null, "").text(value + " not processed - no connection. Scan it again.").appendTo(checkInLine("problem"));
                 done();
@@ -737,7 +754,9 @@
             $("#checkInStatus").on("change", function () {
                 try { localStorage.setItem("adamrms.checkInStatus", this.value); } catch (e) {}
             });
+            $("#checkOutPackingStop").on("click", function () { checkOutPackInto(null); });
             $("#checkOutJob").on("change", function () {
+                checkOutPackInto(null);
                 try { localStorage.setItem("adamrms.checkOutJob", this.value); } catch (e) {}
                 $("#checkInLog").empty();
             });

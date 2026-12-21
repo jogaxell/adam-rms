@@ -32,8 +32,14 @@ if ($parent) {
     }
 }
 
+// Something linked into an asset makes it a case; fixed contents only go out with it
+$fixed = ($parent and ($_POST['fixed'] ?? '0') === '1') ? 1 : 0;
 $DBLIB->where("assets_id", $asset['assets_id']);
-if (!$DBLIB->update("assets", ["assets_linkedTo" => ($parent ? $parent['assets_id'] : null)], 1)) finish(false, ["code" => "UPDATE-FAIL", "message" => "Could not update the link"]);
+if (!$DBLIB->update("assets", ["assets_linkedTo" => ($parent ? $parent['assets_id'] : null), "assets_caseFixed" => $fixed], 1)) finish(false, ["code" => "UPDATE-FAIL", "message" => "Could not update the link"]);
+if ($parent) {
+    $DBLIB->where("assets_id", $parent['assets_id']);
+    $DBLIB->update("assets", ["assets_isCase" => 1], 1);
+}
 $bCMS->auditLog("LINK-ASSET", "assets", ($parent ? $bCMS->aTag($parent['assets_tag']) . " comes with " . $bCMS->aTag($asset['assets_tag']) : $bCMS->aTag($asset['assets_tag']) . " no longer comes with another asset"), $AUTH->data['users_userid'], null, null, $asset['assets_id']);
 finish(true);
 
@@ -47,6 +53,7 @@ Requires Instance Permission ASSETS:EDIT
  *     tags={"assets"},
  *     @OA\Response(response="200", description="Success"),
  *     @OA\Parameter(name="assets_id", in="query", description="The asset that is added with the other", required="true", @OA\Schema(type="number")),
- *     @OA\Parameter(name="assets_linkedTo", in="query", description="The asset it is added with, or 0 to remove the link", required="true", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="assets_linkedTo", in="query", description="The case it goes in (it becomes a case), or 0 to remove the link", required="true", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="fixed", in="query", description="1: fixed in the case, so it is only booked with it. 0 (default): can be booked on its own too", required="false", @OA\Schema(type="number")),
  * )
  */

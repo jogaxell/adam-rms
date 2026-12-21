@@ -558,6 +558,12 @@
             prefix = (prefix ? prefix + ", " : "") + "chosen";
         }
         var detail = (prefix ? prefix + " " : "") + "→ " + response.assetsAssignmentsStatus_name;
+        if (response.inside) {
+            // A case moved what is in it too: redraw those cards on close
+            detail += " · with " + response.inside + " inside";
+            barcodeDispatchBoardStale = true;
+            $("#barcodeDispatchStale").show();
+        }
         if (response.location_name) {
             detail += " · " + response.location_name;
             barcodeDispatchLog("success", aTag(response.assets_tag) + " " + response.assetTypes_name, detail, response.already ? "already" : "done");
@@ -625,6 +631,13 @@
                 done();
             } else {
                 var error = result.error || {};
+                if (error.code === "PACKAGEADDED") {
+                    barcodeDispatchLog("success", $("<div>").html(error.package.packages_name).text(), $("<div>").html(error.message).text().replace(/^Added the package [^.]*\. /, "added. "), "done");
+                    barcodeDispatchBoardStale = true;
+                    $("#barcodeDispatchStale").show();
+                    done();
+                    return;
+                }
                 var title = error.assets_tag ? aTag(error.assets_tag) + " " + (error.assetTypes_name || "") : value;
                 var line = barcodeDispatchLog("danger", title, $("<div>").html(barcodeDispatchErrorText(error, "Barcode not found")).text(), error.code === "NOTFOUND" ? "unknown" : "problem");
                 if (error.code === "NOTASSIGNED" && error.canAdd) barcodeDispatchOfferAdd(line, error, data);

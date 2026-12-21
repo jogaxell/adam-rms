@@ -122,7 +122,7 @@ $DBLIB->where("assetTypesLinkedTypes.assetTypesLinkedTypes_deleted", 0);
 $DBLIB->where("assetTypes.assetTypes_deleted", 0);
 $DBLIB->join("assetTypes", "assetTypes.assetTypes_id=assetTypesLinkedTypes.linkedAssetTypes_id", "INNER");
 $DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
-$PAGEDATA['typeLinks'] = $DBLIB->get("assetTypesLinkedTypes", null, ["assetTypesLinkedTypes.assetTypesLinkedTypes_quantity", "assetTypes.assetTypes_id", "assetTypes.assetTypes_name"]);
+$PAGEDATA['typeLinks'] = $DBLIB->get("assetTypesLinkedTypes", null, ["assetTypesLinkedTypes.assetTypesLinkedTypes_quantity", "assetTypesLinkedTypes.assetTypesLinkedTypes_kind", "assetTypes.assetTypes_id", "assetTypes.assetTypes_name"]);
 
 $DBLIB->where("assetTypesLinkedTypes.linkedAssetTypes_id", $typeId);
 $DBLIB->where("assetTypesLinkedTypes.instances_id", $instanceId);
@@ -193,13 +193,16 @@ if ($single) {
     }
     // The path keeps the order depth-first and stops loops
     $thisAsset['linkedToThis'] = $DBLIB->rawQuery("WITH RECURSIVE below_asset AS (
-            SELECT assets_id, assets_tag, assetTypes_id, 1 AS tier, CONCAT('/', LPAD(assets_id, 10, '0')) AS path FROM assets WHERE assets_linkedTo = ? AND assets_deleted = 0 AND assets_id != ?
+            SELECT assets_id, assets_tag, assetTypes_id, assets_caseFixed, 1 AS tier, CONCAT('/', LPAD(assets_id, 10, '0')) AS path FROM assets WHERE assets_linkedTo = ? AND assets_deleted = 0 AND assets_id != ?
             UNION ALL
-            SELECT child.assets_id, child.assets_tag, child.assetTypes_id, below_asset.tier + 1, CONCAT(below_asset.path, '/', LPAD(child.assets_id, 10, '0'))
+            SELECT child.assets_id, child.assets_tag, child.assetTypes_id, child.assets_caseFixed, below_asset.tier + 1, CONCAT(below_asset.path, '/', LPAD(child.assets_id, 10, '0'))
             FROM assets AS child INNER JOIN below_asset ON child.assets_linkedTo = below_asset.assets_id
             WHERE child.assets_deleted = 0 AND child.assets_id != ? AND below_asset.tier < 20 AND LOCATE(LPAD(child.assets_id, 10, '0'), below_asset.path) = 0)
-        SELECT below_asset.assets_id, below_asset.assets_tag, below_asset.assetTypes_id, below_asset.tier, assetTypes.assetTypes_name
+        SELECT below_asset.assets_id, below_asset.assets_tag, below_asset.assetTypes_id, below_asset.assets_caseFixed, below_asset.tier, assetTypes.assetTypes_name
         FROM below_asset LEFT JOIN assetTypes ON assetTypes.assetTypes_id = below_asset.assetTypes_id ORDER BY below_asset.path", [$thisAssetId, $thisAssetId, $thisAssetId]);
+
+    require_once __DIR__ . '/common/libs/Booking/Cases.php';
+    $thisAsset['caseWarning'] = $thisAsset['assets_isCase'] ? (Cases::warnings([$thisAssetId])[$thisAssetId] ?? null) : null;
 
     $DBLIB->where("assetsLinkedTypes.assets_id", $thisAssetId);
     $DBLIB->where("assetsLinkedTypes.instances_id", $instanceId);
@@ -208,17 +211,6 @@ if ($single) {
     $DBLIB->join("assetTypes", "assetTypes.assetTypes_id=assetsLinkedTypes.assetTypes_id", "INNER");
     $DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
     $thisAsset['linkedTypes'] = $DBLIB->get("assetsLinkedTypes", null, ["assetsLinkedTypes.assetsLinkedTypes_quantity", "assetTypes.assetTypes_id", "assetTypes.assetTypes_name"]);
-
-    //Groups
-    $groupIds = array_values(array_filter(explode(",", (string) $thisAsset['assets_assetGroups']), 'ctype_digit'));
-    $thisAsset['groups'] = [];
-    if ($groupIds) {
-        $DBLIB->where("(users_userid IS NULL OR users_userid = ?)", [$AUTH->data['users_userid']]);
-        $DBLIB->where("instances_id", $instanceId);
-        $DBLIB->where("assetGroups_deleted", 0);
-        $DBLIB->where("assetGroups_id", $groupIds, "IN");
-        $thisAsset['groups'] = $DBLIB->get("assetGroups", null, ["assetGroups_id", "assetGroups_name"]);
-    }
 
     // Barcodes, the latest scan of each, and the 50 latest scans of all of them
     $DBLIB->where("assets_id", $thisAssetId);

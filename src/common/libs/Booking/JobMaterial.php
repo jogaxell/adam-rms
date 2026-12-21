@@ -65,13 +65,16 @@ class JobMaterial
         $DBLIB->orderBy("assets.assets_tag", "ASC");
         $rows = $DBLIB->get("assetsAssignments", null, ["assetsAssignments.assetsAssignments_id", "assetsAssignments.projectsLines_id", "assetsAssignments.assetsAssignments_missing", "assetsAssignments.assetsAssignmentsStatus_id",
             "assetsAssignmentsStatus.assetsAssignmentsStatus_name", "assetsAssignmentsStatus.assetsAssignmentsStatus_order", "assetsAssignmentsStatus.assetsAssignmentsStatus_step",
-            "assets.assets_id", "assets.assets_tag", "assets.instances_id", "assets.assetTypes_id", "assets.assets_mass", "assets.assets_value", "assets.assets_notes", "assets.assets_storageLocation", "locations.locations_name AS storage_name",
+            "assets.assets_id", "assets.assets_tag", "assets.assets_isCase", "assets.instances_id", "assets.assetTypes_id", "assets.assets_mass", "assets.assets_value", "assets.assets_notes", "assets.assets_storageLocation", "locations.locations_name AS storage_name",
             ...array_map(fn($number) => "assets.asset_definableFields_" . $number, range(1, 10))]);
         $ids = array_column($rows, 'assets_id');
         $marks = AssetInfo::marks($ids);
         $scans = AssetInfo::latestScans($ids);
+        require_once __DIR__ . '/Cases.php';
+        $caseWarnings = Cases::warnings(array_column(array_filter($rows, fn($unit) => $unit['assets_isCase']), 'assets_id'));
         $units = [];
-        foreach ($rows as $unit) $units[$unit['projectsLines_id']][] = $unit + ["flagsblocks" => $marks[$unit['assets_id']], "latestScan" => $scans[$unit['assets_id']] ?? null, "taken" => null];
+        foreach ($rows as $unit) $units[$unit['projectsLines_id']][] = $unit + ["flagsblocks" => $marks[$unit['assets_id']], "latestScan" => $scans[$unit['assets_id']] ?? null, "taken" => null,
+            "caseWarning" => $caseWarnings[$unit['assets_id']] ?? null];
         return $units;
     }
 
@@ -94,6 +97,7 @@ class JobMaterial
         foreach ($rows as $row) {
             $id = (int) $row['projectsLines_id'];
             $isText = $row['projectsLines_kind'] === 'text';
+            $isType = $row['projectsLines_kind'] === 'type';
             $chosen = $units[$id] ?? [];
             $price = BookingTotals::linePrice($row, $maths, $this->currency);
             $sum = BookingTotals::sum([$row], [$id => $chosen], $maths, $this->currency);
@@ -102,10 +106,10 @@ class JobMaterial
             foreach ($chosen as $index => $unit) $chosen[$index]['taken'] = $takenBy[$unit['assets_id']] ?? null;
             $this->lines[$id] = $row + [
                 "id" => $id,
-                "name" => $isText ? $row['projectsLines_name'] : self::typeName($row),
+                "name" => $isType ? self::typeName($row) : $row['projectsLines_name'],
                 "quantity" => (float) $row['projectsLines_quantity'],
                 "units" => $chosen,
-                "open" => $isText ? 0 : max(0, (int) $row['projectsLines_quantity'] - count($chosen)),
+                "open" => $isType ? max(0, (int) $row['projectsLines_quantity'] - count($chosen)) : 0,
                 "autoPrice" => BookingTotals::unitPrice(["projectsLines_customPrice" => null] + $row, $maths, $this->currency),
                 "unitPrice" => $price['unit'], "price" => $price['price'], "discountPrice" => $price['discountPrice'],
                 "mass" => $sum['mass'], "value" => $sum['value'],
@@ -162,13 +166,14 @@ class JobMaterial
     private function buildSummary(): void
     {
         foreach ($this->lines as $line) {
-            $isText = $line['projectsLines_kind'] === 'text';
+            if ($line['projectsLines_kind'] === 'package' and $line['discountPrice']->isZero() and $line['price']->isZero()) continue; // Priced by its contents
+            $isText = $line['projectsLines_kind'] !== 'type';
             $owner = (int) ($isText ? $this->project['instances_id'] : $line['projectsLines_stockInstance']);
-            $category = $isText ? 0 : (int) $line['assetCategories_id'];
-            $type = $isText ? "text" . $line['id'] : (int) $line['assetTypes_id'];
+            $category = $isText ? ($line['projectsLines_kind'] === 'package' ? -1 : 0) : (int) $line['assetCategories_id'];
+            $type = $isText ? $line['projectsLines_kind'] . $line['id'] : (int) $line['assetTypes_id'];
             $this->summary[$owner] ??= ["id" => $owner, "name" => $line['owner_name'], "categories" => []] + $this->emptySums();
             $this->summary[$owner]['name'] ??= $line['owner_name'];
-            $this->summary[$owner]['categories'][$category] ??= ["name" => $isText ? "Free text" : $line['assetCategories_name'], "icon" => $isText ? "fas fa-i-cursor" : $line['assetCategories_fontAwesome'], "types" => []] + $this->emptySums();
+            $this->summary[$owner]['categories'][$category] ??= ["name" => $category === -1 ? "Packages" : ($isText ? "Free text" : $line['assetCategories_name']), "icon" => $category === -1 ? "fas fa-box-open" : ($isText ? "fas fa-i-cursor" : $line['assetCategories_fontAwesome']), "types" => []] + $this->emptySums();
             $this->summary[$owner]['categories'][$category]['types'][$type] ??= ["name" => $line['name'], "quantity" => 0] + $this->emptySums();
             $this->summary[$owner]['categories'][$category]['types'][$type]['quantity'] += $line['quantity'];
             self::addTo($this->summary[$owner], $line);

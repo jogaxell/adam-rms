@@ -9,6 +9,8 @@ $linkedAssetTypesId = intval($_POST['linkedAssetTypes_id'] ?? 0);
 $quantity = filter_var($_POST['quantity'] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0, "max_range" => 100]]);
 if ($assetTypesId < 1 or $linkedAssetTypesId < 1) finish(false, ["code" => "PARAM-ERROR", "message" => "No data for action"]);
 if ($quantity === false) finish(false, ["code" => "PARAM-ERROR", "message" => "Please enter a quantity between 0 and 100"]);
+$kind = $_POST['kind'] ?? null;
+if ($kind !== null and !in_array($kind, ['always', 'default', 'optional'], true)) finish(false, ["code" => "PARAM-ERROR", "message" => "Choose always, by default or optional"]);
 if ($assetTypesId == $linkedAssetTypesId) finish(false, ["code" => "PARAM-ERROR", "message" => "A type can't come with itself"]);
 
 $types = [];
@@ -28,7 +30,7 @@ $DBLIB->where("assetTypesLinkedTypes.instances_id", $AUTH->data['instance']['ins
 $DBLIB->where("assetTypesLinkedTypes.assetTypesLinkedTypes_deleted", 0);
 $existing = $DBLIB->getOne("assetTypesLinkedTypes", ["assetTypesLinkedTypes_id"]);
 
-$auditText = $assetType['assetTypes_name'] . " comes with " . $quantity . "× " . $linkedType['assetTypes_name'];
+$auditText = $assetType['assetTypes_name'] . " comes with " . $quantity . "× " . $linkedType['assetTypes_name'] . ($kind ? " (" . $kind . ")" : "");
 if ($quantity == 0) {
     if (!$existing) finish(true, null, ["assetTypesLinkedTypes_id" => null]);
     $DBLIB->where("assetTypesLinkedTypes_id", $existing['assetTypesLinkedTypes_id']);
@@ -38,7 +40,7 @@ if ($quantity == 0) {
 }
 if ($existing) {
     $DBLIB->where("assetTypesLinkedTypes_id", $existing['assetTypesLinkedTypes_id']);
-    if (!$DBLIB->update("assetTypesLinkedTypes", ["assetTypesLinkedTypes_quantity" => $quantity])) finish(false, ["code" => "UPDATE-FAIL", "message" => "Could not update the link"]);
+    if (!$DBLIB->update("assetTypesLinkedTypes", ["assetTypesLinkedTypes_quantity" => $quantity] + ($kind ? ["assetTypesLinkedTypes_kind" => $kind] : []))) finish(false, ["code" => "UPDATE-FAIL", "message" => "Could not update the link"]);
     $linkId = $existing['assetTypesLinkedTypes_id'];
 } else {
     // Refuse a loop (A comes with B, B comes with A): it would book along until the depth limit
@@ -57,7 +59,8 @@ if ($existing) {
         "instances_id" => $AUTH->data['instance']['instances_id'],
         "assetTypes_id" => $assetTypesId,
         "linkedAssetTypes_id" => $linkedAssetTypesId,
-        "assetTypesLinkedTypes_quantity" => $quantity
+        "assetTypesLinkedTypes_quantity" => $quantity,
+        "assetTypesLinkedTypes_kind" => $kind ?? 'always',
     ]);
     if (!$linkId) finish(false, ["code" => "INSERT-FAIL", "message" => "Could not link the type"]);
 }
@@ -76,5 +79,6 @@ Requires Instance Permission ASSETS:EDIT
  *     @OA\Parameter(name="assetTypes_id", in="query", description="The type that comes with the other", required="true", @OA\Schema(type="number")),
  *     @OA\Parameter(name="linkedAssetTypes_id", in="query", description="The type added with it", required="true", @OA\Schema(type="number")),
  *     @OA\Parameter(name="quantity", in="query", description="How many (0-100, 0 removes the link)", required="true", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="kind", in="query", description="always (default for a new link), default (included but can be left out) or optional (offered when booking). Left out, an existing link keeps its kind", required="false", @OA\Schema(type="string")),
  * )
  */

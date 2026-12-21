@@ -41,8 +41,8 @@
                         <div class="col-12 col-lg-7">
                             <div class="form-group mb-2">
                                 <label for="assetSearchSimpleKeyword" class="mb-1">Keyword</label>
-                                <input type="text" id="assetSearchSimpleKeyword" name="simple_keyword" class="form-control" value="{{ searchResults.SEARCH.KEYWORD }}" placeholder="Search assets by name, tag, category, manufacturer, group…" autocomplete="off">
-                                <small class="form-text text-muted">Searches asset name, description, tag, category, manufacturer and group.</small>
+                                <input type="text" id="assetSearchSimpleKeyword" name="simple_keyword" class="form-control" value="{{ searchResults.SEARCH.KEYWORD }}" placeholder="Search assets by name, tag, category, manufacturer…" autocomplete="off">
+                                <small class="form-text text-muted">Searches asset name, description, tag, category, manufacturer.</small>
                             </div>
                         </div>
                         <div class="col-12 col-lg-5" id="assetSearchScopeBar">
@@ -100,15 +100,12 @@
                                 </div>
                             </div>
                             <div class="mb-1">
-                                {# Hidden companion so an unchecked box still posts showgroups=0; the box defaults on. #}
-                                <label class="d-block mb-1" style="font-weight:normal;"><input type="hidden" name="showgroups" value="0"><input type="checkbox" name="showgroups" value="1" class="mr-1" {{ searchResults.SEARCH.SHOWGROUPS ? "checked" : "" }}> Show asset groups</label>
                                 <label class="d-block mb-1" style="font-weight:normal;"><input type="checkbox" name="hideimages" value="1" class="mr-1" {{ searchResults.SEARCH.HIDEIMAGES ? "checked" : "" }}> Hide asset images</label>
                             </div>
                         </div>
                     </div>
                     {% set advancedActive = searchResults.SEARCH.TAGS|length > 0
                         or searchResults.SEARCH.SELECTED.MANUFACTURER|length > 0
-                        or searchResults.SEARCH.SELECTED.GROUPS|length > 0
                         or searchResults.SEARCH.SELECTED.CATEGORY|length > 0
                         or searchResults.SEARCH.SHOWLINKED
                         or searchResults.SEARCH.SHOWARCHIVED %}
@@ -140,14 +137,6 @@
                                 </div>
                             </div>
                             <div class="col-12 col-md-6 col-lg-4">
-                                <div class="form-group">
-                                    <label>Group</label>
-                                    <select class="form-control select2bs4" name="group[]" multiple>
-                                        {% for group in searchResults.SEARCH.SELECTED['GROUPS'] %}
-                                            <option value="{{ group.assetGroups_id }}" selected>{{ group.assetGroups_name }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
                                 <div class="form-group">
                                     <label>Category</label>
                                     <select class="form-control select2bs4" multiple name="category[]">
@@ -197,27 +186,19 @@
         <div class="card card-solid">
             <div class="card-header">
                 <h3 class="card-title" style="margin-top: 0.4rem;">
-                    {% set shown = sr.ASSETS|length - sr.GROUP_COUNT %}
-                    Showing {{ sr.PAGINATION.OFFSET > 0 ? 'results ' ~ sr.PAGINATION.OFFSET ~ '-' ~ (sr.PAGINATION.OFFSET + shown) : shown }} of {{ sr.PAGINATION.COUNT }} result{{ sr.PAGINATION.COUNT == 1 ? '' : 's' }}{% if sr.GROUP_COUNT > 0 %} and {{ sr.GROUP_COUNT }} group{{ sr.GROUP_COUNT == 1 ? '' : 's' }}{% endif %} found in {{ sr.SPEED|round(1) }} second{{ sr.SPEED|round(1) != 1 ? 's' }}
+                    {% set shown = sr.ASSETS|length %}
+                    Showing {{ sr.PAGINATION.OFFSET > 0 ? 'results ' ~ sr.PAGINATION.OFFSET ~ '-' ~ (sr.PAGINATION.OFFSET + shown) : shown }} of {{ sr.PAGINATION.COUNT }} result{{ sr.PAGINATION.COUNT == 1 ? '' : 's' }} found in {{ sr.SPEED|round(1) }} second{{ sr.SPEED|round(1) != 1 ? 's' }}
                 </h3>
                 <div class="card-tools">{{ pager }}</div>
             </div>
             <div class="card-body">
                 <div class="row d-flex align-items-stretch">
                     {% for asset in sr.ASSETS %}
-                    {% set modal = (asset.isGroup ? 'assetGroupModal' : 'assetModal') ~ (asset.isGroup ? asset.assetGroups_id : asset.assetTypes_id) %}
-                    {% set single = not asset.isGroup and asset.count == 1 ? asset.assets[0] %}
+                    {% set modal = 'assetModal' ~ asset.assetTypes_id %}
+                    {% set single = asset.count == 1 ? asset.assets[0] %}
                     <div class="col-auto d-flex align-items-stretch" style="padding: 10px;">
                         <div class="card">
                             <div class="card-body" style="max-width: 250px;">
-                            {% if asset.isGroup %}
-                                <h2 class="lead"><span class="badge badge-info">Group</span> <b>{{ asset.assetGroups_name }}</b></h2>
-                                <p class="text-muted text-sm">{{ asset.assetGroups_description|length > 60 ? asset.assetGroups_description|slice(0, 60) ~ '...' : asset.assetGroups_description }}</p>
-                                <ul class="ml-4 mb-0 fa-ul text-muted">
-                                    <li class="small"><span class="fa-li"><i class="fas fa-object-group"></i></span> Asset group{{ asset.personal ? ' (visible only to me)' }}</li>
-                                    <li class="small"><span class="fa-li"><i class="fas fa-boxes"></i></span> {{ asset.count }} asset{{ asset.count == 1 ? '' : 's' }}</li>
-                                </ul>
-                            {% else %}
                                 <h2 class="lead"><b>{{ asset.assetTypes_name }}</b></h2>
                                 {% if asset.thumbnail %}
                                     <div style="text-align:center;height:200px;">
@@ -253,10 +234,9 @@
                                         {% endfor %}
                                     {% endif %}
                                 </ul>
-                            {% endif %}
                             </div>
                             <div class="card-footer">
-                                {% if sr.BOOKABLE and not asset.isGroup %}
+                                {% if sr.BOOKABLE %}
                                     <div class="assetQuantity mb-2" data-type="{{ asset.assetTypes_id }}" data-lines="{{ asset.ownLines|json_encode }}" data-free="{{ asset.stock.free }}" style="max-width: 250px;">
                                         <div class="input-group input-group-sm">
                                             <input type="number" class="form-control assetQuantityInput" min="1" max="10000" value="1" aria-label="Quantity">
@@ -273,15 +253,15 @@
                                         {% set unit = single %}
                                         {% if sr.BOOKABLE or sr.DATES %}{% include 'assets/unitButton.twig' %}{% endif %}
                                     {% else %}
-                                        <button type="button" class="btn btn-sm {{ (asset.isGroup ? sr.BOOKABLE : (asset.stock and asset.stock.free > 0)) ? 'btn-success' : 'btn-default' }}" title="{{ sr.BOOKABLE ? 'Add particular assets' : 'View the assets' }}" data-toggle="modal" data-target="#{{ modal }}"><i class="fa fa-list"></i></button>
+                                        <button type="button" class="btn btn-sm {{ (asset.stock and asset.stock.free > 0) ? 'btn-success' : 'btn-default' }}" title="{{ sr.BOOKABLE ? 'Add particular assets' : 'View the assets' }}" data-toggle="modal" data-target="#{{ modal }}"><i class="fa fa-list"></i></button>
                                     {% endif %}
-                                    <a href="{{ asset.isGroup ? CONFIG.ROOTURL ~ '/instances/groups.php' : CONFIG.ROOTURL ~ '/asset.php?id=' ~ asset.assetTypes_id ~ (single ? '&asset=' ~ single.assets_id) ~ (sr.SEARCH.SHOWARCHIVED ? '&showArchived') ~ '&instance=' ~ sr.STOCK_INSTANCE }}" class="btn btn-sm btn-default" target="_blank"><i class="fas fa-info-circle"></i></a>
+                                    <a href="{{ CONFIG.ROOTURL ~ '/asset.php?id=' ~ asset.assetTypes_id ~ (single ? '&asset=' ~ single.assets_id) ~ (sr.SEARCH.SHOWARCHIVED ? '&showArchived') ~ '&instance=' ~ sr.STOCK_INSTANCE }}" class="btn btn-sm btn-default" target="_blank"><i class="fas fa-info-circle"></i></a>
                                 </div>
                                 {% if not single %}
                                     <div class="modal fade" id="{{ modal }}">
                                         <div class="modal-dialog modal-xl"><div class="modal-content">
                                             <div class="modal-header">
-                                                <h4 class="modal-title">{{ asset.isGroup ? 'Group: ' ~ asset.assetGroups_name : asset.assetTypes_name }}</h4>
+                                                <h4 class="modal-title">{{ asset.assetTypes_name }}</h4>
                                                 <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
                                             </div>
                                             <div class="modal-body p-0" style="overflow-x: auto;">{% include 'assets/units.twig' %}</div>
@@ -314,7 +294,7 @@ $(document).ready(function () {
     var $results = $('#assetSearchResults');
     var $loading = $('#assetSearchLoading');
 
-    // Clear every Advanced filter (tag, manufacturer, group, category, show linked,
+    // Clear every Advanced filter (tag, manufacturer, category, show linked,
     // show archived) - including any that arrived in the URL - so a filter in a
     // collapsed panel can never silently narrow the search. The keyword box and the
     // scope bar (business, project or dates, sort, per page, hide images) sit outside
@@ -368,8 +348,7 @@ $(document).ready(function () {
         'simple_keyword': 1, 'page': 1,
         'project': 1, 'project_referer': 1, 'location': 1,
         'instance_id': 1, 'resultsperpage': 1, 'sort': 1,
-        'showlinked': 1, 'showarchived': 1, 'hideimages': 1, 'showgroups': 1,
-        'tags[]': 1, 'manufacturer[]': 1, 'group[]': 1, 'category[]': 1, 'dates': 1,
+        'showlinked': 1, 'showarchived': 1, 'hideimages': 1,         'tags[]': 1, 'manufacturer[]': 1, 'category[]': 1, 'dates': 1,
     };
 
     function buildQueryString(overridePage) {
@@ -585,41 +564,6 @@ $(document).ready(function () {
             }
         }
     });
-    $('#assetSearchForm select[name ="group[]"]').select2({
-        tags: false,
-        multiple: true,
-        theme: "bootstrap4",
-        minimumInputLength: 1,
-        width: '100%',
-        minimumResultsForSearch: 1,
-        placeholder: "Enter some group names to search",
-        ajax: {
-            delay: 250,
-            url: "{{ CONFIG.ROOTURL }}/api/groups/search.php",
-            dataType: "json",
-            type: "POST",
-            data: function (params) {
-                var queryParameters = {
-                    term: params.term
-                }
-                return queryParameters;
-            },
-            processResults: function (data) {
-                if (data && data.result && data.response) {
-                    return {
-                        results: $.map(data.response, function (item) {
-                            return {
-                                text: item.assetGroups_name,
-                                id: item.assetGroups_id
-                            }
-                        })
-                    };
-                } else return {
-                    results: []
-                };
-            }
-        }
-    });
     const Toast = Swal.mixin({toast: true, position: 'top-end', showConfirmButton: false, timer: 3500});
     function currentPage() { return new URLSearchParams(window.location.search).get('page') || 1; }
     // What the results on screen were drawn for. Read when a button is pressed, so it acts on that job even if a search swaps the results meanwhile
@@ -677,10 +621,6 @@ $(document).ready(function () {
     $(document).on('click', '#assetSearchResults .assetAdd', function () {
         var project = resultsProject();
         change('add', {assets_id: [$(this).data('asset')]}, project, function (response) { shortNote(response, 'Added to ' + project.name); });
-    });
-    $(document).on('click', '#assetSearchResults .assetAddMany', function () {
-        var project = resultsProject(), assets = String($(this).data('assets')).split(',');
-        change('add', {assets_id: assets}, project, function (response) { shortNote(response, 'Added ' + assets.length + ' to ' + project.name); });
     });
     $(document).on('click', '#assetSearchResults .assetTake', function () {
         var project = resultsProject();

@@ -29,6 +29,7 @@ if (!$asset) {
     $DBLIB->join("locations", "locations.locations_id=locationsBarcodes.locations_id", "INNER");
     $location = $DBLIB->getOne("locationsBarcodes", ["locations.locations_id", "locationsBarcodes.locationsBarcodes_id", "locations.locations_name", "locations.locations_archived"]);
     if ($location) finish(false, ["message" => "This is the barcode of the location " . $location['locations_name'], "code" => "ISLOCATION", "location" => $location]);
+    scanPackage($projectId, (string) $_POST['text']);
     finish(false, ["message" => "Barcode not found", "code" => "NOTFOUND"]);
 }
 $assetId = (int) $asset['assets_id'];
@@ -47,6 +48,7 @@ if (!$recordLocationOnly) {
 
 $status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id']); // Before choosing the asset, so a bad status doesn't change the job
 scanOtherJob($projectId, $assetId, $assetInfo);
+scanFixed($projectId, $assetId, $assetInfo);
 $bound = scanClaim($projectId, $assetId, $assetInfo);
 $unit = scanUnit($projectId, $assetId);
 if (!$unit) scanNotOnJob($assetInfo);
@@ -84,10 +86,12 @@ if ($recordLocationOnly and $locationType != "") {
     } else finish(false, ["message" => "Unknown location type", "code" => "INVALIDLOCATION"]);
 }
 
+$packedInto = scanPackInto($projectId, $unit, $assetId);
 // A scan that finds the status already set is a success too
 $already = ($unit['assetsAssignmentsStatus_id'] == $status['assetsAssignmentsStatus_id'] and !$bound);
 if (!$already and !scanSetStatus($unit, $assetId, $projectId, $status['assetsAssignmentsStatus_id'], $status['assetsAssignmentsStatus_step'] === 'back')) scanNotOnJob($assetInfo);
 $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", "set to " . $status['assetsAssignmentsStatus_id'] . " by barcode scan", $AUTH->data['users_userid'], null, $projectId);
+$inside = scanInside($projectId, $assetId, $status);
 if ($scanLocation) {
     $DBLIB->insert("assetsBarcodesScans", [
         "assetsBarcodes_id" => $asset['assetsBarcodes_id'],
@@ -105,6 +109,8 @@ finish(true, null, $assetInfo + [
     "locationSkipped" => $locationSkipped,
     "bound" => $bound,
     "already" => $already,
+    "inside" => $inside,
+    "packedInto" => $packedInto,
 ]);
 
 /** @OA\Post(
@@ -113,8 +119,8 @@ finish(true, null, $assetInfo + [
  *     description="Set the status for an asset assignment using a barcode
 Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS
 If the barcode belongs to a location rather than an asset, fails with code ISLOCATION and returns the location.
-An asset that isn't on the job yet is chosen for an open line of its type first. Fails with CONFLICT if that can't be saved (booked elsewhere, blocked, ...), OTHERJOB (with project) if it is prepared for, out on or missing from another job, and NOTASSIGNED (with assetTypes_id and canAdd) if the job has no open line for it.
-A status whose step is back clears a missing mark.
+An asset that isn't on the job yet is chosen for an open line of its type first. Fails with CONFLICT if that can't be saved (booked elsewhere, blocked, ...), PACKAGEADDED if the code is a package's (the package is added to the job, nothing else changes), OTHERJOB (with project) if it is prepared for, out on or missing from another job, and NOTASSIGNED (with assetTypes_id and canAdd) if the job has no open line for it.
+A status whose step is back clears a missing mark. A case passes its status on to what is in it (inside: how many; null if it isn't a case); a unit can be packed into a case on the job with case (its assets_id), answered as packedInto. FIXEDINCASE: the unit is fixed in a case that isn't on the job.
 ",
  *     operationId="setAssetAssignmentStatusBarcode",
  *     tags={"project_assets"},

@@ -4,7 +4,6 @@ require_once __DIR__ . '/../common/libs/Booking/AssetBarcodes.php';
 if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:VIEW") or !isset($_GET['ids'])) die($TWIG->render('404.twig', $PAGEDATA));
 
 $ids = explode(",", $_GET['ids']);
-$groups = explode(",", $_GET['groups']);
 $PAGEDATA['assets'] = [];
 function checkDuplicate($value, $type)
 {
@@ -14,15 +13,6 @@ function checkDuplicate($value, $type)
     $result = $DBLIB->getone("assetsBarcodes", ["assetsBarcodes_id"]);
     if ($result) return true;
     else return false;
-}
-foreach ($groups as $group) {
-    if ($group === null or filter_var($group, FILTER_VALIDATE_INT) === false) continue;
-    $DBLIB->where("FIND_IN_SET(" . intval($group) . ", assets.assets_assetGroups)");
-    $DBLIB->where("assets_deleted", 0);
-    $groupAssets = $DBLIB->get("assets", null, ["assets_id"]);
-    foreach ($groupAssets as $asset) {
-        if ($asset) $ids[] = $asset['assets_id'];
-    }
 }
 // All of the instance's locations, so each asset's storage location can be shown as its full path (Warehouse › Shelf 3)
 $DBLIB->where("locations.instances_id", $AUTH->data['instance']['instances_id']);

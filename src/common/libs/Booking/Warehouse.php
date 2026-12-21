@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/JobMaterialEditor.php';
+require_once __DIR__ . '/Cases.php';
 
 /**
  * Units coming back to the warehouse: check-in across all jobs, missing units, and what a job still needs.
@@ -104,28 +105,37 @@ class Warehouse
             "assetsBarcodesScans_timestamp" => date('Y-m-d H:i:s'), "assetsBarcodesScans_validation" => "Checked in from Project " . $place['projects_name']]);
 
         $found = $place['assetsAssignments_missing'] !== null;
+        // A case brings back what is in it
+        $inside = array_values(array_filter(Cases::onJob((int) $place['projects_id'], (int) $asset['assets_id']), fn($unit) => $unit['assetsAssignments_missing'] !== null
+            or ($unit['assetsAssignmentsStatus_id'] !== null and (self::status((int) $unit['assetsAssignmentsStatus_id'], $instanceId)['assetsAssignmentsStatus_step'] ?? null) === 'out')));
+        foreach ($inside as $unit) {
+            $DBLIB->where("assetsAssignments_id", $unit['assetsAssignments_id']);
+            $DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => $status['assetsAssignmentsStatus_id'], "assetsAssignments_missing" => null]);
+        }
         return [
             "outcome" => self::DONE, "asset" => $info,
-            "message" => $name . ($found ? " was missing and is back from " : " is back from ") . $place['projects_name'],
+            "message" => $name . ($found ? " was missing and is back from " : " is back from ") . $place['projects_name'] . ($inside ? ", with " . count($inside) . " inside" : ""),
             "project" => ["projects_id" => (int) $place['projects_id'], "projects_name" => $place['projects_name']],
             "undo" => ["assetsAssignments_id" => (int) $place['assetsAssignments_id'], "from" => $place['assetsAssignmentsStatus_id'] === null ? null : (int) $place['assetsAssignmentsStatus_id'],
-                "missing" => $place['assetsAssignments_missing'], "to" => (int) $status['assetsAssignmentsStatus_id']],
+                "missing" => $place['assetsAssignments_missing'], "to" => (int) $status['assetsAssignmentsStatus_id'],
+                "inside" => array_map(fn($unit) => ["assetsAssignments_id" => (int) $unit['assetsAssignments_id'], "from" => $unit['assetsAssignmentsStatus_id'] === null ? null : (int) $unit['assetsAssignmentsStatus_id'], "missing" => $unit['assetsAssignments_missing']], $inside)],
             "contents" => self::contents((int) $asset['assets_id'], (int) $place['projects_id']),
         ];
     }
 
-    /** Units on the job that come with this asset and aren't back yet, so the missing ones can be marked */
+    /** What is in this asset on the job (its contents and what was packed into it), so anything that didn't come back can be marked missing */
     public static function contents(int $assetId, int $projectId): array
     {
         global $DBLIB;
+        $inside = Cases::onJob($projectId, $assetId);
+        if (!$inside) return [];
         return $DBLIB->rawQuery("SELECT assetsAssignments.assetsAssignments_id, assets.assets_id, assets.assets_tag, assetTypes.assetTypes_name, assetsAssignments.assetsAssignments_missing,
                 assetsAssignmentsStatus.assetsAssignmentsStatus_name, assetsAssignmentsStatus.assetsAssignmentsStatus_step
             FROM assetsAssignments INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id
             INNER JOIN assetTypes ON assetTypes.assetTypes_id = assets.assetTypes_id
             LEFT JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
-            WHERE assetsAssignments.projects_id = ? AND assets.assets_linkedTo = ? AND assets.assets_deleted = 0 AND assetsAssignments_deleted = 0
-            AND assetsAssignments.projectsLines_id IS NOT NULL AND (assetsAssignmentsStatus.assetsAssignmentsStatus_step IS NULL OR assetsAssignmentsStatus.assetsAssignmentsStatus_step != 'back')
-            ORDER BY assets.assets_tag", [$projectId, $assetId]);
+            WHERE assetsAssignments.assetsAssignments_id IN (" . implode(",", array_map('intval', array_column($inside, 'assetsAssignments_id'))) . ")
+            ORDER BY assets.assets_tag");
     }
 
     /** Puts back what checkIn() changed, as long as nobody changed the unit since */
@@ -143,6 +153,17 @@ class Warehouse
         $DBLIB->where("assetsAssignments_id", $unit['assetsAssignments_id']);
         $DBLIB->where("assetsAssignmentsStatus_id", (int) $undo['to']);
         if (!$DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => $undo['from'] === null ? null : (int) $undo['from'], "assetsAssignments_missing" => $missing], 1) or $DBLIB->count !== 1) return false;
+        // What came back in a case goes back to how it was, unless it was changed since
+        foreach ((array) ($undo['inside'] ?? []) as $inside) {
+            if (!is_array($inside) or !is_numeric($inside['assetsAssignments_id'] ?? null)) continue;
+            if (($inside['from'] ?? null) !== null and !self::status((int) $inside['from'], $instanceId)) continue;
+            $insideMissing = $inside['missing'] ?? null;
+            if ($insideMissing !== null and strtotime($insideMissing) === false) continue;
+            $DBLIB->where("assetsAssignments_id", (int) $inside['assetsAssignments_id']);
+            $DBLIB->where("projects_id", $unit['projects_id']);
+            $DBLIB->where("assetsAssignmentsStatus_id", (int) $undo['to']);
+            $DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => ($inside['from'] ?? null) === null ? null : (int) $inside['from'], "assetsAssignments_missing" => $insideMissing]);
+        }
         $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", "check-in undone", $userId, null, $unit['projects_id']);
         return true;
     }
@@ -175,7 +196,8 @@ class Warehouse
         $change = [];
         foreach ($units as $unit) {
             if (($unit['assetsAssignments_missing'] !== null) === $missing) continue;
-            if ($missing and $unit['assetsAssignmentsStatus_step'] !== 'out') throw new BookingException(trim($unit['assetTypes_name'] . " " . $unit['assets_tag']) . " isn't out, so it can't be missing.");
+            // A unit can be found missing on its way out or when what it came back in is unpacked
+            if ($missing and !in_array($unit['assetsAssignmentsStatus_step'], ['out', 'back'], true)) throw new BookingException(trim($unit['assetTypes_name'] . " " . $unit['assets_tag']) . " hasn't gone out, so it can't be missing.");
             $change[] = $unit;
         }
         foreach ($change as $unit) {

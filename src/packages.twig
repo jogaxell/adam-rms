@@ -1,0 +1,200 @@
+{% extends "assets/template.twig" %}
+{% block content %}
+{% set canEdit = "ASSETS:PACKAGES:EDIT"|instancePermissions %}
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">Packages</h3>
+        <div class="card-tools listTools">
+            <div class="input-group input-group-sm listSearch">
+                <input type="text" id="packageSearch" class="form-control" placeholder="Search packages" aria-label="Search packages" />
+                <div class="input-group-append"><span class="input-group-text"><i class="fa fa-search"></i></span></div>
+            </div>
+            {% if canEdit %}<button type="button" class="btn btn-primary btn-sm text-nowrap" id="newPackage"><i class="fas fa-plus mr-1"></i>New package</button>{% endif %}
+        </div>
+    </div>
+    <div class="card-body table-responsive p-0">
+        <table class="table table-striped">
+            <tbody>
+            {% for package in packages %}
+                <tr class="packageRow" data-name="{{ package.packages_name|lower }}">
+                    <td style="width: 20%">
+                        <b>{{ package.packages_name }}</b>
+                        {% if package.users_userid is not null %}<br/><span class="badge badge-secondary">Only you</span>{% endif %}
+                        {% if package.packages_barcode %}<br/><small class="text-muted">Code {{ package.packages_barcode }}</small>
+                            <a class="small ml-1" target="_blank" href="{{ CONFIG.ROOTURL }}/api/assets/barcodes/?barcode={{ package.packages_barcode|url_encode }}&amp;size=80&amp;type=CODE_128">Print code</a>{% endif %}
+                    </td>
+                    <td style="width: 20%">{{ package.packages_description|nl2br }}</td>
+                    <td>
+                        {% for item in package.items %}
+                            <div>{{ item.packagesItems_quantity }}&times; <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ item.assetTypes_id }}">{{ item.assetTypes_name }}</a></div>
+                        {% else %}<span class="text-muted">Empty</span>{% endfor %}
+                    </td>
+                    <td style="width: 20%">
+                        {% if package.packages_dayRate is not null or package.packages_weekRate is not null %}
+                            Own price: {{ (package.packages_dayRate ?? 0)|money }}/day, {{ (package.packages_weekRate ?? 0)|money }}/week
+                        {% else %}
+                            Charged by contents<br/><small class="text-muted">{{ package.contentsDayRate|money }}/day in total</small>
+                        {% endif %}
+                    </td>
+                    {% if canEdit %}
+                    <td style="width: 90px;">
+                        <div class="btn-group row-actions">
+                            <button type="button" title="Edit" class="btn btn-outline-secondary btn-sm editPackage" data-package="{{ package.editData }}" data-day="{{ package.packages_dayRate|moneyDecimal }}" data-week="{{ package.packages_weekRate|moneyDecimal }}"><i class="fas fa-edit"></i></button>
+                            <button type="button" title="Delete" class="btn btn-outline-danger btn-sm deletePackage" data-id="{{ package.packages_id }}"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </td>
+                    {% endif %}
+                </tr>
+            {% else %}
+                <tr><td class="text-muted p-3">No packages yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if canEdit %}
+<div class="modal fade" id="packageModal">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="packageModalTitle">Package</h4>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger d-none" id="packageError"></div>
+                <input type="hidden" id="packageId" />
+                <div class="form-group">
+                    <label for="packageName">Name</label>
+                    <input type="text" class="form-control" id="packageName" maxlength="200" />
+                </div>
+                <div class="form-group">
+                    <label for="packageDescription">Description</label>
+                    <textarea class="form-control" id="packageDescription" rows="2"></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-6">
+                        <label for="packageDayRate">Own price per day ({{ moneySymbol() }})</label>
+                        <input type="text" class="form-control" id="packageDayRate" inputmode="decimal" />
+                    </div>
+                    <div class="form-group col-md-6">
+                        <label for="packageWeekRate">Own price per week ({{ moneySymbol() }})</label>
+                        <input type="text" class="form-control" id="packageWeekRate" inputmode="decimal" />
+                    </div>
+                    <small class="form-text text-muted col-12 mt-0 mb-3">Leave both empty to charge the contents.</small>
+                </div>
+                <div class="form-group">
+                    <label for="packageBarcode">Code (optional)</label>
+                    <input type="text" class="form-control" id="packageBarcode" maxlength="500" />
+                    <small class="form-text text-muted">Scanning this code on a job adds the package.</small>
+                </div>
+                <div class="form-group custom-control custom-checkbox ml-2">
+                    <input type="checkbox" class="custom-control-input" id="packagePersonal" />
+                    <label class="custom-control-label" for="packagePersonal">Only for me</label>
+                </div>
+                <label>Contents</label>
+                <div id="packageItems"></div>
+                <button type="button" class="btn btn-sm btn-outline-secondary mt-1" id="addPackageItem"><i class="fas fa-plus mr-1"></i>Add type</button>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="savePackage">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+$(function () {
+    var $modal = $("#packageModal"), $items = $("#packageItems");
+
+    function addRow(item) {
+        var $row = $('<div class="form-row mb-1 packageItem"><div class="col"><select class="form-control itemType"></select></div>' +
+            '<div class="col-3 col-md-2"><input type="number" min="1" max="1000" class="form-control itemQuantity" aria-label="Quantity" /></div>' +
+            '<div class="col-auto"><button type="button" class="btn btn-outline-danger removeItem" title="Remove"><i class="fas fa-times"></i></button></div></div>');
+        $row.find(".itemQuantity").val(item ? item.quantity : 1);
+        var $select = $row.find(".itemType");
+        if (item) $select.append($("<option>").val(item.id).text(item.name));
+        $items.append($row);
+        $select.select2({
+            theme: "bootstrap4", width: "100%", minimumInputLength: 1, placeholder: "Search asset types", dropdownParent: $modal,
+            ajax: {
+                url: "{{ CONFIG.ROOTURL }}/api/assets/searchType.php", dataType: "json", type: "POST",
+                data: function (params) { return {term: params.term}; },
+                processResults: function (data) {
+                    if (!data || !data.result || !data.response) return {results: []};
+                    return {results: data.response.map(function (type) {
+                        return {id: type.assetTypes_id, text: type.assetTypes_name + (type.manufacturers_name ? " (" + type.manufacturers_name + ")" : "")};
+                    })};
+                }
+            }
+        });
+        if (!item) $select.val(null).trigger("change");
+    }
+
+    function openModal(data, day, week) {
+        data = data || {};
+        $("#packageModalTitle").text(data.packages_id ? "Edit package" : "New package");
+        $("#packageError").addClass("d-none");
+        $("#packageId").val(data.packages_id || "");
+        $("#packageName").val(data.name || "");
+        $("#packageDescription").val(data.description || "");
+        $("#packageDayRate").val(day || "");
+        $("#packageWeekRate").val(week || "");
+        $("#packageBarcode").val(data.barcode || "");
+        $("#packagePersonal").prop("checked", !!data.personal);
+        $items.empty();
+        (data.items || []).forEach(addRow);
+        if (!data.items || !data.items.length) addRow();
+        $modal.modal("show");
+    }
+
+    $("#newPackage").click(function () { openModal(); });
+    $(".editPackage").click(function () { openModal($(this).data("package"), $(this).attr("data-day"), $(this).attr("data-week")); });
+    $("#addPackageItem").click(function () { addRow(); });
+    $items.on("click", ".removeItem", function () { $(this).closest(".packageItem").remove(); });
+
+    $("#savePackage").click(function () {
+        var items = [];
+        $items.find(".packageItem").each(function () {
+            var type = $(this).find(".itemType").val();
+            if (type) items.push({assetTypes_id: parseInt(type, 10), quantity: parseInt($(this).find(".itemQuantity").val(), 10) || 0});
+        });
+        var $button = $(this).prop("disabled", true);
+        $.ajax({
+            url: "{{ CONFIG.ROOTURL }}/api/packages/save.php", type: "POST", cache: false,
+            data: {
+                packages_id: $("#packageId").val(), name: $("#packageName").val(), description: $("#packageDescription").val(),
+                dayRate: $("#packageDayRate").val(), weekRate: $("#packageWeekRate").val(), barcode: $("#packageBarcode").val(),
+                personal: $("#packagePersonal").is(":checked") ? 1 : 0, items: JSON.stringify(items)
+            },
+            success: function (data) {
+                if (data.result) return location.reload();
+                // The server escapes its messages
+                $("#packageError").html(data.error && data.error.message ? data.error.message : "Could not save the package").removeClass("d-none");
+                $button.prop("disabled", false);
+            },
+            error: function () {
+                $("#packageError").text("Could not reach the server").removeClass("d-none");
+                $button.prop("disabled", false);
+            }
+        });
+    });
+
+    $(".deletePackage").click(function () {
+        var id = $(this).data("id");
+        bootbox.confirm({
+            message: "Delete this package? Jobs that booked it keep their lines.",
+            buttons: {confirm: {label: "Delete", className: "btn-danger"}, cancel: {label: "Cancel", className: "btn-default"}},
+            callback: function (yes) { if (yes) ajaxcall("packages/delete.php", {packages_id: id}, function () { location.reload(); }); }
+        });
+    });
+});
+</script>
+{% endif %}
+<script>
+$("#packageSearch").on("input", function () {
+    var term = $(this).val().toLowerCase().trim();
+    $(".packageRow").each(function () { $(this).toggle($(this).data("name").indexOf(term) !== -1); });
+});
+</script>
+{% endblock %}

@@ -58,6 +58,7 @@ class BookingTotals
                 $totals['mass'] += (float) $line['projectsLines_mass'] * (float) $line['projectsLines_quantity'];
                 continue;
             }
+            if ($line['projectsLines_kind'] === 'package') continue; // Its contents are lines of their own
             $quantity = (int) $line['projectsLines_quantity'];
             $chosen = $units[$line['projectsLines_id']] ?? [];
             $rest = max(0, $quantity - count($chosen));
