@@ -819,6 +819,115 @@ $configStructureArray = [
     "default" => "https://github.com/jogaxell/adam-rms",
     "envFallback" => false,
   ],
+  "BACKUPS_INTERVAL_HOURS" => [
+    "form" => [
+      "type" => "number",
+      "default" => function () {
+        return 24;
+      },
+      "name" => "Hours between automatic backups",
+      "group" => "Backups & updates",
+      "description" => "AdamRMS backs up its database into the file storage (S3 bucket or local folder, under backups/) every this many hours. A backup is also made before every update that changes the database. 0 turns the automatic backups off.",
+      "required" => false,
+      "maxlength" => 4,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $valid = ctype_digit((string) $value);
+        return ["valid" => $valid, "value" => $valid ? intval($value) : "", "error" => $valid ? '' : "Must be a whole number of hours, or 0 for no automatic backups"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => 24,
+    "envFallback" => false,
+  ],
+  "BACKUPS_KEEP" => [
+    "form" => [
+      "type" => "number",
+      "default" => function () {
+        return 14;
+      },
+      "name" => "Backups to keep",
+      "group" => "Backups & updates",
+      "description" => "How many scheduled and hand-made backups are kept; older ones are deleted. Backups made before an update or a restore are kept twice as long. 0 keeps every backup.",
+      "required" => false,
+      "maxlength" => 4,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $valid = ctype_digit((string) $value);
+        return ["valid" => $valid, "value" => $valid ? intval($value) : "", "error" => $valid ? '' : "Must be a whole number, or 0 to keep every backup"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => 14,
+    "envFallback" => false,
+  ],
+  "UPDATES_REPOSITORY" => [
+    "form" => [
+      "type" => "text",
+      "default" => function () {
+        return "jogaxell/adam-rms";
+      },
+      "name" => "Where updates come from",
+      "group" => "Backups & updates",
+      "description" => "The GitHub repository (owner/name) whose releases the Updates page checks for new versions.",
+      "required" => false,
+      "maxlength" => 200,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $valid = $value === "" || preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $value);
+        return ["valid" => (bool) $valid, "value" => $value, "error" => $valid ? '' : "Must look like owner/repository"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "jogaxell/adam-rms",
+    "envFallback" => false,
+  ],
+  "UPDATES_WATCHTOWER_URL" => [
+    "form" => [
+      "type" => "url",
+      "default" => function () {
+        return "";
+      },
+      "name" => "Watchtower address",
+      "group" => "Backups & updates",
+      "description" => "Where the Update now button asks Watchtower (in HTTP API mode) to update AdamRMS, such as http://adamrms_watchtower:8080 inside Docker. Empty hides the button: then update with docker compose pull and up.",
+      "required" => false,
+      "maxlength" => 500,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $valid = $value === "" || preg_match('#^https?://[^\s]+$#i', $value);
+        return ["valid" => (bool) $valid, "value" => rtrim($value, "/"), "error" => $valid ? '' : "Must be a web address starting with http:// or https://"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "",
+    "envFallback" => false,
+  ],
+  "UPDATES_WATCHTOWER_TOKEN" => [
+    "form" => [
+      "type" => "secret",
+      "default" => function () {
+        return "";
+      },
+      "name" => "Watchtower token",
+      "group" => "Backups & updates",
+      "description" => "The WATCHTOWER_HTTP_API_TOKEN set on the Watchtower container.",
+      "required" => false,
+      "maxlength" => 255,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        return ["valid" => true, "value" => $value, "error" => null];
+      }
+    ],
+    "specialRequest" => true,
+    "default" => false,
+    "envFallback" => false,
+  ],
   "ANALYTICS_ENABLED" => [
     "form" => [
       "type" => "select",

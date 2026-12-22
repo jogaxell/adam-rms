@@ -50,7 +50,7 @@ jobs:
           context: git
           labels: |
             maintainer=adam-rms
-            org.opencontainers.image.source=https://github.com/adam-rms/adam-rms
+            org.opencontainers.image.source=https://github.com/jogaxell/adam-rms
             org.opencontainers.image.documentation=https://open-source.adam-rms.com/self-hosting
             org.opencontainers.image.url=https://open-source.adam-rms.com
             org.opencontainers.image.vendor="Bithell Studios Ltd."
@@ -58,6 +58,9 @@ jobs:
             org.opencontainers.image.licenses=AGPL-3.0
           tags: |
             type=semver,pattern=${{ github.event.release.tag_name }}
+            # H&B Branch: :2 and :2.0 follow the newest release of that major/minor version (ADAMRMS_VERSION in .env)
+            type=semver,pattern={{major}},value=${{ github.event.release.tag_name }},enable=${{ !github.event.release.prerelease }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.release.tag_name }},enable=${{ !github.event.release.prerelease }}
       - name: Set up Docker buildx
         uses: docker/setup-buildx-action@v3
       - name: Log in to GitHub Container Registry
@@ -114,7 +117,7 @@ jobs:
           context: workflow
           labels: |
             maintainer=adam-rms
-            org.opencontainers.image.source=https://github.com/adam-rms/adam-rms
+            org.opencontainers.image.source=https://github.com/jogaxell/adam-rms
             org.opencontainers.image.documentation=https://open-source.adam-rms.com/self-hosting
             org.opencontainers.image.url=https://open-source.adam-rms.com
             org.opencontainers.image.vendor="Bithell Studios Ltd."
@@ -122,6 +125,9 @@ jobs:
             org.opencontainers.image.licenses=AGPL-3.0
           tags: |
             type=semver,pattern=${{ github.event.release.tag_name }}
+            # H&B Branch: :2 and :2.0 follow the newest release of that major/minor version (ADAMRMS_VERSION in .env)
+            type=semver,pattern={{major}},value=${{ github.event.release.tag_name }},enable=${{ !github.event.release.prerelease }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.release.tag_name }},enable=${{ !github.event.release.prerelease }}
       - name: Set up Docker buildx
         uses: docker/setup-buildx-action@v3
       - name: Log in to GitHub Container Registry

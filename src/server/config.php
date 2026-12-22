@@ -20,8 +20,9 @@ $sections = [
 	"email" => ["Email", "fa-envelope", ["Email"]],
 	"files" => ["Files", "fa-folder-open", ["File Storage"]],
 	"privacy" => ["Privacy & telemetry", "fa-user-secret", ["Telemetry", "Error Handling"]],
+	"backups" => ["Backups & updates", "fa-life-ring", ["Backups & updates"]],
 ];
-$secretName = '/SECRET|PASSWORD|PRIVATEKEY|APIKEY|JWT|SENTRY|^AWS_S3_KEY$/i';
+$secretName = '/SECRET|PASSWORD|PRIVATEKEY|APIKEY|JWT|SENTRY|TOKEN|^AWS_S3_KEY$/i';
 $groupOf = [];
 foreach ($sections as $id => $section) foreach ($section[2] as $group) $groupOf[$group] = $id;
 

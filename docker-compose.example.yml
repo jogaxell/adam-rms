@@ -1,12 +1,22 @@
-# Self-hosting: copy .env.example to .env, fill it in, then run  docker compose up -d
-# Every CONFIG_ variable in .env is passed to the app and wins over the web settings. Empty ones are ignored.
+# Self-hosting AdamRMS. Copy this file to docker-compose.yml and .env.example to .env, fill in .env, then:
+#   docker compose up -d
+# Files are kept in a local volume. For an S3 bucket (MinIO) see docker-compose.s3.example.yml.
+#
+# Every CONFIG_ variable in .env that has a value is passed to the app and wins over the web settings (Server > Config).
+#
+# Updates: ADAMRMS_VERSION in .env is the major version to follow (2). Server > Updates in AdamRMS shows new releases
+# and updates with one click through Watchtower below; the database is backed up automatically before it changes.
+# Going to a new major version (3) means changing ADAMRMS_VERSION, after reading its release notes.
+#
+# Backups: AdamRMS backs up its database itself (Server > Backups), into the file storage. Restore with
+#   docker compose exec app php bin/backup.php restore latest
 name: adamrms
 
 services:
   app:
-    build: .
-    # To use a published image instead of building it, replace "build: ." with:
-    # image: ghcr.io/jogaxell/adam-rms:latest
+    image: ghcr.io/jogaxell/adam-rms:${ADAMRMS_VERSION:-2}
+    # To build the image from this folder instead, uncomment:
+    # build: .
     restart: unless-stopped
     ports:
       - "${APP_PORT:-8080}:80"
@@ -14,16 +24,21 @@ services:
     environment:
       DB_HOSTNAME: db
       DB_PORT: "3306"
-      DB_DATABASE: adamrms
-      DB_USERNAME: adamrms
+      DB_DATABASE: ${DB_DATABASE:-adamrms}
+      DB_USERNAME: ${DB_USERNAME:-adamrms}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       CONFIG_ROOTURL: ${CONFIG_ROOTURL:-http://localhost:8080}
       CONFIG_FILES_ENABLED: ${CONFIG_FILES_ENABLED:-Enabled}
-      CONFIG_FILES_STORAGE_DRIVER: Local
+      CONFIG_FILES_STORAGE_DRIVER: ${CONFIG_FILES_STORAGE_DRIVER:-Local}
       CONFIG_FILES_LOCAL_PATH: /var/www/html/storage
+      # The Update now button on Server > Updates
+      CONFIG_UPDATES_WATCHTOWER_URL: http://watchtower:8080
+      CONFIG_UPDATES_WATCHTOWER_TOKEN: ${WATCHTOWER_TOKEN:?Set WATCHTOWER_TOKEN in .env}
     volumes:
       - files:/var/www/html/storage
-      - sessions:/var/lib/adamrms-sessions
+    labels:
+      # Watchtower only ever updates this container, and only when asked from Server > Updates
+      com.centurylinklabs.watchtower.enable: "true"
     depends_on:
       db:
         condition: service_healthy
@@ -31,13 +46,16 @@ services:
   db:
     image: mysql:8.0
     restart: unless-stopped
+    command: --innodb-thread-concurrency=0 --sort_buffer_size=512K
     environment:
-      MYSQL_DATABASE: adamrms
-      MYSQL_USER: adamrms
+      MYSQL_DATABASE: ${DB_DATABASE:-adamrms}
+      MYSQL_USER: ${DB_USERNAME:-adamrms}
       MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env}
+    # No port is published: only AdamRMS needs the database
     volumes:
       - db:/var/lib/mysql
+      - /etc/localtime:/etc/localtime:ro
     healthcheck:
       # Over TCP, so it only passes once first-time setup is over
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD"]
@@ -45,7 +63,18 @@ services:
       timeout: 5s
       retries: 60
 
+  # Updates AdamRMS when Server > Updates asks it to (HTTP API mode): it never updates anything by itself, only
+  # containers labelled com.centurylinklabs.watchtower.enable=true, and is reachable only inside this compose network.
+  # nickfedor/watchtower is the maintained fork (containrrr/watchtower was archived and fails with Docker 29).
+  watchtower:
+    image: nickfedor/watchtower:${WATCHTOWER_VERSION:-latest}
+    restart: unless-stopped
+    command: --http-api-update --label-enable --cleanup
+    environment:
+      WATCHTOWER_HTTP_API_TOKEN: ${WATCHTOWER_TOKEN:?Set WATCHTOWER_TOKEN in .env}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
 volumes:
   db:
   files:
-  sessions:

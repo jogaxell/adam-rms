@@ -60,6 +60,12 @@ abstract class FileStorage
   abstract public function delete(string $key): bool;
 
   /**
+   * The files whose key starts with $prefix (a folder such as "backups/"), as [["key", "size" (bytes), "modified"
+   * (Unix time)]], newest first. Used for things AdamRMS keeps outside the files table, such as backups.
+   */
+  abstract public function list(string $prefix): array;
+
+  /**
    * A link the user's browser can fetch the file from, which works for anyone who has it until $expiry (a strtotime()
    * string such as "+10 minutes"). Callers must check the user may see the file first: see bCMS::s3URL.
    *
@@ -154,6 +160,22 @@ class S3FileStorage extends FileStorage
       return false;
     }
     return true;
+  }
+
+  public function list(string $prefix): array
+  {
+    $files = [];
+    try {
+      foreach ($this->client(false)->getPaginator('ListObjectsV2', ['Bucket' => $this->bucket(), 'Prefix' => $prefix]) as $page) {
+        foreach ($page['Contents'] ?? [] as $object) {
+          $files[] = ["key" => $object['Key'], "size" => (int) $object['Size'], "modified" => $object['LastModified']->getTimestamp()];
+        }
+      }
+    } catch (Aws\Exception\AwsException $e) {
+      return [];
+    }
+    usort($files, fn($a, $b) => $b['modified'] <=> $a['modified']);
+    return $files;
   }
 
   public function url(array $file, bool $forceDownload, string $expiry, bool $withDisposition = true): string|false
@@ -301,6 +323,19 @@ class LocalFileStorage extends FileStorage
     if (!$path) return false;
     if (!is_file($path)) return true;
     return @unlink($path);
+  }
+
+  public function list(string $prefix): array
+  {
+    $folder = $this->path(rtrim($prefix, "/"));
+    if (!$folder or !is_dir($folder)) return [];
+    $files = [];
+    foreach (scandir($folder) ?: [] as $name) {
+      if ($name[0] === "." or !is_file($folder . "/" . $name)) continue;
+      $files[] = ["key" => rtrim($prefix, "/") . "/" . $name, "size" => (int) filesize($folder . "/" . $name), "modified" => (int) filemtime($folder . "/" . $name)];
+    }
+    usort($files, fn($a, $b) => $b['modified'] <=> $a['modified']);
+    return $files;
   }
 
   public function url(array $file, bool $forceDownload, string $expiry, bool $withDisposition = true): string|false

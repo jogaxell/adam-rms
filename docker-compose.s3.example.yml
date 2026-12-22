@@ -1,46 +1,75 @@
-# Files in an S3 bucket (MinIO) instead of a folder. Use together with docker-compose.example.yml:
-#   docker compose -f docker-compose.example.yml -f docker-compose.s3.example.yml up -d
-# MinIO no longer publishes minio/minio on Docker Hub, hence the Chainguard images. MINIO_IMAGE and MC_IMAGE replace them.
+# Files (and backups) in an S3 bucket on MinIO instead of a local volume. Copy it next to your docker-compose.yml and run
+#   docker compose -f docker-compose.yml -f docker-compose.s3.yml up -d
+#
+# The bucket gets versioning, so an overwritten or deleted upload can be brought back (MinIO console, or mc); old
+# versions are removed after MINIO_KEEP_VERSIONS_DAYS days. AdamRMS uses its own MinIO user, not the root user.
+# minio/minio is no longer published on Docker Hub; pgsty/minio is a community build of the same server.
 
 services:
   app:
     environment:
       CONFIG_FILES_STORAGE_DRIVER: S3
-      CONFIG_AWS_S3_KEY: ${MINIO_USER:-adamrms}
-      CONFIG_AWS_S3_SECRET: ${MINIO_PASSWORD:?Set MINIO_PASSWORD in .env}
+      CONFIG_AWS_S3_KEY: ${MINIO_APP_USER:-adamrms}
+      CONFIG_AWS_S3_SECRET: ${MINIO_APP_PASSWORD:?Set MINIO_APP_PASSWORD in .env}
       CONFIG_AWS_S3_BUCKET: ${MINIO_BUCKET:-adamrms}
       CONFIG_AWS_S3_REGION: us-east-1
       CONFIG_AWS_S3_ENDPOINT_PATHSTYLE: Enabled
-      # The app reaches MinIO by its container name, browsers at this address
+      # AdamRMS reaches MinIO inside the compose network; browsers at the public address
       CONFIG_AWS_S3_SERVER_ENDPOINT: http://minio:9000
       CONFIG_AWS_S3_BROWSER_ENDPOINT: ${CONFIG_AWS_S3_BROWSER_ENDPOINT:-http://localhost:9000}
     depends_on:
-      minio-bucket:
+      minio-setup:
         condition: service_completed_successfully
 
   minio:
-    image: ${MINIO_IMAGE:-cgr.dev/chainguard/minio:latest}
+    image: ${MINIO_IMAGE:-pgsty/minio:latest}
     restart: unless-stopped
-    # So it can write to a new volume
-    user: "0"
-    command: server /data
+    command: server /data --console-address ":9001"
     ports:
-      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_PORT:-9000}:9000"   # S3: browsers download files from here
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"   # Web console
     environment:
-      MINIO_ROOT_USER: ${MINIO_USER:-adamrms}
-      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?Set MINIO_PASSWORD in .env}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      MINIO_REGION_NAME: us-east-1
+      MINIO_API_CORS_ALLOW_ORIGIN: ${CONFIG_ROOTURL:-http://localhost:8080}
     volumes:
       - minio:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://127.0.0.1:9000/minio/health/live || wget -qO- http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
-  # Creates the bucket, then stops. Retried until MinIO answers
-  minio-bucket:
-    image: ${MC_IMAGE:-cgr.dev/chainguard/minio-client:latest}
+  # Sets up the bucket (with versioning) and AdamRMS's own MinIO user, then stops. Safe to run again on every start.
+  minio-setup:
+    image: ${MC_IMAGE:-minio/mc:latest}
     restart: on-failure
-    command: mb --ignore-existing local/${MINIO_BUCKET:-adamrms}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "local/$$MINIO_BUCKET"
+        mc version enable "local/$$MINIO_BUCKET"
+        mc ilm rule ls "local/$$MINIO_BUCKET" 2>/dev/null | grep -q NoncurrentExpiration || mc ilm rule add --noncurrent-expire-days "$$MINIO_KEEP_VERSIONS_DAYS" "local/$$MINIO_BUCKET"
+        cat > /tmp/policy.json <<POLICY
+        {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:*"],"Resource":["arn:aws:s3:::$$MINIO_BUCKET","arn:aws:s3:::$$MINIO_BUCKET/*"]}]}
+        POLICY
+        mc admin policy create local adamrms-bucket /tmp/policy.json
+        mc admin user add local "$$MINIO_APP_USER" "$$MINIO_APP_PASSWORD"
+        mc admin policy attach local adamrms-bucket --user "$$MINIO_APP_USER" 2>/dev/null || true
+        echo "MinIO is set up"
     environment:
-      MC_HOST_local: http://${MINIO_USER:-adamrms}:${MINIO_PASSWORD:?Set MINIO_PASSWORD in .env}@minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+      MINIO_BUCKET: ${MINIO_BUCKET:-adamrms}
+      MINIO_APP_USER: ${MINIO_APP_USER:-adamrms}
+      MINIO_APP_PASSWORD: ${MINIO_APP_PASSWORD:?Set MINIO_APP_PASSWORD in .env}
+      MINIO_KEEP_VERSIONS_DAYS: ${MINIO_KEEP_VERSIONS_DAYS:-30}
     depends_on:
-      - minio
+      minio:
+        condition: service_healthy
 
 volumes:
   minio:
