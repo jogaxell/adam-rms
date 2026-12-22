@@ -52,7 +52,11 @@ services:
         done
         mc mb --ignore-existing "local/$$MINIO_BUCKET"
         mc version enable "local/$$MINIO_BUCKET"
-        mc ilm rule ls "local/$$MINIO_BUCKET" 2>/dev/null | grep -q NoncurrentExpiration || mc ilm rule add --noncurrent-expire-days "$$MINIO_KEEP_VERSIONS_DAYS" "local/$$MINIO_BUCKET"
+        rules=$$(mc ilm rule ls "local/$$MINIO_BUCKET" 2>/dev/null || true)
+        case "$$rules" in
+          *NoncurrentVersionExpiration*) ;;
+          *) mc ilm rule add --noncurrent-expire-days "$$MINIO_KEEP_VERSIONS_DAYS" "local/$$MINIO_BUCKET" ;;
+        esac
         cat > /tmp/policy.json <<POLICY
         {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:*"],"Resource":["arn:aws:s3:::$$MINIO_BUCKET","arn:aws:s3:::$$MINIO_BUCKET/*"]}]}
         POLICY
