@@ -1,12 +1,17 @@
-{# Roles side by side, permissions grouped. groups: PermissionGroups::build(); columns: [{id, name, actions: [keys], all}];
-   url: where a change is POSTed (position, addpermission[] / removepermission[]); canEdit; tools: rename/move/delete buttons and the "All permissions" switch #}
-<div class="table-responsive permissionGrid" style="max-height: 75vh;" data-url="{{ url }}">
-	<table class="table table-sm table-hover table-head-fixed mb-0">
+{# Roles side by side, permissions in the familiar Category / Table / Type / Element layout. groups: PermissionGroups::build();
+   columns: [{id, name, actions: [keys], all}]; url: where a change is POSTed (position, addpermission[] / removepermission[]);
+   canEdit; tools: rename/move/delete buttons and the "All permissions" switch #}
+<div class="table-responsive permissionGrid" style="max-height: 80vh;" data-url="{{ url }}">
+	<table class="table table-sm table-head-fixed mb-0">
 		<thead>
 			<tr>
-				<th style="min-width: 18rem;">Permission</th>
+				<th class="font-weight-normal" style="min-width: 16rem; width: 30%;">Code</th>
+				<th class="font-weight-normal">Category</th>
+				<th class="font-weight-normal">Table</th>
+				<th class="font-weight-normal">Type</th>
+				<th class="font-weight-normal">Element</th>
 				{% for column in columns %}
-				<th class="text-center align-bottom" style="min-width: 7rem;">
+				<th class="text-center align-bottom" style="min-width: 6rem; width: 1px;">
 					{{ column.name }}
 					{% if tools and canEdit %}
 					<div class="text-nowrap" data-id="{{ column.id }}" data-name="{{ column.name }}">
@@ -23,7 +28,7 @@
 		{% if tools %}
 		<tbody>
 			<tr>
-				<td><strong>All permissions</strong><div class="small text-muted">Every permission, including ones added later.</div></td>
+				<td colspan="5"><strong>All permissions</strong><span class="small text-muted ml-2">Every permission, including ones added later.</span></td>
 				{% for column in columns %}
 				<td class="text-center align-middle">
 					<div class="custom-control custom-switch">
@@ -35,44 +40,50 @@
 			</tr>
 		</tbody>
 		{% endif %}
-		{% for group in groups %}
-		<tbody>
-			<tr class="table-active">
-				<th>
-					<a href="#" class="groupToggle text-reset" aria-expanded="true"><i class="fas fa-fw fa-chevron-down"></i> {{ group.name }}</a>
-					{% if group.off %}<span class="badge badge-secondary ml-2">Module switched off</span>{% endif %}
-				</th>
-				{% for column in columns %}
-				<th class="text-center text-nowrap">
-					<label class="mb-0 font-weight-normal small">
-						<input type="checkbox" class="groupAll align-middle" data-column="{{ column.id }}" title="All or none of {{ group.name }} for {{ column.name }}" {{ canEdit and not column.all and not group.off ? '' : 'disabled' }}>
-						<span class="groupCount"></span>
-					</label>
-				</th>
-				{% endfor %}
-			</tr>
-		</tbody>
-		<tbody class="groupBody"{% if group.off %} style="opacity: .5;"{% endif %}>
-			{% for permission in group.permissions %}
-			<tr>
-				<td>
-					{{ permission.description }}
-					<div class="small text-muted text-break">{{ permission.key }}</div>
+		{% for category in groups %}
+		<tbody class="permissionCategory">
+			{% for table in category.tables %}
+			{% set firstTable = loop.first %}
+			{% for type in table.types %}
+			{% set firstType = loop.first %}
+			{% for permission in type.permissions %}
+			<tr class="{{ firstTable and firstType and loop.first ? 'categoryStart' : (firstType and loop.first ? 'tableStart') }}{{ permission.off ? ' text-muted' }}">
+				<td class="text-wrap" style="max-width: 22rem;">
+					<code class="permissionKey text-break">{{ permission.key }}</code>
+					{% if permission.description %}<div class="small text-muted">{{ permission.description }}</div>{% endif %}
 					{% if permission.caution %}<span class="badge badge-danger text-wrap text-left">{{ permission.caution }}</span>{% endif %}
+					{% if permission.off %}<span class="badge badge-secondary">{{ permission.off }} switched off</span>{% endif %}
 				</td>
+				{% if firstTable and firstType and loop.first %}<td rowspan="{{ category.count }}" class="align-top"><strong>{{ category.name }}</strong></td>{% endif %}
+				{% if firstType and loop.first %}<td rowspan="{{ table.count }}" class="align-top">{{ table.name }}</td>{% endif %}
+				{% if loop.first %}<td rowspan="{{ type.count }}" class="align-top">{{ type.name }}</td>{% endif %}
+				<td>{{ permission.detail }}</td>
 				{% for column in columns %}
 				<td class="text-center align-middle text-nowrap">
 					<input type="checkbox" class="permission" aria-label="{{ permission.key }} for {{ column.name }}" data-permissionid="{{ permission.key }}" data-positionid="{{ column.id }}"
 						data-dependencies="{{ permission.dependencies|join(',') }}" data-cautiontext="{{ permission.caution }}"
-						{{ column.all or permission.key in column.actions ? 'checked' }} {{ canEdit and not column.all and not group.off ? '' : 'disabled data-locked' }}>
+						{{ column.all or permission.key in column.actions ? 'checked' }} {{ canEdit and not column.all and not permission.off ? '' : 'disabled data-locked' }}>
 				</td>
 				{% endfor %}
 			</tr>
+			{% endfor %}
+			{% endfor %}
 			{% endfor %}
 		</tbody>
 		{% endfor %}
 	</table>
 </div>
+<style>
+	.permissionGrid table { font-size: .875rem; }
+	.permissionGrid td { padding-top: .2rem; padding-bottom: .2rem; }
+	.permissionGrid .permissionKey { font-size: .75rem; color: inherit; }
+	.permissionGrid .permissionKey + .small { line-height: 1.2; }
+	.permissionGrid tr.categoryStart > td { border-top: 2px solid var(--gray-dark, #343a40); }
+	.permissionGrid tr.tableStart > td { border-top: 2px dashed var(--gray, #6c757d); }
+	body.dark-mode .permissionGrid tr.categoryStart > td { border-top-color: #adb5bd; }
+	.permissionGrid td[rowspan] { background: rgba(0, 0, 0, .02); }
+	body.dark-mode .permissionGrid td[rowspan] { background: rgba(255, 255, 255, .03); }
+</style>
 <script>
 $(function () {
 	$(".permissionGrid").not("[data-ready]").attr("data-ready", "1").each(function () {
@@ -92,12 +103,6 @@ $(function () {
 				});
 				box.prop("disabled", box.is("[data-locked]") || cell.find(".dependencyBadge").length > 0);
 			});
-			grid.find('.groupAll[data-column="' + column + '"]').each(function () {
-				const all = $(this).closest("tbody").next(".groupBody").find('.permission[data-positionid="' + column + '"]');
-				const ticked = all.filter(":checked").length;
-				$(this).prop({checked: ticked === all.length, indeterminate: ticked > 0 && ticked < all.length});
-				$(this).next(".groupCount").text(ticked + "/" + all.length);
-			});
 		}
 
 		// Saves in the background and leaves the page where it is (#485); a failed save puts the ticks back
@@ -105,7 +110,7 @@ $(function () {
 			const data = {position: column};
 			data[on ? "addpermission" : "removepermission"] = changed.map(function () { return $(this).data("permissionid"); }).get();
 			changed.prop("checked", on);
-			const controls = boxes(column).add(grid.find('.groupAll[data-column="' + column + '"]'));
+			const controls = boxes(column);
 			const wasDisabled = controls.filter(":disabled");
 			controls.prop("disabled", true);
 			function done(message) {
@@ -148,31 +153,7 @@ $(function () {
 			confirmCautions(box, function () { save(column, box, true); }, function () { box.prop("checked", false); refresh(column); });
 		});
 
-		grid.on("change", ".groupAll", function () {
-			const column = $(this).data("column"), on = $(this).is(":checked");
-			let changed = $(this).closest("tbody").next(".groupBody").find('.permission[data-positionid="' + column + '"]');
-			if (on) {
-				// Bring along what these need, wherever it is listed
-				for (let i = 0; i < changed.length; i++) {
-					dependencies(changed.eq(i)).forEach(function (key) {
-						changed = changed.add(boxes(column).filter('[data-permissionid="' + key + '"]:not([data-locked])'));
-					});
-				}
-			}
-			changed = changed.filter(function () { return this.checked !== on; });
-			if (!changed.length) return refresh(column);
-			if (!on) return save(column, changed, false);
-			confirmCautions(changed, function () { save(column, changed, true); }, function () { refresh(column); });
-		});
-
-		grid.on("click", ".groupToggle", function (e) {
-			e.preventDefault();
-			const body = $(this).closest("tbody").next(".groupBody");
-			body.toggle();
-			$(this).attr("aria-expanded", body.is(":visible")).find("i").toggleClass("fa-chevron-down", body.is(":visible")).toggleClass("fa-chevron-right", !body.is(":visible"));
-		});
-
-		grid.find(".groupAll").map(function () { return $(this).data("column"); }).get().filter((v, i, a) => a.indexOf(v) === i).forEach(refresh);
+		grid.find(".permission").map(function () { return $(this).data("positionid"); }).get().filter((v, i, a) => a.indexOf(v) === i).forEach(refresh);
 	});
 });
 </script>

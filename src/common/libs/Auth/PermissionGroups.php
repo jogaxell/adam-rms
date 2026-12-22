@@ -34,32 +34,44 @@ class PermissionGroups
     ];
 
     /**
-     * [{key, name, off, permissions: [{key, description, caution, dependencies}]}]. Business permissions are grouped by
-     * the module they belong to, else by category; pass the business's modules to mark the groups that are switched off.
+     * The permissions in the layout the roles pages have always had: Category, then Table, then Type, then the single
+     * permissions (Element), sorted by those. Each level carries its row count for rowspans.
+     * [{name, count, tables: [{name, count, types: [{name, count, permissions: [{key, detail, description, caution,
+     * dependencies, off}]}]}]}]. Pass the business's modules to mark permissions whose module is switched off.
      */
     public static function build(array $actions, bool $server = false, array $enabled = []): array
     {
-        $groups = [];
-        uasort($actions, fn($a, $b) => [$a['Table'], $a['Type'], $a['Detail']] <=> [$b['Table'], $b['Type'], $b['Detail']]);
+        uksort($actions, fn($a, $b) => [$actions[$a]['Category'], $actions[$a]['Table'], $actions[$a]['Type'], $actions[$a]['Detail'], $a]
+            <=> [$actions[$b]['Category'], $actions[$b]['Table'], $actions[$b]['Type'], $actions[$b]['Detail'], $b]);
+        $categories = [];
         foreach ($actions as $key => $action) {
             $module = $server ? null : Modules::ofPermission($key);
-            $id = $module ?? $action['Category'];
-            if (!isset($groups[$id])) $groups[$id] = [
-                "key" => preg_replace('/[^a-z0-9]+/i', '-', $id),
-                "name" => $module ? Modules::MODULES[$module][0] : (self::AREAS[$id] ?? $id),
-                "off" => $module !== null and !($enabled[$module] ?? true),
-                "order" => $module ? 100 + array_search($module, array_keys(Modules::MODULES)) : ($id === "Projects" ? 0 : 1),
-                "permissions" => [],
-            ];
-            $groups[$id]["permissions"][] = [
+            $category = (string) $action['Category'];
+            $table = (string) $action['Table'];
+            $type = (string) $action['Type'];
+            $categories[$category] ??= ["name" => self::AREAS[$category] ?? $category, "key" => preg_replace('/[^a-z0-9]+/i', '-', $category), "count" => 0, "tables" => []];
+            $categories[$category]["tables"][$table] ??= ["name" => $table, "count" => 0, "types" => []];
+            $categories[$category]["tables"][$table]["types"][$type] ??= ["name" => $type, "count" => 0, "permissions" => []];
+            $categories[$category]["count"]++;
+            $categories[$category]["tables"][$table]["count"]++;
+            $categories[$category]["tables"][$table]["types"][$type]["count"]++;
+            $categories[$category]["tables"][$table]["types"][$type]["permissions"][] = [
                 "key" => $key,
+                "detail" => (string) $action['Detail'],
                 "description" => $server ? (self::SERVER[$key] ?? $action['LEGACY-Description']) : $action['Description'],
                 "caution" => $action['Caution'] ?? null,
                 "dependencies" => array_values(array_filter($action['Dependencies'] ?? [])),
+                "off" => $module !== null and !($enabled[$module] ?? true) ? Modules::MODULES[$module][0] : null,
             ];
         }
-        uasort($groups, fn($a, $b) => [$a['order'], $a['name']] <=> [$b['order'], $b['name']]);
-        return array_values($groups);
+        // Lists, not maps, for Twig's loops
+        return array_values(array_map(function ($category) {
+            $category["tables"] = array_values(array_map(function ($table) {
+                $table["types"] = array_values($table["types"]);
+                return $table;
+            }, $category["tables"]));
+            return $category;
+        }, $categories));
     }
 
     /** The keys added to or removed from a comma-separated list by a request's addpermission/removepermission (one or many) */
