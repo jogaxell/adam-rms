@@ -69,7 +69,7 @@ services:
   watchtower:
     image: nickfedor/watchtower:${WATCHTOWER_VERSION:-latest}
     restart: unless-stopped
-    command: --http-api-update --label-enable --cleanup
+    command: --http-api-endpoints=update --label-enable --cleanup
     environment:
       WATCHTOWER_HTTP_API_TOKEN: ${WATCHTOWER_TOKEN:?Set WATCHTOWER_TOKEN in .env}
     volumes:
