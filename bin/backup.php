@@ -3,7 +3,7 @@
  * Database backups (see src/common/libs/Backup/Backups.php). Run it on the server with the web server's environment -
  * in Docker with `docker compose exec`:
  *
- *   docker compose exec adamrms php bin/backup.php list
+ *   docker compose exec app php bin/backup.php list
  *
  * Commands:
  *   list                         The backups, newest first
@@ -146,7 +146,7 @@ switch ($command) {
             fwrite(STDERR, "AdamRMS - Restore failed: " . $e->getMessage() . "\nThe backup made just before is the way back: php bin/backup.php restore latest\n");
             exit(1);
         }
-        echo "AdamRMS - Done. Restart the container (docker compose restart adamrms) so it migrates the database if needed.\n";
+        echo "AdamRMS - Done. Restart the container (docker compose restart app) so it migrates the database if needed.\n";
         exit(0);
 
     case "delete":

@@ -1,0 +1,129 @@
+{% extends "assets/template.twig" %}
+{% block content %}
+	<div id="updated" class="alert alert-success d-none"></div>
+	<div id="updating" class="alert alert-info d-none"><i class="fas fa-spinner fa-spin mr-1"></i><span>Updating… the page reloads when AdamRMS is back.</span></div>
+	<div class="card">
+		<div class="card-body d-flex flex-wrap align-items-center justify-content-between" style="gap: .75rem;">
+			<div>
+				<div>This server runs <b>AdamRMS {{ version }}</b>.</div>
+				<div class="small text-muted" id="latest">Checking for updates…</div>
+			</div>
+			<button type="button" class="btn btn-default" id="checkAgain"><i class="fas fa-fw fa-sync mr-1"></i>Check again</button>
+		</div>
+	</div>
+	<div id="releases"></div>
+
+	<script>
+		$(function () {
+			var version = {{ version|json_encode|raw }}, api = "{{ CONFIG.ROOTURL }}/api/server/updates.php";
+
+			// After an update the page reloads, and says how it went
+			var from = sessionStorage.getItem("adamrmsUpdateFrom");
+			if (from !== null) {
+				sessionStorage.removeItem("adamrmsUpdateFrom");
+				$("#updated").removeClass("d-none").text(from === version ? "AdamRMS restarted and still runs version " + version + "." : "Updated from version " + from + " to " + version + ".");
+			}
+
+			function escape(text) { return $("<div>").text(text).html().replace(/"/g, "&quot;"); }
+			// Release notes: everything is escaped first, then headings, lists, bold, code and links are put back
+			function markdown(text) {
+				var list = false, html = "";
+				function inline(line) {
+					return escape(line)
+						.replace(/`([^`]+)`/g, "<code>$1</code>")
+						.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+						.replace(/\*([^*\s](?:[^*]*[^*\s])?)\*/g, "<i>$1</i>")
+						.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<)]+)/g, function (match, label, url, bare) {
+							return '<a href="' + (url || bare) + '" target="_blank" rel="noopener noreferrer">' + (label || bare) + "</a>";
+						});
+				}
+				text.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/).forEach(function (line) {
+					var item = line.match(/^\s*[-*]\s+(.*)/), heading = line.match(/^#{1,6}\s+(.*)/);
+					if (item && !list) { html += "<ul>"; list = true; }
+					if (!item && list) { html += "</ul>"; list = false; }
+					if (item) html += "<li>" + inline(item[1]) + "</li>";
+					else if (heading) html += "<h6 class='font-weight-bold mt-3'>" + inline(heading[1]) + "</h6>";
+					else if (line.trim()) html += "<p class='mb-2'>" + inline(line) + "</p>";
+				});
+				return html + (list ? "</ul>" : "") || "<p class='text-muted mb-0'>No notes.</p>";
+			}
+			function date(release) { return release.published ? moment(release.published).format("D MMM YYYY") : ""; }
+			function card(title, body) {
+				return '<div class="card"><div class="card-header"><h3 class="card-title">' + title + '</h3></div><div class="card-body">' + body + "</div></div>";
+			}
+			function collapsed(release) {
+				return '<details class="mb-2"><summary>' + escape(release.name) + ' <small class="text-muted">' + date(release) + "</small></summary>" +
+					'<div class="mt-2 ml-3">' + markdown(release.notes) + "</div></details>";
+			}
+
+			function show(data) {
+				var html = "", available = data.available, latest = data.latest;
+				$("#latest").text(!data.repository ? "Checking for updates is turned off." :
+					!latest ? "No releases found in " + data.repository + "." :
+					"Newest release: " + latest.version + (date(latest) ? " (" + date(latest) + ")" : "") + (data.newer.length ? "" : ". You are up to date."));
+				if (data.newMajor) {
+					html += '<div class="alert alert-info"><i class="icon fas fa-info-circle mr-1"></i>Version ' + escape(data.newMajor.version) +
+						" is a new major version. Read its notes first, then set <code>ADAMRMS_VERSION</code> in <code>.env</code> to the new image tag and run <code>docker compose up -d</code>. The button here doesn't do that.</div>";
+				}
+				if (available) {
+					var backup = data.lastBackup ? "Last backup " + escape(moment.unix(data.lastBackup.made).fromNow()) + "." : "There is no backup yet.";
+					var action = '<p class="small text-muted">' + backup + " A backup is made automatically before the database changes.</p>";
+					if (data.canUpdate) action += '<button type="button" class="btn btn-primary" id="updateNow"><i class="fas fa-download mr-1"></i>Update now</button>';
+					else action += '<p class="mb-0">To update from this page, set the Watchtower address and token in <a href="{{ CONFIG.ROOTURL }}/server/config.php#backups">Backups &amp; updates</a> ' +
+						"(see docker-compose.example.yml). Otherwise run <code>docker compose pull</code> and <code>docker compose up -d</code> on the server.</p>";
+					html += card("Version " + escape(available.version) + " is available", markdown(available.notes) + "<hr>" + action);
+				}
+				var others = data.newer.filter(function (release) { return !available || release.version !== available.version; });
+				if (others.length) html += card("Other newer releases", others.map(collapsed).join(""));
+				$("#releases").html(html);
+			}
+
+			function check(refresh) {
+				var icon = $("#checkAgain").prop("disabled", true).find("i").addClass("fa-spin");
+				$.post(api, {action: "check", refresh: refresh ? 1 : ""}, null, "json").done(function (data) {
+					if (data.result) show(data.response);
+					else $("#latest").text((data.error && data.error.message) || "Could not check for updates.");
+				}).fail(function () {
+					$("#latest").text("Could not check for updates.");
+				}).always(function () {
+					$("#checkAgain").prop("disabled", false);
+					icon.removeClass("fa-spin");
+				});
+			}
+			$("#checkAgain").on("click", function () { check(true); });
+			check(false);
+
+			// Back once it has been away, or once it answers with another version (a restart can fall between two looks)
+			function wait(wasDown, since) {
+				if (Date.now() - since > 15 * 60000) {
+					$("#updating").find("i").remove();
+					$("#updating span").text("This is taking longer than expected. Check the Watchtower and AdamRMS logs on the server, then reload this page.");
+					return;
+				}
+				setTimeout(function () {
+					function reload() { sessionStorage.setItem("adamrmsUpdateFrom", version); location.reload(); }
+					// (text: it answers "OK", whatever its content type says)
+					$.ajax({url: "{{ CONFIG.ROOTURL }}/api/onlineCheck.php", dataType: "text", cache: false, timeout: 4000}).done(function () {
+						if (wasDown) return reload();
+						$.post(api, {action: "check"}, null, "json").done(function (data) {
+							if (data.result && data.response.current !== version) return reload();
+							wait(false, since);
+						}).fail(function () { wait(true, since); });
+					}).fail(function () { wait(true, since); });
+				}, 5000);
+			}
+			$("#releases").on("click", "#updateNow", function () {
+				var button = $(this);
+				bootbox.confirm("Update AdamRMS now? It restarts, so nobody can use it for a few minutes.", function (ok) {
+					if (!ok) return;
+					button.prop("disabled", true);
+					ajaxcall("server/updates.php", {action: "update"}, function () {
+						$("#updating").removeClass("d-none");
+						$("#checkAgain").prop("disabled", true);
+						wait(false, Date.now());
+					}, false);
+				});
+			});
+		});
+	</script>
+{% endblock %}

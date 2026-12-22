@@ -21,8 +21,10 @@ function releases(string $repository): array
     if (is_file($cache) and filemtime($cache) > time() - 900 and empty($_POST['refresh'])) return json_decode(file_get_contents($cache), true) ?: [];
     $context = stream_context_create(["http" => ["timeout" => 10, "ignore_errors" => true, "header" => "User-Agent: AdamRMS\r\nAccept: application/vnd.github+json\r\n"]]);
     $body = @file_get_contents("https://api.github.com/repos/" . $repository . "/releases?per_page=20", false, $context);
-    $list = $body ? json_decode($body, true) : null;
-    if (!is_array($list) or !array_is_list($list)) throw new Exception("Could not reach GitHub to check for updates");
+    if ($body === false) throw new Exception("Could not reach GitHub to check for updates");
+    $list = json_decode($body, true);
+    if (is_array($list) and isset($list['message'])) throw new Exception("GitHub answered for " . $repository . ": " . $list['message'] . " - check Where updates come from");
+    if (!is_array($list) or !array_is_list($list)) throw new Exception("GitHub's answer could not be read");
     $releases = [];
     foreach ($list as $release) {
         if (!empty($release['draft'])) continue;

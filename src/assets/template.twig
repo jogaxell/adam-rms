@@ -272,6 +272,10 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 			.nav-sidebar .has-treeview > .nav-link > p.sidebarProject { max-width: calc(100% - 4.4rem); }
 			.sidebar-collapse .main-sidebar:not(:hover) .nav-sidebar .nav-link > p.sidebarProject { display: none; }
 			.sidebarSubCount { margin-left: .35em; }
+			/* Server admin items: the name is cut short rather than running under the "Server-Wide" badge */
+			body:not(.sidebar-collapse) .nav-sidebar .nav-link > p.serverItem, .main-sidebar:hover .nav-sidebar .nav-link > p.serverItem { display: inline-flex; align-items: center; vertical-align: top; width: calc(100% - 1.8rem); margin-right: -.5rem; }
+			.nav-sidebar .serverItem > .serverItemName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+			.nav-sidebar .nav-link > p.serverItem > .badge { position: static; flex: none; margin-left: .25rem; padding: .25em .3em; font-size: 55%; }
 
 			/*
             Make disabled buttons easier to tell apart from ones that can be pressed (Bootstrap's default is .65)
@@ -719,15 +723,33 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 											</li>
 										{% endif %}
 									{% endif %}
-									{% if "USERS:VIEW"|serverPermissions or "PERMISSIONS:VIEW"|serverPermissions or "VIEW-AUDIT-LOG"|serverPermissions or "VIEW-ANALYTICS"|serverPermissions %}
+									{% if "CONFIG:SET"|serverPermissions or "USERS:VIEW"|serverPermissions or "PERMISSIONS:VIEW"|serverPermissions or "INSTANCES:VIEW"|serverPermissions or "VIEW-AUDIT-LOG"|serverPermissions or "VIEW-ANALYTICS"|serverPermissions %}
 										<li class="nav-header">SERVER ADMIN</li>
 									{% endif %}
 									{% if "CONFIG:SET"|serverPermissions %}
 										<li class="nav-item">
 											<a href="{{ CONFIG.ROOTURL }}/server/config.php" class="nav-link">
 												<i class="nav-icon fas fa-cog"></i>
-												<p>
-													Configuration
+												<p class="serverItem">
+													<span class="serverItemName">Configuration</span>
+													<span class="right badge badge-danger">Server-Wide</span>
+												</p>
+											</a>
+										</li>
+										<li class="nav-item">
+											<a href="{{ CONFIG.ROOTURL }}/server/backups.php" class="nav-link">
+												<i class="nav-icon fas fa-database"></i>
+												<p class="serverItem">
+													<span class="serverItemName">Backups</span>
+													<span class="right badge badge-danger">Server-Wide</span>
+												</p>
+											</a>
+										</li>
+										<li class="nav-item">
+											<a href="{{ CONFIG.ROOTURL }}/server/updates.php" class="nav-link">
+												<i class="nav-icon fas fa-arrow-circle-up"></i>
+												<p class="serverItem">
+													<span class="serverItemName">Updates</span>
 													<span class="right badge badge-danger">Server-Wide</span>
 												</p>
 											</a>
@@ -737,8 +759,8 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 										<li class="nav-item">
 											<a href="{{ CONFIG.ROOTURL }}/server/users.php" class="nav-link">
 												<i class="nav-icon fas fa-users"></i>
-												<p>
-													Users
+												<p class="serverItem">
+													<span class="serverItemName">Users</span>
 													<span class="right badge badge-danger">Server-Wide</span>
 												</p>
 											</a>
@@ -748,8 +770,8 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 										<li class="nav-item">
 											<a href="{{ CONFIG.ROOTURL }}/server/permissions.php" class="nav-link">
 												<i class="nav-icon fas fa-unlock-alt"></i>
-												<p>
-													Permissions
+												<p class="serverItem">
+													<span class="serverItemName">Permissions</span>
 													<span class="right badge badge-danger">Server-Wide</span>
 												</p>
 											</a>
@@ -759,8 +781,8 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 										<li class="nav-item">
 											<a href="{{ CONFIG.ROOTURL }}/server/instances.php" class="nav-link">
 												<i class="nav-icon fas fa-city"></i>
-												<p>
-													Businesses
+												<p class="serverItem">
+													<span class="serverItemName">Businesses</span>
 													<span class="right badge badge-danger">Server-Wide</span>
 												</p>
 											</a>
@@ -770,8 +792,8 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 										<li class="nav-item">
 											<a href="{{ CONFIG.ROOTURL }}/server/auditLog.php" class="nav-link">
 												<i class="nav-icon fas fa-gavel"></i>
-												<p>
-													Audit Log
+												<p class="serverItem">
+													<span class="serverItemName">Audit Log</span>
 													<span class="right badge badge-danger">Server-Wide</span>
 												</p>
 											</a>
@@ -781,8 +803,8 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 										<li class="nav-item">
 											<a href="{{ CONFIG.ROOTURL }}/server/analytics/" class="nav-link">
 												<i class="nav-icon far fa-chart-bar"></i>
-												<p>
-													Analytics
+												<p class="serverItem">
+													<span class="serverItemName">Analytics</span>
 													<span class="right badge badge-danger">Server-Wide</span>
 												</p>
 											</a>

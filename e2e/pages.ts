@@ -87,9 +87,11 @@ export const serverPages: string[] = [
   "/server/analytics/pageViews.php",
   "/server/analytics/tables.php",
   "/server/auditLog.php",
+  "/server/backups.php",
   "/server/config.php",
   "/server/instances.php",
   "/server/permissions.php",
+  "/server/updates.php",
   "/server/users.php",
 ];
 
