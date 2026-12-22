@@ -70,6 +70,7 @@ This is a fork of [adam-rms/adam-rms](https://github.com/adam-rms/adam-rms). Eve
 - **Calendar in the dashboard's style** — the business, user and asset calendars look like the dashboard timeline (light and dark), and the business calendar gets the timeline (jobs or people & vehicles, 10 days or a month) as a view.
 - **Shared categories and manufacturers** — server admins rename or remove the shared ones (only when unused); manufacturers can be deleted when unused.
 - **Privacy switches** — telemetry can be turned Off entirely and page-view analytics disabled; the footer and login page link to the source code, as the AGPL asks.
+- **Backups and updates from the web** — AdamRMS backs up its own database into the file storage on a schedule, before every update that changes the database, and on *Back up now*; *Server → Backups* lists, downloads and deletes them, and `php bin/backup.php restore` restores one. *Server → Updates* shows new releases with their notes and updates with one click through Watchtower (only the AdamRMS container, only within the chosen major version).
 - **Settings from environment variables** — every server setting can be given as `CONFIG_<NAME>`, which wins over the database and shows as locked on the grouped *Server → Config* page (secrets are never shown), so a Docker Compose file can ship a set-up server.
 
 AdamRMS Open Source is a free rental management system for theatre, AV and broadcast, which you run on your own server. It helps hire businesses track assets, manage projects, handle client relationships and bill for their work, all from one web-based platform.
@@ -84,7 +85,7 @@ cp docker-compose.example.yml docker-compose.yml   # your own copy (git ignores 
 docker compose up -d                           # app on port 8080, MySQL 8, uploaded files on a volume
 ```
 
-To keep files in an S3 bucket (MinIO, included) instead, also set `MINIO_PASSWORD` and run `docker compose -f docker-compose.yml -f docker-compose.s3.example.yml up -d`. If browsers aren't on the same machine, set `CONFIG_AWS_S3_BROWSER_ENDPOINT` to an address of port 9000 that they can reach (HTTPS if the app uses HTTPS).
+To keep files in an S3 bucket (MinIO, included: Pigsty's maintained `pgsty/silo` build, with bucket versioning) instead, also set the `MINIO_` passwords and run `docker compose -f docker-compose.yml -f docker-compose.s3.example.yml up -d`. If browsers aren't on the same machine, set `CONFIG_AWS_S3_BROWSER_ENDPOINT` to an address of port 9000 that they can reach (HTTPS if the app uses HTTPS).
 
 - The database is migrated on every start.
 - Sign in as `test@example.com` with the password `password!` and change both straight away.
