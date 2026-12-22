@@ -3,8 +3,9 @@
 #
 # The bucket gets versioning, so an overwritten or deleted upload can be brought back (MinIO console, or mc); old
 # versions are removed after MINIO_KEEP_VERSIONS_DAYS days. AdamRMS uses its own MinIO user, not the root user.
-# MinIO no longer publishes minio/minio or minio/mc on Docker Hub; pgsty/minio and pgsty/mc are the community-maintained
-# builds by Pigsty (MINIO_IMAGE and MC_IMAGE replace them).
+# MinIO no longer publishes minio/minio or minio/mc on Docker Hub. pgsty/silo (formerly pgsty/minio) and pgsty/mc are the
+# community-maintained builds by Pigsty: same S3 protocol, MINIO_* settings and data format, so an existing MinIO data
+# volume keeps working. MINIO_IMAGE and MC_IMAGE replace them.
 
 services:
   app:
@@ -23,7 +24,7 @@ services:
         condition: service_completed_successfully
 
   minio:
-    image: ${MINIO_IMAGE:-pgsty/minio:latest}
+    image: ${MINIO_IMAGE:-pgsty/silo:latest}
     restart: unless-stopped
     command: server /data --console-address ":9001"
     ports:
