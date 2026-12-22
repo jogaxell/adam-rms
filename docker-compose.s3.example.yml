@@ -3,7 +3,8 @@
 #
 # The bucket gets versioning, so an overwritten or deleted upload can be brought back (MinIO console, or mc); old
 # versions are removed after MINIO_KEEP_VERSIONS_DAYS days. AdamRMS uses its own MinIO user, not the root user.
-# minio/minio is no longer published on Docker Hub; pgsty/minio is a community build of the same server.
+# MinIO no longer publishes minio/minio or minio/mc on Docker Hub; pgsty/minio and pgsty/mc are the community-maintained
+# builds by Pigsty (MINIO_IMAGE and MC_IMAGE replace them).
 
 services:
   app:
@@ -35,21 +36,19 @@ services:
       MINIO_API_CORS_ALLOW_ORIGIN: ${CONFIG_ROOTURL:-http://localhost:8080}
     volumes:
       - minio:/data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fs http://127.0.0.1:9000/minio/health/live || wget -qO- http://127.0.0.1:9000/minio/health/live"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
 
   # Sets up the bucket (with versioning) and AdamRMS's own MinIO user, then stops. Safe to run again on every start.
   minio-setup:
-    image: ${MC_IMAGE:-minio/mc:latest}
+    image: ${MC_IMAGE:-pgsty/mc:latest}
     restart: on-failure
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         set -e
-        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        tries=0
+        until mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do
+          tries=$$((tries + 1)); [ "$$tries" -gt 60 ] && { echo "MinIO did not answer"; exit 1; }; sleep 2
+        done
         mc mb --ignore-existing "local/$$MINIO_BUCKET"
         mc version enable "local/$$MINIO_BUCKET"
         mc ilm rule ls "local/$$MINIO_BUCKET" 2>/dev/null | grep -q NoncurrentExpiration || mc ilm rule add --noncurrent-expire-days "$$MINIO_KEEP_VERSIONS_DAYS" "local/$$MINIO_BUCKET"
@@ -68,8 +67,7 @@ services:
       MINIO_APP_PASSWORD: ${MINIO_APP_PASSWORD:?Set MINIO_APP_PASSWORD in .env}
       MINIO_KEEP_VERSIONS_DAYS: ${MINIO_KEEP_VERSIONS_DAYS:-30}
     depends_on:
-      minio:
-        condition: service_healthy
+      - minio
 
 volumes:
   minio:
