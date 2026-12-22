@@ -14,7 +14,7 @@ name: adamrms
 
 services:
   app:
-    image: ghcr.io/jogaxell/adam-rms:${ADAMRMS_VERSION:-2}
+    image: ${ADAMRMS_IMAGE:-ghcr.io/jogaxell/adam-rms}:${ADAMRMS_VERSION:-2}
     # To build the image from this folder instead, uncomment:
     # build: .
     restart: unless-stopped
