@@ -3,6 +3,17 @@
 require_once __DIR__ . '/../../../common/libs/Booking/JobMaterialEditor.php';
 
 /** The asset's place on the job, if it was chosen for a line */
+/**
+ * Orders the asset query of a scan: two of the user's businesses can each have an asset with the same tag or code, so
+ * one that is on the job wins, then one of the current business
+ */
+function scanPreferAsset(int $projectId): void
+{
+    global $DBLIB, $AUTH;
+    $DBLIB->orderBy("(SELECT COUNT(*) FROM assetsAssignments AS onJob WHERE onJob.assets_id = assets.assets_id AND onJob.projects_id = " . $projectId . " AND onJob.assetsAssignments_deleted = 0)", "DESC");
+    $DBLIB->orderBy("(assets.instances_id = " . (int) $AUTH->data['instance']['instances_id'] . ")", "DESC");
+}
+
 function scanUnit(int $projectId, int $assetId): ?array
 {
     global $DBLIB, $AUTH;

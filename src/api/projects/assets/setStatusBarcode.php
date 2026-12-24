@@ -15,6 +15,7 @@ $DBLIB->where("assetsBarcodes.assetsBarcodes_value", $_POST['text']);
 if ($hasType) $DBLIB->where("assetsBarcodes.assetsBarcodes_type", $_POST['type']);
 $DBLIB->where("assetsBarcodes.assetsBarcodes_deleted", 0);
 $DBLIB->where("assets.instances_id", $AUTH->data['instance_ids'], "IN");
+scanPreferAsset($projectId);
 $DBLIB->where("assets.assets_deleted", 0);
 $DBLIB->join("assets", "assets.assets_id=assetsBarcodes.assets_id", "INNER");
 $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");

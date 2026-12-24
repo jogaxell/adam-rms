@@ -46,16 +46,6 @@ if (isset($array['assets_storageLocation']) and $array['assets_storageLocation']
 } else unset($array['assets_storageLocation']);
 
 
-function checkDuplicate($value, $type)
-{
-    global $DBLIB;
-    $DBLIB->where("assetsBarcodes_value", $value);
-    $DBLIB->where("assetsBarcodes_type", $type);
-    $result = $DBLIB->getone("assetsBarcodes", ["assetsBarcodes_id"]);
-    if ($result) return true;
-    else return false;
-}
-
 $DBLIB->startTransaction(); //All or nothing - rolled back by MysqliDb's shutdown handler if anything below finishes early
 $created = [];
 for ($i = 0; $i < $quantity; $i++) {
@@ -72,7 +62,7 @@ for ($i = 0; $i < $quantity; $i++) {
         "assetsBarcodes_added" => date("Y-m-d H:i:s"),
         "assetsBarcodes_main" => 1,
     ];
-    while (checkDuplicate($assetBarcodeData["assetsBarcodes_value"], $assetBarcodeData["assetsBarcodes_type"]) or AssetBarcodes::usedBy((string) $assetBarcodeData["assetsBarcodes_value"], (int) $AUTH->data['instance']['instances_id'], (int) $result)) {
+    while (AssetBarcodes::usedBy((string) $assetBarcodeData["assetsBarcodes_value"], (int) $AUTH->data['instance']['instances_id'], (int) $result)) {
         $assetBarcodeData["assetsBarcodes_value"] = mt_rand(1000, 999999); //Duplicate, so generate a hopefully random number as a replacement
     }
     $insert = $DBLIB->insert("assetsBarcodes", $assetBarcodeData);

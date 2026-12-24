@@ -8,6 +8,7 @@ $projectId = (int) $_POST['projects_id'];
 $DBLIB->where("assets.assets_deleted", 0);
 $DBLIB->where("assets.assets_tag", $_POST['text']);
 $DBLIB->where("assets.instances_id", $AUTH->data['instance_ids'], "IN");
+scanPreferAsset($projectId);
 $DBLIB->join("assetTypes", "assetTypes.assetTypes_id = assets.assetTypes_id", "LEFT");
 $asset = $DBLIB->getOne("assets", ["assets.assets_id", "assets.assets_tag", "assets.instances_id", "assetTypes.assetTypes_name"]);
 if (!$asset) finish(false, ["message" => "Asset not found", "code" => "NOTFOUND"]);

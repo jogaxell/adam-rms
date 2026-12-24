@@ -105,10 +105,13 @@ if (getenv('DEV_MODE') != "true" and $CONFIG['ERRORS_PROVIDERS_SENTRY'] and strl
 }
 
 // TODO move these functions to a class
+/** The next free "A-" tag of the current business (v2). Like the duplicate checks, deleted assets don't count, so their tags can be used again */
 function generateNewTag()
 {
-    global $DBLIB;
+    global $DBLIB, $AUTH;
     //Get highest current tag - sort numerically so A-10000 ranks above A-9999
+    $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->where("assets_deleted", 0);
     $DBLIB->orderBy("CAST(SUBSTRING(assets_tag, 3) AS UNSIGNED)", "DESC");
     $DBLIB->where("assets_tag", 'A-%', 'like');
     $tag = $DBLIB->getone("assets", ["assets_tag"]);

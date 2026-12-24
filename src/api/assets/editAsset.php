@@ -66,6 +66,9 @@ else {
             $DBLIB->where("assetsBarcodes_value", $array['assets_tag']);
             $DBLIB->where("assetsBarcodes_type", $barcodeType);
             $DBLIB->where("assetsBarcodes_deleted", 0);
+            $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
+            $DBLIB->where("assets.assets_deleted", 0);
+            $DBLIB->join("assets", "assets.assets_id=assetsBarcodes.assets_id", "INNER");
             if ($DBLIB->getValue("assetsBarcodes", "count(*)") > 0) continue; // Already in use, so the print falls back to a fresh one
             if (AssetBarcodes::usedBy($array['assets_tag'], (int) $AUTH->data['instance']['instances_id'], (int) $array['assets_id'])) continue;
             $newCode = $DBLIB->insert("assetsBarcodes", [
