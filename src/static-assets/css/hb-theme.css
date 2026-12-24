@@ -11,7 +11,10 @@
  */
 :root {
     --hb-accent: #f998b1; /* AdamRMS default (the sidebar pink); the server's branding settings can change it */
-    --hb-accent-contrast: #fff;
+    --hb-accent-contrast: #000;
+    /* Links and primary text; --hb-accent-text is the accent where it colours text */
+    --hb-link: #0062cc;
+    --hb-accent-text: color-mix(in srgb, var(--hb-accent) 55%, #000);
     --hb-bg: #f4f6f9;
     --hb-surface-1: #fff;
     --hb-surface-2: #f8f9fa;
@@ -19,7 +22,7 @@
     --hb-border: rgba(0, 0, 0, .08);
     --hb-border-strong: #ced4da;
     --hb-text: #212529;
-    --hb-text-muted: #6c757d;
+    --hb-text-muted: #5c636a;
     --hb-sidebar: #0b0b0c;
     --hb-sidebar-text: #c2c7d0;
     --hb-sidebar-hover: rgba(255, 255, 255, .07);
@@ -36,6 +39,8 @@
     --hb-border-strong: #2f2f35;
     --hb-text: #e9ecef;
     --hb-text-muted: #9aa0a6;
+    --hb-link: #4da3ff;
+    --hb-accent-text: color-mix(in srgb, var(--hb-accent) 75%, #fff);
     --hb-sidebar: #000;
     --hb-sidebar-text: #c2c7d0;
     --hb-shadow: 0 0 0 1px #1a1a1e;
@@ -114,7 +119,7 @@ body.dark-mode, .dark-mode .wrapper, .dark-mode .content-wrapper { background-co
     color: var(--hb-accent-contrast) !important;
     box-shadow: none;
 }
-[class*="sidebar-dark-"] .nav-header { color: rgba(255, 255, 255, .45); }
+[class*="sidebar-dark-"] .nav-header { color: rgba(255, 255, 255, .55); }
 [class*="sidebar-dark-"] .user-panel { border-bottom-color: var(--hb-sidebar-border); }
 
 /* ---- surfaces ---- */
@@ -149,7 +154,6 @@ body.dark-mode, .dark-mode .wrapper, .dark-mode .content-wrapper { background-co
 .dark-mode .custom-select,
 .dark-mode .custom-file-label { background-color: var(--hb-surface-2); color: var(--hb-text); }
 .dark-mode .form-control:disabled, .dark-mode .form-control[readonly] { background-color: var(--hb-surface-1); color: var(--hb-text-muted); }
-.dark-mode .form-control::placeholder { color: #6b7078; }
 .dark-mode .input-group-text { background-color: var(--hb-surface-3); color: var(--hb-text-muted); }
 .dark-mode .custom-control-label::before { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
 
@@ -181,7 +185,7 @@ body.dark-mode, .dark-mode .wrapper, .dark-mode .content-wrapper { background-co
 .dark-mode .daterangepicker::before { border-bottom-color: var(--hb-border-strong); }
 .dark-mode .daterangepicker::after { border-bottom-color: var(--hb-surface-2); }
 .dark-mode .daterangepicker .calendar-table { background-color: var(--hb-surface-2); border-color: var(--hb-surface-2); }
-.dark-mode .daterangepicker td.off, .dark-mode .daterangepicker td.off.in-range { background-color: var(--hb-surface-2); color: #5c6068; }
+.dark-mode .daterangepicker td.off, .dark-mode .daterangepicker td.off.in-range { background-color: var(--hb-surface-2); color: var(--hb-text-muted); }
 .dark-mode .daterangepicker td.available:hover, .dark-mode .daterangepicker th.available:hover { background-color: var(--hb-surface-3); color: #fff; }
 .dark-mode .daterangepicker td.in-range { background-color: rgba(0, 123, 255, .25); color: var(--hb-text); }
 .dark-mode .daterangepicker .calendar-table .next span, .dark-mode .daterangepicker .calendar-table .prev span { border-color: var(--hb-text); }
@@ -213,7 +217,7 @@ body.dark-mode, .dark-mode .wrapper, .dark-mode .content-wrapper { background-co
 .fc.fc-style-timeline .fc-toolbar .btn { padding: .25rem .5rem; font-size: .875rem; line-height: 1.5; background-color: var(--hb-surface-2) !important; border-color: var(--hb-border-strong) !important; color: var(--hb-text) !important; box-shadow: none !important; }
 .fc.fc-style-timeline .fc-toolbar .btn:hover:not(:disabled), .fc.fc-style-timeline .fc-toolbar .btn.active { background-color: var(--hb-surface-3) !important; }
 .fc.fc-style-timeline .fc-col-header-cell-cushion { font-weight: 400; color: inherit; font-size: .75rem; }
-.fc.fc-style-timeline .fc-col-header-cell.fc-day-today .fc-col-header-cell-cushion, .fc.fc-style-timeline .fc-day-today .fc-daygrid-day-number { color: var(--hb-accent); font-weight: 700; }
+.fc.fc-style-timeline .fc-col-header-cell.fc-day-today .fc-col-header-cell-cushion, .fc.fc-style-timeline .fc-day-today .fc-daygrid-day-number { color: var(--hb-accent-text); font-weight: 700; }
 .fc.fc-style-timeline .fc-daygrid-day-number { color: inherit; }
 .fc.fc-style-timeline .fc-col-header-cell.fc-day-sat, .fc.fc-style-timeline .fc-col-header-cell.fc-day-sun, .fc.fc-style-timeline .fc-daygrid-day.fc-day-sat:not(.fc-day-today), .fc.fc-style-timeline .fc-daygrid-day.fc-day-sun:not(.fc-day-today), .fc.fc-style-timeline .fc-timegrid-col.fc-day-sat:not(.fc-day-today), .fc.fc-style-timeline .fc-timegrid-col.fc-day-sun:not(.fc-day-today) { background-color: rgba(127, 127, 127, .08); }
 .fc.fc-style-timeline .fc-daygrid-week-number { background: none; color: var(--hb-text-muted); font-size: .7rem; }
@@ -262,3 +266,98 @@ body.dark-mode, .dark-mode .wrapper, .dark-mode .content-wrapper { background-co
 /* Dropping files anywhere on a page with an uploader (fork) */
 .hbDropOverlay { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .45); pointer-events: none; }
 .hbDropOverlayBox { padding: 2rem 3rem; border: 3px dashed var(--hb-accent, #f998b1); border-radius: 1rem; background: var(--hb-surface-1, #fff); color: var(--hb-text, #212529); text-align: center; font-size: 1.15rem; }
+
+/* ---- readable text (fork) ----
+ * Every text has 4.5:1 against what it sits on (3:1 when large), in both modes; e2e/authenticated/dark-mode-contrast.spec.ts
+ * checks it. Where AdminLTE's or Bootstrap's colour is too faint, it is corrected here. Grey text uses --hb-text-muted.
+ */
+a, .btn-link, .page-link { color: var(--hb-link); }
+.text-muted { color: var(--hb-text-muted) !important; }
+.text-primary { color: var(--hb-link) !important; }
+.text-success { color: #1e7e34 !important; }
+.text-info { color: #0f6e7d !important; }
+.text-warning { color: #8a5d00 !important; }
+.text-danger { color: #c1121f !important; }
+.dark-mode .text-success { color: #3fd6a8 !important; }
+.dark-mode .text-info { color: #6cc4e8 !important; }
+.dark-mode .text-warning { color: #ffc107 !important; }
+.dark-mode .text-danger { color: #ff7b72 !important; }
+.dark-mode .text-secondary { color: #adb5bd !important; }
+.dark-mode .todo-list > li { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); color: var(--hb-text); }
+/* Filled alerts: their links are white like their text; chat bubbles of one's own side carry white text */
+.alert .alert-link, .dark-mode .alert .alert-link { color: inherit; text-decoration: underline; }
+.alert-warning .alert-link { color: #1f2d3d; }
+.direct-chat-primary .right > .direct-chat-text, .dark-mode .direct-chat-primary .right > .direct-chat-text,
+.right > .direct-chat-text { background-color: #0069d9; border-color: #0069d9; color: #fff; }
+.right > .direct-chat-text::before, .right > .direct-chat-text::after { border-left-color: #0069d9; }
+.page-item.active .page-link { background-color: #0069d9; border-color: #0069d9; }
+.bg-primary { background-color: #0069d9 !important; }
+.card-primary:not(.card-outline) > .card-header { background-color: #0069d9; }
+.content code { color: #b4105a; }
+.dark-mode .content code { color: #ff8cc6; }
+.dark-mode .text-body, .dark-mode .text-dark { color: var(--hb-text) !important; }
+.dark-mode pre { color: var(--hb-text); }
+.form-control::placeholder,
+.navbar-light .form-control-navbar::placeholder,
+.navbar-dark .form-control-navbar::placeholder { color: var(--hb-text-muted); }
+.navbar-light .navbar-nav .nav-link { color: rgba(0, 0, 0, .65); }
+.main-footer { color: var(--hb-text-muted); }
+.breadcrumb-item.active { color: var(--hb-text-muted); }
+.btn-tool { color: var(--hb-text-muted); }
+.timeline > div > .timeline-item > .time { color: var(--hb-text-muted); }
+.dark-mode .timeline > div > .timeline-item { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
+.dark-mode .btn-default, .dark-mode .btn-app { background-color: #2a2a30; border-color: #4a4a53; color: var(--hb-text); }
+.dark-mode .btn-default:hover, .dark-mode .btn-app:hover { background-color: #36363d; border-color: #5a5a64; color: #fff; }
+/* bg-light and badge-light are light patches on a black page, with light text on them */
+.dark-mode .bg-light, .dark-mode .badge-light { background-color: var(--hb-surface-3) !important; color: var(--hb-text) !important; }
+/* The preview of a document is paper in both modes */
+.documentTextPreview .text-muted { color: #5c636a !important; }
+
+/* Solid colours carry white text, so they are a step darker than Bootstrap's (the branding accent still overrides primary) */
+.btn-primary, .dark-mode .nav-pills .nav-link.active, .nav-pills .nav-link.active,
+.dropdown-item.active, .dropdown-item:active, .badge-primary, .swal2-popup .swal2-styled.swal2-confirm { background-color: #0069d9; border-color: #0069d9; color: #fff; }
+.dark-mode .dropdown-item.active, .dark-mode .dropdown-item:active { background-color: #0069d9; color: #fff; }
+.dropdown-item.active .text-muted, .dropdown-item:active .text-muted { color: inherit !important; }
+.btn-info, .dark-mode .btn-info, .badge-info, .dark-mode .badge-info { background-color: #117a8b; border-color: #117a8b; color: #fff; }
+.btn-success, .dark-mode .btn-success, .badge-success, .dark-mode .badge-success { background-color: #1e7e34; border-color: #1e7e34; color: #fff; }
+.btn-danger, .dark-mode .btn-danger, .badge-danger, .dark-mode .badge-danger { background-color: #c82333; border-color: #c82333; color: #fff; }
+.bg-info, .dark-mode .bg-info, .alert-info, .dark-mode .alert-info { background-color: #117a8b !important; }
+.bg-success, .dark-mode .bg-success, .alert-success, .dark-mode .alert-success { background-color: #1e7e34 !important; }
+.bg-danger, .dark-mode .bg-danger, .bg-red, .dark-mode .bg-red, .alert-danger, .dark-mode .alert-danger { background-color: #c82333 !important; }
+.bg-pink, .dark-mode .bg-pink { background-color: #c2246b !important; }
+.bg-lightblue, .dark-mode .bg-lightblue { background-color: #2c6f96 !important; color: #fff !important; }
+
+/* AdminLTE's dark mode has brighter hover colours than the ones above */
+.btn-info:hover, .dark-mode .btn-info:hover, .dark-mode .btn-info:focus { background-color: #0f6674; border-color: #0c5460; color: #fff; }
+.btn-success:hover, .dark-mode .btn-success:hover, .dark-mode .btn-success:focus { background-color: #176428; border-color: #145523; color: #fff; }
+.btn-danger:hover, .dark-mode .btn-danger:hover, .dark-mode .btn-danger:focus { background-color: #a71d2a; border-color: #9c1a27; color: #fff; }
+
+/* Outlined buttons, until hovered or pressed (then they are filled) */
+.btn-outline-primary:where(:not(:hover):not(.active):not(:active)) { color: var(--hb-link); }
+.btn-outline-secondary:where(:not(:hover):not(.active):not(:active)) { color: #545b62; }
+.btn-outline-success:where(:not(:hover):not(.active):not(:active)) { color: #1e7e34; }
+.btn-outline-info:where(:not(:hover):not(.active):not(:active)) { color: #0f6e7d; }
+.btn-outline-danger:where(:not(:hover):not(.active):not(:active)) { color: #c1121f; }
+.btn-outline-warning:where(:not(:hover):not(.active):not(:active)) { color: #8a5d00; }
+.dark-mode .btn-outline-warning:where(:not(:hover):not(.active):not(:active)) { color: #ffc107; }
+.dark-mode .btn-outline-primary:where(:not(:hover):not(.active):not(:active)) { color: var(--hb-link); border-color: var(--hb-link); }
+.dark-mode .btn-outline-secondary:where(:not(:hover):not(.active):not(:active)) { color: #adb5bd; }
+.dark-mode .btn-outline-success:where(:not(:hover):not(.active):not(:active)) { color: #3fd6a8; }
+.dark-mode .btn-outline-info:where(:not(:hover):not(.active):not(:active)) { color: #6cc4e8; }
+.dark-mode .btn-outline-danger:where(:not(:hover):not(.active):not(:active)) { color: #ff7b72; }
+.dark-mode .page-item:not(.active):not(.disabled) .page-link { color: var(--hb-link); }
+
+/* Calendar: days of the neighbouring months are grey rather than faded out, and event blue carries white text */
+.fc .fc-daygrid-day.fc-day-other .fc-daygrid-day-top { opacity: 1; }
+.fc.fc .fc-day-other a.fc-daygrid-day-number { color: var(--hb-text-muted); }
+.fc { --fc-event-bg-color: #2b6cb0; --fc-event-border-color: #2b6cb0; }
+
+/* Date range picker */
+/* (body: the picker's own stylesheet is loaded after this one) */
+body .daterangepicker td.off, body .daterangepicker td.off.in-range { color: var(--hb-text-muted); }
+body .daterangepicker td.active, body .daterangepicker td.active:hover { background-color: #2b6da3; color: #fff; }
+.dark-mode .daterangepicker .calendar-time select { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); color: var(--hb-text); }
+
+/* SweetAlert toasts and Uppy's file browser link */
+.dark-mode .swal2-popup.swal2-toast .swal2-title { color: var(--hb-text); }
+.uppy-Dashboard-browse, [data-uppy-theme="dark"] .uppy-Dashboard-browse { color: var(--hb-link); }

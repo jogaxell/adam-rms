@@ -14,12 +14,12 @@
         .jobStatusBadge { border: 1px solid rgba(0, 0, 0, .12); }
         .dark-mode .jobStatusBadge { border-color: var(--hb-border-strong); background: var(--hb-surface-3); color: var(--hb-text); }
         .jobHeaderActions { gap: .4rem; }
-        .jobDetails label { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; opacity: .7; margin-bottom: .2rem; font-weight: 600; }
+        .jobDetails label { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--hb-text-muted); margin-bottom: .2rem; font-weight: 600; }
         .jobDetails .form-group { margin-bottom: 1rem; }
-        .jobDetails .custom-switch .custom-control-label { text-transform: none; letter-spacing: 0; font-size: .95rem; opacity: 1; font-weight: 500; }
-        .jobDetails .switchHelp { font-size: .8rem; opacity: .7; margin: -.1rem 0 .6rem 2.25rem; }
+        .jobDetails .custom-switch .custom-control-label { text-transform: none; letter-spacing: 0; font-size: .95rem; color: var(--hb-text); font-weight: 500; }
+        .jobDetails .switchHelp { font-size: .8rem; color: var(--hb-text-muted); margin: -.1rem 0 .6rem 2.25rem; }
         .jobAssetRow td { vertical-align: middle; }
-        .jobAssetInfo { font-size: .8rem; opacity: .8; }
+        .jobAssetInfo { font-size: .8rem; color: var(--hb-text-muted); }
         .jobAssetResolved > td:not(:last-child) { opacity: .55; }
         .jobAssetResolved b { text-decoration: line-through; }
         .jobAssetInfo:empty { display: none; }
@@ -32,9 +32,9 @@
         .jobActivity li:before { content: ""; position: absolute; left: .32rem; top: .35rem; bottom: -.35rem; width: 2px; background: rgba(0, 0, 0, .08); }
         .jobActivity li:last-child:before { display: none; }
         .jobActivity .dot { position: absolute; left: 0; top: .25rem; width: .7rem; height: .7rem; border-radius: 50%; background: #adb5bd; }
-        .jobActivity .when { font-size: .75rem; opacity: .65; }
+        .jobActivity .when { font-size: .75rem; color: var(--hb-text-muted); }
         .jobActivity .what { font-size: .88rem; }
-        .jobActivity .detail { font-size: .82rem; opacity: .75; }
+        .jobActivity .detail { font-size: .82rem; color: var(--hb-text-muted); }
         .jobActivity li.extra { display: none; }
         .jobActivity.showAll li.extra { display: list-item; }
     </style>
