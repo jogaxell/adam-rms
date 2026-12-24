@@ -111,8 +111,8 @@ function generateNewTag()
 {
     global $DBLIB, $AUTH;
     //Get highest current tag - sort numerically so A-10000 ranks above A-9999
+    // Deleted assets count too, so a new asset never gets the tag of an old one (its sticker may still be around)
     $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
-    $DBLIB->where("assets_deleted", 0);
     $DBLIB->orderBy("CAST(SUBSTRING(assets_tag, 3) AS UNSIGNED)", "DESC");
     $DBLIB->where("assets_tag", 'A-%', 'like');
     $tag = $DBLIB->getone("assets", ["assets_tag"]);

@@ -18,7 +18,7 @@ class Defaults
         "Material Sale" => ["crew"],
     ];
 
-    /** [name, description, text colour, background colour, stock effect]. A status that releases the stock is also closed (assetsReleased) */
+    /** [name, description, text colour, background colour, stock effect]. A status that releases the stock is also closed (assetsReleased), except Awaiting payment */
     public const PROJECT_STATUSES = [
         ["Added to RMS", "Added, not yet looked at", "#000000", "#f5f5f5", "hold"],
         ["Potential project", "Being discussed before planning starts", "#000000", "#e2d9f3", "hold"],
@@ -73,7 +73,7 @@ class Defaults
                 "projectsStatuses_foregroundColour" => $foreground,
                 "projectsStatuses_backgroundColour" => $background,
                 "projectsStatuses_stockEffect" => $effect,
-                "projectsStatuses_assetsReleased" => $effect === "release" ? 1 : 0,
+                "projectsStatuses_assetsReleased" => $effect === "release" && $name !== "Awaiting payment" ? 1 : 0, // Still open: its money is outstanding
             ];
         }
         return self::add($instanceId, "projectsStatuses", "projectsStatuses", $rows, "projectsStatuses_rank");
