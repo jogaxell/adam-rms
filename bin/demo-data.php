@@ -52,7 +52,8 @@ require_once $root . '/src/common/libs/bCMS/bCMS.php';
 require $root . '/src/common/libs/Auth/instanceActions.php';
 require_once $root . '/src/common/libs/Auth/DefaultRoles.php';
 require_once $root . '/src/common/libs/Auth/Modules.php';
-foreach (['BookingConverter', 'JobMaterialEditor', 'JobPlan', 'JobTotals', 'Inspections', 'AssetBarcodes', 'Crewmail'] as $class) require_once $root . '/src/common/libs/Booking/' . $class . '.php';
+require_once $root . '/src/common/libs/Instances/Defaults.php';
+foreach (['JobMaterialEditor', 'JobPlan', 'JobTotals', 'Inspections', 'AssetBarcodes', 'Crewmail'] as $class) require_once $root . '/src/common/libs/Booking/' . $class . '.php';
 $bCMS = new bCMS;
 
 $admin = $DBLIB->rawQueryOne("SELECT users_userid FROM users WHERE users_email = ? AND users_deleted = 0", [ADMIN_EMAIL]);
@@ -98,27 +99,20 @@ try {
         "instancePositions_rank" => 1, "instancePositions_actions" => implode(",", array_keys($instanceActions))])];
     $positions += DefaultRoles::addTo($instanceId, $instanceActions);
 
-    $statuses = [];
-    foreach ([
-        ["Added to RMS", "Default", "#000000", "#F5F5F5", 0, "hold"], ["Targeted", "Being targeted as a lead", "#000000", "#F5F5F5", 0, "hold"],
-        ["Quote Sent", "Waiting for client confirmation", "#000000", "#ffdd99", 0, "hold"], ["Confirmed", "Booked in with client", "#ffffff", "#66ff66", 0, "book"],
-        ["Prep", "Being prepared for dispatch", "#000000", "#ffdd99", 0, "book"], ["Dispatched", "Sent to client", "#ffffff", "#66ff66", 0, "book"],
-        ["Returned", "Waiting to be checked in ", "#000000", "#ffdd99", 0, "book"], ["Closed", "Pending move to Archive", "#000000", "#F5F5F5", 0, "release"],
-        ["Cancelled", "Project Cancelled", "#000000", "#F5F5F5", 1, "release"], ["Lead Lost", "Project Cancelled", "#000000", "#F5F5F5", 1, "release"],
-    ] as $rank => [$name, $description, $foreground, $background, $released, $effect]) {
-        $statuses[$name] = add("projectsStatuses", ["instances_id" => $instanceId, "projectsStatuses_name" => $name, "projectsStatuses_description" => $description,
-            "projectsStatuses_foregroundColour" => $foreground, "projectsStatuses_backgroundColour" => $background, "projectsStatuses_rank" => $rank,
-            "projectsStatuses_assetsReleased" => $released, "projectsStatuses_stockEffect" => $effect]);
-    }
-    $warehouseNames = ["Pending pick", "Picked", "Prepping", "Tested", "Packed", "Dispatched", "Awaiting Check-in", "Case opened", "Unpacked", "Tested", "Stored"];
-    $steps = BookingConverter::stepsFor($warehouseNames);
-    $warehouse = [];
-    foreach ($warehouseNames as $order => $name) {
-        $warehouse[$name] = add("assetsAssignmentsStatus", ["instances_id" => $instanceId, "assetsAssignmentsStatus_name" => $name,
-            "assetsAssignmentsStatus_step" => $steps[$order], "assetsAssignmentsStatus_order" => $order]);
-    }
-    $fullProject = add("projectsTypes", ["instances_id" => $instanceId, "projectsTypes_name" => "Full Project"]);
-    $dryHire = add("projectsTypes", ["instances_id" => $instanceId, "projectsTypes_name" => "Dry Hire"]);
+    // The standard project types, statuses, asset statuses and crew roles, as new.php adds them
+    Defaults::addProjectTypes($instanceId);
+    Defaults::addProjectStatuses($instanceId);
+    Defaults::addAssetStatuses($instanceId);
+    Defaults::addCrewRoles($instanceId);
+    $ids = function (string $table) use ($instanceId): array {
+        global $DBLIB;
+        return array_column($DBLIB->rawQuery("SELECT " . $table . "_id AS id, " . $table . "_name AS name FROM " . $table . " WHERE instances_id = ?", [$instanceId]), 'id', 'name');
+    };
+    $statuses = $ids("projectsStatuses");
+    $warehouse = $ids("assetsAssignmentsStatus");
+    $projectTypes = $ids("projectsTypes");
+    $fullService = (int) $projectTypes["Full Service"];
+    $dryHire = (int) $projectTypes["Dry Hire"];
     $resourceTypes = [];
     foreach ($bCMS->resourceTypes($instanceId) as $type) $resourceTypes[$type['resourceTypes_kind']] ??= (int) $type['resourceTypes_id'];
     Inspections::addSample($instanceId);
@@ -192,9 +186,12 @@ try {
     $hall = $location("Stadthalle Musterstadt", ["locations_address" => "Marktplatz 5, 30823 Garbsen", "clients_id" => $clients['stadt']]);
     $stage = $location("Gro\u{00df}er Saal", ["locations_subOf" => $hall, "clients_id" => $clients['stadt']]);
 
+    // Day rates for the standard crew roles the demo jobs book
     $roles = [];
-    foreach (["technik" => ["Veranstaltungstechniker", 28000], "helfer" => ["Stagehand", 16000], "fahrer" => ["Fahrer", 18000]] as $key => [$name, $rate]) {
-        $roles[$key] = ["id" => add("crewRoles", ["instances_id" => $instanceId, "crewRoles_name" => $name, "crewRoles_dayRate" => $rate, "crewRoles_rank" => count($roles)]), "rate" => $rate];
+    $roleIds = $ids("crewRoles");
+    foreach (["technik" => ["Lighting technician", 28000], "helfer" => ["Stagehand", 16000], "fahrer" => ["Driver", 18000]] as $key => [$name, $rate]) {
+        $roles[$key] = ["id" => (int) $roleIds[$name], "rate" => $rate];
+        change("crewRoles", "crewRoles_id", $roles[$key]['id'], ["crewRoles_dayRate" => $rate]);
     }
     $external = add("crewExternal", ["instances_id" => $instanceId, "crewExternal_name1" => "Erik", "crewExternal_name2" => "Extern",
         "crewExternal_company" => "Freelancer", "crewExternal_email" => "erik@example.com", "crewExternal_phone" => "+49 170 0000000"]);
@@ -329,18 +326,18 @@ try {
     // Finished last month
     $first = date("Y-m-d", strtotime("first day of last month"));
     $day = fn(int $plus, string $time) => date("Y-m-d", strtotime("+" . $plus . " days", strtotime($first))) . " " . $time . ":00";
-    $finished = $job("Firmenfeier Nordlicht", "DV-001", "nordlicht", $stage, $fullProject, [$day(11, "10:00"), $day(13, "12:00")], [$day(12, "17:00"), $day(12, "23:30")], $users['pm']);
+    $finished = $job("Firmenfeier Nordlicht", "DV-001", "nordlicht", $stage, $fullService, [$day(11, "10:00"), $day(13, "12:00")], [$day(12, "17:00"), $day(12, "23:30")], $users['pm']);
     JobMaterialEditor::run($finished, function (JobMaterialEditor $editor) use ($types, $package) {
         $editor->addPackage($package, 1);
         $editor->addType($types['par'], 6);
         $editor->addType($types['schuko'], 4);
     });
     $chooseUnits($finished);
-    $setStatus($finished, "Closed");
-    $unitStatus($finished, "Stored");
+    $setStatus($finished, "Completed");
+    $unitStatus($finished, "Back");
 
     // Running now, checked out
-    $running = $job("Weihnachtsgala Stadthalle", "DV-002", "stadt", $stage, $fullProject, [at(-1, "08:00"), at(3, "18:00")], [at(0, "18:00"), at(2, "23:00")], $adminId);
+    $running = $job("Weihnachtsgala Stadthalle", "DV-002", "stadt", $stage, $fullService, [at(-1, "08:00"), at(3, "18:00")], [at(0, "18:00"), at(2, "23:00")], $adminId);
     JobMaterialEditor::run($running, function (JobMaterialEditor $editor) use ($types, $assets) {
         $light = $editor->saveSection(null, "Licht");
         $sound = $editor->saveSection(null, "Ton");
@@ -351,11 +348,11 @@ try {
         $editor->addUnits([$assets['case'][0]], $sound);
     });
     $chooseUnits($running);
-    $setStatus($running, "Dispatched");
+    $setStatus($running, "Checked out");
     $unitStatus($running, "Dispatched");
 
     // Coming up: short of speakers, and of moving heads which are sub-hired
-    $next = $job("Neujahrsempfang Rathaus", "DV-003", "stadt", $hall, $fullProject, [at(9, "07:00"), at(11, "14:00")], [at(10, "17:00"), at(10, "23:00")], $adminId);
+    $next = $job("Neujahrsempfang Rathaus", "DV-003", "stadt", $hall, $fullService, [at(9, "07:00"), at(11, "14:00")], [at(10, "17:00"), at(10, "23:00")], $adminId);
     JobMaterialEditor::run($next, function (JobMaterialEditor $editor) use ($types, $clients) {
         $light = $editor->saveSection(null, "Licht");
         $sound = $editor->saveSection(null, "Ton");
@@ -370,10 +367,10 @@ try {
     });
     $setStatus($next, "Confirmed");
     $chooseUnits($next, 6);
-    $DBLIB->rawQuery("UPDATE assetsAssignments SET assetsAssignmentsStatus_id = ? WHERE projects_id = ? AND assetsAssignments_deleted = 0 ORDER BY assetsAssignments_id LIMIT 3", [$warehouse["Packed"], $next]);
+    $DBLIB->rawQuery("UPDATE assetsAssignments SET assetsAssignmentsStatus_id = ? WHERE projects_id = ? AND assetsAssignments_deleted = 0 ORDER BY assetsAssignments_id LIMIT 3", [$warehouse["Prepping"], $next]);
 
     // Later, still a quote, with a sub-job
-    $later = $job("Theaterpremiere Faust", "DV-004", "theater", $stage, $fullProject, [at(20, "09:00"), at(23, "16:00")], [at(21, "19:00"), at(22, "22:30")], $users['pm']);
+    $later = $job("Theaterpremiere Faust", "DV-004", "theater", $stage, $fullService, [at(20, "09:00"), at(23, "16:00")], [at(21, "19:00"), at(22, "22:30")], $users['pm']);
     JobMaterialEditor::run($later, function (JobMaterialEditor $editor) use ($types, $package) {
         $editor->addType($types['par'], 10);
         $editor->addPackage($package, 1);
@@ -383,8 +380,8 @@ try {
         $editor->addType($types['speaker'], 2);
         $editor->addType($types['xlr'], 2);
     });
-    $setStatus($later, "Quote Sent");
-    $setStatus($foyer, "Quote Sent");
+    $setStatus($later, "Quote sent");
+    $setStatus($foyer, "Quote sent");
 
     // ---- Periods, crew, vehicle, Crewmail ----
     $book = function (int $projectId, string $kind, array $row, array $people = []) use ($instanceId, $adminId, $resourceTypes): void {

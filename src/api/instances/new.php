@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../apiHeadSecure.php';
 require_once __DIR__ . '/../../common/libs/Auth/instanceActions.php';
 require_once __DIR__ . '/../../common/libs/Auth/DefaultRoles.php';
+require_once __DIR__ . '/../../common/libs/Instances/Defaults.php';
 if (($CONFIG["NEW_INSTANCE_ENABLED"] !== "Enabled" and !$AUTH->serverPermissionCheck("INSTANCES:CREATE")) or !isset($_POST['instances_name'])) die("404");
 $currency = !empty($_POST['instances_config_currency']) ? $_POST['instances_config_currency'] : 'GBP';
 //Every amount the business shows is formatted in this currency, so an unknown one would break its pages (and the server's list of businesses)
@@ -45,126 +46,15 @@ try {
     finish(false, ["code" => "CREATE-POSITION-FAIL", "message" => $e->getMessage()]);
 }
 
-$projectType = $DBLIB->insert("projectsTypes", [
-    "instances_id" => $instance,
-    "projectsTypes_name" => "Full Project"
-]);
-if (!$projectType) finish(false, ["code" => "ADD-PROJECT-TYPE-FAIL", "message" => "Could not create new project type"]);
-
-$defaultProjectStatuses = [
-    [
-        "projectsStatuses_name" => "Added to RMS",
-        "projectsStatuses_description" => "Default",
-        "projectsStatuses_foregroundColour" => "#000000",
-        "projectsStatuses_backgroundColour" => "#F5F5F5",
-        "projectsStatuses_rank" => 0,
-        "projectsStatuses_assetsReleased" => false,
-        "projectsStatuses_stockEffect" => "hold"
-    ],
-    [
-        "projectsStatuses_name" => "Targeted",
-        "projectsStatuses_description" => "Being targeted as a lead",
-        "projectsStatuses_foregroundColour" => "#000000",
-        "projectsStatuses_backgroundColour" => "#F5F5F5",
-        "projectsStatuses_rank" => 1,
-        "projectsStatuses_assetsReleased" => false,
-        "projectsStatuses_stockEffect" => "hold"
-    ],
-    [
-        "projectsStatuses_name" => "Quote Sent",
-        "projectsStatuses_description" => "Waiting for client confirmation",
-        "projectsStatuses_foregroundColour" => "#000000",
-        "projectsStatuses_backgroundColour" => "#ffdd99",
-        "projectsStatuses_rank" => 2,
-        "projectsStatuses_assetsReleased" => false,
-        "projectsStatuses_stockEffect" => "hold"
-    ],
-    [
-        "projectsStatuses_name" => "Confirmed",
-        "projectsStatuses_description" => "Booked in with client",
-        "projectsStatuses_foregroundColour" => "#ffffff",
-        "projectsStatuses_backgroundColour" => "#66ff66",
-        "projectsStatuses_rank" => 3,
-        "projectsStatuses_assetsReleased" => false,
-        "projectsStatuses_stockEffect" => "book"
-    ],
-    [
-        "projectsStatuses_name" => "Prep",
-        "projectsStatuses_description" => "Being prepared for dispatch",
-        "projectsStatuses_foregroundColour" => "#000000",
-        "projectsStatuses_backgroundColour" => "#ffdd99",
-        "projectsStatuses_rank" => 4,
-        "projectsStatuses_assetsReleased" => false,
-        "projectsStatuses_stockEffect" => "book"
-    ],
-    [
-        "projectsStatuses_name" => "Dispatched",
-        "projectsStatuses_description" => "Sent to client",
-        "projectsStatuses_foregroundColour" => "#ffffff",
-        "projectsStatuses_backgroundColour" => "#66ff66",
-        "projectsStatuses_rank" => 5,
-        "projectsStatuses_assetsReleased" => false,
-        "projectsStatuses_stockEffect" => "book"
-    ],
-    [
-        "projectsStatuses_name" => "Returned",
-        "projectsStatuses_description" => "Waiting to be checked in ",
-        "projectsStatuses_foregroundColour" => "#000000",
-        "projectsStatuses_backgroundColour" => "#ffdd99",
-        "projectsStatuses_rank" => 6,
-        "projectsStatuses_assetsReleased" => false,
-        "projectsStatuses_stockEffect" => "book"
-    ],
-    [
-        "projectsStatuses_name" => "Closed",
-        "projectsStatuses_description" => "Pending move to Archive",
-        "projectsStatuses_foregroundColour" => "#000000",
-        "projectsStatuses_backgroundColour" => "#F5F5F5",
-        "projectsStatuses_rank" => 7,
-        "projectsStatuses_assetsReleased" => false,
-        "projectsStatuses_stockEffect" => "release"
-    ],
-    [
-        "projectsStatuses_name" => "Cancelled",
-        "projectsStatuses_description" => "Project Cancelled",
-        "projectsStatuses_foregroundColour" => "#000000",
-        "projectsStatuses_backgroundColour" => "#F5F5F5",
-        "projectsStatuses_rank" => 8,
-        "projectsStatuses_assetsReleased" => true,
-        "projectsStatuses_stockEffect" => "release"
-    ],
-    [
-        "projectsStatuses_name" => "Lead Lost",
-        "projectsStatuses_description" => "Project Cancelled",
-        "projectsStatuses_foregroundColour" => "#000000",
-        "projectsStatuses_backgroundColour" => "#F5F5F5",
-        "projectsStatuses_rank" => 9,
-        "projectsStatuses_assetsReleased" => true,
-        "projectsStatuses_stockEffect" => "release"
-    ]
-];
-foreach ($defaultProjectStatuses as $projectStatus) {
-    $projectStatus['instances_id'] = $instance;
-    $insertProjectStatus = $DBLIB->insert("projectsStatuses", $projectStatus);
-    if (!$insertProjectStatus) finish(false, ["code" => "ADD-PROJECT-STATUS-FAIL", "message" => "Could not create new project statuses"]);
+// The standard project types, project statuses, asset statuses and crew roles (v2)
+try {
+    Defaults::addProjectTypes((int) $instance);
+    Defaults::addProjectStatuses((int) $instance);
+    Defaults::addAssetStatuses((int) $instance);
+    Defaults::addCrewRoles((int) $instance);
+} catch (Exception $e) {
+    finish(false, ["code" => "ADD-DEFAULTS-FAIL", "message" => $e->getMessage()]);
 }
-
-$count = 0;
-require_once __DIR__ . '/../../common/libs/Booking/BookingConverter.php';
-$assetStatuses = ["Pending pick", "Picked", "Prepping", "Tested", "Packed", "Dispatched", "Awaiting Check-in", "Case opened", "Unpacked", "Tested", "Stored"];
-$assetStatusSteps = BookingConverter::stepsFor($assetStatuses);
-foreach ($assetStatuses as $item) {
-    $assignmentsStatus = $DBLIB->insert("assetsAssignmentsStatus", [
-        "instances_id" => $instance,
-        "assetsAssignmentsStatus_name" => $item,
-        "assetsAssignmentsStatus_step" => $assetStatusSteps[$count],
-        "assetsAssignmentsStatus_order" => $count
-    ]);
-    $count += 1;
-    if (!$assignmentsStatus) finish(false, ["code" => "ADD-STATUS-FAIL", "message" => "Could not create new assignment status"]);
-}
-
-
 
 $bCMS->resourceTypes($instance); // The default resource types (fork)
 require_once __DIR__ . '/../../common/libs/Booking/Inspections.php';

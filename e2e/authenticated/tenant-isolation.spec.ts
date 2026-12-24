@@ -243,6 +243,8 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/instances/editCalendarSettings.php", params: () => ({ formData: formData({ defaultView: "timeGridWeek" }) }) },
   { endpoint: "/api/instances/editInstancePublicSite.php", params: () => ({ formData: formData({ enabled: "on" }) }) },
   { endpoint: "/api/permissions/newInstancePosition.php", params: () => ({ name: "Role by e2e" }) },
+  // The name stays, so the tenants are found again when they're reset
+  { endpoint: "/api/permissions/instancePosition.php", params: (t) => ({ action: "edit", position: t.positions.limited, name: `${t.marker} limited`, order: 1 }) },
   // Maintenance jobs read fields from the top level of the request too, as the app sends them
   { endpoint: "/api/maintenance/newJob.php", params: (t, self) => ({ formData: formData({ maintenanceJobs_title: "Job by e2e", maintenanceJobs_assets: String(self.assetId) }), instances_id: t.instanceId }) },
   // Clients

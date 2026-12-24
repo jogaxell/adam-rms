@@ -26,13 +26,26 @@ class Telemetry
         $lastSent = $DBLIB->getValue("config", "config_value");
         return is_numeric($lastSent) and $lastSent <= time() and $lastSent > (time() - self::TELEMETRY_INTERVAL);
     }
+    /** The ID of this installation on the telemetry server, made the first time something is to be sent */
+    private function nanoid(): string
+    {
+        global $CONFIGCLASS, $DBLIB;
+        $nanoid = $CONFIGCLASS->get("TELEMETRY_NANOID");
+        if ($nanoid) return $nanoid;
+        // A NanoID: 21 random characters from its 64 character alphabet
+        $alphabet = '_-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        $nanoid = '';
+        foreach (str_split(random_bytes(21)) as $byte) $nanoid .= $alphabet[ord($byte) & 63];
+        $DBLIB->replace("config", ["config_key" => "TELEMETRY_NANOID", "config_value" => $nanoid]);
+        return $nanoid;
+    }
     private function sendTelemetry()
     {
         global $CONFIGCLASS, $bCMS, $DBLIB;
         $limitedMode = $CONFIGCLASS->get("TELEMETRY_MODE") == 'Limited';
         $data = [
             "rootUrl" => $CONFIGCLASS->get("ROOTURL"),
-            "nanoid" => $CONFIGCLASS->get("TELEMETRY_NANOID"),
+            "nanoid" => $this->nanoid(),
             "version" => $bCMS->getVersionNumber(),
             "devMode" => $CONFIGCLASS->get("DEV"),
             "hidden" => $CONFIGCLASS->get("TELEMETRY_SHOW_URL") == 'Disabled',

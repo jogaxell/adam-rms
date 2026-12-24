@@ -56,7 +56,7 @@ foreach ($ids as $id) {
                 "users_userid" => $AUTH->data['users_userid'],
                 "assetsBarcodes_added" => date("Y-m-d H:i:s")
             ];
-            while (checkDuplicate($assetBarcodeData["assetsBarcodes_value"], $assetBarcodeData["assetsBarcodes_type"]) or AssetBarcodes::usedBy($assetBarcodeData["assetsBarcodes_value"], $AUTH->data['instance']['instances_id'], $asset['assets_id'])) {
+            while (AssetBarcodes::usedBy($assetBarcodeData["assetsBarcodes_value"], $AUTH->data['instance']['instances_id'], $asset['assets_id'])) {
                 $assetBarcodeData["assetsBarcodes_value"] = (string) mt_rand(1000, 999999);
             }
             $insert = $DBLIB->insert("assetsBarcodes", $assetBarcodeData);

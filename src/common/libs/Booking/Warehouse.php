@@ -19,7 +19,7 @@ class Warehouse
      * The asset with this barcode or tag, among the businesses the user can see
      * @return array|null assets_id, assets_tag, instances_id, assetTypes_name, assetsBarcodes_id (null for a tag without a barcode)
      */
-    public static function asset(string $code, array $instanceIds): ?array
+    public static function asset(string $code, array $instanceIds, int $preferInstance = 0): ?array
     {
         global $DBLIB;
         $code = trim($code);
@@ -30,7 +30,12 @@ class Warehouse
             FROM assets INNER JOIN assetTypes ON assetTypes.assetTypes_id = assets.assetTypes_id
             LEFT JOIN assetsBarcodes ON assetsBarcodes.assets_id = assets.assets_id AND assetsBarcodes_deleted = 0 AND assetsBarcodes_value = ?
             WHERE assets.instances_id IN ($in) AND assets.assets_deleted = 0 AND (assetsBarcodes.assetsBarcodes_id IS NOT NULL OR assets.assets_tag = ?)
-            ORDER BY assetsBarcodes.assetsBarcodes_id IS NULL, assets.assets_id LIMIT 1", [$code, $code]) ?: null;
+            ORDER BY assetsBarcodes.assetsBarcodes_id IS NULL,
+                EXISTS (SELECT 1 FROM assetsAssignments INNER JOIN projects ON projects.projects_id = assetsAssignments.projects_id
+                    LEFT JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
+                    WHERE assetsAssignments.assets_id = assets.assets_id AND assetsAssignments_deleted = 0 AND projects.instances_id = ? AND projects_deleted = 0 AND projects_archived = 0
+                    AND (assetsAssignmentsStatus_step = 'out' OR assetsAssignments_missing IS NOT NULL)) DESC,
+                assets.instances_id = ? DESC, assets.assets_id LIMIT 1", [$code, $code, $preferInstance, $preferInstance]) ?: null;
     }
 
     /** A status of this business, with its step, or null */
@@ -74,7 +79,7 @@ class Warehouse
         global $DBLIB, $bCMS;
         $status = self::status($backStatusId, $instanceId);
         if (!$status or $status['assetsAssignmentsStatus_step'] !== 'back') return ["outcome" => self::PROBLEM, "message" => "Choose a status that means the asset is back"];
-        $asset = self::asset($code, $instanceIds);
+        $asset = self::asset($code, $instanceIds, $instanceId); // Tags and codes are only unique within a business
         if (!$asset) return ["outcome" => self::UNKNOWN, "message" => "Unknown code " . $code, "code" => $code];
         $name = trim($asset['assetTypes_name'] . " " . $asset['assets_tag']);
         $info = ["assets_id" => (int) $asset['assets_id'], "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']];

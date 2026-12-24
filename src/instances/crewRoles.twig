@@ -6,6 +6,7 @@
             <div class="card-header">
                 <h3 class="card-title">Crew Roles</h3>
                 <div class="card-tools">
+                    <button type="button" class="btn btn-default btn-sm text-nowrap addDefaults" data-endpoint="crewRoles/addDefaults.php"><i class="fas fa-magic mr-1"></i>Add standard crew roles</button>
                     <button type="button" class="btn btn-primary btn-sm" id="newRoleButton"><i class="fas fa-plus mr-1"></i>New crew role</button>
                 </div>
             </div>
@@ -104,4 +105,5 @@
         });
     });
 </script>
+{% include 'instances/addDefaults.twig' %}
 {% endblock %}

@@ -4,7 +4,7 @@
  * jobs, ...) and a timeline of the next days - jobs with their resources, and who and what is booked when.
  *
  * A job's main timeslot is its delivery dates when it has both, otherwise its dates in use. A job is "live" while
- * it isn't deleted or archived and its status still holds its kit (projectsStatuses_assetsReleased = 0).
+ * it isn't deleted or archived and its status isn't closed or cancelled (projectsStatuses_assetsReleased = 0).
  */
 class dashboardTimeline
 {
@@ -59,8 +59,9 @@ class dashboardTimeline
         $upcoming = self::jobList($upcomingTotal);
         $riders['upcoming'] = ["title" => "Starting in " . (int) $days . " days", "value" => $upcomingTotal, "icon" => "fas fa-calendar-day", "colour" => "blue", "items" => array_map(fn($p) => $p + ["detail" => date("D d M H:i", strtotime($p['slotStart']))], $upcoming)];
 
-        // Overdue: the timeslot is over but the job still holds its kit
+        // Overdue: the timeslot is over but the job still holds its kit (its status doesn't release the stock)
         self::liveJobs($instanceId);
+        $DBLIB->where("(projectsStatuses.projectsStatuses_stockEffect IS NULL OR projectsStatuses.projectsStatuses_stockEffect != 'release')");
         $DBLIB->where(self::SLOT_END . " <= ?", [$now]);
         $DBLIB->where(self::SLOT_END . " IS NOT NULL");
         $overdue = self::jobList($overdueTotal);

@@ -14,7 +14,7 @@
         <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
     </div>
 </form>
-{% if "PROJECTS:PROJECT_TYPES:CREATE"|instancePermissions %}<button type="button" class="btn btn-primary btn-sm text-nowrap" id="addType"><i class="fas fa-plus mr-1"></i>New project type</button>{% endif %}
+{% if "PROJECTS:PROJECT_TYPES:CREATE"|instancePermissions %}<button type="button" class="btn btn-default btn-sm text-nowrap addDefaults" data-endpoint="instances/projectTypes/addDefaults.php"><i class="fas fa-magic mr-1"></i>Add standard project types</button><button type="button" class="btn btn-primary btn-sm text-nowrap" id="addType"><i class="fas fa-plus mr-1"></i>New project type</button>{% endif %}
 </div>
             </div>
             <div class="card-body table-responsive p-0">
@@ -137,6 +137,7 @@
 
         });
     </script>
+    {% include 'instances/addDefaults.twig' %}
 </div>
 
 {% endblock %}

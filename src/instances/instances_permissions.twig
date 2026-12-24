@@ -1,6 +1,36 @@
 {% extends "assets/template.twig" %}
 
 {% block content %}
+{% set canEditRoles = "BUSINESS:ROLES_AND_PERMISSIONS:EDIT"|instancePermissions %}
+<div class="card">
+	<div class="card-header">
+		<h3 class="card-title">Roles</h3>
+	</div>
+	<div class="card-body p-0 table-responsive">
+		<table class="table table-sm mb-0" id="rolesTable">
+			<thead>
+				<tr><th style="width: 5rem">Order</th><th>Role</th><th>Users</th><th></th></tr>
+			</thead>
+			<tbody>
+				{% for role in roles %}
+				<tr data-roleid="{{ role.id }}" data-name="{{ role.name }}" data-order="{{ loop.index }}" data-users="{{ role.users }}">
+					<td>{{ loop.index }}</td>
+					<td class="roleName">{{ role.name }}</td>
+					<td class="roleUsers">{{ role.users }}</td>
+					<td class="text-right text-nowrap">
+						{% if canEditRoles %}
+						<button type="button" class="btn btn-default btn-sm editRole" title="Edit"><i class="fas fa-pen"></i></button>
+						<button type="button" class="btn btn-danger btn-sm deleteRole" title="Delete"><i class="fas fa-trash"></i></button>
+						{% endif %}
+					</td>
+				</tr>
+				{% else %}
+				<tr><td colspan="4" class="text-muted">No roles yet.</td></tr>
+				{% endfor %}
+			</tbody>
+		</table>
+	</div>
+</div>
 <div class="card">
 	<div class="card-header">
 		<h3 class="card-title">Roles &amp; permissions</h3>
@@ -19,6 +49,62 @@
 		} %}
 	</div>
 </div>
+{% if canEditRoles %}
+<div class="modal fade" id="roleModal" tabindex="-1" role="dialog" aria-labelledby="roleModalTitle" aria-hidden="true">
+	<div class="modal-dialog" role="document">
+		<form class="modal-content" id="roleForm" autocomplete="off">
+			<div class="modal-header">
+				<h5 class="modal-title" id="roleModalTitle">Edit role</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+			</div>
+			<div class="modal-body">
+				<input type="hidden" name="position">
+				<div class="form-group">
+					<label for="roleName">Name</label>
+					<input type="text" class="form-control" name="name" id="roleName" maxlength="200" required>
+				</div>
+				<div class="form-group mb-0">
+					<label for="roleOrder">Order</label>
+					<select class="form-control" name="order" id="roleOrder">
+						{% for role in roles %}<option value="{{ loop.index }}">{{ loop.index }}</option>{% endfor %}
+					</select>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+				<button type="submit" class="btn btn-primary">Save</button>
+			</div>
+		</form>
+	</div>
+</div>
+<script>
+$(function () {
+	const send = function (data) {
+		ajaxcall("permissions/instancePosition.php", data, function () { location.reload(); }, true);
+	};
+	$(".editRole").on("click", function () {
+		const row = $(this).closest("tr");
+		$("#roleForm [name=position]").val(row.data("roleid"));
+		$("#roleName").val(row.attr("data-name"));
+		$("#roleOrder").val(row.attr("data-order"));
+		$("#roleModal").modal("show");
+	});
+	$("#roleForm").on("submit", function (event) {
+		event.preventDefault();
+		send({action: "edit", position: $("#roleForm [name=position]").val(), name: $("#roleName").val(), order: $("#roleOrder").val()});
+	});
+	$(".deleteRole").on("click", function () {
+		const row = $(this).closest("tr"), users = Number(row.data("users")), name = $("<div>").text(row.attr("data-name")).html();
+		if (users) return bootbox.alert("Users still have the role " + name + " (" + users + "). Give them another role first.");
+		bootbox.confirm({
+			message: "Delete the role " + name + "? Signup codes and trusted domains that give this role stop working.",
+			buttons: {confirm: {label: "Delete", className: "btn-danger"}, cancel: {label: "Cancel"}},
+			callback: function (yes) { if (yes) send({action: "delete", position: row.data("roleid")}); }
+		});
+	});
+});
+</script>
+{% endif %}
 {% if "BUSINESS:ROLES_AND_PERMISSIONS:CREATE"|instancePermissions %}
 <script>
 $(function () {

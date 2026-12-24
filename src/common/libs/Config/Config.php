@@ -186,6 +186,7 @@ class Config
     $errors = [];
     foreach ($this->CONFIG_STRUCTURE as $key => $value) {
       if ($this->lockedBy($key) !== null) continue; // The environment decides
+      if (!empty($value['form']['hidden'])) continue; // Not on any form, so can't be set from one
       if (isset($formInput[$key])) {
         try {
           $currentValue = $this->get($key);
