@@ -86,7 +86,7 @@
                         </div>
                         <div class="form-group">
                             <label>Color</label>
-                            <select class="form-control select2bs4" name="style">
+                            <select class="form-control" name="style" data-picker="choice" data-picker-manual>
                                 <option>None</option>
                                 {% for style in possibleCardStyles %}
                                     <option value="{{ style }}">{{ style|title }}</option>
@@ -95,7 +95,7 @@
                         </div>
                         <div class="form-group">
                             <label>Style</label>
-                            <select class="form-control select2bs4" name="outline">
+                            <select class="form-control" name="outline" data-picker="choice">
                                 <option value="true">Color as Card Accent</option>
                                 <option value="false">Color as Card Top Background</option>
                             </select>
@@ -282,14 +282,11 @@
                     $visibleCell.find(".card-body").html($("#summernote").summernote('code'));
                 });
             });
-            $("#editConfigForm select[name='style']").select2({
-                theme: "bootstrap4",
-                width: '100%',
+            Pickers.init($("#editConfigForm select[name='style']"), {select2: {
                 templateResult: function (value) {
-                    var $span = $('<span class="badge badge-' + value.id + '">' + value.text + '</span>');
-                    return $span;
+                    return $('<span class="badge badge-' + value.id + '">' + value.text + '</span>');
                 }
-            });
+            }});
             $(document).on("click",".editConfigButton",function(event) {
                 var index = gs.getCellIndexOfElement(event.target);
                 $("#editConfigForm input[name='index']").val(index);

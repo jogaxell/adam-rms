@@ -46,6 +46,16 @@ $TWIG->addFilter(new \Twig\TwigFilter('modifyGet', function ($array) {
     global $bCMS;
     return http_build_query(($bCMS->modifyGet($array)));
 }));
+// Pickers (common/macros/pickers.twig): location rows in tree order, and rows grouped under a column's value
+$TWIG->addFilter(new \Twig\TwigFilter('locationTree', function ($rows) {
+    global $bCMS;
+    return $bCMS->locationTree($rows ?: []);
+}));
+$TWIG->addFilter(new \Twig\TwigFilter('groupRows', function ($rows, $column) {
+    $groups = [];
+    foreach ($rows ?: [] as $row) $groups[$row[$column] ?? ""][] = $row;
+    return $groups;
+}));
 // The current query string with one flag switched on or off (and back to the first page), for View menus.
 // Unlike modifyGet it leaves $_GET alone, so a menu can offer several of these.
 $TWIG->addFunction(new \Twig\TwigFunction('toggleGet', function ($key, $state = null) {

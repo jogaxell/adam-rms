@@ -393,13 +393,13 @@ $(function () {
         const $material = $("#material"), costs = $material.data("costs") === 1;
         const data = row ? $(row).data() : {};
         const quantity = row ? data.count : Math.min(Math.max(short, 1), max);
-        const options = ["<option value=''>No supplier</option>"].concat(suppliers.map(supplier => "<option value='" + supplier.value + "'" + (String(data.supplier) === String(supplier.value) ? " selected" : "") + ">" + escapeHtml(supplier.text) + "</option>")).join("");
+        const options = ["<option value=''>No supplier</option>"].concat(suppliers.map(supplier => "<option value='" + supplier.value + "' data-secondary='" + escapeHtml(supplier.secondary || "") + "'" + (String(data.supplier) === String(supplier.value) ? " selected" : "") + ">" + escapeHtml(supplier.text) + "</option>")).join("");
         const field = (id, label, input) => "<div class='form-group col'><label for='materialSubHire" + id + "'>" + label + "</label>" + input + "</div>";
         const input = (id, type, value, extra) => "<input class='form-control' id='materialSubHire" + id + "' name='" + id + "' type='" + type + "' value='" + escapeHtml(value === undefined ? "" : value) + "' " + (extra || "") + ">";
         const $form = $("<form autocomplete='off'><p class='small text-muted'><span class='badge badge-secondary'>internal</span> The client doesn't see sub-hires. They still pay the line's price.</p>"
             + (suppliers.length ? "" : "<p class='small text-muted'>Mark clients as suppliers on the Clients page to choose one here.</p>")
             + "<div class='form-row'>" + field("quantity", "Quantity (of " + max + ")", input("quantity", "number", quantity, "min='1' max='" + max + "' required"))
-            + field("clients_id", "Supplier", "<select class='form-control' id='materialSubHireclients_id' name='clients_id'>" + options + "</select>")
+            + field("clients_id", "Supplier", "<select class='form-control' id='materialSubHireclients_id' name='clients_id' data-picker='client'>" + options + "</select>")
             + field("reference", "Their reference", input("reference", "text", data.reference, "maxlength='100'")) + "</div>"
             + "<div class='form-row'>" + field("pickup", "Pick-up", input("pickup", "datetime-local", row ? data.pickup : $material.data("deliverStart"))) + field("return", "Return", input("return", "datetime-local", row ? data.return : $material.data("deliverEnd")))
             + (costs ? field("cost", "Cost of the whole sub-hire", input("cost", "text", data.cost, "inputmode='decimal' placeholder='0.00'")) : "") + "</div>"

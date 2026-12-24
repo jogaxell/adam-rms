@@ -1,0 +1,25 @@
+/* The pickers (static-assets/js/pickers.js): layout only, colours come from the theme */
+.picker-result { display: block; }
+.picker-main, .picker-secondary { display: block; overflow-wrap: anywhere; }
+.picker-secondary { font-size: 80%; line-height: 1.25; }
+.picker-arrow { opacity: .6; }
+/* The small line has to stay readable on the highlighted row */
+.select2-results__option.select2-results__option--highlighted .picker-secondary { color: inherit !important; opacity: .85; }
+.select2-container--bootstrap4 .select2-results__group { font-weight: 600; }
+.select2-container--bootstrap4 .select2-results__option .select2-results__option { padding-left: 1.25em; }
+
+/* In input groups the picker takes the room left, and its corners join its neighbours */
+.input-group > .select2-container--bootstrap4 { flex: 1 1 0; width: 1% !important; min-width: 0; }
+.input-group > .input-group-prepend ~ .select2-container--bootstrap4 .select2-selection { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.input-group-sm > .select2-container--bootstrap4 .select2-selection--single, select.form-control-sm + .select2-container--bootstrap4 .select2-selection--single { height: calc(1.8125rem + 2px) !important; font-size: .875rem; }
+.input-group-sm > .select2-container--bootstrap4 .select2-selection--single .select2-selection__rendered, select.form-control-sm + .select2-container--bootstrap4 .select2-selection--single .select2-selection__rendered { line-height: 1.8125rem; }
+.select2-container--bootstrap4 .select2-selection--single .select2-selection__rendered { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Phones: rows big enough to tap, and typing doesn't zoom the page */
+@media (max-width: 575.98px) {
+    .select2-container--bootstrap4 .select2-results__option { padding-top: .6rem; padding-bottom: .6rem; }
+    .select2-container--open .select2-search__field { font-size: 16px !important; }
+}
+
+/* A multiple picker made while hidden (a closed panel or dialog) would measure its placeholder as nothing wide */
+.picker .select2-search--inline:first-child, .picker .select2-search--inline:first-child .select2-search__field { width: 100% !important; }

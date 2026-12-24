@@ -6,7 +6,7 @@ require_once __DIR__ . '/../api/projects/data.php'; //Where most of the data com
 // With the Finance module off a job shows no money, whatever its type says
 if (!$AUTH->data['instance']['modules']['finance']) $PAGEDATA['project']['projectsTypes_config_finance'] = 0;
 // Suppliers to sub-hire from: clients with the supplier mark
-$PAGEDATA['SUPPLIERS'] = $DBLIB->rawQuery("SELECT clients_id, clients_name FROM clients WHERE instances_id = ? AND clients_deleted = 0 AND clients_supplier = 1 ORDER BY clients_name", [$AUTH->data['instance']['instances_id']]);
+$PAGEDATA['SUPPLIERS'] = $DBLIB->rawQuery("SELECT clients_id, clients_name, clients_email FROM clients WHERE instances_id = ? AND clients_deleted = 0 AND clients_supplier = 1 ORDER BY clients_name", [$AUTH->data['instance']['instances_id']]);
 
 if (($_GET['part'] ?? '') === 'material') { // The material list on its own, fetched again after each change to it
     if ($PAGEDATA['project']['projectsTypes_config_assets'] == 1) echo $TWIG->render('project/material/material.twig', $PAGEDATA);
@@ -70,54 +70,30 @@ if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
         $DBLIB->where("locations_deleted", 0);
         $DBLIB->where("(locations_archived IS NULL OR locations_archived = 0)");
         $DBLIB->orderBy("locations_name", "ASC");
-        $PAGEDATA['RESOURCELOCATIONS'] = $DBLIB->get("locations", null, ["locations_id", "locations_name"]);
+        $PAGEDATA['RESOURCELOCATIONS'] = $DBLIB->get("locations", null, ["locations_id", "locations_name", "locations_subOf", "locations_address"]);
     }
 }
 if ($AUTH->instancePermissionCheck("PROJECTS:EDIT:CLIENT")) {
     $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
-    $PAGEDATA['clients'] = $DBLIB->get("clients", null, ["clients_id", "clients_name", "clients_archived"]);
+    $DBLIB->where("(clients_deleted = 0 OR clients_id = ?)", [$PAGEDATA['project']['clients_id'] ?? 0]);
+    $DBLIB->orderBy("clients_name", "ASC");
+    $PAGEDATA['clients'] = $DBLIB->get("clients", null, ["clients_id", "clients_name", "clients_archived", "clients_email", "clients_phone"]);
 }
 
-//Edit Options - Locations list
+//Edit Options - Locations list (the picker puts them in tree order)
 if ($AUTH->instancePermissionCheck("PROJECTS:EDIT:ADDRESS")) {
-    $thisProjectLocationFound = false;
-    $PAGEDATA['locations'] = [];
-    $DBLIB->where("locations.instances_id", $AUTH->data['instance']['instances_id']);
-    $DBLIB->where("locations.locations_deleted", 0);
-    $DBLIB->where("locations.locations_archived", 0);
-    $DBLIB->where("(locations_subOf IS NULL)");
-    $DBLIB->orderBy("locations.locations_isWarehouse", "ASC"); // Venues first - warehouses (with their shelves) at the end
-    $DBLIB->orderBy("locations.locations_name", "ASC");
-    $locations = $DBLIB->get('locations',null,["locations.*"]);
-    function linkedLocations($locationId, $tier, $locationKey)
-    {
-        global $DBLIB, $PAGEDATA, $AUTH, $bCMS, $thisProjectLocationFound;
-        $DBLIB->where("locations_subOf", $locationId);
-        $DBLIB->where("locations.instances_id", $AUTH->data['instance']['instances_id']);
-        $DBLIB->orderBy("locations.locations_name", "ASC");
-        $DBLIB->where("locations.locations_archived", 0);
-        $DBLIB->where("locations.locations_deleted", 0);
-        $locations = $DBLIB->get("locations", null, ["locations.*"]);
-        $tier += 1;
-        foreach ($locations as $location) {
-            $location['tier'] = $tier;
-            if ($location['locations_id'] == $PAGEDATA['project']['locations_id']) $thisProjectLocationFound = true;
-            $PAGEDATA['locations'][$locationKey]['linkedToThis'][] = $location;
-            linkedLocations($location['locations_id'], $tier, $locationKey);
-        }
-    }
-    foreach ($locations as $index => $location) {
-        if ($location['locations_id'] == $PAGEDATA['project']['locations_id']) $thisProjectLocationFound = true;
-        $PAGEDATA['locations'][] = $location;
-        $PAGEDATA['locations'][$index]['linkedToThis'] = [];
-        linkedLocations($location['locations_id'], 0, $index);
-    }
-
-    if (!$thisProjectLocationFound) {
-        // The current location is presumably archived as we can't find it
-        $DBLIB->where("locations.instances_id", $AUTH->data['instance']['instances_id']);
-        $DBLIB->where("locations.locations_id", $PAGEDATA['project']['locations_id']);
-        $DBLIB->where("locations.locations_deleted", 0);
+    $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->where("locations_deleted", 0);
+    $DBLIB->where("locations_archived", 0);
+    $DBLIB->orderBy("locations_isWarehouse", "ASC"); // Venues first - warehouses at the end
+    $DBLIB->orderBy("locations_name", "ASC");
+    $PAGEDATA['locations'] = $DBLIB->get("locations", null, ["locations_id", "locations_name", "locations_subOf", "locations_address", "locations_archived"]);
+    $PAGEDATA['allLocations'] = $PAGEDATA['locations']; // For the "new location" dialog
+    // The current location is presumably archived if it isn't in the list
+    if ($PAGEDATA['project']['locations_id'] and !in_array($PAGEDATA['project']['locations_id'], array_column($PAGEDATA['locations'], 'locations_id'))) {
+        $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+        $DBLIB->where("locations_id", $PAGEDATA['project']['locations_id']);
+        $DBLIB->where("locations_deleted", 0);
         $thisProjectLocation = $DBLIB->getOne('locations');
         if ($thisProjectLocation) $PAGEDATA['locations'][] = $thisProjectLocation;
     }
@@ -159,10 +135,9 @@ $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("locations_deleted", 0);
 $DBLIB->where("locations_archived", 0);
 $DBLIB->orderBy("locations_name", "ASC");
-$PAGEDATA['locationDispatchLocations'] = $DBLIB->get("locations", null, ["locations_id", "locations_name"]);
+$PAGEDATA['locationDispatchLocations'] = $bCMS->locationTree($DBLIB->get("locations", null, ["locations_id", "locations_name", "locations_subOf"]));
 
-// Locations for the Barcode Dispatch location picker: with their barcode (what a scan records) and in tree order,
-// so sub-locations sit indented under their parent
+// Locations for the Barcode Dispatch location picker, with their barcode (what a scan records)
 $PAGEDATA['barcodeDispatchLocations'] = [];
 if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS")) {
     $DBLIB->where("locations.instances_id", $AUTH->data['instance']['instances_id']);
@@ -176,20 +151,7 @@ if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STAT
     foreach ($DBLIB->get("locations", null, ["locations.locations_id", "locations.locations_name", "locations.locations_subOf", "locationsBarcodes.locationsBarcodes_id"]) as $location) {
         if (!isset($barcodeDispatchLocations[$location['locations_id']])) $barcodeDispatchLocations[$location['locations_id']] = $location; // one barcode per location is enough
     }
-    $locationsBySubOf = [];
-    foreach ($barcodeDispatchLocations as $location) {
-        // A sub-location whose parent is archived is listed at the top level rather than lost
-        $parent = ($location['locations_subOf'] and isset($barcodeDispatchLocations[$location['locations_subOf']])) ? $location['locations_subOf'] : 0;
-        $locationsBySubOf[$parent][] = $location;
-    }
-    $addBarcodeDispatchLocations = function ($subOf, $tier) use (&$addBarcodeDispatchLocations, &$locationsBySubOf, &$PAGEDATA) {
-        foreach ($locationsBySubOf[$subOf] ?? [] as $location) {
-            $location['label'] = str_repeat("\u{00A0}\u{00A0}\u{00A0}", $tier) . ($tier > 0 ? "↳ " : "") . $location['locations_name'];
-            $PAGEDATA['barcodeDispatchLocations'][] = $location;
-            $addBarcodeDispatchLocations($location['locations_id'], $tier + 1);
-        }
-    };
-    $addBarcodeDispatchLocations(0, 0);
+    $PAGEDATA['barcodeDispatchLocations'] = array_values($barcodeDispatchLocations);
 }
 
 // Locations for each sub-instance present in this project
@@ -199,7 +161,7 @@ foreach ($otherOwners as $subInstanceId => $name) {
     $DBLIB->where("locations_deleted", 0);
     $DBLIB->where("locations_archived", 0);
     $DBLIB->orderBy("locations_name", "ASC");
-    $PAGEDATA['locationDispatchSubLocations'][$subInstanceId] = $DBLIB->get("locations", null, ["locations_id", "locations_name"]);
+    $PAGEDATA['locationDispatchSubLocations'][$subInstanceId] = $bCMS->locationTree($DBLIB->get("locations", null, ["locations_id", "locations_name", "locations_subOf"]));
 }
 
 //Edit Options - Project Statuses list
@@ -226,7 +188,7 @@ $DBLIB->join("instancePositions", "userInstances.instancePositions_id=instancePo
 $DBLIB->where("instances_id",  $AUTH->data['instance']['instances_id']);
 $DBLIB->where("userInstances.userInstances_deleted",  0);
 $DBLIB->where("(userInstances.userInstances_archived IS NULL OR userInstances.userInstances_archived >= '" . date('Y-m-d H:i:s') . "')");
-$PAGEDATA['potentialProjectManagers'] = $DBLIB->get('users', null, ["users.users_name1", "users.users_name2", "users.users_userid"]);
+$PAGEDATA['potentialProjectManagers'] = $DBLIB->get('users', null, ["users.users_name1", "users.users_name2", "users.users_userid", "userInstances.userInstances_label", "instancePositions.instancePositions_displayName"]);
 
 
 //Edit Options - can create sub projects?

@@ -204,7 +204,7 @@
                 <div class="card-footer">
                     <div class="d-flex" style="gap: .5rem;">
                         <div class="flex-grow-1" style="min-width: 0;">
-                            <select class="form-control" multiple="multiple" id="addAssets" aria-label="Assets to add"></select>
+                            <select class="form-control" multiple="multiple" id="addAssets" aria-label="Assets to add" data-picker="search" data-source="maintenanceAsset" data-picker-manual data-minimum="1" data-placeholder="Add assets by tag or type name"></select>
                         </div>
                         <button type="button" class="btn btn-primary text-nowrap" id="addAssetsButton" disabled><i class="fas fa-plus mr-1"></i>Add</button>
                     </div>
@@ -284,12 +284,10 @@
                 <div class="form-group">
                     <label for="editJobAssigned">Assigned to</label>
                     {% if "MAINTENANCE_JOBS:EDIT:USER_ASSIGNED_TO_JOB"|instancePermissions %}
-                        <select class="form-control" id="editJobAssigned">
-                            <option value="0" {{ job.userAssignedUserID == null ? 'selected' }}>Nobody yet</option>
-                            {% for user in potentialManagers %}
-                                <option value="{{ user.users_userid }}" {{ job.userAssignedUserID == user.users_userid ? 'selected' }}>{{ user.users_name1 ~ " " ~ user.users_name2 }}</option>
-                            {% endfor %}
-                        </select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {% set assignees = [{id: 0, text: 'Nobody yet'}] %}
+                        {% for user in potentialManagers %}{% set assignees = assignees|merge([{id: user.users_userid, text: user.users_name1 ~ ' ' ~ user.users_name2, secondary: user.userInstances_label ?: user.instancePositions_displayName}]) %}{% endfor %}
+                        {{ picker.list('user', assignees, job.userAssignedUserID|default(0), {id: 'editJobAssigned'}) }}
                         <a href="#" id="assignToMe" class="small" {% if job.userAssignedUserID == USERDATA.users_userid %}style="display:none"{% endif %}>Assign to me</a>
                     {% else %}
                         <div>
@@ -347,7 +345,7 @@
 
                 <div class="form-group mb-0">
                     <label for="usersTagged">Watching <small class="text-muted text-lowercase">&ndash; notified of updates</small></label>
-                    <select class="form-control" multiple="multiple" {% if "MAINTENANCE_JOBS:EDIT:USERS_TAGGED_IN_JOB"|instancePermissions != true %}disabled{% endif %} id="usersTagged">
+                    <select class="form-control" multiple="multiple" {% if "MAINTENANCE_JOBS:EDIT:USERS_TAGGED_IN_JOB"|instancePermissions != true %}disabled{% endif %} id="usersTagged" data-picker="search" data-source="user" data-minimum="1" data-placeholder="Add people by name or email">
                         {% for user in job.tagged %}
                             <option value="{{ user.users_userid }}" selected="selected">{{ user.users_name1 ~ " " ~ user.users_name2 }}</option>
                         {% endfor %}
@@ -563,7 +561,6 @@
         {% endif %}
 
         {% if "MAINTENANCE_JOBS:EDIT:USER_ASSIGNED_TO_JOB"|instancePermissions %}
-        $('#editJobAssigned').select2({theme: "bootstrap4", width: '100%'});
         $('#editJobAssigned').on("change", function () {
             var userId = $(this).val();
             ajaxcall("maintenance/job/changeJobAssigned.php", {
@@ -655,31 +652,6 @@
         {% endif %}
 
         {% if "MAINTENANCE_JOBS:EDIT:USERS_TAGGED_IN_JOB"|instancePermissions %}
-        $("#usersTagged").select2({
-            tags: false,
-            multiple: true,
-            theme: "bootstrap4",
-            minimumInputLength: 1,
-            width: '100%',
-            placeholder: "Add people by name or email",
-            ajax: {
-                url: "{{ CONFIG.ROOTURL }}/api/maintenance/searchUser.php",
-                dataType: "json",
-                type: "POST",
-                data: function (params) {
-                    return {term: params.term};
-                },
-                processResults: function (data) {
-                    if (data && data.result && data.response) {
-                        return {
-                            results: $.map(data.response, function (item) {
-                                return {text: item.users_name1 + " " + item.users_name2, id: item.users_userid};
-                            })
-                        };
-                    } else return {results: []};
-                }
-            }
-        });
         function setWatching(watching) {
             $("#toggleWatch").data("watching", watching ? 1 : 0).text(watching ? "Stop watching" : "Watch this job");
         }
@@ -715,8 +687,6 @@
                 });
             }
         });
-        {% else %}
-        $("#usersTagged").select2({theme: "bootstrap4", width: '100%'});
         {% endif %}
 
         {% if "MAINTENANCE_JOBS:EDIT:ADD_MESSAGE_TO_JOB"|instancePermissions %}
@@ -818,32 +788,7 @@
         {% endif %}
 
         {% if "MAINTENANCE_JOBS:EDIT:ADD_ASSETS"|instancePermissions %}
-        $("#addAssets").select2({
-            tags: false,
-            multiple: true,
-            theme: "bootstrap4",
-            minimumInputLength: 1,
-            width: '100%',
-            placeholder: "Add assets by tag or type name",
-            ajax: {
-                url: "{{ CONFIG.ROOTURL }}/api/maintenance/searchAsset.php",
-                dataType: "json",
-                type: "POST",
-                delay: 200,
-                data: function (params) {
-                    return {term: params.term, "maintenanceJobs_id": jobId};
-                },
-                processResults: function (data) {
-                    if (data && data.result && data.response) {
-                        return {
-                            results: $.map(data.response, function (item) {
-                                return {text: aTag(item.assets_tag) + " | " + item.assetTypes_name + (item.manufacturers_name ? " (" + item.manufacturers_name + ")" : ""), id: item.assets_id};
-                            })
-                        };
-                    } else return {results: []};
-                }
-            }
-        });
+        Pickers.init($("#addAssets"), {params: function () { return {"maintenanceJobs_id": jobId}; }});
         $("#addAssets").on("change", function () {
             $("#addAssetsButton").prop("disabled", ($(this).val() || []).length === 0);
         });

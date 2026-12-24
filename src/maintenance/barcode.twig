@@ -136,11 +136,10 @@
             {% if checkOut is defined %}
                 <div class="checkout-only mb-1" style="display: none;">
                     {% if checkOut.jobs and checkOut.statuses %}
-                        <select class="form-control form-control-sm mb-1" id="checkOutJob" aria-label="Job">
-                            {% for job in checkOut.jobs %}
-                                <option value="{{ job.projects_id }}">#{{ job|jobNumber }} {{ job.projects_name }}{{ job.clients_name ? ' · ' ~ job.clients_name : '' }}{{ job.projects_dates_deliver_start ? ' · ' ~ job.projects_dates_deliver_start|date("d M") ~ (job.projects_dates_deliver_end ? ' – ' ~ job.projects_dates_deliver_end|date("d M") : '') : '' }}</option>
-                            {% endfor %}
-                        </select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {% set jobItems = [] %}
+                        {% for job in checkOut.jobs %}{% set jobItems = jobItems|merge([{id: job.projects_id, text: '#' ~ (job|jobNumber) ~ ' ' ~ job.projects_name ~ (job.clients_name ? ' · ' ~ job.clients_name : '') ~ (job.projects_dates_deliver_start ? ' · ' ~ job.projects_dates_deliver_start|date("d M") ~ (job.projects_dates_deliver_end ? ' – ' ~ job.projects_dates_deliver_end|date("d M") : '') : '')}]) %}{% endfor %}
+                        {{ picker.list('project', jobItems, null, {id: 'checkOutJob', class: 'form-control-sm mb-1', label: 'Job'}) }}
                         <div class="alert alert-info py-1 px-2 mb-1 small align-items-center d-none" id="checkOutPacking">
                             <i class="fas fa-box mr-2"></i><span class="flex-grow-1">Packing into <b class="checkOutPackingName"></b>: what you scan next goes inside.</span>
                             <button type="button" class="btn btn-xs btn-light ml-2" id="checkOutPackingStop">Stop</button>
@@ -199,7 +198,7 @@
                 </div>
                 <div class="modal-body">
                     <p class="small text-muted" id="selectAnAssetToAssign-text"></p>
-                    <select class="form-control" id="selectAnAssetToAssign-assets"></select>
+                    <select class="form-control" id="selectAnAssetToAssign-assets" data-picker="search" data-source="asset" data-minimum="1" data-placeholder="Asset tag (or its last digits) or asset name" aria-label="Asset"></select>
                     <input type="hidden" id="selectAnAssetToAssign-barcode" value="">
                     <input type="hidden" id="selectAnAssetToAssign-barcodetype" value="">
                 </div>
@@ -533,7 +532,6 @@
             $(".checkout-only").toggle(barcodeMode === "checkout");
             $(".scan-log-only").toggle(barcodeMode !== "lookup");
             $("#barcodeScannerBox").toggle(canScan);
-            if (barcodeMode === "checkout" && $.fn.select2 && !$("#checkOutJob").data("select2")) $("#checkOutJob").select2({theme: "bootstrap4", width: "100%"});
             try { localStorage.setItem("adamrms.barcodeMode", barcodeMode); } catch (e) {}
         }
         var checkInClasses = {done: "success", already: "info", unknown: "warning", problem: "danger"};
@@ -790,35 +788,6 @@
                 .on("click", ".ci-missing", function () { checkInMissing($(this)); })
                 .on("click", ".ci-assign", function () { openAssignModal({value: $(this).data("code"), type: $(this).data("type")}); });
 
-            $("#selectAnAssetToAssign-assets").select2({
-                tags: false,
-                multiple: false,
-                theme: "bootstrap4",
-                minimumInputLength: 1,
-                width: '100%',
-                dropdownParent: $("#selectAnAssetToAssign"),
-                placeholder: "Asset tag (or its last digits) or asset name",
-                ajax: {
-                    url: "{{ CONFIG.ROOTURL }}/api/assets/searchAssets.php",
-                    dataType: "json",
-                    type: "POST",
-                    data: function (params) {
-                        return {term: params.term};
-                    },
-                    processResults: function (data) {
-                        if (data && data.result && data.response) {
-                            return {
-                                results: $.map(data.response, function (item) {
-                                    return {
-                                        text: aTag(item.assets_tag) + " | " + item.assetTypes_name + " (" + item.manufacturers_name + ")",
-                                        id: item.assets_id
-                                    }
-                                })
-                            };
-                        } else return {results: []};
-                    }
-                }
-            });
             $("#selectAnAssetToAssign-button").on("click", function () {
                 var assetsId = $("#selectAnAssetToAssign-assets").val();
                 var barcode = $("#selectAnAssetToAssign-barcode").val();

@@ -161,6 +161,6 @@
     <button type="button" class="btn btn-sm btn-outline-secondary mr-2" id="materialDiscard">Discard</button>
     <button type="button" class="btn btn-sm btn-primary" id="materialSave"><i class="fas fa-save"></i> Save</button>
 </div>
-{% if SUPPLIERS is defined %}<script type="application/json" id="materialSuppliers">{{ SUPPLIERS|map(s => {"value": s.clients_id, "text": s.clients_name})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>{% endif %}
+{% if SUPPLIERS is defined %}<script type="application/json" id="materialSuppliers">{{ SUPPLIERS|map(s => {"value": s.clients_id, "text": s.clients_name, "secondary": s.clients_email})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>{% endif %}
 <script type="application/json" id="materialStatuses">{{ assetsAssignmentsStatus|map(s => {"value": s.assetsAssignmentsStatus_id, "text": s.assetsAssignmentsStatus_name})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 </div>

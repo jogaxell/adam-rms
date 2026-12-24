@@ -102,11 +102,10 @@
                     <input type="hidden" name="projectsResources_id">
                     <div class="form-group">
                         <label for="resourceType">Type</label>
-                        <select class="form-control" name="resourceTypes_id" id="resourceType" required>
-                            {% for type in RESOURCETYPES %}
-                                <option value="{{ type.resourceTypes_id }}" data-kind="{{ type.resourceTypes_kind }}" data-minutes="{{ type.resourceTypes_defaultMinutes }}">{{ type.resourceTypes_name }}</option>
-                            {% endfor %}
-                        </select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {% set resourceTypeItems = [] %}
+                        {% for type in RESOURCETYPES %}{% set resourceTypeItems = resourceTypeItems|merge([{id: type.resourceTypes_id, text: type.resourceTypes_name, data: {kind: type.resourceTypes_kind, minutes: type.resourceTypes_defaultMinutes}}]) %}{% endfor %}
+                        {{ picker.list('resourceType', resourceTypeItems, null, {name: 'resourceTypes_id', id: 'resourceType', required: true}) }}
                     </div>
                     <div class="form-group">
                         <label for="resourceTitle">Title <span class="text-muted font-weight-normal">(optional)</span></label>
@@ -132,12 +131,9 @@
                         <div class="form-row">
                             <div class="form-group col-sm-6">
                                 <label for="resourceRole">Role</label>
-                                <select class="form-control" name="crewRoles_id" id="resourceRole">
-                                    {% if CREWROLES|length == 0 %}<option value="">No crew roles set up yet</option>{% endif %}
-                                    {% for role in CREWROLES %}
-                                        <option value="{{ role.crewRoles_id }}" data-rate="{{ role.crewRoles_dayRate|moneyDecimal }}">{{ role.crewRoles_name }}</option>
-                                    {% endfor %}
-                                </select>
+                                {% set roleItems = CREWROLES|length == 0 ? [{id: '', text: 'No crew roles set up yet'}] : [] %}
+                                {% for role in CREWROLES %}{% set roleItems = roleItems|merge([{id: role.crewRoles_id, text: role.crewRoles_name, data: {rate: role.crewRoles_dayRate|moneyDecimal}}]) %}{% endfor %}
+                                {{ picker.list('crewRole', roleItems, null, {name: 'crewRoles_id', id: 'resourceRole'}) }}
                                 {% if CREWROLES|length == 0 %}<small class="form-text text-muted">{% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/instances/crewRoles.php">Set up crew roles</a> with their day rates to price crew.{% else %}Crew roles with day rates are set up in the business settings.{% endif %}</small>{% endif %}
                             </div>
                             <div class="form-group col-6 col-sm-2">
@@ -168,12 +164,9 @@
                     </div>
                     <div class="form-group resourceKind" data-kind="vehicle">
                         <label for="resourceVehicle">Vehicle <span class="text-muted font-weight-normal">(optional)</span></label>
-                        <select class="form-control" name="vehicles_id" id="resourceVehicle">
-                            <option value="">Not chosen yet</option>
-                            {% for vehicle in RESOURCEVEHICLES %}
-                                <option value="{{ vehicle.vehicles_id }}" data-driverrole="{{ vehicle.driverRole }}">{{ vehicle.vehicles_name }}{% if vehicle.vehicles_licensePlate %} ({{ vehicle.vehicles_licensePlate }}){% endif %}</option>
-                            {% endfor %}
-                        </select>
+                        {% set vehicleRows = [] %}
+                        {% for vehicle in RESOURCEVEHICLES %}{% set vehicleRows = vehicleRows|merge([vehicle|merge({data: {driverrole: vehicle.driverRole}})]) %}{% endfor %}
+                        {{ picker.vehicle(vehicleRows, null, {name: 'vehicles_id', id: 'resourceVehicle', empty: 'Not chosen yet'}) }}
                     </div>
                     {# Driver (fork): booking a vehicle can book a vacant driver in its driver role at the same times #}
                     <div class="form-group resourceKind" data-kind="vehicle" id="resourceDriverGroup">
@@ -185,12 +178,7 @@
                     </div>
                     <div class="form-group">
                         <label for="resourceLocation">Location <span class="text-muted font-weight-normal">(optional)</span></label>
-                        <select class="form-control" name="locations_id" id="resourceLocation">
-                            <option value="">None</option>
-                            {% for location in RESOURCELOCATIONS %}
-                                <option value="{{ location.locations_id }}">{{ location.locations_name }}</option>
-                            {% endfor %}
-                        </select>
+                        {{ picker.location(RESOURCELOCATIONS, null, {name: 'locations_id', id: 'resourceLocation', empty: 'None'}) }}
                     </div>
                     <div class="form-group">
                         <label for="resourceStatus">Status</label>
@@ -298,7 +286,7 @@
                     else if (key !== "resourceTypes_id" && key !== "projectsResources_status") $form.find('[name="' + key + '"]').val("");
                 });
                 if (typeId) $("#resourceType").val(typeId);
-                if (!resource.crewRoles_id) $("#resourceRole").prop("selectedIndex", 0);
+                if (!resource.crewRoles_id) $("#resourceRole").val($("#resourceRole option:first").val());
                 if (!resource.projectsResources_quantity) $("#resourceQuantity").val(1);
                 if (!resource.projectsResources_id && !resource.projectsResources_dayRate) $("#resourceDayRate").val($("#resourceRole option:selected").data("rate") || "");
                 if (!resource.projectsResources_start) $("#resourceStart").val(projectStart);

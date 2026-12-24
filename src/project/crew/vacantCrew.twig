@@ -158,11 +158,8 @@
                             </div>
                             <div class="form-group">
                                 <label>Limit visibility of applications to:</label>
-                                <select multiple class="form-control select2 select2bs4" {{ project.projects_manager == USERDATA.users_userid or role.NEW ? '' : 'disabled' }} name="projectsVacantRoles_applicationVisibleToUsers">
-                                    {% for user in users %}
-                                        <option value="{{ user.users_userid }}" {% if user.users_userid in role.projectsVacantRoles_applicationVisibleToUsers|split(',') %}selected{% endif %}>{{ user.users_name1 ~ " " ~ user.users_name2 }}</option>
-                                    {% endfor %}
-                                </select>
+                                {% import 'common/macros/pickers.twig' as picker %}
+                                {{ picker.user(users, role.projectsVacantRoles_applicationVisibleToUsers|split(','), {name: 'projectsVacantRoles_applicationVisibleToUsers', multiple: true, disabled: not (project.projects_manager == USERDATA.users_userid or role.NEW), label: 'Limit visibility of applications to'}) }}
                                 <small class="form-text text-muted">This list is ignored if the project manager only checkbox above is checked. Leave the checkbox unchecked and the limit visibility of applications box blank to allow everyone to view applications</small>
                             </div>
                             <small class="form-text text-muted">Once a vacancy is created, these settings can only be changed by the project manager</small>
@@ -182,11 +179,8 @@
                             </div>
                             <div class="form-group">
                                 <label>Limit visibility to:</label>
-                                <select multiple class="form-control select2 select2bs4" name="projectsVacantRoles_visibleToGroups">
-                                    {% for position in positions %}
-                                        <option value="{{ position.instancePositions_id }}" {% if position.instancePositions_id in role.projectsVacantRoles_visibleToGroups|split(',') %}selected{% endif %}>{{ position.instancePositions_displayName }}</option>
-                                    {% endfor %}
-                                </select>
+                                {% import 'common/macros/pickers.twig' as picker %}
+                                {{ picker.position(positions, role.projectsVacantRoles_visibleToGroups|split(','), {name: 'projectsVacantRoles_visibleToGroups', multiple: true, label: 'Limit visibility to'}) }}
                             </div>
 
                             <hr/>
@@ -249,27 +243,7 @@
     {% endfor %}
     <script>
         $(document).ready(function () {
-            $('input.deadlineDatePicker').daterangepicker({
-                singleDatePicker: true,
-                timePicker: true,
-                timePickerIncrement: 15,
-                locale: {
-                    format: 'DD MMM YYYY hh:mm A',
-                    cancelLabel: 'Clear'
-                },
-                autoUpdateInput: false
-            });
-            $('input.deadlineDatePicker').on('apply.daterangepicker', function(ev, picker) {
-                $(this).val(picker.startDate.format('DD MMM YYYY hh:mm A'));
-            });
-
-            $('input.deadlineDatePicker').on('cancel.daterangepicker', function(ev, picker) {
-                $(this).val('');
-            });
-            $('.editForm .select2').select2({
-                theme: "bootstrap4",
-                width: '100%'
-            });
+            Pickers.dateTime('input.deadlineDatePicker', {singleDatePicker: true, clearable: true, locale: {cancelLabel: 'Clear'}});
             $('[data-toggle="tooltip"]').tooltip()
                 
             $(".applicationQuestionsAddButton").click(function () {

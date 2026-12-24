@@ -471,12 +471,10 @@
 							{% endif %}
 							<div class="form-group">
 								<label for="transportModalVehicle">Vehicle</label>
-								<select class="form-control" id="transportModalVehicle">
-									<option value="">Choose a vehicle…</option>
-									{% for vehicle in VEHICLES %}
-										<option value="{{ vehicle.vehicles_id }}" data-price="{{ vehicle.vehicles_pricePerKm|moneyDecimal }}">{{ vehicle.vehicles_name }}{{ vehicle.vehicles_licensePlate ? ' (' ~ vehicle.vehicles_licensePlate ~ ')' }}</option>
-									{% endfor %}
-								</select>
+								{% import 'common/macros/pickers.twig' as picker %}
+								{% set vehicleRows = [] %}
+								{% for vehicle in VEHICLES %}{% set vehicleRows = vehicleRows|merge([vehicle|merge({data: {price: vehicle.vehicles_pricePerKm|moneyDecimal}})]) %}{% endfor %}
+								{{ picker.vehicle(vehicleRows, null, {id: 'transportModalVehicle', empty: 'Choose a vehicle…'}) }}
 							</div>
 							<div class="form-row">
 								<div class="form-group col-6">

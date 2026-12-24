@@ -210,11 +210,8 @@
                                     <h3>{{ CONFIG.PROJECT_NAME }} Dashboard</h3>
                                     <div class="form-group">
                                         <label>Limit visibility to:</label>
-                                        <select multiple class="form-control select2 select2bs4" name="cmsPages_visibleToGroups">
-                                            {% for position in positions %}
-                                                <option value="{{ position.instancePositions_id }}" {% if position.instancePositions_id in page.cmsPages_visibleToGroups|split(',') %}selected{% endif %}>{{ position.instancePositions_displayName }}</option>
-                                            {% endfor %}
-                                        </select>
+                                        {% import 'common/macros/pickers.twig' as picker %}
+                                        {{ picker.position(positions, page.cmsPages_visibleToGroups|split(','), {name: 'cmsPages_visibleToGroups', multiple: true, label: 'Visible to groups'}) }}
                                     </div>
                                     <div class="form-group">
                                         <label>Show in Navigation Menu</label>
@@ -222,14 +219,9 @@
                                     </div>
                                     <div class="form-group">
                                         <label>Sub-page of</label>
-                                        <select class="form-control select2 select2bs4" name="cmsPages_subOf">
-                                            <option value="">None</option>
-                                            {% for pageList in CMSPages %}
-                                                {% if pageList.cmsPages_id != page.cmsPages_id %}
-                                                    <option value="{{ pageList.cmsPages_id }}" {% if pageList.cmsPages_id == page.cmsPages_subOf %}selected{% endif %}>{{ pageList.cmsPages_name }}</option>
-                                                {% endif %}
-                                            {% endfor %}
-                                        </select>
+                                        {% set parentPages = [{id: '', text: 'None'}] %}
+                                        {% for pageList in CMSPages %}{% if pageList.cmsPages_id != page.cmsPages_id %}{% set parentPages = parentPages|merge([{id: pageList.cmsPages_id, text: pageList.cmsPages_name}]) %}{% endif %}{% endfor %}
+                                        {{ picker.list('page', parentPages, page.cmsPages_subOf, {name: 'cmsPages_subOf', label: 'Sub page of'}) }}
                                     </div>
                                 </div>
                                 <div class="modal-footer justify-content-between">
@@ -305,10 +297,6 @@
                     ajaxcall("cms/editPageConfig.php", {formData}, function (data) {
                         location.reload();
                     });
-                });
-                $('.editForm .select2').select2({
-                    theme: "bootstrap4",
-                    width: '100%'
                 });
                 $(".archiveButton").click(function () {
                     var id = $(this).data("id");

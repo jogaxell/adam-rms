@@ -32,11 +32,8 @@
                 <form id="addNewForm">
                 <div class="form-group">
                     <label>Manufacturer</label>
-                    <select class="form-control  select2bs4" id="manufacturer">
-                        {% for manufacturer in manufacturers %}
-                            <option {%  if manufacturer.manufacturers_id == genericManufacturer %} selected {% endif %} value="{{ manufacturer.manufacturers_id }}">{{ manufacturer.manufacturers_name }}</option>
-                        {% endfor %}
-                    </select>
+                    {% import 'common/macros/pickers.twig' as picker %}
+                    {{ picker.manufacturer(manufacturers, genericManufacturer, {id: 'manufacturer', label: 'Manufacturer'}) }}
                     <div style="text-align: right">
                         
                             <p></p>
@@ -51,7 +48,7 @@
                 </div>
                 <div class="form-group">
                     <label>Asset Type</label>
-                    <select class="form-control  select2bs4" id="assetType" placeholder=""></select>
+                    {{ picker.search('assetType', [], {id: 'assetType', manual: true, placeholder: 'Select a manufacturer then search for asset types', label: 'Asset Type'}) }}
                     {% if "ASSETS:ASSET_TYPES:CREATE"|instancePermissions %}
                     <div style="text-align: right">
                         <p><a href="#" id="addNewType">Add new type</a></p>
@@ -133,11 +130,8 @@
                     {% endif %}
                     <div class="form-group">
                         <label>Category</label>
-                        <select class="form-control  select2bs4" id="category" name="assetCategories_id">
-                            {% for category in categories %}
-                                <option value="{{ category.assetCategories_id }}">{{ category.assetCategoriesGroups_name }} - {{ category.assetCategories_name }}</option>
-                            {% endfor %}
-                        </select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {{ picker.category(categories, null, {id: 'category', name: 'assetCategories_id', label: 'Category'}) }}
                     </div>
 
                     <div class="callout callout-info">
@@ -192,12 +186,8 @@
                 {% if "LOCATIONS:VIEW"|instancePermissions %}
                 <div class="form-group" id="storageLocationDiv">
                     <label>Storage Location</label>
-                    <select class="form-control" id="storageLocation" name="assets_storageLocation">
-                        <option value="">No location selected</option>
-                        {% for location in locations %}
-                            <option value="{{ location.locations_id }}" data-tier="{{ location.tier }}">{{ location.locations_name }}</option>
-                        {% endfor %}
-                    </select>
+                    {% import 'common/macros/pickers.twig' as picker %}
+                    {{ picker.location(locations, null, {id: 'storageLocation', name: 'assets_storageLocation', empty: 'No location selected', label: 'Storage Location'}) }}
                 </div>
                 {% endif %}
                 <div class="form-group" id="assetTagDiv">
@@ -235,58 +225,10 @@
             $("#assetTagDiv").hide();
             $("#assetQuantityDiv").hide();
 
-            $("#storageLocation").select2({
-                theme: "bootstrap4",
-                width: '100%',
-                templateResult: function (input) {
-                    var tier = input.element ? $(input.element).data("tier") : 0;
-                    if (!tier) return input.text;
-                    return $('<span></span>').css("padding-left", (tier * 1.25) + "em").text("↳ " + input.text);
-                }
-            });
             limitToWarehouseLocations($("#storageLocation"));
-            $("#manufacturer").select2({
-                theme: "bootstrap4",
-                width: '100%'
-            });
-            $("#category").select2({
-                theme: "bootstrap4",
-                width: '100%'
-            });
-            $("#assetType").select2({
-                tags: false,
-                multiple: false,
-                theme: "bootstrap4",
-                minimumInputLength: 0,
-                width: '100%',
-                minimumResultsForSearch: 1,
-                placeholder: "Select a manufacturer then search for asset types",
-                ajax: {
-                    url: "{{ CONFIG.ROOTURL }}/api/assets/searchType.php",
-                    dataType: "json",
-                    type: "POST",
-                    data: function (params) {
-                        var queryParameters = {
-                            term: params.term,
-                            manufacturer: $("#manufacturer").val()
-                        }
-                        return queryParameters;
-                    },
-                    processResults: function (data) {
-                        if (data && data.result && data.response) {
-                            return {
-                                results: $.map(data.response, function (item) {
-                                    return {
-                                        text: item.assetTypes_name,
-                                        id: item.assetTypes_id
-                                    }
-                                })
-                            };
-                        } else return {
-                            results: []
-                        };
-                    }
-                }
+            Pickers.init($("#assetType"), {
+                params: function () { return {manufacturer: $("#manufacturer").val()}; },
+                item: function (row) { return {id: row.assetTypes_id, text: row.assetTypes_name, secondary: row.assetCategories_name}; }
             });
             $('#assetType').on('change', function() {
                 $(".definableFieldsGroup").hide();

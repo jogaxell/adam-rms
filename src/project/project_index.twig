@@ -211,16 +211,8 @@
                                                                     <button type="button" class="btn btn-link btn-sm ml-auto" id="newClientButton">Create Client</button>
                                                                     {% endif %}
                                                                 </div>
-                                                                <select class="form-control select2bs4" multiple id="editProjectClient">
-                                                                    {% if project.clients_id == "" %}
-                                                                        <option value="" disabled selected>No Client Selected....</option>
-                                                                    {% endif %}
-                                                                    {% for client in clients %}
-                                                                        {% if client.clients_archived == 0 or ((client.clients_archived == 1) and (project.clients_id == client.clients_id) ) %}
-                                                                            <option value="{{ client.clients_id }}" {{ project.clients_id == client.clients_id ? 'selected' }} {{ client.clients_archived == 1 ? 'disabled' }}>{{ client.clients_archived == 1 ? '[Archived] ' }}{{ client.clients_name }}</option>
-                                                                        {% endif %}
-                                                                    {% endfor %}
-                                                                </select>
+                                                                {% import 'common/macros/pickers.twig' as picker %}
+                                                                {{ picker.client(clients|default([]), project.clients_id, {id: 'editProjectClient', empty: 'No Client Selected....', label: 'Client', required: true}) }}
                                                             {% elseif project.projectsTypes_config_client == 1  %}
                                                                 <p class="text-sm">Client
                                                                     <b class="d-block">
@@ -233,11 +225,8 @@
                                                         <div id="projectManagerContainer">
                                                             {% if "PROJECTS:EDIT:LEAD"|instancePermissions %}
                                                                 <p class="text-sm">Project Manager</p>
-                                                                <select class="form-control select2bs4" multiple id="editProjectManager">
-                                                                    {% for user in potentialProjectManagers %}
-                                                                        <option value="{{ user.users_userid }}" {{ project.users_userid == user.users_userid ? 'selected' }}>{{ (user.users_name1 ~ " " ~ user.users_name2) }}</option>
-                                                                    {% endfor %}
-                                                                </select>
+                                                                {% import 'common/macros/pickers.twig' as picker %}
+                                                                {{ picker.user(potentialProjectManagers, project.users_userid, {id: 'editProjectManager', empty: 'Choose a project manager', label: 'Project Manager', required: true}) }}
                                                             {% else %}
                                                                 <p class="text-sm">Project Manager
                                                                     <b class="d-block">
@@ -260,19 +249,8 @@
                                                                         <button type="button" class="btn btn-link btn-sm ml-auto" data-toggle="modal" data-target="#createLocationModal">Create Location</button>
                                                                     {% endif %}
                                                                 </div>
-                                                                <select class="form-control select2bs4" multiple id="editProjectAddress">
-                                                                    {% if project.locations_id == "" %}
-                                                                        <option value="" disabled selected>No Location Selected....</option>
-                                                                    {% endif %}
-                                                                    {% for location in locations %}
-                                                                        <option value="{{ location.locations_id }}" {{ project.locations_id == location.locations_id ? 'selected' }} {{ location.locations_archived == 1 ? 'disabled' }}>{{ location.locations_archived == 1 ? '[Archived] ' }}{{ location.locations_name }}</option>
-                                                                        {% for subLocation in location.linkedToThis %}
-                                                                            <option value="{{ subLocation.locations_id }}" {{ project.locations_id == subLocation.locations_id ? 'selected' }}  {{ subLocation.locations_archived == 1 ? 'disabled' }} title="{% for i in range(1, subLocation['tier']) %}{% if loop.last %}&#8627;{% else %}&nbsp;&nbsp;{% endif %}{% endfor %}">
-                                                                                {{ subLocation.locations_archived == 1 ? '[Archived] ' }}{{ subLocation.locations_name }}
-                                                                            </option>
-                                                                        {% endfor %}
-                                                                    {% endfor %}
-                                                                </select>
+                                                                {% import 'common/macros/pickers.twig' as picker %}
+                                                                {{ picker.location(locations|default([]), project.locations_id, {id: 'editProjectAddress', empty: 'No Location Selected....', label: 'Location'}) }}
                                                             {% elseif project.projectsTypes_config_venue == 1 %}
                                                                 <p class="text-sm">Venue
                                                                     <b class="d-block"><a  style="color: inherit; text-decoration: inherit;"  {% if "LOCATIONS:VIEW"|instancePermissions %}href="{{ CONFIG.ROOTURL }}/location/"{% endif %}>{{ project.locations_name }}</a></b>
@@ -705,7 +683,8 @@
                         <form id="addCrewModal-form">
                             <input type="hidden" name="projects_id" value="{{ project.projects_id }}"/>
                             <div class="input-group mb-3">
-                                <select class="form-control" multiple="multiple" id="addCrewModal-users" placeholder="Enter names here"></select>
+                                {% import 'common/macros/pickers.twig' as picker %}
+                                {{ picker.search('crew', [], {id: 'addCrewModal-users', multiple: true, manual: true, placeholder: 'Search for existing ' ~ CONFIG.PROJECT_NAME ~ ' users to add to crew', label: 'People to add'}) }}
                             </div>
                             <div class="input-group mb-3">
                                 <div class="input-group-prepend">
@@ -1111,14 +1090,6 @@
             });
             {% endif %}
             {% if "PROJECTS:EDIT:CLIENT"|instancePermissions %}
-            $('#editProjectClient').select2({
-                tags: false,
-                multiple: false,
-                theme: "bootstrap4",
-                minimumInputLength: 0,
-                width: '100%',
-                minimumResultsForSearch: 1
-            });
             $('#editProjectClient').on("change", function (e) {
                 ajaxcall("projects/changeClient.php", {
                     "clients_id": $(this).val(),
@@ -1156,14 +1127,6 @@
             });
             {% endif %}
             {% if "PROJECTS:EDIT:LEAD"|instancePermissions %}
-            $('#editProjectManager').select2({
-                tags: false,
-                multiple: false,
-                theme: "bootstrap4",
-                minimumInputLength: 0,
-                width: '100%',
-                minimumResultsForSearch: 1
-            });
             $('#editProjectManager').on("change", function (e) {
                 ajaxcall("projects/changeProjectManager.php", {
                     "users_userid": $(this).val(),
@@ -1302,17 +1265,12 @@
             });
             {% endif %}
             {% if "PROJECTS:EDIT:DATES"|instancePermissions %}
-            $('#datePickerInput').daterangepicker({
-                timePicker: true,
-                timePickerIncrement: 15,
-                locale: {
-                    format: 'DD MMM YYYY hh:mm A'
-                },
+            Pickers.dateTime('#datePickerInput', {
+                fill: false, // The page reloads with the new dates
                 {% if project.projects_dates_use_start %}
+                autoUpdateInput: true,
                 startDate: "{{ project.projects_dates_use_start|date("j M Y h:i:sa") }}",
                 endDate: "{{ project.projects_dates_use_end|date("j M Y h:i:sa") }}"
-                {% else %}
-                autoUpdateInput: false,
                 {% endif %}
             });
             $('#datePickerInput').on('apply.daterangepicker', function(ev, picker) {
@@ -1320,18 +1278,13 @@
                     location.reload();
                 });
             });
-            $('#datePickerInputDeliver').daterangepicker({
-                timePicker: true,
-                timePickerIncrement: 15,
-                locale: {
-                    format: 'DD MMM YYYY hh:mm A'
-                },
-            {% if project.projects_dates_deliver_start %}
+            Pickers.dateTime('#datePickerInputDeliver', {
+                fill: false, // The page reloads with the new dates
+                {% if project.projects_dates_deliver_start %}
+                autoUpdateInput: true,
                 startDate: "{{ project.projects_dates_deliver_start|date("j M Y h:i:sa") }}",
                 endDate: "{{ project.projects_dates_deliver_end|date("j M Y h:i:sa") }}"
-            {% else %}
-                autoUpdateInput: false,
-            {% endif %}
+                {% endif %}
             });
             function changeProjectDeliverDates(start, end) {
                 changeJob("projects/changeProjectDeliverDates.php", {"projects_id": "{{ project.projects_id }}", "projects_dates_deliver_start": start, "projects_dates_deliver_end": end});
@@ -1449,23 +1402,6 @@
             });
             {% endif %}
             {% if "PROJECTS:EDIT:ADDRESS"|instancePermissions %}
-            $('#editProjectAddress').select2({
-                tags: false,
-                multiple: false,
-                theme: "bootstrap4",
-                minimumInputLength: 0,
-                width: '100%',
-                minimumResultsForSearch: 1,
-                templateResult: function (input) {
-                    if (!input.id || !input.title) {
-                        return input.text;
-                    }
-                    var $result = $(
-                        '<span><b>' + input.title + ' </b>' + input.text + '</span>'
-                    );
-                    return $result;
-                }
-            });
             $('#editProjectAddress').on("change", function (e) {
                 ajaxcall("projects/changeVenue.php", {
                     "locations_id": $(this).val(),
@@ -1707,54 +1643,24 @@
             });
             {% endif %}
             {% if "PROJECTS:PROJECT_CREW:CREATE"|instancePermissions %}
-            $("#addCrewModal-users").select2({
-                tags: true,
-                tokenSeparators: [','],
-                templateSelection: function(selection) {
-                    if (selection.email) {
-                        return $.parseHTML(selection.text + (selection.clashes.length > 0 ? ' [CLASHES]' : '') + '</span>');
-                    } else {
-                        return $.parseHTML('<span style="color:#ff9100;">Name: ' + selection.text + '</span>');
-                    }
-                },
-                templateResult: function(selection) {
-                    if (selection.email) {
-                        return $.parseHTML(selection.text + ' (' + selection.email + ') ' + (selection.clashes.length > 0 ? '<span class="badge badge-danger">Clash with ' + selection.clashes + '</span>' : ''));
-                    } else {
-                        return "Add name: " + selection.text;
-                    }
-                },
-                multiple: true,
-                theme: "bootstrap4",
-                minimumInputLength: 0,
-                width: '100%',
-                placeholder: "Search for existing {{ CONFIG.PROJECT_NAME }} users to add to crew",
-                ajax: {
-                    url: "{{ CONFIG.ROOTURL }}/api/projects/crew/searchUser.php",
-                    dataType: "json",
-                    type: "POST",
-                    data: function (params) {
-                        var queryParameters = {
-                            term: params.term,
-                            projects_id: "{{ project.projects_id }}"
-                        }
-                        return queryParameters;
+            function crewClashes(selection) { return selection.clashes ? selection.clashes.join(", ") : ""; }
+            function crewName(selection) { return selection.text + (selection.email ? " (" + selection.email + ")" : ""); }
+            Pickers.init($("#addCrewModal-users"), {
+                params: function () { return {projects_id: "{{ project.projects_id }}"}; },
+                item: function (row) { return {id: row.users_userid, text: row.users_name1 + " " + row.users_name2, email: row.users_email, clashes: row.clashes}; },
+                select2: {
+                    tags: true, // A typed name adds someone without an account
+                    tokenSeparators: [','],
+                    templateSelection: function (selection) {
+                        if (selection.email) return $("<span>").text(selection.text + (crewClashes(selection) ? " [CLASHES]" : ""));
+                        return $("<span style='color:#ff9100;'>").text("Name: " + selection.text);
                     },
-                    processResults: function (data) {
-                        if (data && data.result && data.response) {
-                            return {
-                                results: $.map(data.response, function (item) {
-                                    return {
-                                        text: item.users_name1 + " " + item.users_name2,
-                                        email: item.users_email,
-                                        id: item.users_userid,
-                                        clashes: item.clashes.join(",")
-                                    }
-                                })
-                            };
-                        } else return {
-                            results: []
-                        };
+                    templateResult: function (selection) {
+                        if (selection.loading) return selection.text;
+                        if (!selection.email) return $("<span>").text("Add name: " + selection.text);
+                        var $result = $("<span>").text(crewName(selection) + " ");
+                        if (crewClashes(selection)) $result.append($("<span class='badge badge-danger'>").text("Clash with " + crewClashes(selection)));
+                        return $result;
                     }
                 }
             });

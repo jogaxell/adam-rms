@@ -1,0 +1,158 @@
+{#
+    The pickers (fork): every dropdown that picks a record (client, location, person, type, asset ...) is written
+    with these macros and turned into the same searchable box by static-assets/js/pickers.js. See docs/ui-pickers.md.
+
+    {% import 'common/macros/pickers.twig' as picker %}
+    {{ picker.location(locations, project.locations_id, {name: 'locations_id', id: 'venue', empty: 'No venue yet'}) }}
+
+    Every macro takes (rows, selected, options). `selected` is an id, or a list of ids for multiple pickers.
+    options:
+        name, id, class      as on any <select> (class is added to form-control)
+        empty                label of the "nothing chosen" option, value "" - also gives the picker its clear button
+        placeholder          hint shown while nothing is chosen (multiple and searching pickers)
+        multiple, required, disabled, label (aria-label)
+        manual               true if the page calls Pickers.init itself, to pass its own options
+        attrs                map of further attributes
+#}
+
+{% macro open(kind, o) %}
+<select class="form-control{{ o.class ? ' ' ~ o.class }}" data-picker="{{ kind }}"
+    {%- if o.name %} name="{{ o.name }}"{% endif %}
+    {%- if o.id %} id="{{ o.id }}"{% endif %}
+    {%- if o.placeholder %} data-placeholder="{{ o.placeholder }}"{% endif %}
+    {%- if o.label %} aria-label="{{ o.label }}"{% endif %}
+    {%- if o.manual %} data-picker-manual{% endif %}
+    {%- if o.multiple %} multiple{% endif %}
+    {%- if o.required %} required{% endif %}
+    {%- if o.disabled %} disabled{% endif %}
+    {%- for key, value in o.attrs|default({}) %} {{ key }}="{{ value }}"{% endfor %}>
+{%- if o.empty is defined and o.empty is not null %}<option value="">{{ o.empty }}</option>{% endif %}
+{% endmacro %}
+
+{# One option. item: id, text, and optionally secondary (the small second line), disabled, data (map of data- attributes) #}
+{% macro option(item, selected) %}
+<option value="{{ item.id }}"
+    {%- if selected is iterable ? item.id in selected : (selected is not null and (item.id ~ '') == (selected ~ '')) %} selected{% endif %}
+    {%- if item.disabled %} disabled{% endif %}
+    {%- if item.secondary %} data-secondary="{{ item.secondary }}"{% endif %}
+    {%- for key, value in item.data|default({}) %} data-{{ key }}="{{ value }}"{% endfor %}>{{ item.text }}</option>
+{% endmacro %}
+
+{# Ready-made items, for anything without a macro of its own #}
+{% macro list(kind, items, selected, o) %}
+{% import _self as p %}
+{{ p.open(kind, o|default({})) }}
+{% for item in items %}{{ p.option(item, selected) }}{% endfor %}
+</select>
+{% endmacro %}
+
+{% macro client(rows, selected, o) %}
+{% import _self as p %}
+{{ p.open('client', o|default({})) }}
+{% for row in rows %}
+    {# Archived clients are only listed where they are the current choice #}
+    {% if not row.clients_archived or row.clients_id == selected %}
+        {{ p.option({id: row.clients_id, text: (row.clients_archived ? '[Archived] ') ~ row.clients_name, secondary: row.clients_email ?: row.clients_phone, disabled: row.clients_archived}, selected) }}
+    {% endif %}
+{% endfor %}
+</select>
+{% endmacro %}
+
+{#
+    Locations, each sub-location indented directly under its parent. Rows need locations_id, locations_name and
+    locations_subOf. options.value names the column submitted (default locations_id).
+#}
+{% macro location(rows, selected, o) %}
+{% import _self as p %}
+{% set o = o|default({}) %}
+{% set column = o.value|default('locations_id') %}
+{{ p.open('location', o) }}
+{% for row in rows|locationTree %}
+    {{ p.locationOption(row, attribute(row, column), selected) }}
+{% endfor %}
+</select>
+{% endmacro %}
+
+{# One location option (a row from the locationTree filter), for pickers that have other choices too #}
+{% macro locationOption(row, value, selected, data) %}
+{% import _self as p %}
+{% set tree = {node: row.locations_id, depth: row.depth, path: row.path} %}
+{% if row.locations_subOf %}{% set tree = tree|merge({parent: row.locations_subOf}) %}{% endif %}
+{{ p.option({id: value, text: (row.locations_archived == 1 ? '[Archived] ') ~ row.locations_name, secondary: row.locations_address|default('')|split("\n")|first|trim, disabled: row.locations_archived == 1, data: tree|merge(data|default({}))}, selected) }}
+{% endmacro %}
+
+{# People. Rows need users_userid, users_name1, users_name2; the second line is their role in the business #}
+{% macro user(rows, selected, o) %}
+{% import _self as p %}
+{{ p.open('user', o|default({})) }}
+{% for row in rows %}
+    {{ p.option({id: row.users_userid, text: row.users_name1 ~ ' ' ~ row.users_name2, secondary: row.userInstances_label ?: row.instancePositions_displayName}, selected) }}
+{% endfor %}
+</select>
+{% endmacro %}
+
+{# Role groups of the business #}
+{% macro position(rows, selected, o) %}
+{% import _self as p %}
+{{ p.open('position', o|default({})) }}
+{% for row in rows %}
+    {{ p.option({id: row.instancePositions_id, text: row.instancePositions_displayName}, selected) }}
+{% endfor %}
+</select>
+{% endmacro %}
+
+{% macro project(rows, selected, o) %}
+{% import _self as p %}
+{{ p.open('project', o|default({})) }}
+{% for row in rows %}
+    {{ p.option({id: row.projects_id, text: row.projects_name, secondary: row.clients_name}, selected) }}
+{% endfor %}
+</select>
+{% endmacro %}
+
+{% macro manufacturer(rows, selected, o) %}
+{% import _self as p %}
+{{ p.open('manufacturer', o|default({})) }}
+{% for row in rows %}
+    {{ p.option({id: row.manufacturers_id, text: row.manufacturers_name}, selected) }}
+{% endfor %}
+</select>
+{% endmacro %}
+
+{# Asset categories under their group. Rows need assetCategories_id, assetCategories_name, assetCategoriesGroups_name #}
+{% macro category(rows, selected, o) %}
+{% import _self as p %}
+{{ p.open('category', o|default({})) }}
+{% for group, categories in rows|groupRows('assetCategoriesGroups_name') %}
+    <optgroup label="{{ group }}">
+    {% for row in categories %}
+        {{ p.option({id: row.assetCategories_id, text: row.assetCategories_name}, selected) }}
+    {% endfor %}
+    </optgroup>
+{% endfor %}
+</select>
+{% endmacro %}
+
+{% macro vehicle(rows, selected, o) %}
+{% import _self as p %}
+{{ p.open('vehicle', o|default({})) }}
+{% for row in rows %}
+    {{ p.option({id: row.vehicles_id, text: row.vehicles_name, secondary: row.vehicles_licensePlate, data: row.data|default({})}, selected) }}
+{% endfor %}
+</select>
+{% endmacro %}
+
+{#
+    A picker that searches the server while typing: asset types, assets, people ... `source` is a name from
+    Pickers.sources in pickers.js. `current` lists what is chosen already, as items (id, text).
+#}
+{% macro search(source, current, o) %}
+{% import _self as p %}
+{% set o = o|default({}) %}
+{% set o = o|merge({attrs: o.attrs|default({})|merge({'data-source': source})}) %}
+{{ p.open('search', o) }}
+{% for item in current|default([]) %}
+    <option value="{{ item.id }}" selected>{{ item.text }}</option>
+{% endfor %}
+</select>
+{% endmacro %}

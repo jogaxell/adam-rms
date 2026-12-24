@@ -47,7 +47,7 @@ $DBLIB->join("instancePositions", "userInstances.instancePositions_id=instancePo
 $DBLIB->where("instancePositions.instances_id",  $AUTH->data['instance']['instances_id']);
 $DBLIB->where("userInstances.userInstances_deleted",  0);
 $DBLIB->where("(userInstances.userInstances_archived IS NULL OR userInstances.userInstances_archived >= '" . date('Y-m-d H:i:s') . "')");
-$PAGEDATA['users'] = $DBLIB->get("users", null, ["users.users_userid", "users.users_name1", "users.users_name2"]);
+$PAGEDATA['users'] = $DBLIB->get("users", null, ["users.users_userid", "users.users_name1", "users.users_name2", "userInstances.userInstances_label", "instancePositions.instancePositions_displayName"]);
 
 $PAGEDATA['publicData'] = json_decode($AUTH->data['instance']['instances_publicConfig'],true);
 

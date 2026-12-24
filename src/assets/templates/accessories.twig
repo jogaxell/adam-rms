@@ -22,7 +22,7 @@
     </tbody>
 </table>
 <div class="d-flex flex-wrap" style="gap: .5rem;">
-    <div class="flex-grow-1" style="min-width: 12rem;"><select class="form-control" id="accessoryAdd" aria-label="Accessory type"></select></div>
+    <div class="flex-grow-1" style="min-width: 12rem;">{% import 'common/macros/pickers.twig' as picker %}{{ picker.search('assetType', [], {id: 'accessoryAdd', manual: true, placeholder: 'Search a type', label: 'Accessory type', attrs: {'data-minimum': 1}}) }}</div>
     <input type="number" class="form-control" id="accessoryAddQuantity" min="1" max="100" value="1" style="width: 5.5rem;" aria-label="How many with each">
     <select class="form-control" id="accessoryAddKind" style="width: auto;" aria-label="Included">
         <option value="always">Always included</option>
@@ -49,24 +49,7 @@
         }).on("click", ".accessoryRemove", function () {
             saveAccessory($(this).closest("tr").data("id"), 0, null, true);
         });
-        $("#accessoryAdd").select2({
-            theme: "bootstrap4",
-            width: "100%",
-            minimumInputLength: 1,
-            placeholder: "Search a type",
-            ajax: {
-                url: "{{ CONFIG.ROOTURL }}/api/assets/searchType.php",
-                dataType: "json",
-                type: "POST",
-                data: function (params) { return {term: params.term}; },
-                processResults: function (data) {
-                    var types = (data && data.result && data.response) ? data.response : [];
-                    return {results: types.filter(function (item) { return String(item.assetTypes_id) !== typeId; }).map(function (item) {
-                        return {id: item.assetTypes_id, text: item.assetTypes_name + (item.manufacturers_name ? " (" + item.manufacturers_name + ")" : "")};
-                    })};
-                }
-            }
-        });
+        Pickers.init($("#accessoryAdd"), {accept: function (item) { return String(item.assetTypes_id) !== typeId; }});
         $("#accessoryAddButton").on("click", function () {
             var id = $("#accessoryAdd").val(), quantity = parseInt($("#accessoryAddQuantity").val(), 10);
             if (!id || !(quantity >= 1 && quantity <= 100)) return;

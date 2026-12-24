@@ -14,7 +14,7 @@
                 </div>
                 <div class="card-body">
                     <div class="row">
-                        <select class="form-control" multiple="multiple" placeholder="Select assets to print barcodes for" id="assetSearch" lines>
+                        <select class="form-control" multiple="multiple" id="assetSearch" data-picker="search" data-source="barcodeAsset" data-minimum="1" data-placeholder="Enter asset numbers to search for assets" aria-label="Assets">
                             {% for asset in preFetch %}
                                 <option value="{{asset.assets_id}}" selected="selected">{{ asset.assets_tag|aTag }} | {{ asset.assetTypes_name}} ({{ asset.manufacturers_name }})</option>
                             {% endfor %}
@@ -252,41 +252,6 @@
                 window.location="{{ CONFIG.ROOTURL }}/maintenance/barcodePrint.php?" + $('#settings').serialize() + "&ids=" + assets.join() + "&blanks=" + $("#blanksInput").val() + "&type=" + $(this).data("type");
             });
 
-            $("#assetSearch").select2({
-                tags: false,
-                multiple: true,
-                theme: "bootstrap4",
-                minimumInputLength: 1,
-                width: '100%',
-
-                minimumResultsForSearch: 1,
-                placeholder: "Enter asset numbers to search for assets",
-                ajax: {
-                    url: "{{ CONFIG.ROOTURL }}/api/barcodes/searchAsset.php",
-                    dataType: "json",
-                    type: "POST",
-                    data: function (params) {
-                        var queryParameters = {
-                            term: params.term
-                        }
-                        return queryParameters;
-                    },
-                    processResults: function (data) {
-                        if (data && data.result && data.response) {
-                            return {
-                                results: $.map(data.response, function (item) {
-                                    return {
-                                        text: aTag(item.assets_tag) + " | " + item.assetTypes_name + " (" + item.manufacturers_name + ")",
-                                        id: item.assets_id
-                                    }
-                                })
-                            };
-                        } else return {
-                            results: []
-                        };
-                    }
-                }
-            });
         });
     </script>
 {% endblock %}

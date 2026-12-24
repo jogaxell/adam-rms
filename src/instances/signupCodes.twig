@@ -57,14 +57,9 @@
                                   {{ code.signupCodes_role }}
                               </td>
                               <td>
-                                  <select class="form-control roleGroupSelect" data-codeid="{{ code.signupCodes_id }}" {% if "BUSINESS:USER_SIGNUP_CODES:EDIT"|instancePermissions %}{% else %}disabled{% endif %}>
-                                      {% if code.instancePositions_id == "" %}
-                                          <option value="" selected></option>
-                                      {% endif %}
-                                      {% for position in positions %}
-                                        <option {{ code.instancePositions_id == position.instancePositions_id ? 'selected' : '' }} value="{{ position.instancePositions_id }}">{{ position.instancePositions_displayName }}</option>
-                                      {% endfor %}
-                                  </select>
+                                  {% import 'common/macros/pickers.twig' as picker %}
+                                      {% set codeAttrs = {'data-codeid': code.signupCodes_id} %}
+                                      {{ picker.position(positions, code.instancePositions_id, {class: 'roleGroupSelect', empty: code.instancePositions_id ? null : '', placeholder: 'No role group', label: 'Role Group', required: true, disabled: not ("BUSINESS:USER_SIGNUP_CODES:EDIT"|instancePermissions), attrs: codeAttrs}) }}
                               </td>
                               <td>
                                   <input type="checkbox" data-codeid="{{ code.signupCodes_id }}" {{ (code.signupCodes_valid == 1 ? 'checked' : '') }} {% if "BUSINESS:USER_SIGNUP_CODES:EDIT"|instancePermissions %}{% else %}disabled{% endif %}>
@@ -114,11 +109,8 @@
                     </div>
                     <div class="form-group">
                         <label for="instancePositions_id">Role Group *</label>
-                        <select class="form-control" id="instancePositions_id" name="instancePositions_id">
-                            {% for position in positions %}
-                            <option value="{{ position.instancePositions_id }}">{{ position.instancePositions_displayName }}</option>
-                            {% endfor %}
-                        </select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {{ picker.position(positions, null, {id: 'instancePositions_id', name: 'instancePositions_id'}) }}
                     </div>
                     <div class="form-group">
                         <label for="signupCodes_notes">Notes</label>

@@ -19,7 +19,7 @@
                     {% else %}
                     <p>Enter email addresses to search for existing AdamRMS users to add to business</p>
                      <div class="input-group">
-                        <select class="form-control" multiple="multiple" id="addUserToInstance"></select>
+                        <select class="form-control" multiple="multiple" id="addUserToInstance" data-picker="search" data-source="userByEmail" data-minimum="1" data-placeholder="Email Addresses" aria-label="Email addresses"></select>
                         <button type="button" style="margin-top: 5px;" class="btn btn-default" id="addUserToInstance-button">Add to business</button>
                     </div>
                     {% endif %}
@@ -125,17 +125,8 @@
                     </div>
                     <div class="form-group">
                         <label>Role Group</label>
-                        <select class="form-control instancePositionUserInstanceModal" data-userinstanceid="{{ user.userInstances_id }}">
-                            {% for position in positions %}
-                                <option
-                                    {% if position.instancePositions_id == user.instancePositions_id %}
-                                    selected
-                                    {% endif %}
-                                    value="{{ position.instancePositions_id }}">
-                                    {{position.instancePositions_displayName}}
-                                </option>
-                            {% endfor %}
-                        </select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {{ picker.position(positions, user.instancePositions_id, {class: 'instancePositionUserInstanceModal', label: 'Role Group', attrs: {'data-userinstanceid': user.userInstances_id}}) }}
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -210,40 +201,6 @@
             });
             {% endif %}
             {% if "BUSINESS:USERS:CREATE:ADD_USER_BY_EMAIL"|instancePermissions %}
-            $("#addUserToInstance").select2({
-                tags: false,
-                multiple: true,
-                theme: "bootstrap4",
-                minimumInputLength: 1,
-                width: '100%',
-                minimumResultsForSearch: 1,
-                placeholder: "Email Addresses",
-                ajax: {
-                    url: "{{ CONFIG.ROOTURL }}/api/instances/searchUser.php",
-                    dataType: "json",
-                    type: "POST",
-                    data: function (params) {
-                        var queryParameters = {
-                            term: params.term
-                        }
-                        return queryParameters;
-                    },
-                    processResults: function (data) {
-                        if (data && data.result && data.response) {
-                            return {
-                                results: $.map(data.response, function (item) {
-                                    return {
-                                        text: item.users_name1 + " " + item.users_name2,
-                                        id: item.users_userid
-                                    }
-                                })
-                            };
-                        } else return {
-                            results: []
-                        };
-                    }
-                }
-            });
             $('#addUserToInstance-button').on('click', function(e){
                 if ($("#addUserToInstance").select2("val").length > 0) {
                     bootbox.prompt({

@@ -356,19 +356,8 @@
                                                         <div class="input-group-prepend">
                                                             <span class="input-group-text">Storage Location</span>
                                                         </div>
-                                                        <select class="form-control select2bs4" name="assets_storageLocation" id="editAssetStoredLocation">
-                                                            {% if assets[0]['storage_location'] == [] %}
-                                                                <option value="" disabled selected>No Location Selected....</option>
-                                                            {% endif %}
-                                                            {% for location in locations %}
-                                                                <option value="{{ location.locations_id }}" {{ assets[0]['storage_location'][0]['locations_id'] == location.locations_id ? 'selected' }} {{ location.locations_archived == 1 ? 'disabled' }}>{{ location.locations_archived == 1 ? '[Archived] ' }}{{ location.locations_name }}</option>
-                                                                {% for subLocation in location.linkedToThis %}
-                                                                    <option value="{{ subLocation.locations_id }}" {{ assets[0]['storage_location'][0]['locations_id'] == subLocation.locations_id ? 'selected' }}  {{ subLocation.locations_archived == 1 ? 'disabled' }} title="{% for i in range(1, subLocation['tier']) %}{% if loop.last %}&#8627;{% else %}&nbsp;&nbsp;{% endif %}{% endfor %}">
-                                                                        {{ subLocation.locations_archived == 1 ? '[Archived] ' }}{{ subLocation.locations_name }}
-                                                                    </option>
-                                                                {% endfor %}
-                                                            {% endfor %}
-                                                        </select>
+                                                        {% import 'common/macros/pickers.twig' as picker %}
+                                                        {{ picker.location(storageLocations|default([]), assets[0]['storage_location'][0]['locations_id']|default(null), {name: 'assets_storageLocation', id: 'editAssetStoredLocation', empty: 'No Location Selected....', label: 'Storage Location'}) }}
                                                     </div>
                                                 </form>
                                                 <button class="btn btn-default float-right" id="saveAssetSettingsButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
@@ -407,7 +396,7 @@
                                                     </tbody>
                                                 </table>
                                                 <div class="d-flex" style="gap: .5rem;">
-                                                    <div class="flex-grow-1" style="min-width: 0;"><select class="form-control" id="comesWithAdd"></select></div>
+                                                    <div class="flex-grow-1" style="min-width: 0;">{% import 'common/macros/pickers.twig' as picker %}{{ picker.search('asset', [], {id: 'comesWithAdd', manual: true, placeholder: 'Search an asset or a type', label: 'Comes with'}) }}</div>
                                                     <input type="number" class="form-control" id="comesWithAddQuantity" min="1" max="100" value="1" style="width: 5.5rem;" aria-label="How many">
                                                     <button class="btn btn-primary text-nowrap" id="comesWithAddButton"><i class="fas fa-plus mr-1"></i>Add</button>
                                                 </div>
@@ -500,7 +489,8 @@
                                                 <div class="callout callout-danger">
                                                     Changing the asset type for this asset can have significant implications especially with cost of existing projects and definable fields
                                                 </div>
-                                                <select class="form-control  select2bs4 assetSelect2" id="assetTypeChange" placeholder="{{ asset.assetTypes_name }}" value="{{ asset.assetTypes_id }}"></select>
+                                                {% import 'common/macros/pickers.twig' as picker %}
+                                                {{ picker.search('assetType', [], {id: 'assetTypeChange', placeholder: 'Search for asset types', label: 'New asset type', attrs: {'data-minimum': 1}}) }}
                                                 <button class="btn btn-default float-right" id="saveAssetTypeChangeButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
                                             </div>
                                             {% if "ASSETS:TRANSFER"|instancePermissions %}
@@ -511,20 +501,20 @@
                                                 </div>
                                                 <div class="form-group">
                                                     <label for="assetMigrateInstance">Business to transfer asset to</label>
-                                                    <select class="form-control select2bs4" id="assetMigrateInstance" placeholder="Select an Instance"></select>
+                                                    {{ picker.search('business', [], {id: 'assetMigrateInstance', manual: true, placeholder: 'Search for a Business', label: 'Business'}) }}
                                                 </div>
                                                 <div class="form-group" style="display: none;">
                                                     <label for="assetMigrateAssetType">Asset Type for asset in new business</label>
-                                                    <select class="form-control select2bs4" id="assetMigrateAssetType" placeholder="Select an Asset Type"></select>
+                                                    {{ picker.search('assetType', [], {id: 'assetMigrateAssetType', manual: true, placeholder: 'Search for an Asset Type', label: 'Asset Type'}) }}
                                                 </div>
                                                 <div class="form-group mt-2" style="display: none;">
                                                     <label for="assetMigrateManufacturer">New Asset Type Manufacturer</label>
-                                                    <select class="form-control select2bs4" id="assetMigrateManufacturer" placeholder="Select a Manufacturer" aria-describedby="assetMigrateManufacturerHelp"></select>
+                                                    {{ picker.search('manufacturer', [], {id: 'assetMigrateManufacturer', manual: true, placeholder: 'Search for a Manufacturer', label: 'Manufacturer', attrs: {'aria-describedby': 'assetMigrateManufacturerHelp'}}) }}
                                                     <small id="assetMigrateManufacturerHelp" class="form-text text-muted">Select the manufacturer that this copied asset type should use</small>
                                                 </div>
                                                 <div class="form-group" style="display: none;">
                                                     <label for="assetMigrateCategory">New Asset Type Category</label>
-                                                    <select class="form-control select2bs4" id="assetMigrateCategory" placeholder="Select a Category" aria-describedby="assetMigrateCategoryHelp"></select>
+                                                    {{ picker.search('category', [], {id: 'assetMigrateCategory', manual: true, placeholder: 'Search for a Category', label: 'Category', attrs: {'aria-describedby': 'assetMigrateCategoryHelp'}}) }}
                                                     <small id="assetMigrateCategoryHelp" class="form-text text-muted">Which category should this asset type be placed in?</small>
                                                 </div> 
                                                 <button class="btn btn-default float-right" id="assetMigrate" style="margin-top:10px;margin-bottom:10px;">Migrate</button>                 
@@ -734,7 +724,8 @@
                                                     </div>
                                                     <div class="form-group col-md-7">
                                                         <label for="tagUserInJob">Watching <small class="text-muted">&ndash; notified of updates</small></label>
-                                                        <select class="form-control" multiple="multiple" id="tagUserInJob"></select>
+                                                        {% import 'common/macros/pickers.twig' as picker %}
+                                                        {{ picker.search('user', [], {id: 'tagUserInJob', multiple: true, placeholder: 'Enter name to search for users', attrs: {'data-minimum': 1}}) }}
                                                     </div>
                                                 </div>
                                                 {% if "MAINTENANCE_JOBS:EDIT:ASSET_FLAGS"|instancePermissions %}
@@ -1040,18 +1031,12 @@
                                             </div>
                                             <div class="form-group">
                                                 <label>Category</label>
-                                                <select class="form-control  select2bs4 assetSelect2" id="category" name="assetCategories_id">
-                                                    {% for category in categories %}
-                                                        <option  {%  if category.assetCategories_id == asset.assetCategories_id %} selected {% endif %} value="{{ category.assetCategories_id }}">{{ category.assetCategoriesGroups_name }} - {{ category.assetCategories_name }}</option>
-                                                    {% endfor %}
-                                                </select>
+                                                {% import 'common/macros/pickers.twig' as picker %}
+                                                {{ picker.category(categories, asset.assetCategories_id, {id: 'category', name: 'assetCategories_id', label: 'Category'}) }}
                                             </div>
                                             <label>Manufacturer</label>
-                                            <select class="form-control  select2bs4 assetSelect2" id="manufacturer">
-                                                {% for manufacturer in manufacturers %}
-                                                    <option {%  if manufacturer.manufacturers_id == asset.manufacturers_id %} selected {% endif %} value="{{ manufacturer.manufacturers_id }}">{{ manufacturer.manufacturers_name }}</option>
-                                                {% endfor %}
-                                            </select>
+                                            {% import 'common/macros/pickers.twig' as picker %}
+                                            {{ picker.manufacturer(manufacturers, asset.manufacturers_id, {id: 'manufacturer', label: 'Manufacturer'}) }}
                                             </form>
                                             <button class="btn btn-default float-right" id="saveSettingsButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
                                         </div>
@@ -1158,6 +1143,8 @@
         </div>
     </div>
     {% if "LOCATIONS:VIEW"|instancePermissions and "ASSETS:ASSET_BARCODES:VIEW"|instancePermissions and assets[0].barcodes[0] %}
+    {% import 'common/macros/pickers.twig' as picker %}
+    <script type="text/template" id="setAssetLocationPicker">{{ picker.location(locations|default([]), null, {value: 'locations_name', empty: '', placeholder: 'Choose a location', label: 'Location'}) }}</script>
     <div class="modal fade" id="setAssetLocationAssetModal">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
@@ -1170,7 +1157,8 @@
                 <div class="modal-body">
                     <p>Set this asset's location to another asset - for example if it is stored within a flight case or storage box</p>
                     <div class="input-group my-3">
-                        <select class="form-control" multiple="multiple" id="setAssetLocationAssetModal-assets" placeholder="Enter asset tags here"></select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {{ picker.search('asset', [], {id: 'setAssetLocationAssetModal-assets', multiple: true, placeholder: 'Enter asset numbers to search for assets', label: 'Asset', attrs: {'data-minimum': 1}}) }}
                     </div>
                     
                 </div>
@@ -1187,10 +1175,6 @@
 
         <script>
             $(document).ready(function () {
-                $(".assetSelect2").select2({
-                    theme: "bootstrap4",
-                    width: '100%'
-                });
                 const Toast = Swal.mixin({
                     toast: true,
                     position: 'top-end',
@@ -1390,40 +1374,6 @@
                     }, false);
                 });
                 {% endif %}
-                $("#assetTypeChange").select2({
-                    tags: false,
-                    multiple: false,
-                    theme: "bootstrap4",
-                    minimumInputLength: 1,
-                    width: '100%',
-                    minimumResultsForSearch: 1,
-                    placeholder: "Search for asset types",
-                    ajax: {
-                        url: "{{ CONFIG.ROOTURL }}/api/assets/searchType.php",
-                        dataType: "json",
-                        type: "POST",
-                        data: function (params) {
-                            var queryParameters = {
-                                term: params.term
-                            }
-                            return queryParameters;
-                        },
-                        processResults: function (data) {
-                            if (data && data.result && data.response) {
-                                return {
-                                    results: $.map(data.response, function (item) {
-                                        return {
-                                            text: item.manufacturers_name + " - " + item.assetTypes_name,
-                                            id: item.assetTypes_id
-                                        }
-                                    })
-                                };
-                            } else return {
-                                results: []
-                            };
-                        }
-                    }
-                });
                 $('#saveAssetTypeChangeButton').on('click', function() {
                     if ($("#assetTypeChange").val()) {
                         var formData = [
@@ -1475,11 +1425,8 @@
                 $("#linked").on("click", ".comesWithRemove", function () {
                     comesWithSave($(this).data("kind"), $(this).data("id"), 0, true);
                 });
-                $("#comesWithAdd").select2({
-                    theme: "bootstrap4",
-                    width: '100%',
+                Pickers.init($("#comesWithAdd"), {select2: {
                     minimumInputLength: 1,
-                    placeholder: "Search an asset or a type",
                     ajax: {
                         transport: function (params, success, failure) {
                             var term = params.data.term;
@@ -1496,7 +1443,7 @@
                             }, failure);
                         }
                     }
-                });
+                }});
                 // A single asset comes once, and only with this asset; types take a count
                 $("#comesWithAdd").on("change", function () {
                     var isAsset = String($(this).val() || "").indexOf("asset:") === 0;
@@ -1513,40 +1460,6 @@
                 });
                 {% endif %}
                 {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions %}
-                $("#tagUserInJob").select2({
-                    tags: false,
-                    multiple: true,
-                    theme: "bootstrap4",
-                    minimumInputLength: 1,
-                    width: '100%',
-                    minimumResultsForSearch: 1,
-                    placeholder: "Enter name to search for users",
-                    ajax: {
-                        url: "{{ CONFIG.ROOTURL }}/api/maintenance/searchUser.php",
-                        dataType: "json",
-                        type: "POST",
-                        data: function (params) {
-                            var queryParameters = {
-                                term: params.term
-                            }
-                            return queryParameters;
-                        },
-                        processResults: function (data) {
-                            if (data && data.result && data.response) {
-                                return {
-                                    results: $.map(data.response, function (item) {
-                                        return {
-                                            text: item.users_name1 + " " + item.users_name2,
-                                            id: item.users_userid
-                                        }
-                                    })
-                                };
-                            } else return {
-                                results: []
-                            };
-                        }
-                    }
-                });
                 $('#addNewJobButton').on('click', function() {
                     var title = $("#maintenanceJobstitle");
                     if ($.trim(title.val()).length === 0) {
@@ -1571,183 +1484,36 @@
                 }
                 {% endif %}
                 {% if "ASSETS:TRANSFER"|instancePermissions %}
-                $("#assetMigrateInstance").select2({
-                    tags: false,
-                    multiple: false,
-                    theme: "bootstrap4",
-                    minimumInputLength: 0,
-                    width: '100%',
-                    minimumResultsForSearch: 1,
-                    placeholder: "Search for a Business",
-                    ajax: {
-                        url: "{{ CONFIG.ROOTURL }}/api/instances/list.php",
-                        dataType: "json",
-                        type: "POST",
-                        data: function (params) {
-                            var queryParameters = {
-                                term: params.term
-                            }
-                            return queryParameters;
-                        },
-                        processResults: function (data) {
-                            if (data && data.result && data.response) {
-                                return {
-                                    results: $.map(data.response, function (item) {
-                                        if (item.permissions.includes("ASSETS:TRANSFER") && item.instances_id != "{{ USERDATA.instance.instances_id }}") {
-                                            return {
-                                                text: item.instances_name,
-                                                id: item.instances_id
-                                            }
-                                        }
-                                    })
-                                };
-                            } else return {
-                                results: []
-                            };
-                        }
-                    }
-                })
+                Pickers.init($("#assetMigrateInstance"), {accept: function (item) {
+                    return item.permissions.includes("ASSETS:TRANSFER") && item.instances_id != "{{ USERDATA.instance.instances_id }}";
+                }});
 
                 $("#assetMigrateInstance").on('select2:select', function () {
                     var id = $(this).select2('data')[0].id;
                     $('#assetMigrateAssetType').parent().show();
-                    try {
-                        // destroy select2 if already initialized
-                        $('#assetMigrateAssetType').select2('destroy');
-                    } catch (e) {} // ignore
+                    Pickers.destroy('#assetMigrateAssetType');
                     $('#assetMigrateAssetType').empty();
-                    $('#assetMigrateAssetType').select2({
-                        tags: false,
-                        multiple: false,
-                        theme: "bootstrap4",
-                        minimumInputLength: 0,
-                        width: '100%',
-                        minimumResultsForSearch: 1,
-                        placeholder: "Search for an Asset Type",
-                        ajax: {
-                            url: "{{ CONFIG.ROOTURL }}/api/assets/searchType.php?other_instances_id=" + id,
-                            dataType: "json",
-                            type: "POST",
-                            data: function (params) {
-                                var queryParameters = {
-                                    term: params.term
-                                }
-                                return queryParameters;
-                            },
-                            processResults: function (data) {
-                                if (data && data.result && data.response) {
-                                    const responseData = $.map(data.response, function (item) {
-                                            return {
-                                                text: item.manufacturers_name + " - " + item.assetTypes_name,
-                                                id: item.assetTypes_id
-                                            }
-                                        });
-                                    return {
-                                        // add "Other" to the end of the list
-                                        results: [...responseData, {
-                                            text: "Copy the existing asset type ({{asset.assetTypes_name|escape("js")}}) into business",
-                                            id: "-1"
-                                        }]
-                                    };
-                                } else return {
-                                    results: [{
-                                            text: "Copy the existing asset type ({{asset.assetTypes_name|escape("js")}}) into business",
-                                            id: "-1"
-                                        }]
-                                };
-                            }
-                        }
-                    })
+                    Pickers.init($('#assetMigrateAssetType'), {
+                        url: "?other_instances_id=" + id,
+                        // "Copy the type" is always at the end of the list
+                        extra: [{text: "Copy the existing asset type ({{asset.assetTypes_name|escape("js")}}) into business", id: "-1"}]
+                    });
                 });
                 $("#assetMigrateAssetType").on('select2:select', function () {
                     const id = $(this).select2('data')[0].id;
                     const instanceId = $("#assetMigrateInstance").select2('data')[0].id;
                     //Reset selectboxes
-                    try {
-                        // destroy select2 if already initialized
-                        $('#assetMigrateManufacturer, #assetMigrateCategory').select2('destroy');
-                    } catch (e) {} // ignore
+                    Pickers.destroy('#assetMigrateManufacturer, #assetMigrateCategory');
                     $('#assetMigrateManufacturer, #assetMigrateCategory').empty();
 
                     if (id == "-1") {
                         $('#assetMigrateManufacturer').parent().show();
                         $('#assetMigrateCategory').parent().show();
-                        $('#assetMigrateManufacturer').select2({
-                            tags: false,
-                            multiple: false,
-                            theme: "bootstrap4",
-                            minimumInputLength: 0,
-                            width: '100%',
-                            minimumResultsForSearch: 1,
-                            placeholder: "Search for a Manufacturer",
-                            ajax: {
-                                url: "{{ CONFIG.ROOTURL }}/api/manufacturer/search.php?other_instances_id=" + instanceId,
-                                dataType: "json",
-                                type: "POST",
-                                data: function (params) {
-                                    var queryParameters = {
-                                        term: params.term
-                                    }
-                                    return queryParameters;
-                                },
-                                processResults: function (data) {
-                                    if (data && data.result && data.response) {
-                                        const responseData = $.map(data.response, function (item) {
-                                                return {
-                                                    text: item.manufacturers_name,
-                                                    id: item.manufacturers_id
-                                                }
-                                            })
-                                        return {
-                                        // add "Other" to the end of the list
-                                        results: [...responseData,{
-                                            text: "Copy {{ asset.manufacturers_name|escape("js") }} into business",
-                                            id: "-1"
-                                        }]
-                                    };
-                                    } else return {
-                                        results: [{
-                                            text: "Copy {{ asset.manufacturers_name|escape("js") }} into business",
-                                            id: "-1"
-                                        }]
-                                    };
-                                }
-                            }
+                        Pickers.init($('#assetMigrateManufacturer'), {
+                            url: "?other_instances_id=" + instanceId,
+                            extra: [{text: "Copy {{ asset.manufacturers_name|escape("js") }} into business", id: "-1"}]
                         });
-                        $('#assetMigrateCategory').select2({
-                            tags: false,
-                            multiple: false,
-                            theme: "bootstrap4",
-                            minimumInputLength: 0,
-                            width: '100%',
-                            minimumResultsForSearch: 1,
-                            placeholder: "Search for a Category",
-                            ajax: {
-                                url: "{{ CONFIG.ROOTURL }}/api/categories/search.php?other_instances_id=" + instanceId,
-                                dataType: "json",
-                                type: "POST",
-                                data: function (params) {
-                                    var queryParameters = {
-                                        term: params.term
-                                    }
-                                    return queryParameters;
-                                },
-                                processResults: function (data) {
-                                    if (data && data.result && data.response) {
-                                        return {
-                                            results: $.map(data.response, function (item) {
-                                                return {
-                                                    text: item.assetCategoriesGroups_name + " - " + item.assetCategories_name,
-                                                    id: item.assetCategories_id
-                                                }
-                                            })
-                                        };
-                                    } else return {
-                                        results: []
-                                    };
-                                }
-                            }
-                        })
+                        Pickers.init($('#assetMigrateCategory'), {url: "?other_instances_id=" + instanceId});
                     } else {
                         $('#assetMigrateManufacturer').parent().hide();
                         $('#assetMigrateCategory').parent().hide();
@@ -1807,19 +1573,15 @@
                 {% endif %}
                 {% if "LOCATIONS:VIEW"|instancePermissions and assets[0].barcodes[0] %}
                 $("#setAssetLocationButton").on("click", function () {
-                    bootbox.prompt({
+                    bootbox.dialog({
                         title: "Set Asset Location",
-                        inputType: "select",
-                        inputOptions: [
-                        {% for location in locations %}
-                            {
-                                text: '{{ location.locations_name }}',
-                                value: '{{ location.locations_name }}'
-                            },
-                        {% endfor %}
-                        ],
-                        callback: function (result) {
-                            if(result ){
+                        message: $("#setAssetLocationPicker").html(),
+                        onEscape: true,
+                        buttons: {
+                            cancel: {label: "Cancel", className: "btn-default"},
+                            ok: {label: "OK", className: "btn-primary", callback: function () {
+                                var result = $(this).find("select").val();
+                                if (!result) return false;
                                 const args = {
                                     "text": "{{ assets[0]['barcodes'][0]['assetsBarcodes_value'] }}",
                                     "type": "{{ assets[0]['barcodes'][0]['assetsBarcodes_type'] }}",
@@ -1829,9 +1591,9 @@
                                     "validation": "Location selected from list"
                                 }
                                 ajaxcall('assets/barcodes/search.php', args, () => {location.reload()});
-                            }
-                        },
-                    })
+                            }}
+                        }
+                    });
                 });
                 $("#setCustomLocationButton").on("click", function () {
                     bootbox.prompt({
@@ -1854,41 +1616,6 @@
                 $("#setAssetLocationAssetButton").on("click", function () {
                     $('#setAssetLocationAssetModal').modal('show');
                 });
-                $("#setAssetLocationAssetModal-assets").select2({
-                    tags: false,
-                    multiple: false,
-                    theme: "bootstrap4",
-                    minimumInputLength: 1,
-                    width: '100%',
-
-                    minimumResultsForSearch: 1,
-                    placeholder: "Enter asset numbers to search for assets",
-                    ajax: {
-                        url: "{{ CONFIG.ROOTURL }}/api/assets/searchAssets.php",
-                        dataType: "json",
-                        type: "POST",
-                        data: function (params) {
-                            var queryParameters = {
-                                term: params.term,
-                            }
-                            return queryParameters;
-                        },
-                        processResults: function (data) {
-                            if (data && data.result && data.response) {
-                                return {
-                                    results: $.map(data.response, function (item) {
-                                        return {
-                                            text: aTag(item.assets_tag) + " | " + item.assetTypes_name + " (" + item.manufacturers_name + ")",
-                                            id: item.assets_id
-                                        }
-                                    })
-                                };
-                            } else return {
-                                results: []
-                            };
-                        }
-                    }
-                });
                 $("#setAssetLocationAssetModal-button").on("click", function() {
                     const args = {
                         "text": "{{ assets[0]['barcodes'][0]['assetsBarcodes_value'] }}",
@@ -1902,22 +1629,6 @@
                 });
                 {% endif %} 
                 {% if "LOCATIONS:VIEW"|instancePermissions %}
-                $('#editAssetStoredLocation').select2({
-                    tags: false,
-                    multiple: false,
-                    theme: "bootstrap4",
-                    minimumInputLength: 0,
-                    minimumResultsForSearch: 1,
-                    templateResult: function (input) {
-                        if (!input.id || !input.title) {
-                            return input.text;
-                        }
-                        var $result = $(
-                            '<span><b>' + input.title + ' </b>' + input.text + '</span>'
-                        );
-                        return $result;
-                    }
-                });
                 limitToWarehouseLocations($('#editAssetStoredLocation'));
                 {% endif %}
             });

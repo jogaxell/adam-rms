@@ -19,11 +19,8 @@
                     </div>
                     <div class="form-group">
                         <label>Role Group</label>
-                        <select class="form-control" name="instancePositions_id">
-                            {% for position in positions %}
-                                <option {{ instanceTrustedDomains.instancePositions_id == position.instancePositions_id ? 'selected' : '' }} value="{{ position.instancePositions_id }}">{{ position.instancePositions_displayName }}</option>
-                            {% endfor %}
-                        </select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {{ picker.position(positions, instanceTrustedDomains.instancePositions_id, {name: 'instancePositions_id', label: 'Role Group'}) }}
                     </div>
                     <div class="form-group">
                         <label>Role</label>

@@ -27,12 +27,9 @@
                                     {{ position.instancePositions_displayName }}
                                 </td>
                                 <td>
-                                    <select class="form-control select2 select2bs4" data-position="{{ position.instancePositions_id }}">
-                                        <option value="">None</option>
-                                        {% for page in CMSPages %}
-                                            <option value="{{ page.cmsPages_id }}" {% if position.cmsPages_id == page.cmsPages_id %}selected{% endif %}>{{ page.cmsPages_name }}</option>
-                                        {% endfor %}
-                                    </select>
+                                    {% import 'common/macros/pickers.twig' as picker %}
+                                    {% set pageItems = [{id: '', text: 'None'}]|merge(CMSPages|map(c => {id: c.cmsPages_id, text: c.cmsPages_name})) %}
+                                    {{ picker.list('page', pageItems, position.cmsPages_id, {label: 'Page', attrs: {'data-position': position.instancePositions_id}}) }}
                                 </td>
                             </tr>
                             </tbody>
@@ -43,11 +40,7 @@
         </div>
         <script>
             $(document).ready(function () {
-                $('.select2').select2({
-                    theme: "bootstrap4",
-                    width: '100%'
-                });
-                $('.select2[data-position]').on('select2:select', function (e) {
+                $('select[data-position]').on('select2:select', function (e) {
                     var selected = e.params.data.id;
                     var position = $(this).data("position");
                     ajaxcall("cms/setCustomDashboard.php", {

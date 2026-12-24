@@ -355,12 +355,9 @@
                                         {% if "PERMISSIONS:EDIT:USER_POSITION"|serverPermissions and user.users_userid != USERDATA.users_userid %}
                                             <td>
                                                 <div class="form-group">
-                                                    <select class="form-control positionID">
-                                                        {% for subposition in POSSIBLEPOSITIONS %}
-
-                                                            <option {{ subposition.positions_id == position.positions_id ? 'selected' : '' }} value="{{ subposition.positions_id }}">{{ subposition.positions_displayName }}</option>
-                                                        {% endfor %}
-                                                    </select>
+                                                    {% import 'common/macros/pickers.twig' as picker %}
+                                                    {% set serverRoles = POSSIBLEPOSITIONS|map(r => {id: r.positions_id, text: r.positions_displayName}) %}
+                                                    {{ picker.list('serverRole', serverRoles, position.positions_id, {class: 'positionID', label: 'Server role'}) }}
                                                 </div>
 
                                             </td>
@@ -392,11 +389,8 @@
                                     <tr>
                                         <td>
                                             <div class="form-group">
-                                                <select class="form-control positionID" id="newPositionID">
-                                                    {% for position in POSSIBLEPOSITIONS %}
-                                                        <option value="{{ position.positions_id }}">{{ position.positions_displayName }}</option>
-                                                    {% endfor %}
-                                                </select>
+                                                {% import 'common/macros/pickers.twig' as picker %}
+                                                {{ picker.list('serverRole', POSSIBLEPOSITIONS|map(r => {id: r.positions_id, text: r.positions_displayName}), null, {id: 'newPositionID', class: 'positionID', label: 'Server role'}) }}
                                             </div>
 
                                         </td>

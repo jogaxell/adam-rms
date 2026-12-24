@@ -509,6 +509,36 @@ class bCMS
     return $DBLIB->getValue("userInstances", "COUNT(*)") > 0;
   }
   /**
+   * Location rows in tree order for pickers: each sub-location directly under its parent, with 'depth' (0 at the
+   * top) and 'path' ("Parent › Child"). Rows need locations_id, locations_name and locations_subOf. Siblings keep
+   * the order they came in. A row whose parent isn't in the list is put at the top level.
+   */
+  function locationTree($rows)
+  {
+    $byId = [];
+    foreach ($rows as $row) $byId[$row['locations_id']] = $row;
+    $children = [];
+    foreach ($byId as $id => $row) {
+      $parent = $row['locations_subOf'] ?? null;
+      $children[($parent and $parent != $id and isset($byId[$parent])) ? $parent : 0][] = $id;
+    }
+    $tree = [];
+    $seen = [];
+    $add = function ($id, $depth, $path) use (&$add, &$tree, &$seen, $byId, $children) {
+      if (isset($seen[$id])) return; // Guards against a loop in the tree
+      $seen[$id] = true;
+      $name = $byId[$id]['locations_name'];
+      // A sub-location listed without its parent still says where it is, if the query gave the parent's name
+      if ($path === null) $path = !empty($byId[$id]['parentLocation_name']) ? $byId[$id]['parentLocation_name'] . " › " . $name : $name;
+      else $path .= " › " . $name;
+      $tree[] = ["depth" => $depth, "path" => $path] + $byId[$id];
+      foreach ($children[$id] ?? [] as $child) $add($child, $depth + 1, $path);
+    };
+    foreach ($children[0] ?? [] as $id) $add($id, 0, null);
+    foreach (array_keys($byId) as $id) $add($id, 0, null); // Rows only reachable through a loop aren't lost
+    return $tree;
+  }
+  /**
    * Ids of the business's storage locations: those marked as a warehouse and everything below them (shelves, bays),
    * which inherit it. Not archived or deleted. Cached for the request.
    */

@@ -260,22 +260,21 @@ if ($single) {
         unset($barcode);
     }
 
-    // All locations, to set the asset's location by hand: the ones with a barcode, each with what is below it
+    // Locations to set the asset's location by hand: the ones with a barcode (the picker puts them in tree order)
     $DBLIB->where("locations.locations_deleted", 0);
     $DBLIB->where("locations.locations_archived", 0);
     $DBLIB->where("locations.instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->join('locationsBarcodes', 'locationsBarcodes.locations_id=locations.locations_id');
     $DBLIB->groupBy("locations.locations_id");
     $DBLIB->orderBy("locations.locations_name", "ASC");
-    $byParent = [];
-    foreach ($DBLIB->get("locations", null, ['MIN(locationsBarcodes.locationsBarcodes_id) AS locationsBarcodes_id', 'locations.locations_id', 'locations.locations_name', 'locations.locations_subOf']) as $location) $byParent[$location['locations_subOf'] ?? 0][] = $location;
-    $below = function ($parentId, $tier) use (&$below, $byParent) {
-        $list = [];
-        foreach ($byParent[$parentId] ?? [] as $location) $list = array_merge($list, [$location + ['tier' => $tier]], $below($location['locations_id'], $tier + 1));
-        return $list;
-    };
-    $PAGEDATA['locations'] = [];
-    foreach ($byParent[0] ?? [] as $location) $PAGEDATA['locations'][] = $location + ['linkedToThis' => $below($location['locations_id'], 1)];
+    $PAGEDATA['locations'] = $DBLIB->get("locations", null, ['locations.locations_id', 'locations.locations_name', 'locations.locations_subOf', 'locations.locations_address']);
+
+    // Storage locations: all of them, and the one the asset has even if it is archived, so saving doesn't move it
+    $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->where("locations_deleted", 0);
+    $DBLIB->where("(locations_archived = 0 OR locations_id = ?)", [$thisAsset['assets_storageLocation'] ?? 0]);
+    $DBLIB->orderBy("locations_name", "ASC");
+    $PAGEDATA['storageLocations'] = $DBLIB->get("locations", null, ["locations_id", "locations_name", "locations_subOf", "locations_address", "locations_archived"]);
     unset($thisAsset);
 }
 

@@ -138,10 +138,10 @@
                             {# Driver role (fork): booking the vehicle can book a vacant driver in this crew role at the same times #}
                             <div class="form-group">
                                 <label for="vehicleDriverRole">Driver role</label>
-                                <select class="form-control" id="vehicleDriverRole" name="crewRoles_id">
-                                    <option value="">No driver booked with it</option>
-                                    {% for role in crewRoles %}<option value="{{ role.crewRoles_id }}">{{ role.crewRoles_name }} ({{ role.crewRoles_dayRate|money }} per day)</option>{% endfor %}
-                                </select>
+                                {% import 'common/macros/pickers.twig' as picker %}
+                                {% set roleItems = [{id: '', text: 'No driver booked with it'}] %}
+                                {% for role in crewRoles %}{% set roleItems = roleItems|merge([{id: role.crewRoles_id, text: role.crewRoles_name, secondary: (role.crewRoles_dayRate|money) ~ ' per day'}]) %}{% endfor %}
+                                {{ picker.list('crewRole', roleItems, null, {id: 'vehicleDriverRole', name: 'crewRoles_id'}) }}
                                 <small class="form-text text-muted">When this vehicle is booked as a resource, a driver in this crew role can be booked with it, at the same times, to fill on the Crew tab.{% if crewRoles|length == 0 %} {% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/instances/crewRoles.php">Set up crew roles</a> first.{% else %}Crew roles are set up in the business settings.{% endif %}{% endif %}</small>
                             </div>
                             <div class="form-group mb-0">

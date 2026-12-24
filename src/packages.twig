@@ -108,26 +108,14 @@ $(function () {
     var $modal = $("#packageModal"), $items = $("#packageItems");
 
     function addRow(item) {
-        var $row = $('<div class="form-row mb-1 packageItem"><div class="col"><select class="form-control itemType"></select></div>' +
+        var $row = $('<div class="form-row mb-1 packageItem"><div class="col"><select class="form-control itemType" data-picker="search" data-source="assetType" data-picker-manual data-minimum="1" data-placeholder="Search asset types" aria-label="Asset type"></select></div>' +
             '<div class="col-3 col-md-2"><input type="number" min="1" max="1000" class="form-control itemQuantity" aria-label="Quantity" /></div>' +
             '<div class="col-auto"><button type="button" class="btn btn-outline-danger removeItem" title="Remove"><i class="fas fa-times"></i></button></div></div>');
         $row.find(".itemQuantity").val(item ? item.quantity : 1);
         var $select = $row.find(".itemType");
         if (item) $select.append($("<option>").val(item.id).text(item.name));
         $items.append($row);
-        $select.select2({
-            theme: "bootstrap4", width: "100%", minimumInputLength: 1, placeholder: "Search asset types", dropdownParent: $modal,
-            ajax: {
-                url: "{{ CONFIG.ROOTURL }}/api/assets/searchType.php", dataType: "json", type: "POST",
-                data: function (params) { return {term: params.term}; },
-                processResults: function (data) {
-                    if (!data || !data.result || !data.response) return {results: []};
-                    return {results: data.response.map(function (type) {
-                        return {id: type.assetTypes_id, text: type.assetTypes_name + (type.manufacturers_name ? " (" + type.manufacturers_name + ")" : "")};
-                    })};
-                }
-            }
-        });
+        Pickers.init($select);
         if (!item) $select.val(null).trigger("change");
     }
 

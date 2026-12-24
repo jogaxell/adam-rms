@@ -188,11 +188,8 @@
                             </div>
                             <div class="form-group">
                                 <label>Limit visibility to:</label>
-                                <select multiple class="form-control select2 select2bs4" name="modules_visibleToGroups">
-                                    {% for position in positions %}
-                                        <option value="{{ position.instancePositions_id }}" {% if position.instancePositions_id in module.modules_visibleToGroups|split(',') %}selected{% endif %}>{{ position.instancePositions_displayName }}</option>
-                                    {% endfor %}
-                                </select>
+                                {% import 'common/macros/pickers.twig' as picker %}
+                                {{ picker.position(positions, module.modules_visibleToGroups|split(','), {name: 'modules_visibleToGroups', multiple: true, label: 'Visible to groups'}) }}
                             </div>
                             <hr/>
 
@@ -219,10 +216,6 @@
     {% endif %}
     <script>
         $(document).ready(function () {
-            $('.select2').select2({
-                theme: "bootstrap4",
-                width: '100%'
-            });
             {% if "TRAINING:EDIT"|instancePermissions %}
             $(".saveEditForm").click(function () {
                 if ($(this).data("id")) {

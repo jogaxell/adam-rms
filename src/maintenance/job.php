@@ -17,7 +17,7 @@ function maintenanceJobPotentialAssignees()
     $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->where("userInstances.userInstances_deleted", 0);
     $DBLIB->where("(userInstances.userInstances_archived IS NULL OR userInstances.userInstances_archived >= ?)", [date('Y-m-d H:i:s')]);
-    return $DBLIB->get('users', null, ["users.users_name1", "users.users_name2", "users.users_userid", "users.users_thumbnail"]);
+    return $DBLIB->get('users', null, ["users.users_name1", "users.users_name2", "users.users_userid", "users.users_thumbnail", "userInstances.userInstances_label", "instancePositions.instancePositions_displayName"]);
 }
 
 if (!isset($_GET['id'])) {

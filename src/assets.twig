@@ -48,7 +48,7 @@
                         <div class="col-12 col-lg-5" id="assetSearchScopeBar">
                             <div class="form-group mb-2">
                                 <label for="assetSearchInstance" class="mb-0"><small class="text-muted">Business</small></label>
-                                <select class="form-control select2 select2bs4" name="instance_id" id="assetSearchInstance">
+                                <select class="form-control" name="instance_id" id="assetSearchInstance" data-picker="business">
                                     {% for instance in USERDATA.instances %}
                                         <option {{ searchResults.SEARCH.INSTANCE_ID == instance.instances_id ? 'selected' : '' }}  value="{{instance.instances_id}}">{{instance.instances_name}}</option>
                                     {% endfor %}
@@ -57,12 +57,9 @@
                             {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
                                 <div class="form-group mb-2">
                                     <label for="assetSearchProject" class="mb-0"><small class="text-muted">Project to assign assets to</small></label>
-                                    <select class="form-control select2 select2bs4" name="project" id="assetSearchProject">
-                                        <option value="">No project selected</option>
-                                        {% for project in searchOptions.projects %}
-                                            <option {{ searchResults.SEARCH.PROJECT_ID == project.projects_id ? 'selected' : '' }}  value="{{ project.projects_id }}">{{ project.projects_name }}{{ project.clients_name ? " | " ~ project.clients_name : "" }}</option>
-                                        {% endfor %}
-                                    </select>
+                                    {% import 'common/macros/pickers.twig' as picker %}
+                                    {% set jobItems = [{id: '', text: 'No project selected'}]|merge(searchOptions.projects|map(j => {id: j.projects_id, text: j.projects_name, secondary: j.clients_name})) %}
+                                    {{ picker.list('project', jobItems, searchResults.SEARCH.PROJECT_ID, {name: 'project', id: 'assetSearchProject'}) }}
                                 </div>
                                 {% if searchResults.SEARCH.PROJECT_ID == searchResults.SEARCH.PROJECT_REFERER %}
                                     <input type="hidden" name="project_referer" value="{{ searchResults.SEARCH.PROJECT_REFERER }}">
@@ -76,7 +73,7 @@
                             <div class="form-row">
                                 <div class="form-group col-auto mb-2" style="min-width:14rem;">
                                     <label for="assetSearchSort" class="mb-0"><small class="text-muted">Sort by</small></label>
-                                    <select class="form-control select2 select2bs4" name="sort" id="assetSearchSort">
+                                    <select class="form-control" name="sort" id="assetSearchSort" data-picker="choice">
 {% if module('finance') %}
                                         <option {{ searchResults.SEARCH.SORT == "price-a" ? 'selected' : '' }}  value="price-a">Weekly Price (low-high)</option>
                                         <option {{ searchResults.SEARCH.SORT == "price-d" ? 'selected' : '' }}  value="price-d">Weekly Price (high-low)</option>
@@ -93,7 +90,7 @@
                                 </div>
                                 <div class="form-group col-auto mb-2" style="min-width:8rem;">
                                     <label for="assetSearchPerPage" class="mb-0"><small class="text-muted">Per page</small></label>
-                                    <select class="form-control select2 select2bs4" name="resultsperpage" id="assetSearchPerPage">
+                                    <select class="form-control" name="resultsperpage" id="assetSearchPerPage" data-picker="choice">
                                         <option {{ searchResults.SEARCH.PAGE_LIMIT == 10 ? 'selected' : '' }}>10</option>
                                         <option {{ searchResults.SEARCH.PAGE_LIMIT == 20 ? 'selected' : '' }}>20</option>
                                         <option {{ searchResults.SEARCH.PAGE_LIMIT == 50 ? 'selected' : '' }}>50</option>
@@ -123,7 +120,7 @@
                             <div class="col-12 col-md-6 col-lg-4">
                                 <div class="form-group">
                                     <label>Tag</label>
-                                    <select class="form-control select2bs4" multiple="multiple" name="tags[]">
+                                    <select class="form-control" multiple="multiple" name="tags[]" data-picker="tags" data-picker-manual aria-label="Tag">
                                         {% for tag in searchResults.SEARCH.TAGS %}
                                             <option value="{{ tag }}" selected>{{ tag }}</option>
                                         {% endfor %}
@@ -131,7 +128,7 @@
                                 </div>
                                 <div class="form-group">
                                     <label>Manufacturer</label>
-                                    <select class="form-control select2bs4" multiple name="manufacturer[]">
+                                    <select class="form-control" multiple name="manufacturer[]" data-picker="search" data-source="manufacturer" data-placeholder="Enter some manufacturer names to search" aria-label="Manufacturer">
                                         {% for manufacturer in searchResults.SEARCH.SELECTED['MANUFACTURER'] %}
                                             <option value="{{ manufacturer.manufacturers_id }}" selected>{{ manufacturer.manufacturers_name }}</option>
                                         {% endfor %}
@@ -141,7 +138,7 @@
                             <div class="col-12 col-md-6 col-lg-4">
                                 <div class="form-group">
                                     <label>Category</label>
-                                    <select class="form-control select2bs4" multiple name="category[]">
+                                    <select class="form-control" multiple name="category[]" data-picker="search" data-source="category" data-placeholder="Enter some category names to search" aria-label="Category">
                                         {% for category in searchResults.SEARCH.SELECTED['CATEGORY'] %}
                                             <option value="{{ category.assetCategories_id }}" selected>{{ category.assetCategoriesGroups_name }} - {{ category.assetCategories_name }}</option>
                                         {% endfor %}
@@ -465,107 +462,17 @@ $(document).ready(function () {
         runSearch($(this).data('page'));
     });
 
-    $form.find('input[name ="dates"]').daterangepicker({
-        timePicker: true,
-        timePickerIncrement: 15,
-        locale: {
-            format: 'DD MMM YYYY hh:mm A'
-        },
-        autoUpdateInput: false,
+    Pickers.dateTime($form.find('input[name="dates"]'), {
+        clearable: true,
+        onApply: function () { scheduleSearch(0); },
+        onClear: function () { scheduleSearch(0); }
     });
-    $('#assetSearchForm input[name ="dates"]').on('apply.daterangepicker', function(ev, picker) {
-        $(this).val(picker.startDate.format('DD MMM YYYY hh:mm A') + ' - ' + picker.endDate.format('DD MMM YYYY hh:mm A'));
-        scheduleSearch(0);
-    });
-    $('#assetSearchForm input[name ="dates"]').on('cancel.daterangepicker', function(ev, picker) {
-        $(this).val('');
-        scheduleSearch(0);
-    });
-    $('#assetSearchForm .select2').select2({
-        theme: "bootstrap4",
-        width: '100%'
-    });
-    $('#assetSearchForm select[name ="tags[]"]').select2({
-        tags: true,
+    Pickers.init($('#assetSearchForm select[name="tags[]"]'), {select2: {
+        tags: true, // Tags are typed, not searched
         tokenSeparators: [' ', ',',';'],
-        multiple: true,
-        theme: "bootstrap4",
         minimumInputLength: 1,
-        width: '100%',
-        placeholder: "A-1053, A-0056, T-2401, D-1402",
-    });
-    $('#assetSearchForm select[name ="manufacturer[]"]').select2({
-        tags: false,
-        multiple: true,
-        theme: "bootstrap4",
-        minimumInputLength: 0,
-        width: '100%',
-        minimumResultsForSearch: 1,
-        placeholder: "Enter some manufacturer names to search",
-        ajax: {
-            delay: 250,
-            url: "{{ CONFIG.ROOTURL }}/api/manufacturer/search.php",
-            dataType: "json",
-            type: "POST",
-            data: function (params) {
-                var queryParameters = {
-                    term: params.term,
-                    instance_id: $("#assetSearchForm select[name='instance_id']").val()
-                }
-                return queryParameters;
-            },
-            processResults: function (data) {
-                if (data && data.result && data.response) {
-                    return {
-                        results: $.map(data.response, function (item) {
-                            return {
-                                text: item.manufacturers_name,
-                                id: item.manufacturers_id
-                            }
-                        })
-                    };
-                } else return {
-                    results: []
-                };
-            }
-        }
-    });
-    $('#assetSearchForm select[name ="category[]"]').select2({
-        tags: false,
-        multiple: true,
-        theme: "bootstrap4",
-        minimumInputLength: 0,
-        width: '100%',
-        minimumResultsForSearch: 1,
-        placeholder: "Enter some category names to search",
-        ajax: {
-            delay: 250,
-            url: "{{ CONFIG.ROOTURL }}/api/categories/search.php",
-            dataType: "json",
-            type: "POST",
-            data: function (params) {
-                var queryParameters = {
-                    term: params.term,
-                    instance_id: $("#assetSearchForm select[name='instance_id']").val()
-                }
-                return queryParameters;
-            },
-            processResults: function (data) {
-                if (data && data.result && data.response) {
-                    return {
-                        results: $.map(data.response, function (item) {
-                            return {
-                                text: item.assetCategoriesGroups_name + " - " + item.assetCategories_name,
-                                id: item.assetCategories_id
-                            }
-                        })
-                    };
-                } else return {
-                    results: []
-                };
-            }
-        }
-    });
+        placeholder: "A-1053, A-0056, T-2401, D-1402"
+    }});
     const Toast = Swal.mixin({toast: true, position: 'top-end', showConfirmButton: false, timer: 3500});
     function currentPage() { return new URLSearchParams(window.location.search).get('page') || 1; }
     // What the results on screen were drawn for. Read when a button is pressed, so it acts on that job even if a search swaps the results meanwhile

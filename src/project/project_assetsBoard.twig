@@ -297,7 +297,8 @@
                     <div class="col-12 col-sm-6 mb-1">
                         <div class="input-group input-group-sm">
                             <div class="input-group-prepend"><label class="input-group-text" for="barcodeDispatchLocation" title="Where scanned assets are recorded - or scan a location barcode"><i class="fas fa-map-marker-alt mr-1"></i> Location</label></div>
-                            <select class="form-control" id="barcodeDispatchLocation">
+                            {% import 'common/macros/pickers.twig' as picker %}
+                            <select class="form-control" id="barcodeDispatchLocation" data-picker="location">
                                 <option value="none">None - status only</option>
                                 {% if project.locations_id %}
                                 <option value="project">Project venue ({{ project.locations_name }})</option>
@@ -305,8 +306,8 @@
                                 <option value="storage">Each asset's storage location</option>
                                 {% if barcodeDispatchLocations|length > 0 %}
                                 <optgroup label="Location">
-                                    {% for location in barcodeDispatchLocations %}
-                                    <option value="barcode:{{ location.locationsBarcodes_id }}" data-name="{{ location.locations_name }}" data-locationid="{{ location.locations_id }}">{{ location.label }}</option>
+                                    {% for location in barcodeDispatchLocations|locationTree %}
+                                    {{ picker.locationOption(location, 'barcode:' ~ location.locationsBarcodes_id, null, {name: location.locations_name, locationid: location.locations_id}) }}
                                     {% endfor %}
                                 </optgroup>
                                 {% endif %}
@@ -424,7 +425,7 @@
                             </label>
                         </div>
                         <div id="locationDispatchOtherLocationGroup" style="display: none;" class="ml-4">
-                            <select class="form-control" id="locationDispatchOtherLocation">
+                            <select class="form-control" id="locationDispatchOtherLocation" data-picker="location" aria-label="Other location">
                                 <option value="">Select a location…</option>
                             </select>
                         </div>
@@ -652,7 +653,7 @@
         if (!select.find("option").filter(function () { return this.value === value; }).length) {
             var group = select.children("optgroup");
             if (!group.length) group = $("<optgroup>").attr("label", "Location").appendTo(select);
-            group.append($("<option>").val(value).attr("data-name", location.locations_name).text(location.locations_name));
+            group.append($("<option>").val(value).attr({"data-name": location.locations_name, "data-path": location.locations_name}).text(location.locations_name));
         }
         select.val(value);
         barcodeDispatchSaveSettings();
@@ -887,7 +888,9 @@
             var locations = locationDispatchAllLocations[instanceId] || [];
             var select = $("#locationDispatchOtherLocation").empty().append('<option value="">Select a location…</option>');
             locations.forEach(function (loc) {
-                select.append($("<option>").val(loc.locations_id).text(loc.locations_name));
+                var option = $("<option>").val(loc.locations_id).text(loc.locations_name).attr({"data-node": loc.locations_id, "data-path": loc.path});
+                if (loc.locations_subOf) option.attr("data-parent", loc.locations_subOf);
+                select.append(option);
             });
         }
 
