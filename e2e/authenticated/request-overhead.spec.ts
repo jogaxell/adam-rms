@@ -129,6 +129,7 @@ test("telemetry is gathered on at most one login a day", async ({ playwright }) 
   };
   const now = Math.floor(Date.now() / 1000);
 
+  dbQuery("REPLACE INTO config (config_key, config_value) VALUES ('TELEMETRY_MODE', 'Standard')"); // Off is the default
   dbQuery("DELETE FROM config WHERE config_key = ?", [KEY]);
   await login();
   expect(lastSent(), "the first login records when it happened").toBeGreaterThanOrEqual(now - 5);
@@ -141,4 +142,5 @@ test("telemetry is gathered on at most one login a day", async ({ playwright }) 
   set(now - 2 * 86400);
   await login();
   expect(lastSent(), "a login more than a day later does").toBeGreaterThanOrEqual(now - 5);
+  dbQuery("DELETE FROM config WHERE config_key = 'TELEMETRY_MODE'");
 });

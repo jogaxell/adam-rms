@@ -1,5 +1,4 @@
 import { execFileSync } from "child_process";
-import fs from "fs";
 import path from "path";
 import { APP_ENV, PHP_BINARY } from "../env";
 import { newProject, type Dates } from "../projects";
@@ -94,13 +93,11 @@ test.describe("buffer hint after a return", () => {
   });
 });
 
-test.describe("warehouse steps of the default statuses", () => {
+test.describe("warehouse steps from status names, for upgrades", () => {
+  // The asset statuses earlier versions gave every new business
   const names = ["Pending pick", "Picked", "Prepping", "Tested", "Packed", "Dispatched", "Awaiting Check-in", "Case opened", "Unpacked", "Tested", "Stored"];
 
-  test("are what src/api/instances/new.php creates, and the second Tested is back", () => {
-    const source = fs.readFileSync(path.join(repoRoot, "src/api/instances/new.php"), "utf8");
-    const listed = [...source.match(/\$assetStatuses = \[(.*?)\];/)![1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-    expect(listed).toEqual(names);
+  test("are found for the old default statuses, and the second Tested is back", () => {
     expect(booking("steps", JSON.stringify(names))).toEqual(["pick", "prepared", "prepared", "prepared", "prepared", "out", "out", "back", "back", "back", "back"]);
   });
   test("an unknown name has no step", () => {

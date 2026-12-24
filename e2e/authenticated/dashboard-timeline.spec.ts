@@ -62,6 +62,21 @@ test("riders: ongoing by the delivery slot (or use dates without one), starting 
   expect(html).toContain('data-rider="maintenance"');
 });
 
+test("an ended job whose status releases the stock isn't overdue", async ({ asA, tenants: { a } }) => {
+  const id = await job(asA, a, "Given back", { use: [-48, -24] });
+  dbQuery(`INSERT INTO projectsStatuses (instances_id, projectsStatuses_name, projectsStatuses_description, projectsStatuses_foregroundColour, projectsStatuses_backgroundColour, projectsStatuses_rank, projectsStatuses_assetsReleased, projectsStatuses_stockEffect)
+    VALUES (?, ?, '', '#000000', '#f5f5f5', 99, 0, 'release')`, [a.instanceId, `Released not closed ${run}`]);
+  const status = dbQuery<{ id: number }>("SELECT projectsStatuses_id id FROM projectsStatuses WHERE projectsStatuses_name = ?", [`Released not closed ${run}`])[0].id;
+  try {
+    expect(riderNames((await asA.page("/")).body, "overdue")).toContain(`Given back ${run}`);
+    dbQuery("UPDATE projects SET projectsStatuses_id = ? WHERE projects_id = ?", [status, id]);
+    expect(riderNames((await asA.page("/")).body, "overdue")).not.toContain(`Given back ${run}`);
+  } finally {
+    dbQuery("UPDATE projects SET projects_deleted = 1 WHERE projects_id = ?", [id]);
+    dbQuery("UPDATE projectsStatuses SET projectsStatuses_deleted = 1 WHERE projectsStatuses_id = ?", [status]);
+  }
+});
+
 test("the timeline lists the jobs and bookings in its days, flags clashes and stays in the business", async ({ asA, tenants: { a, b } }) => {
   const api = call(asA, a);
   const inWindow = await job(asA, a, "Timeline job", { deliver: [24, 72] });

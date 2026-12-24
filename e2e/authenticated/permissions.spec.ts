@@ -99,6 +99,7 @@ const writeCases: ApiCase[] = [
   { endpoint: "/api/instances/editUser.php", permission: "BUSINESS:USERS:EDIT:CHANGE_ROLE", params: (a) => ({ userinstanceid: a.deletedMembershipId, position: a.positions.full, label: "e2e" }) },
   { endpoint: "/api/permissions/newInstancePosition.php", permission: "BUSINESS:ROLES_AND_PERMISSIONS:CREATE", params: () => ({ name: "Role by e2e" }) },
   { endpoint: "/api/permissions/instancePermissionsEditor.php", permission: "BUSINESS:ROLES_AND_PERMISSIONS:EDIT", params: (a) => ({ position: a.positions.limited, addpermission: "PROJECTS:DELETE" }) },
+  { endpoint: "/api/permissions/instancePosition.php", permission: "BUSINESS:ROLES_AND_PERMISSIONS:EDIT", params: (a) => ({ action: "edit", position: a.positions.limited, name: `${a.marker} limited`, order: 1 }) },
   // Clients
   { endpoint: "/api/clients/new.php", permission: "CLIENTS:CREATE", params: () => ({ clients_name: "New by e2e" }) },
   { endpoint: "/api/clients/edit.php", permission: "CLIENTS:EDIT", params: (a) => ({ formData: formData({ clients_id: a.clientId, clients_name: "Renamed by e2e" }) }) },
