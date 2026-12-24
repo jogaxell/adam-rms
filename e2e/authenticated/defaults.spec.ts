@@ -38,7 +38,8 @@ test("a new business starts with the standard types, statuses, asset statuses an
     const statuses = dbQuery<Record<string, any>>("SELECT * FROM projectsStatuses WHERE instances_id = ? ORDER BY projectsStatuses_rank", [id]);
     expect(statuses.map((s) => s.projectsStatuses_name)).toEqual(STATUSES);
     expect(statuses.map((s) => s.projectsStatuses_stockEffect)).toEqual([...Array(4).fill("hold"), ...Array(6).fill("book"), ...Array(5).fill("release")]);
-    expect(statuses.map((s) => Number(s.projectsStatuses_assetsReleased))).toEqual(statuses.map((s) => (s.projectsStatuses_stockEffect === "release" ? 1 : 0)));
+    // Releasing stock closes the job, except Awaiting payment: its money is still outstanding
+    expect(statuses.map((s) => Number(s.projectsStatuses_assetsReleased))).toEqual(statuses.map((s) => (s.projectsStatuses_stockEffect === "release" && s.projectsStatuses_name !== "Awaiting payment" ? 1 : 0)));
 
     expect(dbQuery<any>("SELECT assetsAssignmentsStatus_name n, assetsAssignmentsStatus_step s FROM assetsAssignmentsStatus WHERE instances_id = ? ORDER BY assetsAssignmentsStatus_order", [id]))
       .toEqual(ASSET_STATUSES.map((n, i) => ({ n, s: ["pick", "prepared", "out", "back"][i] })));
@@ -96,7 +97,7 @@ test("\"Add standard ...\" needs the permission that adds to that list", async (
 });
 
 test("asset tags count up within each business", async ({ asA, tenants: { a, b } }) => {
-  const highest = () => Math.max(0, ...dbQuery<{ t: string }>("SELECT assets_tag t FROM assets WHERE instances_id = ? AND assets_deleted = 0 AND assets_tag LIKE 'A-%'", [a.instanceId])
+  const highest = () => Math.max(0, ...dbQuery<{ t: string }>("SELECT assets_tag t FROM assets WHERE instances_id = ? AND assets_tag LIKE 'A-%'", [a.instanceId])
     .map((row) => Number(row.t.slice(2)) || 0));
   const create = async () => (await asA.api("/api/assets/newAssetFromType.php", { instances_id: a.instanceId, formData: [{ name: "assetTypes_id", value: a.assetTypeId }] })).json.response;
   const tag = (n: number) => `A-${String(n).padStart(4, "0")}`;
@@ -106,11 +107,11 @@ test("asset tags count up within each business", async ({ asA, tenants: { a, b }
     made.push(dbQuery<{ id: number }>("SELECT MAX(assets_id) id FROM assets")[0].id);
   };
   try {
+    insert(a.instanceId, a.assetTypeId, `A-${highest() + 50}`, 1); // Deleted ones count: an old sticker never matches a new asset
     const next = highest() + 1;
-    insert(b.instanceId, b.assetTypeId, "A-8000", 0); // Another business's tags don't count
-    insert(a.instanceId, a.assetTypeId, "A-9000", 1); // Nor deleted ones
+    insert(b.instanceId, b.assetTypeId, `A-${next + 100}`, 0); // Another business's tags don't count
     // Business B already uses the next tag as a code: that doesn't stop A using it
-    dbQuery("INSERT INTO assetsBarcodes (assetsBarcodes_value, assetsBarcodes_type, assets_id, users_userid, assetsBarcodes_added) VALUES (?, 'QR_CODE', ?, ?, NOW())", [tag(next), made[0], b.users.full.id]);
+    dbQuery("INSERT INTO assetsBarcodes (assetsBarcodes_value, assetsBarcodes_type, assets_id, users_userid, assetsBarcodes_added) VALUES (?, 'QR_CODE', ?, ?, NOW())", [tag(next), made[1], b.users.full.id]);
     const first = await create();
     made.push(first.assets_id);
     expect(first.assets_tag).toBe(tag(next));
