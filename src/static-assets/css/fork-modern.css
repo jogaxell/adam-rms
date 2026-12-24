@@ -44,7 +44,7 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: .04em;
-    opacity: .75;
+    color: var(--hb-text-muted);
     border-top: 0;
     border-bottom-width: 1px;
     white-space: nowrap;

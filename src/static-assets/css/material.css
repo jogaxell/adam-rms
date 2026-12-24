@@ -40,3 +40,5 @@
 @media (max-width: 575.98px) { #materialSaveBar { left: .75rem; right: .75rem; bottom: .75rem; justify-content: flex-end; } }
 /* Bootstrap's .small sets a normal weight, which the solid icons don't have */
 #material .fas.small { font-weight: 900; }
+/* Bootstrap darkens a .table-active row and then its cells again, too dark for the grey text on it */
+.materialTable .materialSubHireRow.table-active, .materialTable .materialSubHireRow.table-active > td { background-color: var(--hb-surface-2); }

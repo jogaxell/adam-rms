@@ -23,3 +23,12 @@
 
 /* A multiple picker made while hidden (a closed panel or dialog) would measure its placeholder as nothing wide */
 .picker .select2-search--inline:first-child, .picker .select2-search--inline:first-child .select2-search__field { width: 100% !important; }
+
+/* Placeholder and search text readable in both modes (contrast audit: the select2 default grey is 3.96:1 on dark) */
+.select2-container .select2-selection__placeholder,
+.select2-container .select2-search__field::placeholder,
+.select2-dropdown .select2-search__field::placeholder { color: var(--hb-text-muted, #5c636a); opacity: 1; }
+.dark-mode .select2-container .select2-selection__placeholder,
+.dark-mode .select2-container .select2-search__field,
+.dark-mode .select2-dropdown .select2-search__field { color: var(--hb-text-muted, #9aa0a6); }
+.dark-mode .select2-container .select2-search__field { color: var(--hb-text, #e8eaed); }
