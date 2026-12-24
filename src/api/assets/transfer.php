@@ -47,33 +47,33 @@ if (isset($_POST['assetTypes_id'])) {
     if (!$assetType) finish(false, ["code"=>"ASSET_TYPE_NOT_FOUND", "message"=>"Asset type not found"]);
 
     //Get Manufacturer
-    if ($_POST['manufacturers_id']) {
+    $newInstanceId = (int) $_POST['new_instances_id'];
+    if ($_POST['manufacturers_id'] and $_POST['manufacturers_id'] !== "false") {
         //We have been given the new manufacturer id to use, double check it exists
-        $DBLIB->where("manufacturers_id", $_POST['manufacturers_id']);
-        $DBLIB->where("(instances_id IS NULL or instances_id = " .  $_POST['new_instances_id'] . ")");
-        $manufacturer = $DBLIB->getOne("manufacturers", ["manufacturers.*"]);
+        $manufacturer = SharedLists::find("manufacturers", $newInstanceId, $_POST['manufacturers_id']);
         if (!$manufacturer) finish(false, ["code"=>"MANUFACTURER_NOT_FOUND", "message"=>"Manufacturer from given id not found"]);
-
     } else {
-        //We need to create a manufacturer in the new instance
+        //Take the type's manufacturer across
         $DBLIB->where("manufacturers_id", $assetType['manufacturers_id']);
-        $DBLIB->where("(instances_id IS NULL or instances_id = " .  $_POST['new_instances_id'] . ")");
         $oldInstanceManufacturer = $DBLIB->getOne("manufacturers", ["manufacturers.*"]);
         if (!$oldInstanceManufacturer) finish(false, ["code"=>"MANUFACTURER_NOT_FOUND", "message"=>"Manufacturer from asset type not found"]);//Shouldn't be possible to get here!
-        //Create new manufacturer if needed
-        if ($oldInstanceManufacturer['instances_id'] != NULL) {
-            $oldInstanceManufacturer['instances_id'] = $_POST['new_instances_id'];
+        // A shared one the new business sees (or has made its own), else one of the same name, else a new one
+        $manufacturer = $oldInstanceManufacturer['instances_id'] === null ? SharedLists::find("manufacturers", $newInstanceId, $oldInstanceManufacturer['manufacturers_id']) : null;
+        if (!$manufacturer) {
+            $DBLIB->where(SharedLists::visible("manufacturers", $newInstanceId));
+            $DBLIB->where("manufacturers_name", $oldInstanceManufacturer['manufacturers_name']);
+            $manufacturer = $DBLIB->getOne("manufacturers", ["manufacturers.manufacturers_id"]);
+        }
+        if (!$manufacturer) {
+            $oldInstanceManufacturer['instances_id'] = $newInstanceId;
             $oldInstanceManufacturer['manufacturers_internalAdamRMSNote'] = "Created during asset migration";
             unset($oldInstanceManufacturer['manufacturers_id']);
-            $manufacturer['manufacturers_id'] = $DBLIB->insert("manufacturers", $oldInstanceManufacturer);
+            $manufacturer = ['manufacturers_id' => $DBLIB->insert("manufacturers", $oldInstanceManufacturer)];
         }
     }
 
     //Get Category
-    $DBLIB->where("assetCategories_id", $_POST['assetCategories_id']);
-    $DBLIB->where("assetCategories_deleted", 0);
-    $DBLIB->where("(instances_id IS NULL OR instances_id = " . $_POST['new_instances_id'] . ")");
-    $category = $DBLIB->getOne("assetCategories", ["assetCategories.*"]);
+    $category = SharedLists::find("assetCategories", $newInstanceId, $_POST['assetCategories_id']);
     if (!$category) finish(false, ["code"=>"CATEGORY_NOT_FOUND", "message"=>"Category not found"]);
 
     //Create AssetType

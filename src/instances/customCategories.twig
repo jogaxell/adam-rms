@@ -21,14 +21,14 @@
             <thead>
                 <tr>
                     <th class="pl-3 text-center" style="width: 3rem;"><i class="{{ group.assetCategoriesGroups_fontAwesome }}"></i></th>
-                    <th>{{ group.assetCategoriesGroups_name }}{% if shared %} <span class="badge badge-secondary" title="Shared by every business on this server">System</span>{% endif %}</th>
+                    <th>{{ group.assetCategoriesGroups_name }}</th>
                     <th class="text-right text-nowrap">
                         <div class="btn-group row-actions">
-                            {% if canEdit and (not shared or serverAdmin) %}
-                            <button type="button" class="btn btn-outline-secondary btn-sm editCategory" title="Edit group" data-kind="group" data-id="{{ group.assetCategoriesGroups_id }}" data-name="{{ group.assetCategoriesGroups_name }}" data-icon="{{ group.assetCategoriesGroups_fontAwesome }}"><i class="fas fa-edit"></i></button>
+                            {% if canEdit %}
+                            <button type="button" class="btn btn-outline-secondary btn-sm editCategory" title="Edit group" data-kind="group" data-id="{{ group.assetCategoriesGroups_id }}" data-name="{{ group.assetCategoriesGroups_name }}" data-icon="{{ group.assetCategoriesGroups_fontAwesome }}" data-shared="{{ shared ? 1 : 0 }}"><i class="fas fa-edit"></i></button>
                             {% endif %}
-                            {% if canDelete and canEdit and (not shared or (serverAdmin and group.categories|filter(c => c.used > 0)|length == 0)) %}
-                            <button type="button" class="btn btn-outline-danger btn-sm deleteCategory" title="Delete group" data-kind="group" data-id="{{ group.assetCategoriesGroups_id }}"><i class="fas fa-trash"></i></button>
+                            {% if canDelete and canEdit %}
+                            <button type="button" class="btn btn-outline-danger btn-sm deleteCategory" title="Delete group" data-kind="group" data-id="{{ group.assetCategoriesGroups_id }}" data-shared="{{ shared ? 1 : 0 }}"><i class="fas fa-trash"></i></button>
                             {% endif %}
                         </div>
                     </th>
@@ -39,15 +39,15 @@
                 {% set sharedCategory = category.instances_id is null %}
                 <tr>
                     <td></td>
-                    <td><i class="{{ category.assetCategories_fontAwesome }} fa-fw mr-2"></i>{{ category.assetCategories_name }}{% if sharedCategory %} <span class="badge badge-secondary" title="Shared by every business on this server">System</span>{% endif %}</td>
+                    <td><i class="{{ category.assetCategories_fontAwesome }} fa-fw mr-2"></i>{{ category.assetCategories_name }}</td>
                     <td class="text-right text-nowrap">
                         <div class="btn-group row-actions">
                             <a class="btn btn-outline-secondary btn-sm" title="View assets" href="{{ CONFIG.ROOTURL }}/assets.php?category%5B%5D={{ category.assetCategories_id }}&showlinked=1&showarchived=1"><i class="fas fa-warehouse"></i></a>
-                            {% if canEdit and (not sharedCategory or serverAdmin) %}
+                            {% if canEdit %}
                             <button type="button" class="btn btn-outline-secondary btn-sm editCategory" title="Edit" data-kind="category" data-id="{{ category.assetCategories_id }}" data-name="{{ category.assetCategories_name }}" data-icon="{{ category.assetCategories_fontAwesome }}" data-group="{{ category.assetCategoriesGroups_id }}" data-shared="{{ sharedCategory ? 1 : 0 }}"><i class="fas fa-edit"></i></button>
                             {% endif %}
-                            {% if canDelete and canEdit and (not sharedCategory or (serverAdmin and category.used == 0)) %}
-                            <button type="button" class="btn btn-outline-danger btn-sm deleteCategory" title="Delete" data-kind="category" data-id="{{ category.assetCategories_id }}"><i class="fas fa-trash"></i></button>
+                            {% if canDelete and canEdit %}
+                            <button type="button" class="btn btn-outline-danger btn-sm deleteCategory" title="Delete" data-kind="category" data-id="{{ category.assetCategories_id }}" data-shared="{{ sharedCategory ? 1 : 0 }}"><i class="fas fa-trash"></i></button>
                             {% endif %}
                         </div>
                     </td>
@@ -71,10 +71,16 @@
             <div class="modal-body">
                 <div class="form-group"><label for="categoryName">Name</label><input type="text" class="form-control" id="categoryName" required maxlength="200"></div>
                 <div class="form-group"><label for="categoryIcon">Icon</label><select class="form-control" id="categoryIcon" style="width: 100%;"></select></div>
+                {% if serverAdmin %}
+                <div class="custom-control custom-checkbox mb-3" id="categoryEveryBusinessField">
+                    <input type="checkbox" class="custom-control-input" id="categoryEveryBusiness">
+                    <label class="custom-control-label" for="categoryEveryBusiness">Change it for every business on this server</label>
+                </div>
+                {% endif %}
                 <div class="form-group mb-0" id="categoryGroupField">
                     <label for="categoryGroup">Category group</label>
                     <select class="form-control" id="categoryGroup">
-                        {% for group in categoryGroups %}<option value="{{ group.assetCategoriesGroups_id }}" data-shared="{{ group.instances_id is null ? 1 : 0 }}">{{ group.assetCategoriesGroups_name }}</option>{% endfor %}
+                        {% for group in categoryGroups %}<option value="{{ group.assetCategoriesGroups_id }}">{{ group.assetCategoriesGroups_name }}</option>{% endfor %}
                     </select>
                 </div>
             </div>
@@ -117,8 +123,8 @@
             if (current) $("#categoryIcon").append(new Option("", current, true, true));
             $("#categoryIcon").trigger("change");
             $("#categoryGroupField").toggle(kind === "category");
-            // A shared category can only be in a shared group
-            $("#categoryGroup option").each(function () { $(this).prop("disabled", button.attr("data-shared") === "1" && $(this).attr("data-shared") !== "1"); });
+            $("#categoryEveryBusiness").prop("checked", false);
+            $("#categoryEveryBusinessField").toggle(!isNew && button.attr("data-shared") === "1");
             if (!isNew) $("#categoryGroup").val(button.attr("data-group"));
             else $("#categoryGroup").prop("selectedIndex", 0);
             $("#categoryModal").modal("show");
@@ -134,13 +140,21 @@
             ];
             if (editing.kind === "category") formData.push({name: "assetCategoriesGroups_id", value: $("#categoryGroup").val()});
             if (editing.id) formData.push({name: kind.prefix + "_id", value: editing.id});
-            ajaxcall(kind.path + (editing.id ? "edit.php" : "new.php"), {formData: formData}, function () { location.reload(); });
+            var data = {formData: formData};
+            if (editing.id && $("#categoryEveryBusiness").prop("checked")) data.everyBusiness = 1;
+            ajaxcall(kind.path + (editing.id ? "edit.php" : "new.php"), data, function () { location.reload(); });
         });
         $(".deleteCategory").on("click", function () {
             var kind = kinds[$(this).data("kind")], id = $(this).data("id");
             var message = $(this).data("kind") === "group" ? "Delete this group and the categories in it?" : "Delete this category? Assets already in it keep it until you move them.";
+            {% if serverAdmin %}
+            if ($(this).attr("data-shared") === "1") message += '<div class="custom-control custom-checkbox mt-3"><input type="checkbox" class="custom-control-input" id="deleteEveryBusiness"><label class="custom-control-label" for="deleteEveryBusiness">Delete it for every business on this server</label></div>';
+            {% endif %}
             bootbox.confirm(message, function (yes) {
-                if (yes) ajaxcall(kind.path + "edit.php", {formData: [{name: kind.prefix + "_id", value: id}, {name: kind.prefix + "_deleted", value: "1"}]}, function () { location.reload(); });
+                if (!yes) return;
+                var data = {formData: [{name: kind.prefix + "_id", value: id}, {name: kind.prefix + "_deleted", value: "1"}]};
+                if ($("#deleteEveryBusiness").prop("checked")) data.everyBusiness = 1;
+                ajaxcall(kind.path + "edit.php", data, function () { location.reload(); });
             });
         });
     });

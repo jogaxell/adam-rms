@@ -15,6 +15,9 @@ $showArchived = ($_GET['showarchived'] ?? 0) == 1;
 $hideImages = ($_GET['hideimages'] ?? 0) == 1;
 $categories = $ids('category');
 $manufacturers = $ids('manufacturer');
+// A link from before the business made a shared one its own still finds it
+if ($categories) $categories = SharedLists::current("assetCategories", $instanceId, $categories);
+if ($manufacturers) $manufacturers = SharedLists::current("manufacturers", $instanceId, $manufacturers);
 $tags = $strings('tags');
 $sort = $_GET['sort'] ?? 'alphabet-a';
 $locationId = null;
@@ -72,10 +75,10 @@ $assetFilter = function (string $a) use ($instanceId, $locationId, $showArchived
 };
 
 // The types on this page. Every term has to match the type, or the tag of one of its assets
-$DBLIB->join("assetCategories", "assetCategories.assetCategories_id=assetTypes.assetCategories_id", "LEFT");
-$DBLIB->join("assetCategoriesGroups", "assetCategoriesGroups.assetCategoriesGroups_id=assetCategories.assetCategoriesGroups_id", "LEFT");
-$DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
-if ($categories) $DBLIB->where("assetTypes.assetCategories_id", $categories, "IN");
+$DBLIB->join("assetCategories", SharedLists::on("assetCategories", "assetTypes.assetCategories_id", $instanceId), "LEFT");
+$DBLIB->join("assetCategoriesGroups", SharedLists::on("assetCategoriesGroups", "assetCategories.assetCategoriesGroups_id", $instanceId), "LEFT");
+$DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", $instanceId), "LEFT");
+if ($categories) $DBLIB->where("assetCategories.assetCategories_id", $categories, "IN");
 if ($manufacturers) $DBLIB->where("manufacturers.manufacturers_id", $manufacturers, "IN");
 [$sql, $values] = $assetFilter("a");
 $DBLIB->where("assetTypes.assetTypes_id IN (SELECT a.assetTypes_id FROM assets a WHERE $sql)", $values);
@@ -185,14 +188,12 @@ $PAGEDATA['searchOptions']['projects'] = $DBLIB->get("projects", null, ["project
 $selected = ["MANUFACTURER" => [], "CATEGORY" => []];
 if ($manufacturers) {
     $DBLIB->where("manufacturers_id", $manufacturers, "IN");
-    $DBLIB->where("(manufacturers.instances_id IS NULL OR manufacturers.instances_id = ?)", [$instanceId]);
+    $DBLIB->where(SharedLists::visible("manufacturers", $instanceId));
     $selected['MANUFACTURER'] = $DBLIB->get('manufacturers', null, ["manufacturers.manufacturers_id", "manufacturers.manufacturers_name"]);
 }
 if ($categories) {
     $DBLIB->where("assetCategories_id", $categories, "IN");
-    $DBLIB->where("assetCategories_deleted", 0);
-    $DBLIB->where("(assetCategories.instances_id IS NULL OR assetCategories.instances_id = ?)", [$instanceId]);
-    $DBLIB->join("assetCategoriesGroups", "assetCategoriesGroups.assetCategoriesGroups_id=assetCategories.assetCategoriesGroups_id", "LEFT");
+    SharedLists::categories($instanceId);
     $selected['CATEGORY'] = $DBLIB->get('assetCategories', null, ["assetCategories_id", "assetCategories_name", "assetCategoriesGroups_name"]);
 }
 

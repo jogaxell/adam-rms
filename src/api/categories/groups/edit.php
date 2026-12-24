@@ -11,24 +11,39 @@ $array = array_intersect_key($array, array_flip(["assetCategoriesGroups_id", "as
 if (strlen($array['assetCategoriesGroups_id'] ?? "") < 1) finish(false, ["code" => "PARAM-ERROR", "message" => "No data for action"]);
 if (isset($array['assetCategoriesGroups_name']) and trim($array['assetCategoriesGroups_name']) === "") finish(false, ["code" => "PARAM-ERROR", "message" => "The name can't be empty"]);
 
-$DBLIB->where("assetCategoriesGroups_deleted", 0);
-$DBLIB->where("assetCategoriesGroups_id", $array['assetCategoriesGroups_id']);
-$group = $DBLIB->getOne("assetCategoriesGroups", ["instances_id"]);
-if (!$group) finish(false, ["code" => "PARAM-ERROR", "message" => "Group not found"]);
-if ($group['instances_id'] === null) {
+$instanceId = (int) $AUTH->data['instance']['instances_id'];
+// A server admin may change a shared group for every business; anyone else changes it for their own only
+$everyBusiness = !empty($_POST['everyBusiness']);
+if ($everyBusiness) {
     if (!$AUTH->serverPermissionCheck("ASSETS:EDIT:ANY_ASSET_TYPE")) finish(false, ["code" => "AUTH-ERROR", "message" => "Only server admins can change shared groups"]);
-} elseif ($group['instances_id'] != $AUTH->data['instance']['instances_id']) finish(false, ["code" => "PARAM-ERROR", "message" => "Group not found"]);
+    $DBLIB->where("assetCategoriesGroups_deleted", 0);
+    $DBLIB->where("assetCategoriesGroups_id", $array['assetCategoriesGroups_id']);
+    $DBLIB->where("(instances_id IS NULL OR instances_id = ?)", [$instanceId]);
+    $group = $DBLIB->getOne("assetCategoriesGroups");
+} else $group = SharedLists::find("assetCategoriesGroups", $instanceId, $array['assetCategoriesGroups_id']);
+if (!$group) finish(false, ["code" => "PARAM-ERROR", "message" => "Group not found"]);
+$id = (int) $group['assetCategoriesGroups_id'];
+$shared = $group['instances_id'] === null;
+$array['assetCategoriesGroups_id'] = $id;
 
-if (!empty($array['assetCategoriesGroups_deleted']) and $group['instances_id'] === null) {
-    $DBLIB->join("assetCategories", "assetCategories.assetCategories_id = assetTypes.assetCategories_id");
-    $DBLIB->where("assetCategories.assetCategoriesGroups_id", $array['assetCategoriesGroups_id']);
-    $DBLIB->where("assetCategories_deleted", 0);
-    $DBLIB->where("assetTypes_deleted", 0);
-    if ($DBLIB->getValue("assetTypes", "count(*)") > 0) finish(false, ["code" => "IN-USE", "message" => "Asset types still use categories in this group. Move them first."]);
+if ($shared and !$everyBusiness) {
+    if (!empty($array['assetCategoriesGroups_deleted'])) {
+        if (SharedLists::usedBy("assetCategoriesGroups", $id, $instanceId)) finish(false, ["code" => "IN-USE", "message" => "Asset types still use categories in this group. Move them first."]);
+        if (!SharedLists::hide("assetCategoriesGroups", $id, $instanceId)) finish(false);
+    } else SharedLists::copy("assetCategoriesGroups", $group, $array, $instanceId);
+} else {
+    // The business's copy of a shared group is the same group to its users, so it is protected the same way
+    if (!empty($array['assetCategoriesGroups_deleted']) and SharedLists::originalOf("assetCategoriesGroups", $instanceId, $id) !== null and SharedLists::usedBy("assetCategoriesGroups", $id, $instanceId)) finish(false, ["code" => "IN-USE", "message" => "Asset types still use categories in this group. Move them first."]);
+    if (!empty($array['assetCategoriesGroups_deleted']) and $shared) {
+        $DBLIB->join("assetCategories", "assetCategories.assetCategories_id = assetTypes.assetCategories_id");
+        $DBLIB->where("assetCategories.assetCategoriesGroups_id", $id);
+        $DBLIB->where("assetCategories_deleted", 0);
+        $DBLIB->where("assetTypes_deleted", 0);
+        if ($DBLIB->getValue("assetTypes", "count(*)") > 0) finish(false, ["code" => "IN-USE", "message" => "Asset types still use categories in this group. Move them first."]);
+    }
+    $DBLIB->where("assetCategoriesGroups_id", $id);
+    if (!$DBLIB->update("assetCategoriesGroups", $array)) finish(false);
 }
-
-$DBLIB->where("assetCategoriesGroups_id", $array['assetCategoriesGroups_id']);
-if (!$DBLIB->update("assetCategoriesGroups", $array)) finish(false);
 
 $bCMS->auditLog("EDIT", "assetCategoriesGroups", json_encode($array), $AUTH->data['users_userid']);
 finish(true);

@@ -48,11 +48,11 @@ class JobPlan
     /** @return array<string, array{0: int, 1: string}> what a job is short of and which chosen units are on another job too */
     private static function problems(int $projectId): array
     {
-        global $DBLIB;
+        global $DBLIB, $AUTH;
         $cover = array_filter(BookingAvailability::forProject($projectId), fn($line) => $line['short'] or $line['others'] or $line['taken']);
         if (!$cover) return [];
         $DBLIB->join("assetTypes", "projectsLines.assetTypes_id=assetTypes.assetTypes_id", "INNER");
-        $DBLIB->join("manufacturers", "assetTypes.manufacturers_id=manufacturers.manufacturers_id", "LEFT");
+        $DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
         $DBLIB->where("projectsLines_id", array_keys($cover), "IN");
         $problems = [];
         foreach ($DBLIB->get("projectsLines", null, ["projectsLines_id", "projectsLines.assetTypes_id", "assetTypes_name", "manufacturers.manufacturers_id", "manufacturers_name"]) as $line) {

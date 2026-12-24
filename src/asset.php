@@ -11,10 +11,10 @@ if (isset($_GET['instance']) and in_array($_GET['instance'], $AUTH->data['instan
 
 $DBLIB->orderBy("assetCategories.assetCategories_id", "ASC");
 $DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
-$DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
+$DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $PAGEDATA['ASSET_INSTANCE']['instances_id']), "LEFT");
 $DBLIB->where("assetTypes.assetTypes_id", $_GET['id']);
-$DBLIB->join("assetCategories", "assetCategories.assetCategories_id=assetTypes.assetCategories_id", "LEFT");
-$DBLIB->join("assetCategoriesGroups", "assetCategoriesGroups.assetCategoriesGroups_id=assetCategories.assetCategoriesGroups_id", "LEFT");
+$DBLIB->join("assetCategories", SharedLists::on("assetCategories", "assetTypes.assetCategories_id", (int) $PAGEDATA['ASSET_INSTANCE']['instances_id']), "LEFT");
+$DBLIB->join("assetCategoriesGroups", SharedLists::on("assetCategoriesGroups", "assetCategories.assetCategoriesGroups_id", (int) $PAGEDATA['ASSET_INSTANCE']['instances_id']), "LEFT");
 $PAGEDATA['asset'] = $DBLIB->getone('assetTypes', ["*", "assetTypes.instances_id as assetInstances_id"]); //have to double download it as otherwise manufacturer instance id is returned instead
 if (!$PAGEDATA['asset']) die($TWIG->render('404.twig', $PAGEDATA));
 $PAGEDATA['asset']['thumbnail'] = $bCMS->s3List(2, $PAGEDATA['asset']['assetTypes_id']);
@@ -151,15 +151,18 @@ $PAGEDATA['typeLinkedTo'] = $DBLIB->get("assetsLinkedTypes", null, ["assetsLinke
 $PAGEDATA['pageConfig'] = ["TITLE" => $PAGEDATA['asset']['assetTypes_name'], "BREADCRUMB" => false];
 
 // For asset type editing
-$DBLIB->where("(manufacturers.instances_id IS NULL OR manufacturers.instances_id = '" . $PAGEDATA['ASSET_INSTANCE']['instances_id'] . "')");
+$DBLIB->where(SharedLists::visible("manufacturers", (int) $instanceId));
 $DBLIB->orderBy("manufacturers_name", "ASC");
 $PAGEDATA['manufacturers'] = $DBLIB->get('manufacturers', null, ["manufacturers.manufacturers_id", "manufacturers.manufacturers_name"]);
 
 $DBLIB->orderBy("assetCategories_rank", "ASC");
-$DBLIB->where("(assetCategories.instances_id IS NULL OR assetCategories.instances_id = '" . $PAGEDATA['ASSET_INSTANCE']["instances_id"] . "')");
-$DBLIB->where("assetCategories_deleted", 0);
-$DBLIB->join("assetCategoriesGroups", "assetCategoriesGroups.assetCategoriesGroups_id=assetCategories.assetCategoriesGroups_id", "LEFT");
+SharedLists::categories((int) $instanceId);
 $PAGEDATA['categories'] = $DBLIB->get('assetCategories');
+
+// What the type has now is always offered, so saving doesn't change it unnoticed (e.g. a deleted category)
+foreach (["manufacturers" => "manufacturers_id", "categories" => "assetCategories_id"] as $list => $column) {
+    if ($PAGEDATA['asset'][$column] and !in_array($PAGEDATA['asset'][$column], array_column($PAGEDATA[$list], $column))) $PAGEDATA[$list][] = $PAGEDATA['asset'];
+}
 
 
 if ($single) {

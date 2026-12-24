@@ -311,6 +311,21 @@ function tenant(string $letter): array {
 
 $tenants = ["password" => "password!", "a" => tenant("A"), "b" => tenant("B")];
 
+// Undo what tests made their own of shared manufacturers and categories, so both see the shared rows again
+foreach ([$tenants['a']['instanceId'], $tenants['b']['instanceId']] as $instance) {
+    $statement = $db->prepare("SELECT * FROM sharedOverrides WHERE instances_id = ? ORDER BY sharedOverrides_table");
+    $statement->execute([$instance]);
+    foreach ($statement->fetchAll() as $override) {
+        [$table, $own] = [$override['sharedOverrides_table'], $override['sharedOverrides_ownId']];
+        if ($own === null) continue;
+        $references = $table === "assetCategoriesGroups" ? "assetCategories" : "assetTypes";
+        // Back to the shared row first: deleting a manufacturer would take its asset types with it
+        $db->prepare("UPDATE `$references` SET `{$table}_id` = ? WHERE `{$table}_id` = ?")->execute([$override['sharedOverrides_sharedId'], $own]);
+        $db->prepare("DELETE FROM `$table` WHERE `{$table}_id` = ? AND instances_id = ?")->execute([$own, $instance]);
+    }
+    $db->prepare("DELETE FROM sharedOverrides WHERE instances_id = ?")->execute([$instance]);
+}
+
 // A user with full access to both businesses, for what happens between them, e.g. that an asset can't be
 // booked in A and B at once. Its name and labels have no marker, so it doesn't look like a leak when A sees it.
 $sharedEmail = "e2e_tenants_shared@example.com";

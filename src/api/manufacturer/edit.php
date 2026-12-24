@@ -22,18 +22,23 @@ if (isset($array['manufacturers_website']) && trim($array['manufacturers_website
   }
 }
 
-$DBLIB->where("manufacturers_id", $array['manufacturers_id']);
-$manufacturer = $DBLIB->getOne("manufacturers", ["instances_id"]);
-if (!$manufacturer) finish(false, ["code" => "PARAM-ERROR", "message" => "Manufacturer not found"]);
-// A shared manufacturer belongs to the whole server, so only server admins change it
-if ($manufacturer['instances_id'] === null) {
+$instanceId = (int) $AUTH->data['instance']['instances_id'];
+$values = array_intersect_key($array, array_flip(['manufacturers_name', 'manufacturers_website', 'manufacturers_notes']));
+// A server admin may change a shared manufacturer for every business; anyone else changes it for their own only
+$everyBusiness = !empty($_POST['everyBusiness']);
+if ($everyBusiness) {
   if (!$AUTH->serverPermissionCheck("ASSETS:EDIT:ANY_ASSET_TYPE")) finish(false, ["code" => "AUTH-ERROR", "message" => "Only server admins can change shared manufacturers"]);
-} elseif ($manufacturer['instances_id'] != $AUTH->data['instance']['instances_id']) finish(false, ["code" => "PARAM-ERROR", "message" => "Manufacturer not found"]);
+  $DBLIB->where("manufacturers_id", $array['manufacturers_id']);
+  $DBLIB->where("(instances_id IS NULL OR instances_id = ?)", [$instanceId]);
+  $manufacturer = $DBLIB->getOne("manufacturers");
+} else $manufacturer = SharedLists::find("manufacturers", $instanceId, $array['manufacturers_id']);
+if (!$manufacturer) finish(false, ["code" => "PARAM-ERROR", "message" => "Manufacturer not found"]);
 
-$DBLIB->where("manufacturers_id", $array['manufacturers_id']);
-$result = $DBLIB->update("manufacturers", array_intersect_key($array, array_flip(['manufacturers_name', 'manufacturers_website', 'manufacturers_notes'])), 1);
-if (!$result) {
-  finish(false, ["code" => "UPDATE-FAIL", "message" => "Could not update manufacturer"]);
+if ($manufacturer['instances_id'] === null and !$everyBusiness) {
+  SharedLists::copy("manufacturers", $manufacturer, $values, $instanceId);
+} else {
+  $DBLIB->where("manufacturers_id", $manufacturer['manufacturers_id']);
+  if (!$DBLIB->update("manufacturers", $values, 1)) finish(false, ["code" => "UPDATE-FAIL", "message" => "Could not update manufacturer"]);
 }
 
 $bCMS->auditLog("EDIT", "manufacturers", json_encode($array), $AUTH->data['users_userid']);
@@ -43,7 +48,7 @@ finish(true);
  *     path="/manufacturer/edit.php", 
  *     summary="Edit Manufacturer", 
  *     description="Edit a Manufacturer  
-Requires Instance Permission ASSETS:MANUFACTURERS:EDIT", 
+Requires Instance Permission ASSETS:MANUFACTURERS:EDIT. Changing a shared manufacturer makes your business's own copy of it, unless everyBusiness is set (needs the server permission ASSETS:EDIT:ANY_ASSET_TYPE)", 
  *     operationId="editManufacturer", 
  *     tags={"manufacturers"}, 
  *     @OA\Response(
