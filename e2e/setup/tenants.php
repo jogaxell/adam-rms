@@ -64,9 +64,8 @@ $credentials = [
 ];
 
 // With DEV_MODE=true every page and API call needs the USE-DEV server permission, so give the
-// tenant users a server position with only that (the super admin's position has everything)
-$devGroup = upsert("positionsGroups", "positionsGroups_id", ["positionsGroups_name" => "E2E dev site access"], ["positionsGroups_actions" => "USE-DEV"]);
-$devPosition = upsert("positions", "positions_id", ["positions_displayName" => "E2E tenant user"], ["positions_positionsGroups" => (string) $devGroup, "positions_rank" => 99]);
+// tenant users a server role with only that (the super admin's role has everything)
+$devPosition = upsert("positions", "positions_id", ["positions_displayName" => "E2E tenant user"], ["positions_actions" => "USE-DEV", "positions_rank" => 99]);
 
 // $rememberedId is the user's ID from the last call, so a user whose email a test changed (the SQL injection sweep
 // sends every field, including users_email, as A's full user) gets it back, rather than a new user being made

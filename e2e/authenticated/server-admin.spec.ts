@@ -49,14 +49,14 @@ test("api/server/users.php lists users for server admins only", async ({ asA, te
   expect(mentions(listed, a.users.full.email)).toBe(true);
 });
 
-test("a server position has no dates: it's listed and gives its permissions from when it's added until it's removed", async ({ asLimitedA, tenants: { a } }) => {
+test("a server role has no dates: it's listed and gives its permissions from when it's added until it's removed", async ({ asLimitedA, tenants: { a } }) => {
   const target = a.users.limited.id;
   const position = () => dbQuery<{ userPositions_id: number }>("SELECT userPositions_id FROM userPositions WHERE users_userid = ? AND positions_id = 1", [target])[0];
   try {
     const added = await admin.api("/api/account/permissions.php", { action: "EDIT", users_userid: target, userPositions_id: "new", positions_id: 1, userPositions_show: 0 });
     expect(succeeded(added), added.body.slice(0, 300)).toBe(true);
     expect((await asLimitedA.api("/api/server/users.php", { search: { value: a.users.full.email } })).status).not.toBe(403);
-    // The server users list shows it among the user's positions
+    // The server users list shows it among the user's roles
     const listed = await admin.api("/api/server/users.php", { search: { value: a.users.limited.email } });
     expect(listed.body).toContain("Super-admin");
     // The user page has no date boxes for it
@@ -136,12 +136,12 @@ test("api/account/viewSiteAs_terminate.php does nothing for someone not viewing 
   expect((await asA.api("/api/account/viewSiteAs_terminate.php")).body).toBe("404");
 });
 
-test("api/permissions/permissionsEditor.php edits server positions for server admins only", async ({ asA }) => {
-  const [group] = dbQuery<{ positionsGroups_id: number }>("SELECT positionsGroups_id FROM positionsGroups WHERE positionsGroups_name = 'E2E dev site access'");
-  const actions = () => dbQuery<{ positionsGroups_actions: string }>("SELECT positionsGroups_actions FROM positionsGroups WHERE positionsGroups_id = ?", [group.positionsGroups_id])[0].positionsGroups_actions.split(",");
-  expect((await asA.api("/api/permissions/permissionsEditor.php", { position: group.positionsGroups_id, addpermission: "USERS:VIEW" })).body).toBe("404");
+test("api/permissions/permissionsEditor.php edits server roles for server admins only", async ({ asA }) => {
+  const [role] = dbQuery<{ positions_id: number }>("SELECT positions_id FROM positions WHERE positions_displayName = 'E2E tenant user'");
+  const actions = () => dbQuery<{ positions_actions: string }>("SELECT positions_actions FROM positions WHERE positions_id = ?", [role.positions_id])[0].positions_actions.split(",");
+  expect((await asA.api("/api/permissions/permissionsEditor.php", { position: role.positions_id, addpermission: "USERS:VIEW" })).body).toBe("404");
   expect(actions()).not.toContain("USERS:VIEW");
-  expect((await admin.api("/api/permissions/permissionsEditor.php", { position: group.positionsGroups_id, addpermission: "USERS:VIEW" })).body).toBe("1");
+  expect((await admin.api("/api/permissions/permissionsEditor.php", { position: role.positions_id, addpermission: "USERS:VIEW" })).body).toBe("1");
   expect(actions()).toContain("USERS:VIEW");
 });
 

@@ -171,23 +171,9 @@ test.describe("shared categories and manufacturers", () => {
   });
 });
 
-test("server permissions can't be changed so that nobody can change them any more", async ({ request }) => {
-  const admin = await newSession(request, TEST_USER.email, TEST_USER.password);
-  await admin.page("/");
-  const before = dbQuery<any>("SELECT positionsGroups_actions a FROM positionsGroups WHERE positionsGroups_id = 1")[0].a;
-  const stripped = await admin.api("/api/permissions/permissionsEditor.php", { position: 1, removepermission: "PERMISSIONS:EDIT" });
-  expect(stripped.body).toContain("Nobody would be able");
-  expect((await admin.api("/api/server/positions.php", { action: "save", id: 1, name: "Super-admin", rank: 1, groups: [] } as any)).json).toMatchObject({ result: false, error: { code: "LAST-ADMIN" } });
-  expect((await admin.api("/api/server/permissionGroups.php", { action: "delete", id: 1 })).json.result).toBe(false);
-  expect(dbQuery<any>("SELECT positionsGroups_actions a FROM positionsGroups WHERE positionsGroups_id = 1")[0].a).toBe(before);
-  expect(dbQuery<any>("SELECT positions_positionsGroups g FROM positions WHERE positions_id = 1")[0].g).toBe("1");
-  // The new server groups come with a fresh install, after the Administrator group
-  expect(dbQuery<any>("SELECT positionsGroups_id id, positionsGroups_name n FROM positionsGroups WHERE positionsGroups_id <= 3 ORDER BY 1").map((r) => r.n)).toEqual(["Administrator", "Support", "Read only"]);
-  // A tenant admin without server rights can't touch them
-});
-
-test("a business admin without server rights can't edit server groups or the roles for new businesses", async ({ asA }) => {
-  expect((await asA.api("/api/server/permissionGroups.php", { action: "create", name: "Sneaky" })).json?.result).not.toBe(true);
+test("a business admin without server rights can't edit server roles or the roles for new businesses", async ({ asA }) => {
+  expect((await asA.api("/api/server/positions.php", { action: "add", name: "Sneaky" })).json?.result).not.toBe(true);
   expect((await asA.api("/api/server/defaultRoles.php", { action: "add", name: "Sneaky" })).json?.result).not.toBe(true);
+  expect(dbQuery<any>("SELECT COUNT(*) n FROM positions WHERE positions_displayName = 'Sneaky'")[0].n).toBe(0);
   expect(dbQuery<any>("SELECT COUNT(*) n FROM defaultInstancePositions WHERE defaultInstancePositions_name = 'Sneaky'")[0].n).toBe(0);
 });

@@ -176,7 +176,7 @@ AdamRMS uses a two-tier permission system: **Server Permissions** and **Instance
 
 - **Server Permissions**: Global permissions that apply across all instances (e.g., `USERS:EDIT`, `INSTANCES:CREATE`, `VIEW-AUDIT-LOG`)
   - Checked via `$AUTH->serverPermissionCheck("PERMISSION:NAME")`
-  - Granted through user positions (roles) in the `positions` and `positionsGroups` tables
+  - Granted through server roles (table `positions`, permissions in `positions_actions`), assigned in `userPositions`
   - Examples: Creating instances, viewing all users, server configuration
 - **Instance Permissions**: Permissions specific to a single instance/business (e.g., `ASSETS:CREATE`, `PROJECTS:VIEW`, `BUSINESS:USERS:VIEW:LIST`)
   - Checked via `$AUTH->instancePermissionCheck("PERMISSION:NAME")`

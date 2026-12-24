@@ -149,13 +149,10 @@ class bID
         }
         $this->data['positions'] = [];
         $permissionCodes = [];
-        $positionsGroupsActions = $this->positionsGroupsActions($positions);
         foreach ($positions as $position) {
             $this->data['positions'][] = $position;
-            $position['groups'] = explode(",", (string) $position['positions_positionsGroups']);
-            foreach ($position['groups'] as $positiongroup) {
-                $permissionCodes = array_merge($permissionCodes, explode(",", (string) ($positionsGroupsActions[intval($positiongroup)] ?? "")), explode(",", (string) $position['userPositions_extraPermissions']));
-            }
+            // What the server role allows, plus what this user was given on top
+            $permissionCodes = array_merge($permissionCodes, explode(",", (string) $position['positions_actions']), explode(",", (string) $position['userPositions_extraPermissions']));
         }
 
         $this->serverPermissions = [];
@@ -242,24 +239,6 @@ class bID
 
     
 
-    // The actions of every position group the given positions are in, keyed by group id, in one query rather than one per group
-    private function positionsGroupsActions($positions) {
-        global $DBLIB;
-        $groupIds = [];
-        foreach ($positions as $position) {
-            foreach (explode(",", (string) $position['positions_positionsGroups']) as $positiongroup) {
-                $groupIds[intval($positiongroup)] = true;
-            }
-        }
-        if (count($groupIds) < 1) return [];
-        $DBLIB->where("positionsGroups_id", array_keys($groupIds), "IN");
-        $actions = [];
-        foreach ($DBLIB->get("positionsGroups", null, ["positionsGroups_id", "positionsGroups_actions"]) as $group) {
-            $actions[$group['positionsGroups_id']] = (string) $group['positionsGroups_actions'];
-        }
-        return $actions;
-    }
-
     public function serverPermissionCheck($permissionKey) {
         if (!$this->login) return false; //Not logged in
         if (in_array($permissionKey, $this->serverPermissions)) return true;
@@ -273,13 +252,9 @@ class bID
         // The same positions the constructor counts
         $DBLIB->join("positions", "userPositions.positions_id=positions.positions_id", "LEFT");
         $DBLIB->where("users_userid", $userid);
-        $positions = $DBLIB->get("userPositions", null, ["positions.positions_positionsGroups", "userPositions.userPositions_extraPermissions"]);
-        $positionsGroupsActions = $this->positionsGroupsActions($positions);
+        $positions = $DBLIB->get("userPositions", null, ["positions.positions_actions", "userPositions.userPositions_extraPermissions"]);
         foreach ($positions as $position) {
-            $permissionCodes = explode(",", (string) $position['userPositions_extraPermissions']);
-            foreach (explode(",", (string) $position['positions_positionsGroups']) as $positiongroup) {
-                if (isset($positionsGroupsActions[intval($positiongroup)])) $permissionCodes = array_merge($permissionCodes, explode(",", $positionsGroupsActions[intval($positiongroup)]));
-            }
+            $permissionCodes = array_merge(explode(",", (string) $position['positions_actions']), explode(",", (string) $position['userPositions_extraPermissions']));
             foreach ($permissionCodes as $permission) {
                 if (in_array($permission, array_keys($serverActions)) and !in_array($permission, $this->serverPermissions)) return false;
             }

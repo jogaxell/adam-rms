@@ -5,24 +5,27 @@
 <div class="alert alert-warning">
 	<i class="icon fas fa-info-circle"></i> These settings affect the whole of the {{ CONFIG.PROJECT_NAME }} server, including every business on it.
 </div>
-<div class="card">
+<div class="card" id="serverRoles">
 	<div class="card-header">
-		<h3 class="card-title">Server positions</h3>
-		{% if canEdit %}<div class="card-tools"><button type="button" class="btn btn-sm btn-primary positionEdit" data-id=""><i class="fas fa-plus"></i> Add position</button></div>{% endif %}
+		<h3 class="card-title">Server roles</h3>
+		{% if canEdit %}<div class="card-tools"><button type="button" class="btn btn-sm btn-primary" id="addServerRole"><i class="fas fa-plus"></i> Add server role</button></div>{% endif %}
 	</div>
+	<div class="card-body py-2 small text-muted">A server role gives its users permissions across the whole server. Give it to a user on their page under Server &gt; Users. A user with several roles has the permissions of all of them.</div>
 	<div class="card-body p-0 table-responsive">
 		<table class="table table-sm mb-0">
-			<thead><tr><th>Position</th><th>Rank</th><th>Permission groups</th><th></th></tr></thead>
+			<thead><tr><th style="width: 5rem">Order</th><th>Server role</th><th>Users</th><th></th></tr></thead>
 			<tbody>
-				{% for position in positions %}
-				<tr>
-					<td>{{ position.positions_displayName }}</td>
-					<td>{{ position.positions_rank }}</td>
-					<td>{% for column in columns %}{% if column.id in position.groups %}<span class="badge badge-secondary mr-1">{{ column.name }}</span>{% endif %}{% endfor %}</td>
+				{% for role in serverRoles %}
+				<tr data-id="{{ role.id }}" data-name="{{ role.name }}" data-users="{{ role.users }}">
+					<td>{{ loop.index }}</td>
+					<td class="roleName">{{ role.name }}</td>
+					<td class="roleUsers">{{ role.users }}</td>
 					<td class="text-right text-nowrap">
 						{% if canEdit %}
-						<button type="button" class="btn btn-tool positionEdit" title="Edit" data-id="{{ position.positions_id }}" data-name="{{ position.positions_displayName }}" data-rank="{{ position.positions_rank }}" data-groups="{{ position.groups|join(',') }}"><i class="fas fa-pen"></i></button>
-						<button type="button" class="btn btn-tool positionDelete" title="Delete" data-id="{{ position.positions_id }}" data-name="{{ position.positions_displayName }}"><i class="fas fa-trash"></i></button>
+						<button type="button" class="btn btn-default btn-sm serverRoleMove" data-direction="up" title="Move up" {{ loop.first ? 'disabled' }}><i class="fas fa-arrow-up"></i></button>
+						<button type="button" class="btn btn-default btn-sm serverRoleMove" data-direction="down" title="Move down" {{ loop.last ? 'disabled' }}><i class="fas fa-arrow-down"></i></button>
+						<button type="button" class="btn btn-default btn-sm serverRoleRename" title="Rename"><i class="fas fa-pen"></i></button>
+						<button type="button" class="btn btn-danger btn-sm serverRoleDelete" title="Delete"><i class="fas fa-trash"></i></button>
 						{% endif %}
 					</td>
 				</tr>
@@ -32,22 +35,10 @@
 	</div>
 </div>
 
-<div class="card">
+<div class="card" id="serverPermissions">
 	<div class="card-header">
-		<h3 class="card-title">Server permission groups</h3>
-		{% if canEdit %}<div class="card-tools"><button type="button" class="btn btn-sm btn-primary" id="addGroup"><i class="fas fa-plus"></i> Add group</button></div>{% endif %}
+		<h3 class="card-title">Server roles &amp; permissions</h3>
 	</div>
-	{% if canEdit %}
-	<div class="card-body py-2">
-		{% for column in columns %}
-		<span class="d-inline-block mr-3 text-nowrap" data-id="{{ column.id }}" data-name="{{ column.name }}">
-			{{ column.name }}
-			<button type="button" class="btn btn-tool groupRename" title="Rename"><i class="fas fa-pen"></i></button>
-			<button type="button" class="btn btn-tool groupDelete" title="Delete"><i class="fas fa-trash"></i></button>
-		</span>
-		{% endfor %}
-	</div>
-	{% endif %}
 	<div class="card-body p-0">
 		{% include "instances/permissionGrid.twig" with {url: CONFIG.ROOTURL ~ "/api/permissions/permissionsEditor.php", tools: false} %}
 	</div>
@@ -65,28 +56,6 @@
 </div>
 
 {% if canEdit %}
-<div class="modal fade" id="positionModal" tabindex="-1">
-	<div class="modal-dialog">
-		<form class="modal-content">
-			<div class="modal-header">
-				<h5 class="modal-title">Server position</h5>
-				<button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-			</div>
-			<div class="modal-body">
-				<div class="form-group"><label for="positionName">Name</label><input type="text" class="form-control" id="positionName" maxlength="255" required></div>
-				<div class="form-group"><label for="positionRank">Rank</label><input type="number" class="form-control" id="positionRank" min="0" max="127" required><small class="form-text text-muted">Lower numbers are listed first.</small></div>
-				<label>Permission groups</label>
-				{% for column in columns %}
-				<div class="custom-control custom-checkbox">
-					<input type="checkbox" class="custom-control-input positionGroup" id="positionGroup{{ column.id }}" value="{{ column.id }}">
-					<label class="custom-control-label font-weight-normal" for="positionGroup{{ column.id }}">{{ column.name }}</label>
-				</div>
-				{% endfor %}
-			</div>
-			<div class="modal-footer"><button type="submit" class="btn btn-primary">Save</button></div>
-		</form>
-	</div>
-</div>
 <script>
 $(function () {
 	const send = (path, data) => ajaxcall("server/" + path, data, function () { location.reload(); }, false);
@@ -94,33 +63,18 @@ $(function () {
 	const askName = (title, value, then) => bootbox.prompt({title: title, value: value, callback: result => { if (result) then(result); }});
 	const confirmThen = (message, then) => bootbox.confirm(message, result => { if (result) then(); });
 
-	let positionId = "";
-	$(".positionEdit").on("click", function () {
-		const button = $(this), groups = String(button.data("groups") || "").split(",");
-		positionId = button.data("id");
-		$("#positionName").val(button.attr("data-name") || "");
-		$("#positionRank").val(button.attr("data-rank") || 4);
-		$(".positionGroup").each(function () { this.checked = groups.includes(this.value); });
-		$("#positionModal").modal("show");
+	$("#addServerRole").on("click", () => askName("Name of the new server role", "", name => send("positions.php", {action: "add", name: name})));
+	$(".serverRoleRename").on("click", function () {
+		const row = $(this).closest("tr");
+		askName("Rename the server role", row.attr("data-name"), name => send("positions.php", {action: "rename", id: row.data("id"), name: name}));
 	});
-	$("#positionModal form").on("submit", function (e) {
-		e.preventDefault();
-		send("positions.php", {action: "save", id: positionId, name: $("#positionName").val(), rank: $("#positionRank").val(),
-			groups: $(".positionGroup:checked").map(function () { return this.value; }).get()});
+	$(".serverRoleDelete").on("click", function () {
+		const row = $(this).closest("tr"), users = Number(row.data("users")), name = escape(row.attr("data-name"));
+		if (users) return bootbox.alert("Users still have the server role " + name + " (" + users + "). Remove it from them first.");
+		confirmThen("Delete the server role " + name + "?", () => send("positions.php", {action: "delete", id: row.data("id")}));
 	});
-	$(".positionDelete").on("click", function () {
-		const id = $(this).data("id");
-		confirmThen("Delete the position " + escape($(this).attr("data-name")) + "?", () => send("positions.php", {action: "delete", id: id}));
-	});
-
-	$("#addGroup").on("click", () => askName("Name of the new group", "", name => send("permissionGroups.php", {action: "create", name: name})));
-	$(".groupRename").on("click", function () {
-		const row = $(this).parent();
-		askName("Rename the group", row.attr("data-name"), name => send("permissionGroups.php", {action: "rename", id: row.data("id"), name: name}));
-	});
-	$(".groupDelete").on("click", function () {
-		const row = $(this).parent();
-		confirmThen("Delete the group " + escape(row.attr("data-name")) + "?", () => send("permissionGroups.php", {action: "delete", id: row.data("id")}));
+	$(".serverRoleMove").on("click", function () {
+		send("positions.php", {action: "move", id: $(this).closest("tr").data("id"), direction: $(this).data("direction")});
 	});
 
 	$("#addRole").on("click", () => askName("Name of the new role", "", name => send("defaultRoles.php", {action: "add", name: name})));

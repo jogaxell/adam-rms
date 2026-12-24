@@ -125,8 +125,7 @@ try {
     if (getenv('DEV_MODE') == "true") { // A development server lets nobody in without the USE-DEV permission
         $devPosition = $DBLIB->rawQueryOne("SELECT positions_id FROM positions WHERE positions_displayName = 'Demo dev access'")['positions_id'] ?? null;
         if (!$devPosition) {
-            $group = add("positionsGroups", ["positionsGroups_name" => "Demo dev access", "positionsGroups_actions" => "USE-DEV"]);
-            $devPosition = add("positions", ["positions_displayName" => "Demo dev access", "positions_positionsGroups" => (string) $group, "positions_rank" => 99]);
+            $devPosition = add("positions", ["positions_displayName" => "Demo dev access", "positions_actions" => "USE-DEV", "positions_rank" => 99]);
         }
     }
     $users = [];

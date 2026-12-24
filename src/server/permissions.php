@@ -5,25 +5,25 @@ require_once __DIR__ . '/../common/libs/Auth/instanceActions.php';
 require_once __DIR__ . '/../common/libs/Auth/DefaultRoles.php';
 require_once __DIR__ . '/../common/libs/Auth/PermissionGroups.php';
 
-$PAGEDATA['pageConfig'] = ["TITLE" => "Permissions", "BREADCRUMB" => false];
+$PAGEDATA['pageConfig'] = ["TITLE" => "Server roles", "BREADCRUMB" => false];
 
 if (!$AUTH->serverPermissionCheck("PERMISSIONS:VIEW")) die($TWIG->render('404.twig', $PAGEDATA));
 
-$DBLIB->orderBy("positionsGroups_id", "ASC");
-$PAGEDATA['columns'] = [];
-foreach ($DBLIB->get("positionsGroups") as $group) {
-    $PAGEDATA['columns'][] = ["id" => $group['positionsGroups_id'], "name" => $group['positionsGroups_name'],
-        "actions" => explode(",", (string) $group['positionsGroups_actions']), "all" => false];
-}
-$PAGEDATA['groups'] = PermissionGroups::build($serverActions, true);
-
 $DBLIB->orderBy("positions_rank", "ASC");
 $DBLIB->orderBy("positions_id", "ASC");
-$PAGEDATA['positions'] = [];
-foreach ($DBLIB->get("positions") as $position) {
-    $position['groups'] = array_map('intval', explode(",", (string) $position['positions_positionsGroups']));
-    $PAGEDATA['positions'][] = $position;
+$positions = $DBLIB->get("positions");
+// How many people have each server role (deleted accounts keep their rows, so aren't counted)
+$users = array_column($DBLIB->rawQuery("SELECT userPositions.positions_id AS id, COUNT(DISTINCT userPositions.users_userid) AS users FROM userPositions
+    INNER JOIN users ON users.users_userid = userPositions.users_userid AND users.users_deleted = 0
+    WHERE userPositions.positions_id IS NOT NULL GROUP BY userPositions.positions_id"), 'users', 'id');
+$PAGEDATA['serverRoles'] = [];
+$PAGEDATA['columns'] = [];
+foreach ($positions as $position) {
+    $PAGEDATA['serverRoles'][] = ["id" => $position['positions_id'], "name" => $position['positions_displayName'], "users" => (int) ($users[$position['positions_id']] ?? 0)];
+    $PAGEDATA['columns'][] = ["id" => $position['positions_id'], "name" => $position['positions_displayName'],
+        "actions" => explode(",", (string) $position['positions_actions']), "all" => false];
 }
+$PAGEDATA['groups'] = PermissionGroups::build($serverActions, true);
 
 $PAGEDATA['roleColumns'] = [];
 foreach (DefaultRoles::templates() as $role) {

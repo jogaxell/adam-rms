@@ -15,7 +15,7 @@ class PermissionGroups
         "USERS:EDIT:NOTIFICATION_SETTINGS" => "Change another user's notification settings.",
         "USERS:EDIT:SUSPEND" => "Suspend users, or lift a suspension.",
         "USERS:DELETE" => "Delete users.",
-        "USERS:VIEW:OWN_POSITIONS" => "See your own server positions.",
+        "USERS:VIEW:OWN_POSITIONS" => "See your own server roles.",
         "USERS:VIEW:MAILINGS" => "See the emails sent to a user.",
         "USERS:VIEW_SITE_AS" => "View the site as another user.",
         "INSTANCES:VIEW" => "See the list of all businesses.",
@@ -25,8 +25,8 @@ class PermissionGroups
         "INSTANCES:PERMANENTLY_DELETE" => "Delete businesses and their data for good.",
         "INSTANCES:EDIT" => "Change any business's details and limits.",
         "PERMISSIONS:VIEW" => "See server permissions and the roles for new businesses.",
-        "PERMISSIONS:EDIT" => "Change server groups, positions and the roles for new businesses. Powerful.",
-        "PERMISSIONS:EDIT:USER_POSITION" => "Give users server positions.",
+        "PERMISSIONS:EDIT" => "Change server roles and the roles for new businesses. Powerful.",
+        "PERMISSIONS:EDIT:USER_POSITION" => "Give users server roles.",
         "VIEW-AUDIT-LOG" => "Read the audit log.",
         "VIEW-ANALYTICS" => "See the server's analytics.",
         "USE-DEV" => "Use the development site.",
@@ -87,26 +87,31 @@ class PermissionGroups
         return implode(",", $have);
     }
 
-    /**
-     * Whether some user can still open and change server permissions. Call it inside the transaction that changed
-     * groups or positions, and roll back if not.
-     */
-    public static function serverAdminLeft(): bool
+    /** The users who can open and change server permissions, through their server roles or extra permissions */
+    public static function serverAdmins(): array
     {
         global $DBLIB;
-        $groups = [];
-        foreach ($DBLIB->rawQuery("SELECT positionsGroups_id, positionsGroups_actions FROM positionsGroups") as $group) {
-            $groups[$group['positionsGroups_id']] = explode(",", (string) $group['positionsGroups_actions']);
-        }
-        $holders = $DBLIB->rawQuery("SELECT DISTINCT positions.positions_positionsGroups, userPositions.userPositions_extraPermissions
+        $holders = $DBLIB->rawQuery("SELECT userPositions.users_userid, positions.positions_actions, userPositions.userPositions_extraPermissions
             FROM userPositions
             JOIN users ON users.users_userid = userPositions.users_userid AND users.users_deleted = 0 AND users.users_suspended = 0
             LEFT JOIN positions ON positions.positions_id = userPositions.positions_id");
+        $actions = [];
         foreach ($holders as $holder) {
-            $actions = explode(",", (string) $holder['userPositions_extraPermissions']);
-            foreach (explode(",", (string) $holder['positions_positionsGroups']) as $id) $actions = array_merge($actions, $groups[(int) $id] ?? []);
-            if (in_array("PERMISSIONS:VIEW", $actions) and in_array("PERMISSIONS:EDIT", $actions)) return true;
+            $userid = (int) $holder['users_userid'];
+            $actions[$userid] = array_merge($actions[$userid] ?? [], explode(",", (string) $holder['positions_actions']), explode(",", (string) $holder['userPositions_extraPermissions']));
         }
-        return false;
+        return array_keys(array_filter($actions, fn($list) => in_array("PERMISSIONS:VIEW", $list) and in_array("PERMISSIONS:EDIT", $list)));
+    }
+
+    /**
+     * Why a change to server roles may not be saved, or null if it may. Call serverAdmins() before the change and this
+     * after it, both inside its transaction, and roll back on a message.
+     */
+    public static function lockOut(array $adminsBefore, int $editor): ?string
+    {
+        $admins = self::serverAdmins();
+        if (!$admins) return "Nobody would be able to change server permissions any more, so this was not saved.";
+        if (in_array($editor, $adminsBefore) and !in_array($editor, $admins)) return "You would no longer be able to change server permissions yourself, so this was not saved.";
+        return null;
     }
 }
