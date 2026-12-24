@@ -29,10 +29,12 @@
 									<div class="card-header"><h3 class="card-title">{{ group }}</h3></div>
 									<div class="card-body">
 										{% for key,field in fields %}
+											<div{{ field.form.telemetryOnly ? ' class="telemetryOnly"' : '' }}>
+											{% if not loop.first %}<hr>{% endif %}
 											<div class="form-group{{ loop.last ? ' mb-0' : '' }}">
 												<label for="{{ key }}" class="mb-0">{{ field.form.name }}</label>
 												{% if field.locked %}<span class="badge badge-warning ml-1"><i class="fas fa-lock mr-1"></i>Set by environment variable {{ field.locked }}</span>{% endif %}
-												<p class="mb-1 small">{{ field.form.description }}</p>
+												<p class="mb-1 small">{{ field.form.description }}{% if field.form.link %} <a href="{{ field.form.link.url }}" target="_blank" rel="noopener noreferrer">{{ field.form.link.text }}</a>{% endif %}</p>
 												{% if errors[key] %}<p class="mb-1 text-danger">{{ errors[key] }}</p>{% endif %}
 												{% if field.locked %}
 													{% if field.secret %}
@@ -72,7 +74,7 @@
 												{% endif %}
 												<small class="text-muted">Environment variable: <code class="text-muted">{{ field.environmentNames|join('</code> or <code class="text-muted">')|raw }}</code></small>
 											</div>
-											{% if not loop.last %}<hr>{% endif %}
+											</div>
 										{% endfor %}
 									</div>
 								</div>
@@ -86,6 +88,13 @@
 		</div>
 	</div>
 	<script>
+		// The settings that only matter while telemetry is on
+		$(function () {
+			var $mode = $("#TELEMETRY_MODE");
+			function toggle() { $(".telemetryOnly").toggle($mode.val() !== "Off"); }
+			$mode.on("change", toggle);
+			toggle();
+		});
 		// The open section is kept in the address, so a reload after saving stays there
 		$(function () {
 			var $nav = $("#configNav");

@@ -1372,21 +1372,23 @@ $configStructureArray = [
     "form" => [
       "type" => "select",
       "default" => function () {
-        return "Standard";
+        return "Off";
       },
-      "name" => "Telemetry sent to Bithell Studios",
+      "name" => "Send anonymous usage statistics to Bithell Studios?",
       "group" => "Telemetry",
-      "description" => "What is sent to the Bithell Studios telemetry server once a day. Limited leaves out counts such as the number of assets on the server; Off sends nothing at all. More details: https://telemetry.bithell.studio/privacy-and-security",
+      "description" => "Off sends nothing. Limited sends this installation's address, version and number of businesses once a day; Standard also the number of users and assets and their weight.",
+      "link" => ["url" => "https://telemetry.bithell.studio/privacy-and-security", "text" => "Privacy and security"],
+      "setup" => true, // Asked on the first setup screen although it isn't required
       "required" => false,
       "maxlength" => 10,
       "minlength" => 3,
-      "options" => ["Standard", "Limited", "Off"],
+      "options" => ["Off", "Limited", "Standard"],
       "verifyMatch" => function ($value, $options) {
         return ["valid" => in_array($value, $options), "value" => $value, "error" => in_array($value, $options) ? '' : "Invalid option selected"];
       }
     ],
     "specialRequest" => true,
-    "default" => "Standard",
+    "default" => "Off",
     "envFallback" => false,
   ],
   "TELEMETRY_SHOW_URL" => [
@@ -1397,6 +1399,8 @@ $configStructureArray = [
       },
       "name" => "Show this installation url in list of installations",
       "group" => "Telemetry",
+      "setup" => true,
+      "telemetryOnly" => true, // Hidden while telemetry is off
       "description" => "Should the URL of this installation be shown in a table of installations on the telemetry server? If disabled, the installation is still counted in the public statistics, but its url and notes (set below) are not shown in the list of installations.",
       "required" => false,
       "maxlength" => 10,
@@ -1418,6 +1422,8 @@ $configStructureArray = [
       },
       "name" => "Telemetry Installation Notes",
       "group" => "Telemetry",
+      "setup" => true,
+      "telemetryOnly" => true,
       "description" => "A note to show on the public telemetry dashboard to associate with this installation. This could be the name of the main business. This is only shown publicly if the above option (show url) is enabled.",
       "required" => false,
       "maxlength" => 255,
@@ -1435,16 +1441,13 @@ $configStructureArray = [
     "form" => [
       "type" => "text",
       "default" => function () {
-        // A NanoID: 21 random characters from its 64 character alphabet
-        $alphabet = '_-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-        $id = '';
-        foreach (str_split(random_bytes(21)) as $byte) $id .= $alphabet[ord($byte) & 63];
-        return $id;
+        return null;
       },
       "name" => "Telemetry NanoID",
       "group" => "Telemetry",
-      "description" => "ID to associate with this installation, used to identify this installation on the telemetry server. Changing this will create a new installation on the telemetry server. It is not expected that you'd need to change this. You can change the level of telemetry collected in the configuration menu under the \"Reduce Telemetry collected\" option. More details: https://telemetry.bithell.studio/privacy-and-security",
-      "required" => true,
+      "description" => "ID to associate with this installation on the telemetry server. It's made automatically once telemetry is switched on.",
+      "hidden" => true, // Not on the setup screen or the config page; can still be set as CONFIG_TELEMETRY_NANOID
+      "required" => false,
       "maxlength" => 21,
       "minlength" => 21,
       "options" => [],
@@ -1452,7 +1455,7 @@ $configStructureArray = [
         return ["valid" => true, "value" => $value, "error" => ''];
       }
     ],
-    "specialRequest" => false, // Has to be false as it's generated, otherwise it wont generate
+    "specialRequest" => true,
     "default" => false,
     "envFallback" => false,
   ],

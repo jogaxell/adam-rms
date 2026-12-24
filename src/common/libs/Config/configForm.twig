@@ -67,9 +67,9 @@ margin-bottom: 20px;
 
 
 	{% for key,field in form %}
-		{% if field.form.required and not field.locked %}
-	
-			<p for="{{ key }}">{{ field.form.name }}<br/>{{ field.form.description }}</p>
+		{% if (field.form.required or field.form.setup) and not field.locked %}
+			<fieldset{{ field.form.telemetryOnly ? ' class="telemetryOnly"' : '' }} style="border: 0; margin: 0; padding: 0;">
+			<p for="{{ key }}">{{ field.form.name }}<br/>{{ field.form.description }}{% if field.form.link %} <a href="{{ field.form.link.url }}" target="_blank" rel="noopener noreferrer">{{ field.form.link.text }}</a>{% endif %}</p>
 			{% if errors[key] %}
 				<p style="color: red;">{{ errors[key] }}</p>
 			{% endif %}
@@ -83,7 +83,20 @@ margin-bottom: 20px;
 {% set secretFieldHasValue = field.form.type == 'secret' and null is not same as(field.value) and field.value is not same as(false) %}
 <input type="{{ field.form.type == 'secret' ? 'password' : field.form.type }}" name="{{ key|escape('html_attr') }}" value="{{ secretFieldHasValue ? '' : (null is same as(field.value) or field.value is same as(false) ? field.form.default|escape('html_attr') : field.value|escape('html_attr')) }}" placeholder="{{ secretFieldHasValue ? 'Leave blank to keep existing value' : field.form.default|escape('html_attr') }}" {{ (field.form.required and not secretFieldHasValue) ? "required" : ''}} {{ field.form.minlength ? ('minlength="' ~ field.form.minlength ~ '"')|raw : '' }} {{ field.form.maxlength ? ('maxlength="' ~ field.form.maxlength ~ '"')|raw : '' }}/>
 		{% endif %}
+			</fieldset>
 	{% endif %}
 {% endfor %}<input type="submit" value="Save"><input type="hidden" name="settingUpConfigUsingConfigFormTwig" value="true"/>
 </form>
+<script>
+	// The settings that only matter while telemetry is on. Without the question (set by an environment variable), the value decides
+	(function () {
+		var mode = document.querySelector('[name="TELEMETRY_MODE"]');
+		function toggle() {
+			var on = (mode ? mode.value : {{ (form.TELEMETRY_MODE.value)|json_encode|raw }}) !== "Off";
+			document.querySelectorAll(".telemetryOnly").forEach(function (element) { element.style.display = on ? "" : "none"; });
+		}
+		if (mode) mode.addEventListener("change", toggle);
+		toggle();
+	})();
+</script>
 

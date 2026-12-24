@@ -30,6 +30,7 @@ $PAGEDATA["errors"] = is_array($update ?? null) ? $update : [];
 $PAGEDATA["sections"] = [];
 foreach ($sections as $id => $section) $PAGEDATA["sections"][$id] = ["name" => $section[0], "icon" => $section[1], "groups" => []];
 foreach ($CONFIGCLASS->formArrayBuild() as $key => $field) {
+	if (!empty($field["form"]["hidden"])) continue;
 	$field["key"] = $key;
 	$field["secret"] = $field["form"]["type"] == "secret" || preg_match($secretName, $key);
 	$id = $groupOf[$field["form"]["group"]] ?? "general";
