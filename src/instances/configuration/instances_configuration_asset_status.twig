@@ -55,6 +55,7 @@
                 <div class="card-footer">
                     {% if "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
                         <button type="button" class="btn btn-default" id="newStatus">Add Row</button>
+                        <button type="button" class="btn btn-default addDefaults" data-endpoint="instances/assetAssignmentStatus/addDefaults.php"><i class="fas fa-magic mr-1"></i>Add standard asset statuses</button>
                     {% endif %}
                 </div>
             </form>
@@ -100,6 +101,7 @@
                     );
                 }
             </script>
+            {% include 'instances/addDefaults.twig' %}
             {% endif %}
         </div>
    </div>
