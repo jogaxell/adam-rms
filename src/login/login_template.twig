@@ -1,9 +1,12 @@
+{# The login pages, and the email verification page shown to a signed in user (index_emailVerified.twig), who gets
+   their own light or dark choice rather than the device's #}
+{% set customLogo = BRANDING.logo ? (BRANDING.logo starts with '/' ? CONFIG.ROOTURL ~ BRANDING.logo : BRANDING.logo) : null %}
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:og="http://ogp.me/ns#" xmlns:fb="https://www.facebook.com/2008/fbml">
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:og="http://ogp.me/ns#" xmlns:fb="https://www.facebook.com/2008/fbml"{% if USERDATA %} data-theme="{{ USERDATA.users_dark_mode ? 'dark' : 'light' }}"{% endif %}>
 	<head>
+		<meta charset="utf-8">
 		<title>{{ BRANDING.title }}</title>
-		<meta
-		content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport">
+		<meta content="width=device-width, initial-scale=1.0" name="viewport">
 
 		<!--Facebook Link Sharing Data-->
 		<meta property="og:title" content="{{ BRANDING.title }}"/>
@@ -17,161 +20,105 @@
 		<script src="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/4.6.0/js/bootstrap.min.js" integrity="sha512-XKa9Hemdy1Ui3KSGgJdgMyYlUg1gM+QhL6cnlyTe2qzMCYm4nAZ1PsVerQzTTXzonUR+dmswHqgJPuwCq1MaAg==" crossorigin="anonymous"></script>
 		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/4.6.0/css/bootstrap.min.css" integrity="sha512-P5MgMn1jBN01asBgU0z60Qk4QxiXo86+wlFahKrsQf37c9cro517WzVSPPV1tDKzhku2iJ2FVgL67wG03SGnNA==" crossorigin="anonymous"/>
 		<style>
-			html,
-			body,
-			.container,
-			#masterRow {
-				height: 99%;
-				font-size: 14px;
+			:root {
+				color-scheme: light;
+				--card: #ffffff; --card-border: rgba(255, 255, 255, .7); --text: #1d2330; --muted: #545d6e; --field: #ffffff; --field-border: #8891a3;
+				--link: #0b5cc4; --button: #f4f6f9; --button-hover: #e8ebf1; --button-border: #c3c9d5; --rule: #dde1e9;
+				--stage-top: #0e1326; --stage-back: #1c2444; --stage-front: #0c0f1d; --stage-glow: rgba(90, 110, 190, .35); --beam-strength: .9;
 			}
-			html {
-				background-color: black;
+			/* Dark: the person's choice if they are signed in, otherwise the device's */
+			:root[data-theme="dark"] {
+				color-scheme: dark;
+				--card: #14171f; --card-border: #353b4b; --text: #eceef4; --muted: #b3bac9; --field: #0c0e14; --field-border: #69728a;
+				--link: #8fc0ff; --button: #1f2430; --button-hover: #2a3040; --button-border: #444c61; --rule: #2d3342;
+				--stage-top: #020309; --stage-back: #080b17; --stage-front: #010205; --stage-glow: rgba(60, 75, 140, .24); --beam-strength: .75;
 			}
-			@property --innerShadow {
-				syntax: '<percentage>';
-				inherits: false;
-				initial-value: 41%;
+			@media (prefers-color-scheme: dark) {
+				:root:not([data-theme]) {
+					color-scheme: dark;
+					--card: #14171f; --card-border: #353b4b; --text: #eceef4; --muted: #b3bac9; --field: #0c0e14; --field-border: #69728a;
+					--link: #8fc0ff; --button: #1f2430; --button-hover: #2a3040; --button-border: #444c61; --rule: #2d3342;
+					--stage-top: #020309; --stage-back: #080b17; --stage-front: #010205; --stage-glow: rgba(60, 75, 140, .24); --beam-strength: .75;
+				}
 			}
-			@property --secondShadow {
-				syntax: '<percentage>';
-				inherits: false;
-				initial-value: 44%;
-			}
-			@property --chromaticAberration {
-				syntax: '<percentage>';
-				inherits: false;
-				initial-value: 44%;
-			}
-			@property --outerShadow {
-				syntax: '<percentage>';
-				inherits: false;
-				initial-value: 44%;
-			}
-			@property --chromaticAberrationOuterColor {
-				syntax: '<color>';
-				inherits: false;
-				initial-value: black;
-			}
-			@keyframes lightFocusAnimation {
-				 	0% {
-						--innerShadow:30%;
-						--chromaticAberration:0%;
-						--outerShadow:44%;
-						--chromaticAberrationOuterColor:black;
-					}
-					20% {
-						--innerShadow:41%;
-						--chromaticAberration:0%;
-						--chromaticAberrationOuterColor:black;
-					}
-					40% {
-						--innerShadow:43.5%;
-						--chromaticAberration:calc((var(--outerShadow) - var(--innerShadow))/3);
-						--chromaticAberrationOuterColor:#BF4222A0;
-					}
-					60% {
-						--innerShadow:42%;
-						--chromaticAberration:calc((var(--outerShadow) - var(--innerShadow))/3);
-					}
-					95% {
-						--innerShadow:43.5%;
-						--chromaticAberration:0%;
-					}
-					100% {
-						--innerShadow:var(--outerShadow);
-						--chromaticAberration:0%;
-						--outerShadow:44%;
-						--chromaticAberrationOuterColor:#BF4222A0;
-					}
-				/*from {background: radial-gradient(circle at center, whitesmoke 0%, whitesmoke 35%, black 37%, black 100%);}
-				to {background: radial-gradient(circle at center, whitesmoke 0%, whitesmoke 5%, black 45%, black 100%);}
-				calc((((var(--outerShadow) - var(--innerShadow))/2)) + var(--innerShadow))*/
-			}
-			body {
-				animation-name: lightFocusAnimation;
-  			animation-duration: {{ runLightFocusAnimation ? '4s' : '0s' }};	
-				animation-iteration-count: 1;
-				animation-fill-mode: forwards;
-				animation-delay: 0s;
-				animation-direction: alternate;
-				background: radial-gradient(circle at center, white 0%, #F5F5F5B7 30%, #D3D3D3B7 var(--innerShadow), #FBCE3EA0 calc(var(--innerShadow) + var(--chromaticAberration)), var(--chromaticAberrationOuterColor) calc(var(--innerShadow) + var(--chromaticAberration)*3), black var(--outerShadow), black 100%);
-			}
-			#masterBox {
-				background: white;
-				text-align: center;
-				border-radius: 1em;
-				border-style: solid;
-  			border-width: 0.1px;
-				border-color: grey;
-				padding: 1em;
-				margin: 0;
-			}
-			.footer {
-				color: white;
-				padding: 10px;
-			}
-			a {
-				color: inherit; /* blue colors for links too */
-				text-decoration: inherit; /* no underline */
-			}
-			#errorMessageBox {
-				display: none;
-				border: 0px;
-				text-align: left; 
-			}
-			#errorMessageBox p {
-				margin: 0;
+			html { background-color: var(--stage-front); }
+			body { font-size: 14px; background: transparent; color: var(--text); min-height: 100vh; margin: 0; }
+			.login-shell { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; }
+			.login-main { flex: 1 0 auto; display: flex; align-items: center; justify-content: center; padding: 76px 16px 16px; }
+			#masterBox { width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--card-border); border-radius: 16px; padding: 24px 28px; text-align: center;
+				box-shadow: 0 24px 60px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .35); }
+			@media (max-width: 420px) { #masterBox { padding: 20px 16px; } }
+			.login-logo { display: block; margin: 0 auto 16px; height: 4.5em; max-width: 100%; object-fit: contain; }
+			/* The AdamRMS logo is black and pink, a logo of your own may be anything */
+			:root[data-theme="dark"] .login-logo:not(.login-logo-custom) { filter: invert(1) hue-rotate(180deg); }
+			:root[data-theme="dark"] .login-logo-custom { background: #fff; border-radius: 8px; padding: 6px 10px; }
+			@media (prefers-color-scheme: dark) {
+				:root:not([data-theme]) .login-logo:not(.login-logo-custom) { filter: invert(1) hue-rotate(180deg); }
+				:root:not([data-theme]) .login-logo-custom { background: #fff; border-radius: 8px; padding: 6px 10px; }
 			}
 			#brandingTitle { font-weight: 300; margin: 0 0 .75rem; }
+			.login-title { font-size: 1.35rem; font-weight: 600; margin: 0 0 .5rem; }
+			.login-title:focus { outline: none; }
+			.login-muted { color: var(--muted); }
+			form { margin: 0; text-align: left; }
+			label { display: block; margin: 0 0 4px; font-weight: 600; }
+			.form-group { margin-bottom: 12px; }
+			.form-control, .form-control:focus { background-color: var(--field); color: var(--text); border-color: var(--field-border); }
+			.form-control::placeholder { color: var(--muted); opacity: .8; }
+			.btn { border-radius: 8px; }
+			.btn-login-alt { background: var(--button); border: 1px solid var(--button-border); color: var(--text); }
+			.btn-login-alt:hover { background: var(--button-hover); color: var(--text); }
+			.btn:focus-visible, a:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; box-shadow: none; }
+			a, a:hover, .btn-link, .btn-link:hover { color: var(--link); }
+			.login-or { display: flex; align-items: center; margin: 14px 0; color: var(--muted); }
+			.login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
+			.login-or span { padding: 0 10px; }
+			.login-footnote { border-top: 1px solid var(--rule); margin-top: 16px; padding-top: 14px; }
+			#errorMessageBox, #infoMessageBox { display: none; border: 0; text-align: left; }
+			#errorMessageBox p { margin: 0; }
+			.login-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; color: #d5d9e6; text-shadow: 0 1px 3px #000; }
+			.login-footer a { color: #d5d9e6; }
+			.login-footer-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 		</style>
 		{% include 'assets/templates/brandingStyle.twig' %}
 	</head>
-	<body>
-		<div class="container">
-			<div class="row align-items-center" id="masterRow">
-				<div class="col-lg-6 offset-lg-3
-						                            col-md-6 offset-md-3
-						                            col-sm-8 offset-sm-2
-						                            col-xs-10 offset-xs-1">
-					<div id="masterBox">
-						<a href="{{CONFIG.ROOTURL}}/login/?"><img src="{{ BRANDING.logo ? (BRANDING.logo starts with '/' ? CONFIG.ROOTURL ~ BRANDING.logo : BRANDING.logo) : CONFIG.ROOTURL ~ '/static-assets/img/login/logo.svg' }}" alt="{{ BRANDING.title }}" style="height:5em; max-width: 100%; object-fit: contain; margin-bottom: 15px; margin-top: 10px;" id="bCMSLogoHeader"/></a>
-						{% if BRANDING.customTitle %}<h3 id="brandingTitle">{{ BRANDING.title }}</h3>{% endif %}
-						<div class="alert alert-danger" style="border: 0px; text-align: left; display: none;" id="defaultAccountEnabledWarning">
-							<h4>The default super administrator account for {{ CONFIG.PROJECT_NAME }} is enabled</h4>
-							<p>Login to this account and change the password. Default username is <strong>username</strong> and password is <strong>password!</strong></p>
+	<body class="login-page">
+		{% include 'login/stage.twig' %}
+		<div class="login-shell">
+			<main class="login-main">
+				<div id="masterBox">
+					<a href="{{CONFIG.ROOTURL}}/login/?"><img class="login-logo{{ customLogo ? ' login-logo-custom' : '' }}" src="{{ customLogo ?: CONFIG.ROOTURL ~ '/static-assets/img/login/logo.svg' }}" alt="{{ BRANDING.title }}" id="bCMSLogoHeader"/></a>
+					{% if BRANDING.customTitle %}<h3 id="brandingTitle">{{ BRANDING.title }}</h3>{% endif %}
+					<div class="alert alert-danger" style="border: 0px; text-align: left; display: none;" id="defaultAccountEnabledWarning">
+						<h4>The default super administrator account for {{ CONFIG.PROJECT_NAME }} is enabled</h4>
+						<p>Login to this account and change the password. Default username is <strong>username</strong> and password is <strong>password!</strong></p>
+					</div>
+					{% if CONFIG.DEV %}
+						<div class="alert alert-warning" style="border: 0px; text-align: left;">
+							<h4>{{ CONFIG.PROJECT_NAME }} is running in development mode, and should only be used for testing purposes</h4>
+							<p>Default username is <strong>username</strong> and password is <strong>password!</strong></p>
+							<a type="button" href="/" onclick="javascript:event.target.port=8082" target="_blank" class="btn btn-info btn-sm">Database Editor</a>
+							<a type="button" href="/" onclick="javascript:event.target.port=8083" target="_blank" class="btn btn-info btn-sm">Email Inbox</a>
 						</div>
-						{% if CONFIG.DEV %}
-							<div class="alert alert-warning" style="border: 0px; text-align: left;">
-								<h4>{{ CONFIG.PROJECT_NAME }} is running in development mode, and should only be used for testing purposes</h4>
-								<p>Default username is <strong>username</strong> and password is <strong>password!</strong></p>
-								<a type="button" href="/" onclick="javascript:event.target.port=8082" target="_blank" class="btn btn-info btn-sm">Database Editor</a>
-								<a type="button" href="/" onclick="javascript:event.target.port=8083" target="_blank" class="btn btn-info btn-sm">Email Inbox</a>
-							</div>
-						{% endif %}
-						{% block content %}{% endblock %}
-					</div>
+					{% endif %}
+					{% block content %}{% endblock %}
 				</div>
-			</div>
-			<div class="footer fixed-bottom">
-				<div class="row">
-					<div class="col-6">
-						{% include 'assets/templates/hbBranch.twig' %}
-					</div>
-					<div class="col-6" style="text-align: right;">
-						<a style="margin-right: 15px;" href="{{ CONFIG.LINKS_SOURCECODEURL ?: 'https://github.com/jogaxell/adam-rms' }}" target="_blank" rel="noopener" id="loginSourceLink">Source code (AGPLv3)</a>
-						<a style="margin-right: 15px;" href="https://open-source.adam-rms.com">About</a>
-{% if CONFIG.LINKS_TERMSOFSERVICEURL %}
-	<a href="{{ CONFIG.LINKS_TERMSOFSERVICEURL }}" target="_blank">Terms &amp; Privacy</a>
-{% endif %}
-
-					</div>
+			</main>
+			<footer class="login-footer">
+				<div>{% include 'assets/templates/hbBranch.twig' %}</div>
+				<div class="login-footer-links">
+					<a href="{{ CONFIG.LINKS_SOURCECODEURL ?: 'https://github.com/jogaxell/adam-rms' }}" target="_blank" rel="noopener" id="loginSourceLink">Source code (AGPLv3)</a>
+					<a href="https://open-source.adam-rms.com">About</a>
+					{% if CONFIG.LINKS_TERMSOFSERVICEURL %}
+						<a href="{{ CONFIG.LINKS_TERMSOFSERVICEURL }}" target="_blank">Terms &amp; Privacy</a>
+					{% endif %}
 				</div>
-			</div>
+			</footer>
 		</div>
 		<script>
 			$(document).ready(function () {
 				$.ajax({
-						url: "../api/account/isDefaultAccountEnabled.php",
+						url: "{{ CONFIG.ROOTURL|escape('js') }}/api/account/isDefaultAccountEnabled.php",
 						type: "GET",
 						dataType: 'json',
 						success: function(result) {

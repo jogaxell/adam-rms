@@ -10,6 +10,7 @@
 
 This is a fork of [adam-rms/adam-rms](https://github.com/adam-rms/adam-rms). Everything below is added on top of upstream:
 
+- **A new login page and sign-up without leaving it** — a dark stage with a lighting truss and slowly sweeping moving heads (still if your device asks for less motion), light and dark, with username and password first, then Google/Microsoft, then *Create account*. After signing up the card asks for a 6-digit code; the email holds that code and a link, either of which verifies the address. Codes allow five tries, and resending replaces the earlier code and link.
 - **Shared manufacturers and categories you can make your own** — every business starts with the server's list and can rename or remove any entry for itself; only what it changes is copied, and nobody else is affected.
 - **Login sessions that last** — sessions no longer die after 24 minutes of inactivity: the length is set server-wide in the config UI (7 days by default), the clock resets while you work, logins survive container restarts, and tying a session to one IP address is now an option you can switch off for users on mobile or dynamic connections.
 - **Instant asset search** — one keyword box searches asset name, description, tag, category, manufacturer and group as you type, the *Advanced filters* combine with it, and the project you're booking for stays in view. Find kit in seconds instead of building a query; results, pagination and the URL update without a page reload, and old search links keep their keywords.

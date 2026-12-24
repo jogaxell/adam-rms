@@ -36,6 +36,5 @@ elseif (isset($_GET['app-magiclink']) and (in_array($_GET['app-magiclink'], $GLO
 	$PAGEDATA['MAGICLINKURL'] = $_GET['app-magiclink'];
 	echo $TWIG->render('login/magicLink.twig', $PAGEDATA);
 } else {
-	$PAGEDATA['runLightFocusAnimation'] = true;
 	echo $TWIG->render('login/login.twig', $PAGEDATA);
 }

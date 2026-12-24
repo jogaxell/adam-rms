@@ -1,32 +1,51 @@
 {% extends "login/login_template.twig" %}
 {% block content %}
-    {% if googleAuthAvailable %}
-    <a href="{{CONFIG.ROOTURL}}/login/oauth/google.php" class="btn btn-default btn-lg m-2 border shadow-sm"><img src="{{ CONFIG.ROOTURL}}/static-assets/img/login/google.svg" alt="" role="presentation" style="height: 1.2em; vertical-align: text-top;" /> Login{% if signupEnabled %} or Signup{% endif %} with Google</a><br/>
-    {% endif %}
-    {% if microsoftAuthAvailable %}
-    <a href="{{CONFIG.ROOTURL}}/login/oauth/microsoft.php" class="btn btn-default btn-lg m-2 border shadow-sm"><img src="{{ CONFIG.ROOTURL}}/static-assets/img/login/microsoft.svg" alt="" role="presentation" style="height: 1.2em; vertical-align: text-top;" /> Login{% if signupEnabled %} or Signup{% endif %} with Microsoft</a><br/>
-    {% endif %}
-    {% if signupEnabled %}
-    <a href="?signup" class="btn btn-default btn-lg m-2 border shadow-sm"><img src="{{ CONFIG.ROOTURL}}/static-assets/img/logoicon.png" alt="" role="presentation" style="height: 1.2em; vertical-align: text-top;" /> Create new {{ CONFIG.PROJECT_NAME }} account</a>
-    <p>or</p>
-    {% endif %}
     <div class="spinner-border" role="status" id="loadingOverlay" style="display: none;">
         <span class="sr-only">Loading...</span>
     </div>
+    <div id="errorMessageBox" class="alert alert-danger" role="alert"></div>
+    <div id="infoMessageBox" class="alert alert-info" role="status"></div>
     <form id="loginForm">
-        <div id="errorMessageBox" class="alert alert-danger"></div>
-		<input class="form-control form-control-lg" id="emailInput" autocomplete="username" placeholder="Login with Username or Email" type="text" required style="margin-top: 10px; margin-bottom: 10px;" autofocus>
-        <input class="form-control form-control-lg" id="passwordInput" placeholder="Password" autocomplete="current-password" type="password" required style="margin-top: 10px; margin-bottom: 10px;">
-		<div style="width: 100%; text-align:right;">
-            <button type="button" class="btn btn-default" id="passwordResetButton">Reset my password</button>
-            <button class="btn btn-secondary" type="submit" value="Submit">Login</button>
-		</div>
-	</form>
+        <div class="form-group">
+            <label for="emailInput">Username or email</label>
+            <input class="form-control form-control-lg" id="emailInput" autocomplete="username" type="text" autocapitalize="none" spellcheck="false" required autofocus>
+        </div>
+        <div class="form-group">
+            <label for="passwordInput">Password</label>
+            <input class="form-control form-control-lg" id="passwordInput" autocomplete="current-password" type="password" required>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">Login</button>
+        <div class="text-center mt-1">
+            <button type="button" class="btn btn-link" id="passwordResetButton">Reset my password</button>
+        </div>
+    </form>
+    {% if googleAuthAvailable or microsoftAuthAvailable %}
+        <div class="login-or"><span>or</span></div>
+        {% if googleAuthAvailable %}
+            <a href="{{CONFIG.ROOTURL}}/login/oauth/google.php" class="btn btn-login-alt btn-block py-2" id="googleLoginButton"><img src="{{ CONFIG.ROOTURL}}/static-assets/img/login/google.svg" alt="" style="height: 1.2em; vertical-align: text-top;" /> Login{% if signupEnabled %} or sign up{% endif %} with Google</a>
+        {% endif %}
+        {% if microsoftAuthAvailable %}
+            <a href="{{CONFIG.ROOTURL}}/login/oauth/microsoft.php" class="btn btn-login-alt btn-block py-2" id="microsoftLoginButton"><img src="{{ CONFIG.ROOTURL}}/static-assets/img/login/microsoft.svg" alt="" style="height: 1.2em; vertical-align: text-top;" /> Login{% if signupEnabled %} or sign up{% endif %} with Microsoft</a>
+        {% endif %}
+    {% endif %}
+    {% if signupEnabled %}
+        <div class="login-footnote">
+            <a href="?signup" class="btn btn-login-alt btn-block" id="createAccountButton">Create new {{ CONFIG.PROJECT_NAME }} account</a>
+        </div>
+    {% endif %}
 	<script>
+        function loginMessage(box, text) {
+            $("#errorMessageBox, #infoMessageBox").hide();
+            $(box).show().text(text);
+        }
+        function loginBusy(busy) {
+            $("#loginForm").toggle(!busy);
+            $("#loadingOverlay").toggle(busy);
+        }
         $("#loginForm").submit(function(e){
             e.preventDefault();
-            $("#loginForm").hide();
-            $("#loadingOverlay").show();
+            $("#errorMessageBox, #infoMessageBox").hide();
+            loginBusy(true);
             $.ajax({
                 url: "../api/login/login.php",
                 type: "POST",
@@ -36,52 +55,38 @@
                     if (result.result) {
                         window.location.href = result.response.redirect;
                     } else {
-                        $("#loginForm").show();
-                        $("#loadingOverlay").hide();
-                        $("#errorMessageBox").html(result.error.message);
-                        $("#errorMessageBox").show();
+                        loginBusy(false);
+                        loginMessage("#errorMessageBox", result.error.message);
                     }
                 },
                 error: function(){
-                    $("#loginForm").show();
-                    $("#loadingOverlay").hide();
-                    $("#errorMessageBox").html("Please refresh the page and check your internet connection");
-                    $("#errorMessageBox").show();
+                    loginBusy(false);
+                    loginMessage("#errorMessageBox", "Please refresh the page and check your internet connection");
                 }
             });
         });
         $('#passwordResetButton').click(function(){
             if ($("#emailInput").val().length <= 0) {
-                $("#errorMessageBox").html("Please enter your username/email into the address box to reset your password.");
-                $("#errorMessageBox").show();
+                loginMessage("#errorMessageBox", "Please enter your username/email into the address box to reset your password.");
+                $("#emailInput").focus();
                 return;
             }
-            $("#errorMessageBox").hide();
-            $("#loginForm").hide();
-            $("#loadingOverlay").show();
+            $("#errorMessageBox, #infoMessageBox").hide();
+            loginBusy(true);
             $.ajax({
                 url: "../api/login/forgotPassword.php",
                 type: "POST",
                 dataType: 'json',
                 data: {"formInput" : $("#emailInput").val()},
                 success: function(result) {
-                    $("#loginForm").show();
-                    $("#loadingOverlay").hide();
-                    if (result.result) {
-                        $("#errorMessageBox").html("If an account exists with the email address you entered, a password reset link has been sent to that address. Please check your email and follow the instructions provided.");
-                        $("#errorMessageBox").show();
-                    } else {
-                        $("#errorMessageBox").html("Please contact the support team for a new password");
-                        $("#errorMessageBox").show();
-                    }
+                    loginBusy(false);
+                    if (result.result) loginMessage("#infoMessageBox", "If an account exists with the email address you entered, a password reset link has been sent to that address. Please check your email and follow the instructions provided.");
+                    else loginMessage("#errorMessageBox", "Please contact the support team for a new password");
                 }, error: function(){
-                    $("#loginForm").show();
-                    $("#loadingOverlay").hide();
-                    $("#errorMessageBox").html("Please refresh the page and check your internet connection");
-                    $("#errorMessageBox").show();
+                    loginBusy(false);
+                    loginMessage("#errorMessageBox", "Please refresh the page and check your internet connection");
                 }
             });
-
         });
 	</script>
 {% endblock %}
