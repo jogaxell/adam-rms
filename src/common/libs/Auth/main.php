@@ -397,30 +397,6 @@ class bID
         return $username;
     }
 
-    function verifyEmail($userid = null)
-    { //Verify a user's E-Mail address
-        global $DBLIB, $CONFIG;
-
-        if ($userid == null) $userid = $this->data['users_userid'];
-        else $userid = $GLOBALS['bCMS']->sanitizeString($userid);
-
-        $DBLIB->where("users_userid", $userid);
-        $DBLIB->where("users_emailVerified", 0);
-        $DBLIB->where("users_email IS NOT NULL");
-        if ($DBLIB->getValue("users", "count(*)") != 1) return false;
-
-        $DBLIB->where('users_userid', $userid);
-        $DBLIB->update('emailVerificationCodes', ["emailVerificationCodes_valid" => "0"]); //Set all the previous codes to invalid
-        $code = md5($GLOBALS['bCMS']->randomString(100) . $userid . time()) . time();
-        $data = Array("users_userid" => $userid,
-            "emailVerificationCodes_timestamp" => date('Y-m-d G:i:s'),
-            "emailVerificationCodes_code" => $code
-        );
-        if (!$DBLIB->insert('emailVerificationCodes', $data)) throw new Exception('Fatal Error verifiying E-Mail');
-        require_once __DIR__ . '/../../../api/notifications/main.php';
-        if (notify(3, $userid,  false,"Verify your E-Mail", '<h1 style="margin: 0 0 10px 0; font-family: sans-serif; font-size: 25px; line-height: 30px; color: #333333; font-weight: normal;">Verify your E-Mail address!</h1><p style="margin: 0;">Please <a href="' . $CONFIG['ROOTURL'] . '/api/account/verifyEmail.php?code=' . $code . '">verify your E-Mail address for ' . $CONFIG['PROJECT_NAME'] . '</a></p><br/><i><b>N.B.</b>The link in this E-Mail will only last for 48 hours!</i>')) return true;
-        else return false;
-    }
 
     function forgotPassword($userid = null)
     { //Sent out a password reset email
