@@ -1,0 +1,77 @@
+{# Background of the login pages: a dark stage with a lighting truss, moving heads, haze and their pools on the floor.
+   Decoration only, drawn with CSS and one inline SVG. Only transforms and opacity are animated. #}
+{# x: position across the stage (%), c: colour, from/to: the swing in degrees (positive aims left), t: seconds per swing #}
+{% set lamps = [
+    { x: 9,  c: '64, 190, 255',  from: -30, to: -8,  t: 13 },
+    { x: 28, c: '255, 176, 74',  from: 4,   to: -22, t: 17 },
+    { x: 50, c: '176, 120, 255', from: -11, to: 11,  t: 21 },
+    { x: 72, c: '255, 94, 160',  from: -4,  to: 22,  t: 15 },
+    { x: 91, c: '72, 226, 190',  from: 30,  to: 8,   t: 19 }
+] %}
+<div class="stage" aria-hidden="true">
+    <div class="stage-haze stage-haze-a"></div>
+    <div class="stage-floor"></div>
+    {% for lamp in lamps %}
+        <div class="stage-lamp{{ loop.index is even ? ' stage-extra' : '' }}" style="--x: {{ lamp.x }}%; --c: {{ lamp.c }}; --from: {{ lamp.from }}deg; --to: {{ lamp.to }}deg; --t: {{ lamp.t }}s; --k-from: {{ (lamp.from * -0.0182)|number_format(3, '.', '') }}; --k-to: {{ (lamp.to * -0.0182)|number_format(3, '.', '') }};">
+            <span class="stage-pool"></span>
+            <span class="stage-yoke"></span>
+            <span class="stage-head">
+                <span class="stage-beam"></span>
+                <span class="stage-fixture"></span>
+            </span>
+        </div>
+    {% endfor %}
+    <div class="stage-haze stage-haze-b"></div>
+    <svg class="stage-truss" width="100%" height="40" focusable="false">
+        <defs>
+            <pattern id="stageTruss" width="48" height="40" patternUnits="userSpaceOnUse">
+                <path d="M0 6 L24 34 L48 6 M0 6 V34" fill="none" stroke="#596274" stroke-width="2.5"/>
+                <rect y="2" width="48" height="6" fill="#6b7488"/>
+                <rect y="2" width="48" height="1.5" fill="#a7afc0"/>
+                <rect y="32" width="48" height="6" fill="#4a5265"/>
+                <rect y="32" width="48" height="1.5" fill="#8089a0"/>
+            </pattern>
+        </defs>
+        <rect width="100%" height="40" fill="url(#stageTruss)"/>
+    </svg>
+</div>
+<style>
+    .stage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 0; overflow: hidden; pointer-events: none;
+        --truss: 14px; --floor: 76%;
+        background: radial-gradient(ellipse 90% 60% at 50% 72%, var(--stage-glow) 0%, transparent 70%), linear-gradient(to bottom, var(--stage-top) 0%, var(--stage-back) var(--floor), var(--stage-front) 100%); }
+    .stage > * { position: absolute; }
+    .stage-truss { top: var(--truss); left: 0; display: block; }
+    .stage-floor { left: 0; right: 0; top: var(--floor); bottom: 0; border-top: 1px solid rgba(160, 180, 220, .12);
+        background: linear-gradient(to bottom, rgba(130, 150, 200, .09), rgba(0, 0, 0, .35)); }
+
+    .stage-lamp { top: 0; left: var(--x); width: 0; height: 0; }
+    .stage-lamp > span { position: absolute; display: block; }
+    /* The clamp and arm a head hangs from: it stays still while the head swings */
+    .stage-yoke { top: calc(var(--truss) + 36px); left: -10px; width: 20px; height: 18px; border: 3px solid #3c4355; border-bottom: 0; border-radius: 6px 6px 0 0; z-index: 1; }
+    .stage-head { top: calc(var(--truss) + 52px); left: 0; width: 0; height: 0; transform: rotate(var(--from)); animation: stage-swing var(--t) ease-in-out infinite alternate; will-change: transform; }
+    .stage-head > span { position: absolute; display: block; }
+    .stage-fixture { top: -10px; left: -11px; width: 22px; height: 26px; border-radius: 8px 8px 5px 5px; background: linear-gradient(to right, #252a37, #4b5367 45%, #1c202b); }
+    .stage-fixture::after { content: ""; position: absolute; left: 3px; right: 3px; bottom: -3px; height: 6px; border-radius: 50%; background: rgb(var(--c)); box-shadow: 0 0 14px 5px rgba(var(--c), .55); }
+    .stage-beam { top: 14px; left: -20vh; width: 40vh; height: 96vh; opacity: var(--beam-strength);
+        background: conic-gradient(from 180deg at 50% 0, rgba(var(--c), .75) 0deg, rgba(var(--c), .34) 3.5deg, rgba(var(--c), .08) 7deg, transparent 10deg, transparent 350deg, rgba(var(--c), .08) 353deg, rgba(var(--c), .34) 356.5deg, rgba(var(--c), .75) 360deg);
+        -webkit-mask-image: linear-gradient(to bottom, #000 0, rgba(0, 0, 0, .5) 45%, transparent 92%);
+        mask-image: linear-gradient(to bottom, #000 0, rgba(0, 0, 0, .5) 45%, transparent 92%); }
+    /* Where the beam meets the floor. --drop is the height from the head down to there, --k-* the tangent of the swing */
+    .stage-pool { --drop: calc(86vh - var(--truss) - 52px); top: 86vh; left: -13vh; width: 26vh; height: 6vh; border-radius: 50%; opacity: var(--beam-strength);
+        background: radial-gradient(closest-side, rgba(var(--c), .5), rgba(var(--c), .16) 55%, transparent);
+        transform: translateX(calc(var(--drop) * var(--k-from))); animation: stage-pool var(--t) ease-in-out infinite alternate; }
+
+    .stage-haze { width: 140%; height: 55%; left: -20%; opacity: .7; }
+    .stage-haze-a { top: 34%; background: radial-gradient(closest-side at 30% 55%, rgba(120, 140, 210, .16), transparent), radial-gradient(closest-side at 72% 45%, rgba(190, 130, 200, .12), transparent); animation: stage-drift 38s ease-in-out infinite alternate; }
+    .stage-haze-b { top: 48%; background: radial-gradient(closest-side at 62% 55%, rgba(150, 170, 230, .11), transparent), radial-gradient(closest-side at 22% 45%, rgba(100, 180, 200, .09), transparent); animation: stage-drift 47s ease-in-out -20s infinite alternate-reverse; }
+
+    @keyframes stage-swing { from { transform: rotate(var(--from)); } to { transform: rotate(var(--to)); } }
+    @keyframes stage-pool { from { transform: translateX(calc(var(--drop) * var(--k-from))); } to { transform: translateX(calc(var(--drop) * var(--k-to))); } }
+    @keyframes stage-drift { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
+
+    /* Three heads are enough on a narrow screen */
+    @media (max-width: 575.98px) { .stage-extra { display: none; } }
+    @media (prefers-reduced-motion: reduce) {
+        .stage-head, .stage-pool, .stage-haze { animation: none !important; will-change: auto; }
+    }
+</style>

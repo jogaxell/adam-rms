@@ -1,10 +1,13 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
 
-if ($AUTH->verifyEmail($AUTH->data['users_userid'])) {
-    $bCMS->auditLog("UPDATE", "users", "RESEND VERIFICATION EMAIL", $AUTH->data['users_userid'], $AUTH->data['users_userid']);
-    finish(true);
-} else finish(false);
+require_once __DIR__ . '/../../common/libs/Auth/EmailVerification.php';
+
+if ($AUTH->data['users_emailVerified'] == 1) finish(false, ["code" => "VERIFIED", "message" => "Your email address is already verified."]);
+$result = EmailVerification::resend($AUTH->data['users_userid']);
+if (!$result['ok']) finish(false, ["code" => null, "message" => $result['message']]);
+$bCMS->auditLog("UPDATE", "users", "RESEND VERIFICATION EMAIL", $AUTH->data['users_userid'], $AUTH->data['users_userid']);
+finish(true);
 /**
  *  @OA\Get(
  *      path="/account/reSendVerificationEmail.php",

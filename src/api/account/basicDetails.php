@@ -42,7 +42,10 @@ $DBLIB->where("users_userid", $userid);
 $result = $DBLIB->update("users", $array, 1);
 if (!$result) finish(false, ["code" => "UPDATE-FAIL", "message"=> "Could not update account details"]);
 else {
-    if ($array["users_emailVerified"] == 0) $AUTH->verifyEmail($userid);
+    if ($array["users_emailVerified"] == 0) {
+        require_once __DIR__ . '/../../common/libs/Auth/EmailVerification.php';
+        EmailVerification::send($userid);
+    }
     $bCMS->auditLog("EDIT-ACCOUNT", "users", json_encode($array), $AUTH->data['users_userid'], $userid);
     finish(true);
 }

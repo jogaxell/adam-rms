@@ -81,6 +81,9 @@ if ($CONFIG['LINKS_TERMSOFSERVICEURL'] and ($PAGEDATA['USERDATA']['users_termsAc
 } elseif ($PAGEDATA['USERDATA']['users_emailVerified'] == 0 and $CONFIGCLASS->get('EMAILS_ENABLED') === "Enabled" and !($AUTH->serverPermissionCheck("CONFIG:SET") and str_ends_with(getcwd(), "server"))) {
     $PAGEDATA['pageConfig'] = ["TITLE" => "Verify Email Address", "BREADCRUMB" => false, "NOMENU" => true];
     $PAGEDATA['fromEmail'] = $CONFIGCLASS->get('EMAILS_FROMEMAIL');
+    // An account that was never emailed a code (e.g. made by signing in with Microsoft) gets one when the page opens
+    require_once __DIR__ . '/libs/Auth/EmailVerification.php';
+    $PAGEDATA['verifyEmailNeedsCode'] = EmailVerification::currentCode($AUTH->data['users_userid']) === null;
     die($TWIG->render('index_emailVerified.twig', $PAGEDATA));
 } elseif ($PAGEDATA['USERDATA']['users_changepass'] == 1) {
     $PAGEDATA['pageConfig'] = ["TITLE" => "Change Password", "BREADCRUMB" => false, "NOMENU" => true];
