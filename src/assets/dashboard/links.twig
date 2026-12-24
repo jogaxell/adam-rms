@@ -1,0 +1,12 @@
+<div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="{{ card.icon }} mr-2 dashIcon"></i>{{ card.title }}</h3></div>
+    <div class="card-body p-0">
+        <div class="list-group list-group-flush">
+            {% for link in card.data.links %}
+                <a class="list-group-item list-group-item-action" href="{{ CONFIG.ROOTURL }}{{ link[1] }}"><i class="{{ link[2] }} fa-fw mr-2 dashMuted"></i>{{ link[0] }}</a>
+            {% else %}
+                <div class="list-group-item dashMuted">No pages chosen.</div>
+            {% endfor %}
+        </div>
+    </div>
+</div>

@@ -1,0 +1,5 @@
+<div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="{{ card.icon }} mr-2 dashIcon"></i>{{ card.title }}</h3></div>
+    {% set crewJobs = WIDGETS.widget('myCalendar', {'instanceid': USERDATA.instance.instances_id, 'userid': USERDATA.users_userid}) %}
+    {% embed 'assets/widgets/calendar.twig' with {"USER": true, "projects": crewJobs, "calendarView": card.settings.view ?: null, "calendarHeight": card.size == "m" ? 600 : 800} %}{% endembed %}
+</div>

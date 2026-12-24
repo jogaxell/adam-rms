@@ -3,6 +3,8 @@ require_once __DIR__ . '/common/headSecure.php';
 
 $PAGEDATA['pageConfig'] = ["TITLE" => "Dashboard", "BREADCRUMB" => false];
 
+require_once __DIR__ . '/common/libs/bCMS/dashboard.php';
+
 if (isset($_GET['i'])) {
     if ($AUTH->serverPermissionCheck("INSTANCES:FULL_PERMISSIONS_IN_INSTANCE")) {
         $_SESSION['instanceID'] = intval($_GET['i']); //It doesn't even bother to verify the instance ID as the user is trusted to be server admins
@@ -36,7 +38,7 @@ if ($AUTH->data['instance']["instancePositions_id"] && $AUTH->data['instance']["
             "users_userid" => $AUTH->data['users_userid'],
             "cmsPages_type" => 3
         ]);
-        if ($AUTH->instancePermissionCheck("BUSINESS:BUSINESS_STATS:VIEW")) $PAGEDATA['WIDGETS'] = new statsWidgets(explode(",", $AUTH->data['users_widgets']), true);
+        if ($AUTH->instancePermissionCheck("BUSINESS:BUSINESS_STATS:VIEW")) $PAGEDATA['WIDGETS'] = new statsWidgets((new Dashboard($AUTH))->removedWidgets(), true);
         die($TWIG->render('dashboard-cmsPage.twig', $PAGEDATA));
     }
 }
@@ -45,16 +47,10 @@ if ($AUTH->data['instance']["instancePositions_id"] && $AUTH->data['instance']["
  * Default dashboard, this is not executed if a CMS_PAGE is found above
  */
 
-$PAGEDATA['WIDGETS'] = new statsWidgets(explode(",", $AUTH->data['users_widgets']), false);
-
-// The resource view (fork): riders across the top and the next 10 days
-if ($AUTH->instancePermissionCheck("PROJECTS:VIEW")) {
-    require_once __DIR__ . '/common/libs/bCMS/dashboardTimeline.php';
-    $canResources = $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW");
-    $PAGEDATA['RIDERS'] = dashboardTimeline::riders($AUTH->data['instance']['instances_id'], $AUTH->data['users_userid'], $canResources, $AUTH->instancePermissionCheck("MAINTENANCE_JOBS:VIEW"));
-    if (!$AUTH->data['instance']['modules']['crew']) unset($PAGEDATA['RIDERS']['crew']);
-    $PAGEDATA['TIMELINE'] = dashboardTimeline::timeline($AUTH->data['instance']['instances_id'], date("Y-m-d"), 10, $canResources);
-    $PAGEDATA['TIMELINE_RESOURCES'] = $canResources;
-}
+$PAGEDATA['WIDGETS'] = new statsWidgets([], true); // Some cards get their data from the widgets
+$dashboard = new Dashboard($AUTH);
+$PAGEDATA['CATALOGUE'] = $dashboard->catalogue();
+$PAGEDATA['CARDS'] = $dashboard->cards();
+$PAGEDATA['LAYOUT'] = $dashboard->editorState();
 
 echo $TWIG->render('dashboard.twig', $PAGEDATA);

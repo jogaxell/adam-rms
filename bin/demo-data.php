@@ -53,6 +53,7 @@ require $root . '/src/common/libs/Auth/instanceActions.php';
 require_once $root . '/src/common/libs/Auth/DefaultRoles.php';
 require_once $root . '/src/common/libs/Auth/Modules.php';
 require_once $root . '/src/common/libs/Instances/Defaults.php';
+require_once $root . '/src/common/libs/SharedLists.php';
 foreach (['JobMaterialEditor', 'JobPlan', 'JobTotals', 'Inspections', 'AssetBarcodes', 'Crewmail'] as $class) require_once $root . '/src/common/libs/Booking/' . $class . '.php';
 $bCMS = new bCMS;
 

@@ -1,12 +1,20 @@
 {% extends "assets/template.twig" %}
 {% block content %}
+    <div class="float-right mb-2" id="calendarStyle">
+        <span class="small mr-1">Calendar style</span>
+        <div class="btn-group btn-group-sm btn-group-toggle" role="group" aria-label="Calendar style">
+            {% for key, label in {"timeline": "Timeline", "classic": "Classic"} %}
+                <button type="button" class="btn btn-outline-secondary calendarStyle{{ (USERDATA.users_calendarStyle == "classic" ? "classic" : "timeline") == key ? " active" }}" data-style="{{ key }}" aria-pressed="{{ (USERDATA.users_calendarStyle == "classic" ? "classic" : "timeline") == key ? "true" : "false" }}">{{ label }}</button>
+            {% endfor %}
+        </div>
+    </div>
     {% if TIMELINE is defined %}
-        <div class="btn-group btn-group-sm btn-group-toggle mb-2" role="group" aria-label="View">
+        <div class="btn-group btn-group-sm btn-group-toggle mb-2 mr-2" role="group" aria-label="View">
             <button type="button" class="btn btn-default active calendarView" data-view="calendar">Calendar</button>
             <button type="button" class="btn btn-default calendarView" data-view="timeline">Timeline</button>
         </div>
         <div id="viewTimeline" style="display: none">
-            {% include 'dashboardTimeline.twig' with {"RIDERS": [], "TIMELINE_RANGES": true} %}
+            {% include 'dashboardTimeline.twig' with {"TIMELINE_RANGES": true} %}
         </div>
     {% endif %}
     <div class="row" id="viewCalendar">
@@ -81,6 +89,10 @@
                 show(view);
             });
             if (location.hash === "#timeline" && $("#viewTimeline").length) show("timeline");
+            // How the calendar looks, everywhere, for this user
+            $(".calendarStyle:not(.active)").on("click", function () {
+                ajaxcall("account/calendarStyle.php", {style: $(this).data("style")}, function () { location.reload(); });
+            });
         });
     </script>
 {% endblock %}

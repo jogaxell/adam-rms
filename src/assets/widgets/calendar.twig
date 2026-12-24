@@ -5,8 +5,10 @@
 
 <div>
     {% set calendarId = random() %}
+    {# Each user chooses the look: the timeline's (the default) or FullCalendar's own, as before (rest in hb-theme.css) #}
+    {% set calendarStyle = USERDATA.users_calendarStyle == "classic" ? "classic" : "timeline" %}
     <div class="card-body p-0">
-        <div id="calendar{{ calendarId }}"></div>
+        <div id="calendar{{ calendarId }}" class="fc-style-{{ calendarStyle }}"></div>
     </div>
     <script>
         $(function () {
@@ -18,6 +20,7 @@
                 editable  : false,
                 droppable : false,
                 themeSystem: 'bootstrap',
+                {% if calendarStyle == "timeline" %}
                 // Look like the dashboard timeline (the rest is in hb-theme.css)
                 eventDisplay: 'block',
                 nowIndicator: true,
@@ -36,9 +39,10 @@
                         }
                     }
                 },
-                initialView: '{{USERDATA['instance']['calendarSettings'].defaultView ?: "dayGridMonth"}}',
+                {% endif %}
+                initialView: '{{ calendarView|default(USERDATA['instance']['calendarSettings'].defaultView ?: "dayGridMonth") }}',
                 nextDayThreshold: '05:00:00',
-                height: 800,
+                height: {{ calendarHeight|default(800) }},
                 firstDay: 1,
                 buttonText:  {
                     today:    'Today',
