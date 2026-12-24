@@ -38,8 +38,8 @@
                 {% for category in group.categories %}
                 {% set sharedCategory = category.instances_id is null %}
                 <tr>
-                    <td class="pl-3 text-center"><i class="{{ category.assetCategories_fontAwesome }}"></i></td>
-                    <td>{{ category.assetCategories_name }}{% if sharedCategory %} <span class="badge badge-secondary" title="Shared by every business on this server">System</span>{% endif %}</td>
+                    <td></td>
+                    <td><i class="{{ category.assetCategories_fontAwesome }} fa-fw mr-2"></i>{{ category.assetCategories_name }}{% if sharedCategory %} <span class="badge badge-secondary" title="Shared by every business on this server">System</span>{% endif %}</td>
                     <td class="text-right text-nowrap">
                         <div class="btn-group row-actions">
                             <a class="btn btn-outline-secondary btn-sm" title="View assets" href="{{ CONFIG.ROOTURL }}/assets.php?category%5B%5D={{ category.assetCategories_id }}&showlinked=1&showarchived=1"><i class="fas fa-warehouse"></i></a>
