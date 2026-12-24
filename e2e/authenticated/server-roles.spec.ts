@@ -153,3 +153,17 @@ test("you can't take away your own, or the last, permission to edit server permi
   expect((await grid(id, "removepermission", "PERMISSIONS:EDIT")).body).toBe("1");
   expect(actions(id)).not.toContain("PERMISSIONS:EDIT");
 });
+
+test("taking a server role away from someone can't leave nobody able to change server permissions", async () => {
+  const superAdmin = dbQuery<{ id: number }>("SELECT users_userid id FROM users WHERE users_email = ?", [TEST_USER.email])[0].id;
+  const holding = () => dbQuery<{ userPositions_id: number }>("SELECT userPositions_id FROM userPositions WHERE users_userid = ? AND positions_id = 1", [superAdmin]);
+  const [own] = holding();
+  // Removing or swapping the super admin's own role would lock everyone out
+  const removed = await admin.api("/api/account/permissions.php", { action: "DELETE", users_userid: superAdmin, userPositions_id: own.userPositions_id });
+  expect(removed.json?.result).toBe(false);
+  expect(removed.body).toContain("Nobody would be able");
+  const id = await addRole("E2E role without permissions");
+  const swapped = await admin.api("/api/account/permissions.php", { action: "EDIT", users_userid: superAdmin, userPositions_id: own.userPositions_id, positions_id: id, userPositions_show: 1 });
+  expect(swapped.json?.result).toBe(false);
+  expect(holding()).toHaveLength(1);
+});
