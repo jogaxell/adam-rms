@@ -9,6 +9,7 @@
  */
 
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/bCMS/comments.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:VIEW") or !isset($_POST['projects_id'])) finish(false);
 
@@ -25,6 +26,10 @@ $DBLIB->join("users", "auditLog.users_userid=users.users_userid", "LEFT");
 $DBLIB->orderBy("auditLog.auditLog_timestamp", "DESC");
 $DBLIB->orderBy("auditLog.auditLog_id", "DESC");
 $auditLog = $DBLIB->get("auditLog",null, ["auditLog.*", "users.users_name1", "users.users_name2", "users.users_email"]);
+
+$edited = Comments::edited(Comments::PROJECT_HISTORY, array_column($auditLog, 'auditLog_id'));
+foreach ($auditLog as &$comment) $comment['edited'] = $edited[$comment['auditLog_id']] ?? null;
+unset($comment);
 
 finish(true, null, $auditLog);
 

@@ -39,6 +39,7 @@ export type Tenant = {
   lineId: number;
   assignmentId: number;
   noteId: number;
+  commentId: number;
   paymentId: number;
   crewAssignmentId: number;
   vacantRoleId: number;
@@ -93,6 +94,11 @@ export function dbQuery<T = Record<string, unknown>>(sql: string, params: unknow
 /** The username the Google and Microsoft sign-in pages would give a new account with these details */
 export function oauthUsername(firstName: string, lastName: string, email: string): string {
   return JSON.parse(php("username.php", [firstName, lastName, email]));
+}
+
+/** The job numbers a business's new projects would take on these days (setup/jobnumbers.php) */
+export function jobNumbersOn(instanceId: number, ...dates: string[]): string[] {
+  return JSON.parse(php("jobnumbers.php", [String(instanceId), ...dates]));
 }
 
 type Scalar = string | number | boolean | null;

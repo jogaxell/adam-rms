@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../common/headSecure.php';
 require_once __DIR__ . '/maintenanceAssets.php';
+require_once __DIR__ . '/../common/libs/bCMS/comments.php';
 
 if (!$AUTH->instancePermissionCheck("MAINTENANCE_JOBS:VIEW")) die($TWIG->render('404.twig', $PAGEDATA));
 
@@ -176,7 +177,9 @@ $DBLIB->join("users", "maintenanceJobsMessages.users_userid=users.users_userid",
 $DBLIB->join("s3files", "s3files.s3files_id=maintenanceJobsMessages.maintenanceJobsMessages_file AND s3files.instances_id=" . intval($AUTH->data['instance']['instances_id']), "LEFT");
 $DBLIB->orderBy("maintenanceJobsMessages.maintenanceJobsMessages_timestamp", "ASC");
 $DBLIB->orderBy("maintenanceJobsMessages.maintenanceJobsMessages_id", "ASC");
-$PAGEDATA['job']['messages'] = $DBLIB->get("maintenanceJobsMessages",null, ["s3files.s3files_extension", "s3files.s3files_name", "maintenanceJobsMessages.maintenanceJobsMessages_text", "maintenanceJobsMessages.maintenanceJobsMessages_file", "maintenanceJobsMessages.maintenanceJobsMessages_timestamp","users.users_name1", "users.users_name2", "users.users_email", "users.users_userid","users.users_thumbnail"]);
+$PAGEDATA['job']['messages'] = $DBLIB->get("maintenanceJobsMessages",null, ["maintenanceJobsMessages.maintenanceJobsMessages_id", "s3files.s3files_extension", "s3files.s3files_name", "maintenanceJobsMessages.maintenanceJobsMessages_text", "maintenanceJobsMessages.maintenanceJobsMessages_file", "maintenanceJobsMessages.maintenanceJobsMessages_timestamp","users.users_name1", "users.users_name2", "users.users_email", "users.users_userid","users.users_thumbnail"]);
+$PAGEDATA['commentsEdited'] = Comments::edited(Comments::JOB_HISTORY, array_column($PAGEDATA['job']['messages'], 'maintenanceJobsMessages_id'));
+$PAGEDATA['canDeleteComments'] = $AUTH->instancePermissionCheck(Comments::MANAGE_JOB);
 
 
 $PAGEDATA['pageConfig'] = ["TITLE" => $PAGEDATA['job']['maintenanceJobs_title'], "BREADCRUMB" => false];

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../common/headSecure.php';
+require_once __DIR__ . '/../common/libs/bCMS/comments.php';
 if (!$AUTH->instancePermissionCheck("PROJECTS:VIEW") or !isset($_GET['id'])) die($TWIG->render('404.twig', $PAGEDATA));
 $PAGEDATA['USE_TWIG_404'] = true;
 require_once __DIR__ . '/../api/projects/data.php'; //Where most of the data comes from
@@ -21,6 +22,8 @@ $DBLIB->join("users", "auditLog.users_userid=users.users_userid", "LEFT");
 $DBLIB->orderBy("auditLog.auditLog_timestamp", "DESC");
 $DBLIB->orderBy("auditLog.auditLog_id", "DESC");
 $PAGEDATA['project']['auditLog'] = $DBLIB->get("auditLog",null, ["auditLog.*", "users.users_name1", "users.users_name2", "users.users_email"]);
+$PAGEDATA['commentsEdited'] = Comments::edited(Comments::PROJECT_HISTORY, array_column(array_filter($PAGEDATA['project']['auditLog'], fn($event) => $event['auditLog_actionType'] === "QUICKCOMMENT"), 'auditLog_id'));
+$PAGEDATA['canDeleteComments'] = $AUTH->instancePermissionCheck(Comments::MANAGE_PROJECT);
 
 $PAGEDATA['pageConfig'] = ["TITLE" => $PAGEDATA["project"]['projects_name'], "BREADCRUMB" => false];
 

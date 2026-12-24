@@ -40,6 +40,9 @@
     </style>
 {% endblock %}
 {% block content %}
+{% import 'common/macros/comments.twig' as comments %}
+{{ comments.assets(CONFIG.ROOTURL) }}
+{% set canMessage = "MAINTENANCE_JOBS:EDIT:ADD_MESSAGE_TO_JOB"|instancePermissions %}
 {% set priority = MAINTENANCEJOBPRIORITIES[job.maintenanceJobs_priority] ?? null %}
 {% set isClosed = job.status and job.status.maintenanceJobsStatuses_showJobInMainList == 0 %}
 {% set canFlag = "MAINTENANCE_JOBS:EDIT:ASSET_FLAGS"|instancePermissions and job.maintenanceJobsStatuses_id != 2 %}
@@ -220,13 +223,17 @@
                 <div class="direct-chat-messages jobThread" id="jobThread">
                     {% for message in job.messages %}
                         {% set mine = message.users_userid == USERDATA.users_userid %}
-                        <div class="direct-chat-msg{{ mine ? ' right' }}">
+                        <div class="direct-chat-msg{{ mine ? ' right' }}" data-comment-id="{{ message.maintenanceJobsMessages_id }}" data-comment-kind="message" data-text="{{ message.maintenanceJobsMessages_text }}">
                             <div class="direct-chat-infos clearfix">
                                 <span class="direct-chat-name float-{{ mine ? 'right' : 'left' }}">{{ message.users_name1 ~ " " ~ message.users_name2 }}</span>
                                 <span class="direct-chat-timestamp float-{{ mine ? 'left' : 'right' }}">{{ message.maintenanceJobsMessages_timestamp|date("D j M Y, H:i") }}</span>
+                                <span class="float-{{ mine ? 'left' : 'right' }} mx-1">
+                                    {{ comments.edited(commentsEdited[message.maintenanceJobsMessages_id] ?? null) }}
+                                    {{ comments.actions(mine and canMessage and message.maintenanceJobsMessages_text|length > 0, (mine and canMessage) or canDeleteComments) }}
+                                </span>
                             </div>
                             <img loading="lazy" class="direct-chat-img" src="{{ CONFIG.FILES_ENABLED == "Enabled" and message.users_thumbnail ? message.users_thumbnail|s3URL("small") : CONFIG.ROOTURL ~ '/api/file/avatarGen.php?users_userid=' ~ message.users_userid }}" alt="{{ message.users_name1 ~ " " ~ message.users_name2 }}">
-                            <div class="direct-chat-text">
+                            <div class="direct-chat-text commentBody">
                                 {% if message.maintenanceJobsMessages_text|length > 0 %}
                                     {{ message.maintenanceJobsMessages_text|nl2br }}
                                 {% elseif message.maintenanceJobsMessages_file != "" %}
@@ -435,8 +442,14 @@
 </style>
 {% endif %}
 
+<template id="sentMessageActions"><span class="float-left mx-1">{{ comments.edited(null) }}{{ comments.actions(true, true) }}</span></template>
 <script>
     $(document).ready(function () {
+        $(document).on("comment:deleted", function () {
+            var count = $("#jobThread .direct-chat-msg").length;
+            $("#messageCount").text(count);
+            $("#noMessages").toggle(count === 0);
+        });
         var jobId = "{{ job.maintenanceJobs_id }}";
         var priorities = {{ MAINTENANCEJOBPRIORITIES|json_encode|raw }};
         function saved(text) {
@@ -698,16 +711,19 @@
             ajaxcall("maintenance/job/sendMessage.php", {
                 "maintenanceJobsMessages_text": message,
                 "maintenanceJobs_id": jobId
-            }, function () {
+            }, function (result) {
                 sending = false;
                 $("#noMessages").hide();
-                $("#jobThread").append(
-                    '<div class="direct-chat-msg right">' +
+                var $sent = $(
+                    '<div class="direct-chat-msg right" data-comment-kind="message">' +
                     '<div class="direct-chat-infos clearfix"><span class="direct-chat-name float-right">' + escapeHtml({{ (USERDATA.users_name1 ~ " " ~ USERDATA.users_name2)|json_encode|raw }}) + '</span>' +
                     '<span class="direct-chat-timestamp float-left">' + moment().format('ddd D MMM YYYY, HH:mm') + '</span></div>' +
                     '<img class="direct-chat-img" src="' + {{ (CONFIG.FILES_ENABLED == "Enabled" and USERDATA.users_thumbnail ? USERDATA.users_thumbnail|s3URL("small") : CONFIG.ROOTURL ~ '/api/file/avatarGen.php?users_userid=' ~ USERDATA.users_userid)|json_encode|raw }} + '" alt="">' +
-                    '<div class="direct-chat-text">' + escapeHtml(message).replace(/\n/g, "<br>") + '</div></div>'
+                    '<div class="direct-chat-text commentBody">' + escapeHtml(message).replace(/\n/g, "<br>") + '</div></div>'
                 );
+                $sent.attr({"data-comment-id": result.response.maintenanceJobsMessages_id, "data-text": message});
+                $sent.find(".direct-chat-infos").append($("#sentMessageActions").html());
+                $("#jobThread").append($sent);
                 $("#messageCount").text(parseInt($("#messageCount").text(), 10) + 1);
                 $("#sendMessageField").val("");
                 thread.scrollTop = thread.scrollHeight;

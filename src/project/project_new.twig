@@ -30,11 +30,13 @@
                         <input type="text" class="form-control" id="projects_name" required />
                         <p class="invalid-feedback">Project Name is required</p>
                     </div>
-                    {% if "PROJECTS:EDIT:JOB_NUMBER"|instancePermissions %}
+                    {% set numberFormat = USERDATA.instance.instances_jobNumberFormat %}
+                    {% set canNumber = "PROJECTS:EDIT:JOB_NUMBER"|instancePermissions %}
+                    {% if canNumber or numberFormat %}
                     <div class="form-group">
                         <label for="projects_number">Job Number</label>
-                        <input type="text" class="form-control" id="projects_number" maxlength="50" placeholder="Automatic" />
-                        <small class="form-text text-muted">Optional. Shown as the reference on invoices and quotes, and sorts the sidebar. Letters, digits and - _ / . only; leave empty for the automatic number.</small>
+                        <input type="text" class="form-control" id="projects_number" maxlength="50" placeholder="Automatic" autocomplete="off" aria-describedby="numberHelp"{{ canNumber ? '' : ' readonly' }} />
+                        <small id="numberHelp" class="form-text text-muted">{% if not canNumber %}Given automatically when the project is saved.{% elseif numberFormat %}The next free number. Keep it, or type another: letters, digits and - _ / . only.{% else %}Optional. Shown as the reference on invoices and quotes, and sorts the sidebar. Letters, digits and - _ / . only; leave empty for the automatic number.{% endif %}</small>
                     </div>
                     {% endif %}
                     <div class="form-group">
@@ -100,6 +102,7 @@
     <script>
         let startDate = null;
         let endDate = null;
+        let suggestedNumber = '';
 
         $(document).ready(function () {
             $(".overlay").hide();
@@ -130,6 +133,20 @@
                 endDate = picker.endDate.format(picker.locale.format);
             }});
 
+            {% if USERDATA.instance.instances_jobNumberFormat %}
+            // Depends on the parent: a sub-job may be numbered after it. A number typed by hand is left alone
+            function suggestNumber() {
+                $.post("{{ CONFIG.ROOTURL }}/api/projects/nextJobNumber.php", {projects_parent_project_id: $('#parent').val()}, function (result) {
+                    if (!result.result || !result.response.number) return;
+                    const $number = $('#projects_number');
+                    if ($number.val() === suggestedNumber) $number.val(result.response.number);
+                    suggestedNumber = result.response.number;
+                }, "json");
+            }
+            $('#parent').on('change', suggestNumber);
+            suggestNumber();
+            {% endif %}
+
             $('#saveButton').on('click', function(event) {
 
                 if (!$('#projects_name').val()) {
@@ -145,7 +162,10 @@
                     "projects_manager": $('#manager').val(),
                 }
 
-                if ($('#projects_number').length && $('#projects_number').val().trim()) data['projects_number'] = $('#projects_number').val().trim();
+                const number = ($('#projects_number').val() || '').trim();
+                // Unchanged (or emptied): the server takes the number when saving
+                if (number && number !== suggestedNumber && !$('#projects_number').prop('readonly')) data['projects_number'] = number;
+                else if (suggestedNumber) data['projects_number_shown'] = suggestedNumber;
                 if ($('#client').length && $('#client').val()) data['clients_id'] = $('#client').val();
                 if ($('#venue').length && $('#venue').val()) data['locations_id'] = $('#venue').val();
                 if (startDate) data['projects_dates_use_start'] = startDate
@@ -154,6 +174,8 @@
                     data['projects_parent_project_id'] = $('#parent').val();
 
                 ajaxcall("projects/new.php", data , function (data) {
+                    // Said on the project's page, which opens now
+                    if (data.response.numberChanged) sessionStorage.setItem('jobNumberNotice', 'The number ' + suggestedNumber + ' had been taken: this is job ' + data.response.projects_number);
                     window.location.href = "{{ CONFIG.ROOTURL }}/project/?id=" + data.response['projects_id'];
                 });
             });
