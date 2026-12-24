@@ -242,7 +242,7 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/instances/addUser.php", params: (t, self) => ({ rolegroup: t.positions.limited, rolename: "e2e", users: [self.users.deleted.id] }) },
   // These only ever change the caller's own business, whatever is sent
   { endpoint: "/api/instances/editInstance.php", params: () => ({ formData: formData({ instances_phone: "01234 567890" }) }) },
-  { endpoint: "/api/instances/editJobNumberFormat.php", params: (t) => ({ format: "E2E{N}", next: 7, instances_id: t.instanceId }) },
+  { endpoint: "/api/instances/editJobNumberFormat.php", params: (t) => ({ format: `E2E${t.instanceId}-{N}`, next: 7, instances_id: t.instanceId }) }, // The format names the target, so the control differs
   { endpoint: "/api/instances/editCalendarSettings.php", params: () => ({ formData: formData({ defaultView: "timeGridWeek" }) }) },
   { endpoint: "/api/instances/editInstancePublicSite.php", params: () => ({ formData: formData({ enabled: "on" }) }) },
   { endpoint: "/api/permissions/newInstancePosition.php", params: () => ({ name: "Role by e2e" }) },
