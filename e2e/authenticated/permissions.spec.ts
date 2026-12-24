@@ -100,6 +100,12 @@ const writeCases: ApiCase[] = [
   { endpoint: "/api/permissions/newInstancePosition.php", permission: "BUSINESS:ROLES_AND_PERMISSIONS:CREATE", params: () => ({ name: "Role by e2e" }) },
   { endpoint: "/api/permissions/instancePermissionsEditor.php", permission: "BUSINESS:ROLES_AND_PERMISSIONS:EDIT", params: (a) => ({ position: a.positions.limited, addpermission: "PROJECTS:DELETE" }) },
   { endpoint: "/api/permissions/instancePosition.php", permission: "BUSINESS:ROLES_AND_PERMISSIONS:EDIT", params: (a) => ({ action: "edit", position: a.positions.limited, name: `${a.marker} limited`, order: 1 }) },
+  // Job numbers and comments (the comment and message are the full user's)
+  { endpoint: "/api/instances/editJobNumberFormat.php", permission: "BUSINESS:BUSINESS_SETTINGS:EDIT", params: () => ({ format: "E2E{N}" }) },
+  { endpoint: "/api/projects/editComment.php", permission: "its author only", params: (a) => ({ comment_id: a.commentId, text: "Changed by e2e" }) },
+  { endpoint: "/api/projects/deleteComment.php", permission: "PROJECTS:EDIT:DESCRIPTION_AND_SUB_PROJECTS", params: (a) => ({ comment_id: a.commentId }) },
+  { endpoint: "/api/maintenance/job/editMessage.php", permission: "MAINTENANCE_JOBS:EDIT:ADD_MESSAGE_TO_JOB", params: (a) => ({ message_id: a.maintenanceMessageId, text: "Changed by e2e" }) },
+  { endpoint: "/api/maintenance/job/deleteMessage.php", permission: "MAINTENANCE_JOBS:EDIT", params: (a) => ({ message_id: a.maintenanceMessageId }) },
   // Clients
   { endpoint: "/api/clients/new.php", permission: "CLIENTS:CREATE", params: () => ({ clients_name: "New by e2e" }) },
   { endpoint: "/api/clients/edit.php", permission: "CLIENTS:EDIT", params: (a) => ({ formData: formData({ clients_id: a.clientId, clients_name: "Renamed by e2e" }) }) },

@@ -1,0 +1,24 @@
+{#
+    Editing and deleting comments (fork), with static-assets/js/comments.js. A comment is an element with
+    data-comment-id and data-comment-kind ("project" or "message"; data-comment-rich for HTML, else its text in
+    data-text) holding one .commentBody, the actions() and edited().
+#}
+{% macro actions(canEdit, canDelete) %}
+{% if canEdit or canDelete %}<span class="commentActions">
+    {% if canEdit %}<button type="button" class="btn btn-link btn-sm text-reset py-0 px-1 commentEdit" title="Edit" aria-label="Edit comment"><i class="fas fa-pencil-alt"></i></button>{% endif %}
+    {% if canDelete %}<button type="button" class="btn btn-link btn-sm text-reset py-0 px-1 commentDelete" title="Delete" aria-label="Delete comment"><i class="fas fa-trash"></i></button>{% endif %}
+</span>{% endif %}
+{% endmacro %}
+
+{% macro edited(info) %}
+<span class="commentEdited small font-italic"{% if info %} title="Edited {{ info.at|date("D j M Y, H:i") }} by {{ info.by }}"{% else %} hidden{% endif %}>edited</span>
+{% endmacro %}
+
+{% macro assets(rootUrl) %}
+<style>
+    .commentActions { opacity: 0; transition: opacity .1s; white-space: nowrap; }
+    [data-comment-id]:hover .commentActions, [data-comment-id]:focus-within .commentActions { opacity: 1; }
+    @media (hover: none) { .commentActions { opacity: 1; } }
+</style>
+<script src="{{ rootUrl }}/{{ 'static-assets/js/comments.js'|withFileVersion }}"></script>
+{% endmacro %}

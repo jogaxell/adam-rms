@@ -67,6 +67,8 @@
     <link rel="stylesheet"  href="{{ CONFIG.ROOTURL }}/static-assets/libs/sweetalert2/sweetAlert2-bootstrap-4.min.css" />
 {% endblock %}
 {% block content %}
+{% import 'common/macros/comments.twig' as comments %}
+{{ comments.assets(CONFIG.ROOTURL) }}
     <div class="row">
         <div class="col-12 col-md-12 col-lg-12">
             <div class="row">
@@ -447,13 +449,16 @@
                                                                 </div>
                                                                 {% set currentDate = event.auditLog_timestamp|date("Y-m-d") %}
                                                             {% endif %}
-                                                            <div>
+                                                            {% set own = event.users_userid == USERDATA.users_userid %}
+                                                            <div data-comment-id="{{ event.auditLog_id }}" data-comment-kind="project" data-comment-rich>
                                                                 <i class="far fa-comment bg-blue"></i>
                                                                 <div class="timeline-item">
                                                                     <span class="time"><i class="fas fa-clock"></i> {{ event.auditLog_timestamp|date("h:i:sa") }}</span>
+                                                                    <span class="time px-0">{{ comments.actions(own, own or canDeleteComments) }}</span>
                                                                     <h3 class="timeline-header"><a href="mailto:{{ event.users_email }}">{{ event.users_name1 ~ " " ~ event.users_name2}} </a> commented
+                                                                        {{ comments.edited(commentsEdited[event.auditLog_id] ?? null) }}
                                                                     </h3>
-                                                                    <div class="timeline-body">{{ event.auditLog_actionData|raw }}</div>
+                                                                    <div class="timeline-body commentBody">{{ event.auditLog_actionData|raw }}</div>
                                                                 </div>
                                                             </div>
                                                         {% endfor %}
@@ -1019,6 +1024,11 @@
             $("#assetAssignmentCheckboxAll").click(function () {
                 $(".assetAssignmentCheckbox").prop('checked', $(this).prop('checked'));
             });
+            // Set by the New Project form when the number it showed was taken meanwhile
+            if (sessionStorage.getItem('jobNumberNotice')) {
+                Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 8000, type: 'info', title: $("<div>").text(sessionStorage.getItem('jobNumberNotice')).html()});
+                sessionStorage.removeItem('jobNumberNotice');
+            }
             $(".quickAddCommentButton").click(function () {
                 bootbox.dialog({
                     title: "Enter comment",

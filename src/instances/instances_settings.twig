@@ -65,6 +65,84 @@
                 {% endif %}
             </script>
         </div>
+        {% set canEdit = "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
+        <div class="card" id="jobNumberSettings">
+            <form id="jobNumberFormat">
+                <div class="card-header"><h3 class="card-title">Projects: job numbers</h3></div>
+                <div class="card-body">
+                    <div class="form-group">
+                        <label for="jobNumberFormatInput">Job number format</label>
+                        <input type="text" class="form-control" id="jobNumberFormatInput" name="format" maxlength="40" value="{{ USERDATA.instance.instances_jobNumberFormat }}" placeholder="Empty: the project ID"{{ canEdit ? '' : ' readonly' }}>
+                        {% if canEdit %}
+                        <div class="mt-1" role="group" aria-label="Examples">
+                            {% for preset in JOBNUMBERS.presets %}<button type="button" class="btn btn-sm btn-default jobNumberPreset mr-1 mb-1" data-format="{{ preset.format }}" data-reset="{{ preset.reset }}" title="{{ preset.label }}; the counter restarts {{ JOBNUMBERS.resets[preset.reset]|lower }}"><code class="text-reset">{{ preset.format }}</code></button>{% endfor %}
+                        </div>
+                        {% endif %}
+                        <small class="form-text text-muted"><code>{N}</code> is the counter, <code>{NNN}</code> gives 001. <code>{YYYY}</code> <code>{YY}</code> <code>{MM}</code> <code>{DD}</code> are the day the project is created. Anything else is kept: <code>DV-{YY}{NNN}</code>. Leave empty to number projects by their ID. Projects that exist keep their numbers.</small>
+                    </div>
+                    <p id="jobNumberPreview" role="status" aria-live="polite"></p>
+                    <div class="form-row">
+                        <div class="form-group col-sm-6">
+                            <label for="jobNumberReset">Counter restarts</label>
+                            <select class="form-control" id="jobNumberReset" name="reset"{{ canEdit ? '' : ' disabled' }}>
+                                {% for key, label in JOBNUMBERS.resets %}<option value="{{ key }}"{% if key == USERDATA.instance.instances_jobNumberReset %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group col-sm-6">
+                            <label for="jobNumberNext">Next counter value</label>
+                            <input type="number" min="1" max="999999999" step="1" class="form-control" id="jobNumberNext" name="next" value="{{ JOBNUMBERS.next }}"{{ canEdit ? '' : ' readonly' }}>
+                        </div>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label for="jobNumberSubJobs">Sub-jobs get</label>
+                        <select class="form-control" id="jobNumberSubJobs" name="subJobs"{{ canEdit ? '' : ' disabled' }}>
+                            {% for key, label in JOBNUMBERS.subJobs %}<option value="{{ key }}"{% if key == USERDATA.instance.instances_jobNumberSubJobs %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                        </select>
+                    </div>
+                </div>
+                {% if canEdit %}<div class="card-footer"><button type="submit" class="btn btn-default">Save</button></div>{% endif %}
+            </form>
+            <script>
+                $(document).ready(function () {
+                    var nextChanged = false, timer = null, request = 0;
+                    function values() {
+                        return {format: $("#jobNumberFormatInput").val(), reset: $("#jobNumberReset").val(), subJobs: $("#jobNumberSubJobs").val(), next: nextChanged ? $("#jobNumberNext").val() : ""};
+                    }
+                    function preview() {
+                        var mine = ++request;
+                        $.post("{{ CONFIG.ROOTURL }}/api/instances/previewJobNumberFormat.php", values(), function (result) {
+                            if (mine !== request) return;
+                            var $preview = $("#jobNumberPreview").removeClass("text-danger");
+                            if (!result.result) return $preview.addClass("text-danger").text(result.error && result.error.message ? result.error.message : "Could not preview the number");
+                            if (!result.response.number) return $preview.text("The next project is numbered by its ID.");
+                            $preview.empty().append("Next project: ", $("<b>").text(result.response.number));
+                            if (result.response.subJob) $preview.append(", its first sub-job: ", $("<b>").text(result.response.subJob));
+                            if (!nextChanged) $("#jobNumberNext").val(result.response.next);
+                        }, "json");
+                    }
+                    $("#jobNumberFormat").on("input change", "input, select", function () {
+                        if (this.id === "jobNumberNext") nextChanged = true;
+                        if (this.id === "jobNumberReset") nextChanged = false; // Each restart has its own counter
+                        clearTimeout(timer);
+                        timer = setTimeout(preview, 300);
+                    });
+                    $(".jobNumberPreset").on("click", function () {
+                        $("#jobNumberReset").val($(this).data("reset"));
+                        $("#jobNumberFormatInput").val($(this).data("format")).trigger("input");
+                        nextChanged = false;
+                    });
+                    $("#jobNumberFormat").on("submit", function (event) {
+                        event.preventDefault();
+                        ajaxcall("instances/editJobNumberFormat.php", values(), function () {
+                            nextChanged = false;
+                            preview();
+                            Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, type: 'success', title: "Job numbers saved"});
+                        }, false);
+                    });
+                    preview();
+                });
+            </script>
+        </div>
     </div>
 </div>
 {% endblock %}

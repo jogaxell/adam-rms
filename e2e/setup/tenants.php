@@ -104,7 +104,9 @@ function tenant(string $letter): array {
         "instances_assetLimit" => 0, "instances_userLimit" => 0, "instances_projectLimit" => 0,
         "instances_calendarConfig" => '{"showProjectStatus":true,"showSubProjects":true,"useCustomWeekNumbers":true,"defaultView":"dayGridMonth"}',
         "instances_calendarHash" => "e2e-calendar-hash-$lower", "instances_publicConfig" => null, "instances_trustedDomains" => null,
+        "instances_jobNumberFormat" => null, "instances_jobNumberReset" => "never", "instances_jobNumberSubJobs" => "own",
     ]);
+    $db->prepare("DELETE FROM jobNumberCounters WHERE instances_id = ?")->execute([$instance]);
 
     $fullPosition = upsert("instancePositions", "instancePositions_id", ["instances_id" => $instance, "instancePositions_displayName" => "$marker full access"], [
         "instancePositions_rank" => 1, "instancePositions_deleted" => 0, "instancePositions_actions" => implode(",", array_keys($instanceActions)), "cmsPages_id" => null,
@@ -240,9 +242,9 @@ function tenant(string $letter): array {
     // Tests assign the spare asset (material/add.php); it starts off free
     $db->prepare("UPDATE assetsAssignments SET assetsAssignments_deleted = 1 WHERE assets_id = ? AND assetsAssignments_id != ?")->execute([$t['spareAssetId'], $t['assignmentId']]);
     // Quick comments are stored in the audit log
-    upsert("auditLog", "auditLog_id", ["projects_id" => $t['projectId'], "auditLog_actionType" => "QUICKCOMMENT", "auditLog_actionData" => "$marker quick comment"], [
+    $t['commentId'] = upsert("auditLog", "auditLog_id", ["projects_id" => $t['projectId'], "auditLog_actionType" => "QUICKCOMMENT", "auditLog_actionData" => "$marker quick comment"], [
         "auditLog_actionTable" => "projects", "users_userid" => $manager, "auditLog_deleted" => 0, "auditLog_timestamp" => "2024-01-01 00:00:00",
-    ]);
+    ], $remembered['commentId'] ?? null);
     $t['noteId'] = upsert("projectsNotes", "projectsNotes_id", ["projects_id" => $t['projectId'], "projectsNotes_title" => "$marker note"], [
         "projectsNotes_text" => "$marker note text", "projectsNotes_userid" => $manager, "projectsNotes_deleted" => 0,
     ], $remembered['noteId'] ?? null);

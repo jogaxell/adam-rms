@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
 require_once __DIR__ . '/../../common/libs/Booking/JobMaterialEditor.php';
+require_once __DIR__ . '/../../common/libs/bCMS/jobNumbers.php';
 
 /*
  * Duplicate a project for a repeat job (#949): its details, material list, crew roles and sales items / hires / staff costs are
@@ -42,11 +43,22 @@ $copyPayments = (($_POST['copyPayments'] ?? '1') == '1');
 $copyAssets = (($_POST['copyAssets'] ?? '1') == '1');
 $copyResources = (($_POST['copyResources'] ?? '1') == '1') and $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:EDIT");
 
+// Read before the transaction, which has to start with taking the job number (fork)
+$manager = $bCMS->userIsInInstance($source['projects_manager'], $AUTH->data['instance']['instances_id']) ? $source['projects_manager'] : $AUTH->data['users_userid'];
+$parent = null;
+if ($source['projects_parent_project_id']) {
+    $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->where("projects_id", $source['projects_parent_project_id']);
+    $parent = $DBLIB->getOne("projects", ["projects_id", "projects_number"]);
+}
+
 $DBLIB->startTransaction(); // Rolled back by MysqliDb's shutdown handler if anything below finishes early
+$number = JobNumbers::reserve($AUTH->data['instance'], $parent);
 $projectId = $DBLIB->insert("projects", [
     "projects_name" => $name,
+    "projects_number" => $number,
     "instances_id" => $source['instances_id'],
-    "projects_manager" => $bCMS->userIsInInstance($source['projects_manager'], $AUTH->data['instance']['instances_id']) ? $source['projects_manager'] : $AUTH->data['users_userid'],
+    "projects_manager" => $manager,
     "projects_description" => $source['projects_description'],
     "projects_created" => date('Y-m-d H:i:s'),
     "clients_id" => $source['clients_id'],
@@ -188,7 +200,7 @@ if ($copyAssets and $AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:CREA
         $materialError = $bCMS->sanitizeString($error->getMessage());
     }
 }
-finish(true, null, ["projects_id" => $projectId, "crewCopied" => $crewCopied, "paymentsCopied" => $paymentsCopied, "resourcesCopied" => $resourcesCopied, "linesCopied" => $linesCopied, "short" => $short, "materialError" => $materialError]);
+finish(true, null, ["projects_id" => $projectId, "projects_number" => $number, "crewCopied" => $crewCopied, "paymentsCopied" => $paymentsCopied, "resourcesCopied" => $resourcesCopied, "linesCopied" => $linesCopied, "short" => $short, "materialError" => $materialError]);
 
 /** @OA\Post(
  *     path="/projects/clone.php",

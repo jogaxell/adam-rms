@@ -1,3 +1,4 @@
+{% import 'common/macros/comments.twig' as comments %}
 {% if project.auditLog|length > 0 %}
     <div class="card">
         <div class="card-body">
@@ -12,7 +13,9 @@
                             </div>
                             {% set currentDate = event.auditLog_timestamp|date("Y-m-d") %}
                         {% endif %}
-                        <div>
+                        {% set isComment = event.auditLog_actionType == "QUICKCOMMENT" %}
+                        {% set own = event.users_userid == USERDATA.users_userid %}
+                        <div{% if isComment %} data-comment-id="{{ event.auditLog_id }}" data-comment-kind="project" data-comment-rich{% endif %}>
                             {% if event.auditLog_actionType == "QUICKCOMMENT" %}
                                 <i class="far fa-comment bg-blue"></i>
                             {% elseif event.auditLog_actionType == "ARCHIVE" %}
@@ -22,9 +25,11 @@
                             {% endif %}
                             <div class="timeline-item">
                                 <span class="time"><i class="fas fa-clock"></i> {{ event.auditLog_timestamp|date("h:i:sa") }}</span>
+                                {% if isComment %}<span class="time px-0">{{ comments.actions(own, own or canDeleteComments) }}</span>{% endif %}
                                 <h3 class="timeline-header"><a href="mailto:{{ event.users_email }}">{{ event.users_name1 ~ " " ~ event.users_name2}} </a>
                                     {% if event.auditLog_actionType == "QUICKCOMMENT" %}
                                         added a comment
+                                        {{ comments.edited(commentsEdited[event.auditLog_id] ?? null) }}
                                     {% elseif event.auditLog_actionType == "INSERT" %}
                                         created the project
                                     {% elseif event.auditLog_actionType == "ARCHIVE" %}
@@ -38,7 +43,7 @@
                                     {% endif %}
                                 </h3>
                                 {% if event.auditLog_actionType == "QUICKCOMMENT" %}
-                                    <div class="timeline-body">{{ event.auditLog_actionData|raw }}</div>
+                                    <div class="timeline-body commentBody">{{ event.auditLog_actionData|raw }}</div>
                                 {% elseif event.auditLog_actionType in ['INSERT', 'ARCHIVE','UNARCHIVE','CHANGE-MANAGER','UPDATE-NAME','UPDATE-STATUS','CHANGE-CLIENT'] %}
                                     {# Blank #}
                                 {% else %}

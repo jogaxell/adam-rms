@@ -13,6 +13,7 @@ if (isset($array['instances_termsAndPayment'])) $array['instances_termsAndPaymen
 if (isset($array['instances_quoteTerms'])) $array['instances_quoteTerms'] = $bCMS->cleanString($array['instances_quoteTerms']);
 if (array_key_exists('instances_hideWeekRates', $array)) $array['instances_hideWeekRates'] = filter_var($array['instances_hideWeekRates'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
 unset($array['instances_blockOverbooking']);
+unset($array['instances_jobNumberFormat'], $array['instances_jobNumberReset'], $array['instances_jobNumberSubJobs']); // Checked and saved by editJobNumberFormat.php
 if (array_key_exists('instances_allowOverbooking', $array)) {
     if (!in_array($array['instances_allowOverbooking'], ['0', '1'], true)) finish(false, ["code" => "INVALID-OVERBOOKING", "message" => "Allow overbooking must be on or off"]);
     $array['instances_blockOverbooking'] = $array['instances_allowOverbooking'] === '1' ? 0 : 1;
