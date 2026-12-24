@@ -1,0 +1,2 @@
+{% set due = card.data.overdue + card.data.soon %}
+{% include 'assets/widgets/statTile.twig' with {"name": "inspections", "title": card.title, "value": card.data.overdue, "label": "overdue", "sub": card.data.soon ~ " more due in 30 days" ~ (card.data.failed ? " · " ~ card.data.failed ~ " failed"), "icon": card.icon, "colour": card.data.overdue > 0 ? "danger" : (card.data.soon > 0 ? "warning" : "success"), "href": CONFIG.ROOTURL ~ "/inspections/", "progress": null} %}

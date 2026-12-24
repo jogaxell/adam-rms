@@ -195,8 +195,8 @@ body.dark-mode, .dark-mode .wrapper, .dark-mode .content-wrapper { background-co
 /* DataTables */
 .dark-mode .dataTables_wrapper .page-link { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); }
 .dark-mode table.dataTable thead th { border-bottom-color: var(--hb-border-strong); }
-/* FullCalendar, in the style of the dashboard timeline */
-.fc {
+/* FullCalendar, in the style of the dashboard timeline (each user can choose the classic look instead) */
+.fc.fc-style-timeline {
     font-size: .82rem;
     --fc-border-color: var(--hb-border);
     --fc-page-bg-color: var(--hb-surface-1);
@@ -207,26 +207,34 @@ body.dark-mode, .dark-mode .wrapper, .dark-mode .content-wrapper { background-co
     --fc-event-text-color: var(--hb-accent-contrast);
     --fc-now-indicator-color: var(--hb-accent);
 }
-.fc-theme-bootstrap table, .fc-theme-bootstrap td, .fc-theme-bootstrap th, .fc-theme-bootstrap .fc-list { border-color: var(--hb-border); }
-.fc .fc-toolbar.fc-header-toolbar { flex-wrap: wrap; gap: .4rem; margin: 0; padding: .75rem; }
-.fc .fc-toolbar-title { font-size: 1.1rem; font-weight: 600; }
-.fc .fc-toolbar .btn { padding: .25rem .5rem; font-size: .875rem; line-height: 1.5; background-color: var(--hb-surface-2) !important; border-color: var(--hb-border-strong) !important; color: var(--hb-text) !important; box-shadow: none !important; }
-.fc .fc-toolbar .btn:hover:not(:disabled), .fc .fc-toolbar .btn.active { background-color: var(--hb-surface-3) !important; }
-.fc .fc-col-header-cell-cushion { font-weight: 400; color: inherit; font-size: .75rem; }
-.fc .fc-col-header-cell.fc-day-today .fc-col-header-cell-cushion, .fc .fc-day-today .fc-daygrid-day-number { color: var(--hb-accent); font-weight: 700; }
-.fc .fc-daygrid-day-number { color: inherit; }
-.fc .fc-col-header-cell.fc-day-sat, .fc .fc-col-header-cell.fc-day-sun,
-.fc .fc-daygrid-day.fc-day-sat:not(.fc-day-today), .fc .fc-daygrid-day.fc-day-sun:not(.fc-day-today),
-.fc .fc-timegrid-col.fc-day-sat:not(.fc-day-today), .fc .fc-timegrid-col.fc-day-sun:not(.fc-day-today) { background-color: rgba(127, 127, 127, .08); }
-.fc .fc-daygrid-week-number { background: none; color: var(--hb-text-muted); font-size: .7rem; }
-.fc .fc-h-event, .fc .fc-v-event { border: 0; border-radius: .3rem; font-size: .75rem; }
-.fc .fc-h-event { padding: 0 .25rem; line-height: 1.35rem; }
-.fc .fc-h-event:not(.fc-event-start) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.fc .fc-h-event:not(.fc-event-end) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.fc .fc-event:hover { filter: brightness(1.12); }
-.fc .fc-timegrid-now-indicator-line { border-top-width: 2px; }
-.fc .fc-list-day-cushion { background-color: var(--hb-surface-2); text-transform: uppercase; letter-spacing: .05em; font-size: .75rem; }
-.fc .fc-list-event:hover td { background-color: var(--hb-surface-3); }
+.fc.fc-style-timeline table, .fc.fc-style-timeline td, .fc.fc-style-timeline th, .fc.fc-style-timeline .fc-list { border-color: var(--hb-border); }
+.fc.fc-style-timeline .fc-toolbar.fc-header-toolbar { flex-wrap: wrap; gap: .4rem; margin: 0; padding: .75rem; }
+.fc.fc-style-timeline .fc-toolbar-title { font-size: 1.1rem; font-weight: 600; }
+.fc.fc-style-timeline .fc-toolbar .btn { padding: .25rem .5rem; font-size: .875rem; line-height: 1.5; background-color: var(--hb-surface-2) !important; border-color: var(--hb-border-strong) !important; color: var(--hb-text) !important; box-shadow: none !important; }
+.fc.fc-style-timeline .fc-toolbar .btn:hover:not(:disabled), .fc.fc-style-timeline .fc-toolbar .btn.active { background-color: var(--hb-surface-3) !important; }
+.fc.fc-style-timeline .fc-col-header-cell-cushion { font-weight: 400; color: inherit; font-size: .75rem; }
+.fc.fc-style-timeline .fc-col-header-cell.fc-day-today .fc-col-header-cell-cushion, .fc.fc-style-timeline .fc-day-today .fc-daygrid-day-number { color: var(--hb-accent); font-weight: 700; }
+.fc.fc-style-timeline .fc-daygrid-day-number { color: inherit; }
+.fc.fc-style-timeline .fc-col-header-cell.fc-day-sat, .fc.fc-style-timeline .fc-col-header-cell.fc-day-sun, .fc.fc-style-timeline .fc-daygrid-day.fc-day-sat:not(.fc-day-today), .fc.fc-style-timeline .fc-daygrid-day.fc-day-sun:not(.fc-day-today), .fc.fc-style-timeline .fc-timegrid-col.fc-day-sat:not(.fc-day-today), .fc.fc-style-timeline .fc-timegrid-col.fc-day-sun:not(.fc-day-today) { background-color: rgba(127, 127, 127, .08); }
+.fc.fc-style-timeline .fc-daygrid-week-number { background: none; color: var(--hb-text-muted); font-size: .7rem; }
+.fc.fc-style-timeline .fc-h-event, .fc.fc-style-timeline .fc-v-event { border: 0; border-radius: .3rem; font-size: .75rem; }
+.fc.fc-style-timeline .fc-h-event { padding: 0 .25rem; line-height: 1.35rem; }
+.fc.fc-style-timeline .fc-h-event:not(.fc-event-start) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.fc.fc-style-timeline .fc-h-event:not(.fc-event-end) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.fc.fc-style-timeline .fc-event:hover { filter: brightness(1.12); }
+.fc.fc-style-timeline .fc-timegrid-now-indicator-line { border-top-width: 2px; }
+.fc.fc-style-timeline .fc-list-day-cushion { background-color: var(--hb-surface-2); text-transform: uppercase; letter-spacing: .05em; font-size: .75rem; }
+.fc.fc-style-timeline .fc-list-event:hover td { background-color: var(--hb-surface-3); }
+/* FullCalendar, classic look: only dark mode needs help */
+.dark-mode .fc.fc-style-classic td, .dark-mode .fc.fc-style-classic th, .dark-mode .fc.fc-style-classic .fc-scrollgrid, .dark-mode .fc.fc-style-classic .fc-list { border-color: var(--hb-border); }
+.dark-mode .fc.fc-style-classic .fc-col-header-cell, .dark-mode .fc.fc-style-classic .fc-week-number, .dark-mode .fc.fc-style-classic .fc-daygrid-week-number { background-color: var(--hb-surface-2) !important; }
+.dark-mode .fc.fc-style-classic .fc-daygrid-day.fc-day-today { background-color: rgba(0, 123, 255, .14) !important; }
+.dark-mode .fc.fc-style-classic .fc-list-day-cushion { background-color: var(--hb-surface-2); }
+.dark-mode .fc.fc-style-classic .fc-list-event:hover td { background-color: var(--hb-surface-3); }
+.dark-mode .fc.fc-style-classic .fc-button-primary, .dark-mode .fc.fc-style-classic .fc-toolbar .btn-primary { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); }
+.dark-mode .fc.fc-style-classic a:not(.fc-event) { color: inherit; }
+/* Toolbars wrap rather than overflow where the calendar is narrow (half width on the dashboard) */
+.fc .fc-toolbar.fc-header-toolbar { flex-wrap: wrap; gap: .4rem; }
 /* Summernote */
 .dark-mode .note-editor.note-frame, .dark-mode .note-toolbar { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
 .dark-mode .note-editor .note-editing-area .note-editable { background-color: var(--hb-surface-1); color: var(--hb-text); }

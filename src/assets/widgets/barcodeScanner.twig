@@ -14,11 +14,13 @@
                        If the function declares the third parameter it must call done() once it has
                        finished handling the scan; the next queued scan waits until then. Functions
                        declaring only (value, type) are treated as finished as soon as they return.
+    - scannerAutofocus: false to leave the focus where it is until the field is clicked (default: true)
     - scannerIdSuffix: Unique suffix for HTML element IDs to allow multiple scanners on a page (default: '')
 
     Each instance exposes window.barcodeScanner[suffix] with focus() and queueLength().
 #}
 {% set suffix = scannerIdSuffix|default('') %}
+{% set autofocus = scannerAutofocus is not defined or scannerAutofocus %}
 <script src="{{ CONFIG.ROOTURL }}/static-assets/libs/zxing-js/v0.21.min.js"></script>
 <script>
     // Format conversion for the library - do not adjust this array or the order of the elements - it's a lookup table
@@ -168,6 +170,7 @@
             if (document.activeElement !== $input[0]) $input[0].focus({preventScroll: true});
         }
         function maybeRefocus(force) {
+            if (!{{ autofocus ? "true" : "false" }} && document.activeElement !== $input[0] && !force) return;
             if (manualTyping || !widgetUsable()) return;
             var active = document.activeElement;
             if (!force && active && active !== $input[0] && active !== document.body) {
@@ -198,7 +201,7 @@
         if ($ownModal.length) {
             $ownModal.on("shown.bs.modal", function() { setManualTyping(false); focusInput(); });
         } else {
-            $(function() { focusInput(); });
+            $(function() { if ({{ autofocus ? "true" : "false" }}) focusInput(); });
         }
 
         // --- On-screen keyboard toggle for typing a code by hand ---

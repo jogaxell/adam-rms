@@ -13,7 +13,9 @@ if (!$date or $date->format('Y-m-d') !== $start) finish(false, ["code" => "PARAM
 $days = (int) ($_POST['days'] ?? 10);
 if ($days < 1 or $days > 31) finish(false, ["code" => "PARAM-ERROR", "message" => "The timeline shows 1 to 31 days"]);
 
-finish(true, null, dashboardTimeline::timeline($AUTH->data['instance']['instances_id'], $start, $days, $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW"), !empty($_POST['all']), (int) ($_POST['locations_id'] ?? 0) ?: null));
+$filter = ["mine" => empty($_POST['mine']) ? null : $AUTH->data['users_userid'], "statuses" => array_filter(array_map('intval', explode(",", (string) ($_POST['statuses'] ?? ''))))];
+
+finish(true, null, dashboardTimeline::timeline($AUTH->data['instance']['instances_id'], $start, $days, $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW"), !empty($_POST['all']), (int) ($_POST['locations_id'] ?? 0) ?: null, $filter));
 
 /** @OA\Post(
  *     path="/dashboard/timeline.php",
@@ -27,6 +29,8 @@ Requires Instance Permission PROJECTS:VIEW (resources: PROJECTS:RESOURCES:VIEW)
  *     @OA\Parameter(name="start", in="query", description="First day, Y-m-d (default today)", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="days", in="query", description="Number of days, 1-31 (default 10)", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="all", in="query", description="1 to include jobs whose status has released their kit, as the business calendar does", required="false", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="mine", in="query", description="1 for only the jobs the user manages or is booked on", required="false", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="statuses", in="query", description="Only jobs with these project status ids, comma separated", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="locations_id", in="query", description="Only jobs at this location (including archived ones)", required="false", @OA\Schema(type="number")),
  * )
  */

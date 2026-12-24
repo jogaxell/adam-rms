@@ -507,6 +507,13 @@
             else if (barcodeMode === "checkout") barcodeCheckOut(value, type, done);
             else barcodeLookupRequest({text: value, type: type}, {value: value, type: type}, done);
         }
+        // Scanned on the dashboard's quick scan: look it up here
+        $(function () {
+            var code = new URLSearchParams(window.location.search).get("code");
+            if (!code) return;
+            history.replaceState(null, "", window.location.pathname);
+            barcodeLookupRequest({text: code, type: "UNKNOWN"}, {value: code, type: "UNKNOWN"});
+        });
         function repeatLookup(entry) {
             if (entry.scan) barcodeLookupRequest({text: entry.scan.value, type: entry.scan.type}, entry.scan);
             else if (entry.response.kind === "asset") barcodeLookupRequest({assets_id: entry.response.asset.assets_id}, null);

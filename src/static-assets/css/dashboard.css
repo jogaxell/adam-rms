@@ -1,0 +1,46 @@
+/* The dashboard (v2): a grid of four columns. A card is small (one column), half or full width */
+.dashToolbar { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem; }
+.dashGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; margin-bottom: .75rem; }
+.dashCard { grid-column: span 4; min-width: 0; display: flex; flex-direction: column; }
+.dashCard.size-s { grid-column: span 1; }
+.dashCard.size-m { grid-column: span 2; }
+@media (max-width: 1199.98px) {
+    .dashCard.size-s { grid-column: span 2; }
+    .dashCard.size-m { grid-column: span 2; }
+}
+@media (max-width: 767.98px) {
+    .dashCard.size-s, .dashCard.size-m { grid-column: span 4; }
+}
+.dashBody { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.dashBody .card, .dashBody .riders { margin-bottom: 0; }
+.dashBody .riderList { margin-top: .75rem; }
+/* One card in the cell: as tall as its neighbours in the row */
+.dashBody > .card:not(.riderList):not(#timelineCard) { flex: 1 1 auto; }
+.dashScroll { max-height: 22rem; overflow-y: auto; }
+.dashIcon, .dashMuted { color: #5f6b76; }
+.dark-mode .dashIcon, .dark-mode .dashMuted { color: var(--hb-text-muted, #adb5bd); }
+.dashCounts { display: flex; text-align: center; }
+.dashCount { flex: 1 1 0; padding: .6rem .25rem; display: flex; flex-direction: column; min-width: 0; }
+.dashCountValue { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+.dashSectionTitle { padding: .35rem 1.25rem; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; border-top: 1px solid rgba(127, 127, 127, .25); background: rgba(127, 127, 127, .08); }
+/* The timeline needs less room for names in half a row */
+.dashCard.size-m .tl { --tl-label: 9rem; }
+.dashCard.size-m #timelineCard .card-tools { float: none; margin: .4rem 0 0; clear: both; }
+
+/* Edit mode */
+.dashEditOnly { display: none !important; }
+.dashEditing .dashEditOnly { display: block !important; }
+.dashEditing .dashViewOnly { display: none !important; }
+.dashEditing .dashControls { display: flex !important; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .35rem .5rem; margin-bottom: .35rem; border: 1px dashed rgba(127, 127, 127, .7); border-radius: .25rem; cursor: grab; }
+.dashControlsTitle { flex: 1 1 6rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashControlsButtons { display: flex; gap: .25rem; align-items: center; margin-left: auto; }
+.dashControlsButtons .btn { min-width: 2rem; min-height: 1.9rem; }
+.dashControlsButtons .dashSize { width: auto; height: 1.9rem; padding-top: 0; padding-bottom: 0; }
+@media (max-width: 575.98px) {
+    .dashEditing .dashControlsTitle { flex-basis: calc(100% - 2rem); }
+}
+/* The cards themselves don't react while being arranged, and long ones are cut so they can be moved past */
+.dashEditing .dashBody { pointer-events: none; opacity: .65; max-height: 16rem; overflow: hidden; }
+.dashCard.dashDragging { opacity: .4; }
+.dashEditing .dashCard.dashDragging .dashControls { border-style: solid; }
+.dashEmpty { margin-bottom: .75rem; }

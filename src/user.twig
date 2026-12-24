@@ -160,6 +160,24 @@
                                     <input type="hidden" name="users_userid" value="{{ user.users_userid }}" />
                                     <button type="submit" class="btn btn-default">Save</button>
                                 </form>
+                                {% if user.users_userid == USERDATA.users_userid %}
+                                    <hr/>
+                                    <div class="form-group mb-0">
+                                        <label for="users_calendarStyle">Calendar style:</label>
+                                        <select class="custom-select" id="users_calendarStyle">
+                                            <option value="timeline"{{ user.users_calendarStyle != "classic" ? " selected" }}>Timeline - in the style of the dashboard timeline</option>
+                                            <option value="classic"{{ user.users_calendarStyle == "classic" ? " selected" }}>Classic</option>
+                                        </select>
+                                        <small class="form-text">For the business calendar and the calendars on your dashboard and profile. Saved as soon as you choose.</small>
+                                    </div>
+                                    <script>
+                                        $(function () {
+                                            $("#users_calendarStyle").on("change", function () {
+                                                ajaxcall("account/calendarStyle.php", {style: this.value}, function () { location.reload(); });
+                                            });
+                                        });
+                                    </script>
+                                {% endif %}
                                 <script>
                                     $(document).ready(function() {
                                         $("#account-form").on("submit", function(e){

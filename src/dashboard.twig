@@ -1,42 +1,50 @@
 {% extends "assets/template.twig" %}
 
-{% block content %}
-    {% if RIDERS is defined %}
-        {% include 'dashboardTimeline.twig' %}
-    {% endif %}
+{% block htmlIncludes %}
+    <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/dashboard.css'|withFileVersion }}">
+{% endblock %}
 
-    {% set widgets = WIDGETS.getAllDashboard()|filter(w => module('maintenance') or w not in ['maintenanceOutstanding', 'myMaintenance']) %}
-    {# Number widgets as one row of compact tiles, the larger ones (graphs, lists) below (fork) #}
-    {% set tileWidgets = ['inventoryTotal', 'userCount', 'maintenanceOutstanding', 'storageUsage'] %}
-    {% if widgets|filter(w => w in tileWidgets)|length > 0 %}
-    <div class="dashboardTiles">
-        {% for widget in widgets|filter(w => w in tileWidgets) %}
-            {% embed 'assets/widgets/' ~ widget ~ '.twig' %}
-            {% endembed %}
-        {% endfor %}
+{% block content %}
+    <div class="dashToolbar">
+        <div class="dashEditOnly dropdown" id="dashAdd">
+            <button type="button" class="btn btn-sm btn-primary dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-plus mr-1"></i>Add card</button>
+            <div class="dropdown-menu dropdown-menu-right" id="dashAddMenu"></div>
+        </div>
+        <button type="button" class="btn btn-sm btn-default dashEditOnly" id="dashReset"><i class="fas fa-undo mr-1"></i>Reset to default</button>
+        <button type="button" class="btn btn-sm btn-success dashEditOnly" id="dashDone"><i class="fas fa-check mr-1"></i>Done</button>
+        <button type="button" class="btn btn-sm btn-default dashViewOnly" id="dashEdit"><i class="fas fa-pencil-alt mr-1"></i>Edit dashboard</button>
     </div>
-    {% endif %}
-    <div class="card-columns">
-        {% for widget in widgets|filter(w => w not in tileWidgets) %}
-            {% embed 'assets/widgets/' ~ widget ~ '.twig' %}
-            {% endembed %}
-        {% endfor %}
-        {% embed 'assets/widgets/statsWidgetsJS.twig' %}{% endembed %}
-    </div>
-    <div class="row">
-        <div class="col-md-4 offset-md-4 col-sm-6 offset-sm-3 col-xs-12" id="noWidgetsBox" {% if widgets|length > 0  %}style="display:none;"{% endif %}>
-            <div class="card">
-                <div class="card-body" style="text-align: center;">
-                    <i>No widgets added to dashboard</i>
-                    <br/><br/><a class="btn btn-default btn-sm" href="{{ CONFIG.ROOTURL }}/instances/stats.php">Add</a>
+    <p class="dashEditOnly small mb-2" id="dashHint">Drag cards to move them, or use the arrow buttons. Changes are saved as you make them.</p>
+
+    <div class="dashGrid" id="dashboard">
+        {% for card in CARDS %}
+            <div class="dashCard size-{{ card.size }}" data-card="{{ card.id }}">
+                <div class="dashControls dashEditOnly">
+                    <span class="dashHandle" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
+                    <span class="dashControlsTitle">{{ card.title }}</span>
+                    <div class="dashControlsButtons">
+                        <button type="button" class="btn btn-xs btn-default dashMove" data-move="-1" title="Move earlier" aria-label="Move {{ card.title }} earlier"><i class="fas fa-arrow-up"></i></button>
+                        <button type="button" class="btn btn-xs btn-default dashMove" data-move="1" title="Move later" aria-label="Move {{ card.title }} later"><i class="fas fa-arrow-down"></i></button>
+                        <select class="custom-select custom-select-sm dashSize" aria-label="Size of {{ card.title }}">
+                            {% for size in CATALOGUE[card.id].sizes %}
+                                <option value="{{ size }}"{{ size == card.size ? " selected" }}>{{ {"s": "Small", "m": "Half", "l": "Full"}[size] }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if CATALOGUE[card.id].settings %}<button type="button" class="btn btn-xs btn-default dashSettings" title="Settings" aria-label="Settings of {{ card.title }}"><i class="fas fa-cog"></i></button>{% endif %}
+                        <button type="button" class="btn btn-xs btn-default dashHide" title="Hide" aria-label="Hide {{ card.title }}"><i class="fas fa-eye-slash"></i></button>
+                    </div>
+                </div>
+                <div class="dashBody">
+                    {% include 'assets/dashboard/' ~ card.id ~ '.twig' with {"card": card, "CARD_SETTINGS": card.settings, "DASHBOARD": true} %}
                 </div>
             </div>
-        </div>
-        <div class="col-lg-12">
-            <div class="card card-primary">
-                {% embed 'assets/widgets/calendar.twig' %}
-                {% endembed %}
-            </div>
-        </div>
+        {% endfor %}
     </div>
+    <div class="card dashEmpty" id="dashEmpty"{% if CARDS %} style="display: none"{% endif %}>
+        <div class="card-body text-center">No cards on your dashboard. Choose <b>Edit dashboard</b>, then <b>Add card</b>.</div>
+    </div>
+    <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/dashboard.js'|withFileVersion }}"></script>
+    <script>
+        dashboardEditor({{ LAYOUT|json_encode|raw }}, {{ CATALOGUE|json_encode|raw }});
+    </script>
 {% endblock %}

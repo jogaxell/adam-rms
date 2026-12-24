@@ -1,0 +1,30 @@
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title"><i class="{{ card.icon }} mr-2 dashIcon"></i>{{ card.title }}</h3>
+        {% if card.data.scanner %}<div class="card-tools"><a href="{{ CONFIG.ROOTURL }}/maintenance/barcode.php" class="btn btn-sm btn-link py-0" title="Open the scanner" aria-label="Open the scanner"><i class="fas fa-barcode"></i></a></div>{% endif %}
+    </div>
+    <div class="card-body p-0">
+        <div class="dashCounts">
+            {% for section in card.data.sections %}
+                <div class="dashCount" data-count="{{ section.key }}"><span class="dashCountValue">{{ section.count }}</span><span class="small dashMuted">{{ section.label }}</span></div>
+            {% endfor %}
+        </div>
+        <div class="dashScroll">
+            {% for section in card.data.sections %}
+                {% if section.jobs %}
+                    <div class="dashSectionTitle"><i class="{{ section.icon }} fa-fw mr-1"></i>{{ section.label }}</div>
+                    <div class="list-group list-group-flush" data-section="{{ section.key }}">
+                        {% for job in section.jobs %}
+                            {% set late = section.key == "back" and job.end < card.data.now %}
+                            <a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}" class="list-group-item list-group-item-action d-flex align-items-baseline">
+                                <span class="text-truncate mr-auto"><span class="dashMuted">#{{ job|jobNumber }}</span> {{ job.projects_name }}</span>
+                                {% if late %}<span class="badge badge-danger ml-2">Overdue</span>{% endif %}
+                                <span class="badge badge-secondary ml-2">{{ job.units }}</span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+</div>

@@ -74,10 +74,11 @@ function user(string $email, string $name1, string $name2, ?int $rememberedId = 
     $id = upsert("users", "users_userid", ["users_email" => $email], [
         "users_username" => strstr($email, "@", true), "users_name1" => $name1, "users_name2" => $name2,
         "users_created" => "2024-01-01 00:00:00", "users_selectedInstanceIDLast" => null, "users_assetGroupsWatching" => null,
-        "users_thumbnail" => null, "users_notificationSettings" => null, "users_oauth_googleid" => null, "users_oauth_microsoftid" => null, "users_dark_mode" => 0, "users_widgets" => null, "users_calendarHash" => null, "users_termsAccepted" => null,
+        "users_thumbnail" => null, "users_notificationSettings" => null, "users_oauth_googleid" => null, "users_oauth_microsoftid" => null, "users_dark_mode" => 0, "users_widgets" => null, "users_calendarStyle" => "timeline", "users_calendarHash" => null, "users_termsAccepted" => null,
     ] + $credentials, $rememberedId);
     // Too many recent failed logins (e.g. from a manual attempt) would block the tests from logging in
     $db->prepare("DELETE FROM loginAttempts WHERE loginAttempts_textEntered = ?")->execute([$email]);
+    $db->prepare("DELETE FROM usersDashboards WHERE users_userid = ?")->execute([$id]); // Back to the dashboard their role gets
     // Auth adds up every server position a user has, so remove any others
     $db->prepare("DELETE FROM userPositions WHERE users_userid = ? AND (positions_id IS NULL OR positions_id != ?)")->execute([$id, $devPosition]);
     upsert("userPositions", "userPositions_id", ["users_userid" => $id, "positions_id" => $devPosition], [

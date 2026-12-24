@@ -1,0 +1,18 @@
+{% set kinds = {"short": ["short", "badge-danger"], "missing": ["missing", "badge-danger"], "choose": ["to choose", "badge-warning"], "pick": ["to pick", "badge-warning"], "out": ["still out", "badge-warning"]} %}
+<div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="{{ card.icon }} mr-2 dashIcon"></i>{{ card.title }}{% if card.data.jobs %} <span class="badge badge-secondary ml-1">{{ card.data.jobs|length }}</span>{% endif %}</h3></div>
+    <div class="card-body p-0 dashScroll">
+        <div class="list-group list-group-flush">
+            {% for job in card.data.jobs %}
+                <a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}" class="list-group-item list-group-item-action">
+                    <div class="d-flex align-items-baseline">
+                        <span class="text-truncate mr-auto"><span class="dashMuted">#{{ job|jobNumber }}</span> <b>{{ job.projects_name }}</b></span>
+                        <span class="small text-nowrap ml-2 dashMuted">{{ job.start ? job.start|date("D d M") }}</span>
+                    </div>
+                    <div>{% for key, kind in kinds %}{% if job.counts[key] > 0 %}<span class="badge {{ kind[1] }} mr-1">{{ job.counts[key] }} {{ kind[0] }}</span>{% endif %}{% endfor %}</div>
+                </a>
+            {% endfor %}
+        </div>
+        {% if not card.data.jobs %}<div class="listEmpty"><i class="fas fa-check-circle fa-2x"></i>Nothing needs attention.</div>{% endif %}
+    </div>
+</div>

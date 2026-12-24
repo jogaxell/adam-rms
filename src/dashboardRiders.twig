@@ -1,0 +1,72 @@
+{# The riders of the dashboard (fork), like easyjob's: counts, each opening the jobs behind it #}
+<style>
+    .riders { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: .75rem; }
+    .riders > .rider { flex: 1 1 11rem; margin-bottom: 0; cursor: pointer; }
+    .riders > .rider.is-open { box-shadow: 0 0 0 2px var(--hb-accent, #f998b1); }
+    .riders .statTileText { color: inherit; }
+    /* Each rider keeps its own colour (fork), from the soft flat palette dark mode uses; a rider at 0 is faded */
+    .riderColour-purple { background: #8e5ea2; color: #fff; }
+    .riderColour-blue { background: #3498db; color: #fff; }
+    .riderColour-pink { background: #e05d9a; color: #fff; }
+    .riderColour-orange { background: #e67e22; color: #fff; }
+    .riderColour-gray { background: #7f8c8d; color: #fff; }
+    .riderColour-red { background: #e74c3c; color: #fff; }
+    .statTileIcon.is-zero { opacity: .45; }
+    .riderList { margin-bottom: .75rem; }
+    .riderList .list-group-item { display: flex; justify-content: space-between; gap: 1rem; padding: .45rem .9rem; }
+    .riderList .riderDetail { opacity: .7; text-align: right; }
+
+</style>
+{% if RIDERS %}
+<div class="riders" id="riders">
+    {% for key, rider in RIDERS %}
+        <div class="card statTile rider" data-rider="{{ key }}" tabindex="0" role="button" aria-expanded="false" {% if rider.href is defined and rider.href %}data-href="{{ CONFIG.ROOTURL }}{{ rider.href }}"{% endif %}>
+            <div class="card-body p-3">
+                <div class="d-flex align-items-start">
+                    <span class="statTileIcon riderColour-{{ rider.colour }}{{ rider.value == 0 ? ' is-zero' }}" aria-hidden="true"><i class="{{ rider.icon }}"></i></span>
+                    <span class="flex-grow-1 statTileText">
+                        <span class="statTileLabel">{{ rider.title }}</span>
+                        <span class="statTileValue riderValue">{{ rider.value }}</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% for key, rider in RIDERS %}
+    {% if rider.items is not null %}
+        <div class="card riderList" id="riderList-{{ key }}" style="display: none">
+            <div class="card-header py-2"><h3 class="card-title">{{ rider.title }}</h3>
+                <div class="card-tools"><button type="button" class="btn btn-tool riderClose" aria-label="Close"><i class="fas fa-times"></i></button></div>
+            </div>
+            <div class="list-group list-group-flush">
+                {% for item in rider.items %}
+                    <a class="list-group-item list-group-item-action" href="{{ CONFIG.ROOTURL }}/project/?id={{ item.projects_id }}">
+                        <span><span class="text-muted">#{{ item|jobNumber }}</span> {{ item.projects_name }}</span>
+                        <span class="riderDetail">{{ item.detail }}</span>
+                    </a>
+                {% else %}
+                    <div class="list-group-item text-muted">Nothing here right now.</div>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+{% endfor %}
+
+<script>
+    $(function () {
+        // A rider opens the jobs behind it, or goes to its page
+        $(".rider").on("click keydown", function (event) {
+            if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            if ($(this).data("href")) { window.location.href = $(this).data("href"); return; }
+            var $list = $("#riderList-" + $(this).data("rider"));
+            var open = !$list.is(":visible");
+            $(".riderList").hide();
+            $(".rider").removeClass("is-open").attr("aria-expanded", "false");
+            if (open) { $list.show(); $(this).addClass("is-open").attr("aria-expanded", "true"); }
+        });
+        $(".riderClose").on("click", function () { $(".riderList").hide(); $(".rider").removeClass("is-open").attr("aria-expanded", "false"); });
+    });
+</script>

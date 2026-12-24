@@ -1,11 +1,13 @@
 {% set THISWIDGETNAME = 'myMaintenance' %}
-{% set THISWIDGET = WIDGETS.widget(THISWIDGETNAME, {'instanceid': USERDATA.instance.instances_id,'userid':USERDATA.users_userid}) %}
+{% set THISWIDGET = WIDGETS.widget(THISWIDGETNAME, {'instanceid': USERDATA.instance.instances_id,'userid':USERDATA.users_userid,'all': DASHBOARD and not CARD_SETTINGS.mine}) %}
+{% set everyones = DASHBOARD and not CARD_SETTINGS.mine %}
 <div class="card statsWidget" data-widgetname="{{ THISWIDGETNAME }}">
     <div class="card-header">
-        <h3 class="card-title"><i class="fas fa-tools mr-2 text-muted"></i>My maintenance jobs{% if THISWIDGET|length > 0 %} <span class="badge badge-secondary ml-1">{{ THISWIDGET|length }}</span>{% endif %}</h3>
+        <h3 class="card-title"><i class="fas fa-tools mr-2 text-muted"></i>{{ everyones ? "Open maintenance jobs" : "My maintenance jobs" }}{% if THISWIDGET|length > 0 %} <span class="badge badge-secondary ml-1">{{ THISWIDGET|length }}</span>{% endif %}</h3>
         <div class="card-tools">
-            <a href="{{ CONFIG.ROOTURL }}/maintenance/?mine" class="btn btn-tool" title="Open the list of my jobs"><i class="fas fa-external-link-alt"></i></a>
-            {% if WIDGETS.checkUser(THISWIDGETNAME) %}
+            <a href="{{ CONFIG.ROOTURL }}/maintenance/{{ everyones ? "" : "?mine" }}" class="btn btn-tool" title="{{ everyones ? "Open the maintenance list" : "Open the list of my jobs" }}"><i class="fas fa-external-link-alt"></i></a>
+            {% if DASHBOARD %}{# The dashboard's edit mode arranges the cards #}
+            {% elseif WIDGETS.checkUser(THISWIDGETNAME) %}
                 <button type="button" class="btn btn-tool removeWidgetButton" data-card-widget="collapse" data-widgetname="{{ THISWIDGETNAME }}" title="Remove from Dashboard"><i class="fas fa-times"></i></button>
             {% else %}
                 <button type="button" class="btn btn-tool addWidgetButton" data-widgetname="{{ THISWIDGETNAME }}" title="Add to Dashboard"><i class="fas fa-plus"></i></button>
@@ -37,10 +39,10 @@
                 {% endfor %}
             </div>
             {% if THISWIDGET|length > 8 %}
-                <div class="card-footer text-center py-2"><a href="{{ CONFIG.ROOTURL }}/maintenance/?mine" class="small">Show all {{ THISWIDGET|length }}</a></div>
+                <div class="card-footer text-center py-2"><a href="{{ CONFIG.ROOTURL }}/maintenance/{{ everyones ? "" : "?mine" }}" class="small">Show all {{ THISWIDGET|length }}</a></div>
             {% endif %}
         {% else %}
-            <div class="listEmpty"><i class="fas fa-check-circle fa-2x"></i>No open jobs are assigned to you or watched by you.</div>
+            <div class="listEmpty"><i class="fas fa-check-circle fa-2x"></i>{{ everyones ? "No maintenance jobs are open." : "No open jobs are assigned to you or watched by you." }}</div>
         {% endif %}
     </div>
 </div>
