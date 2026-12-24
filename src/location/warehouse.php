@@ -34,7 +34,7 @@ $addShelf = function ($id, $label, $depth) use (&$addShelf, &$shelves, $children
 $addShelf($locationId, $allLocations[$locationId]['locations_name'], 0);
 
 $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-$DBLIB->join("assetCategories", "assetTypes.assetCategories_id=assetCategories.assetCategories_id", "LEFT");
+$DBLIB->join("assetCategories", SharedLists::on("assetCategories", "assetTypes.assetCategories_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
 $DBLIB->where("assets.instances_id", $instanceId);
 $DBLIB->where("assets.assets_deleted", 0);
 $DBLIB->where("(assets.assets_endDate IS NULL OR assets.assets_endDate >= ?)", [$now]);

@@ -130,7 +130,7 @@ for ($i = 1; $i < count($csv); $i++) {
         //Manufacturer
         if($row[8] == "") $row[8] = "Unknown/Generic"; //Use the generic manufacturer if none specified
         $DBLIB->where("manufacturers_name", $row[8]);
-        $DBLIB->where("(manufacturers.instances_id = ? or manufacturers.instances_id IS NULL)", [$instances_id]);
+        $DBLIB->where(SharedLists::visible("manufacturers", (int) $instances_id));
         $manufacturer = $DBLIB->getOne("manufacturers", ["manufacturers.manufacturers_id"]);
         if (!$manufacturer) {
             $manufacturer = [
@@ -148,20 +148,15 @@ for ($i = 1; $i < count($csv); $i++) {
             [$groupName, $categoryName] = explode(' - ', $categoryInput, 2);
             if ($groupName !== '' && $categoryName !== '') {
                 $DBLIB->where("assetCategories_name", $categoryName);
-                $DBLIB->where("(assetCategories.instances_id = ? or assetCategories.instances_id IS NULL)", [$instances_id]);
-                $DBLIB->where("assetCategories.assetCategories_deleted", 0);
-                $DBLIB->join("assetCategoriesGroups", "assetCategoriesGroups.assetCategoriesGroups_id=assetCategories.assetCategoriesGroups_id", "LEFT");
                 $DBLIB->where("assetCategoriesGroups.assetCategoriesGroups_name", $groupName);
-                $DBLIB->where("assetCategoriesGroups.assetCategoriesGroups_deleted", 0);
-                $DBLIB->where("(assetCategoriesGroups.instances_id IS NULL OR assetCategoriesGroups.instances_id = ?)", [$instances_id]);
+                SharedLists::categories((int) $instances_id);
                 $assetCategory = $DBLIB->getOne("assetCategories", ["assetCategories.assetCategories_id"]);
             }
         }
         if (!$assetCategory) {
             // Fall back to plain category name lookup (also handles categories whose name contains ' - ')
             $DBLIB->where("assetCategories_name", $categoryInput);
-            $DBLIB->where("(assetCategories.instances_id = ? or assetCategories.instances_id IS NULL)", [$instances_id]);
-            $DBLIB->where("assetCategories.assetCategories_deleted", 0);
+            SharedLists::categories((int) $instances_id);
             $assetCategory = $DBLIB->getOne("assetCategories", ["assetCategories.assetCategories_id"]);
         }
         if (!$assetCategory) {

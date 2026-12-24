@@ -20,8 +20,8 @@ if ($assetId !== null) {
     $asset['reason'] = JobMaterialEditor::unavailable([$assetId], $project)[$assetId] ?? null;
 }
 
-$DBLIB->join("manufacturers", "assetTypes.manufacturers_id=manufacturers.manufacturers_id", "LEFT");
-$DBLIB->join("assetCategories", "assetTypes.assetCategories_id=assetCategories.assetCategories_id", "LEFT");
+$DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
+$DBLIB->join("assetCategories", SharedLists::on("assetCategories", "assetTypes.assetCategories_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
 foreach (array_slice(preg_split('/\s+/', $term), 0, 8) as $word) {
     $like = "%" . addcslashes($word, '%_\\') . "%";
     $DBLIB->where("(assetTypes.assetTypes_name LIKE ? OR manufacturers.manufacturers_name LIKE ?)", [$like, $like]);

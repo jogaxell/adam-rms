@@ -86,8 +86,8 @@ class JobMaterial
     {
         global $DBLIB;
         $DBLIB->join("assetTypes", "projectsLines.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-        $DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
-        $DBLIB->join("assetCategories", "assetTypes.assetCategories_id=assetCategories.assetCategories_id", "LEFT");
+        $DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $this->project['instances_id']), "LEFT");
+        $DBLIB->join("assetCategories", SharedLists::on("assetCategories", "assetTypes.assetCategories_id", (int) $this->project['instances_id']), "LEFT");
         $DBLIB->join("instances AS owner", "projectsLines.projectsLines_stockInstance=owner.instances_id", "LEFT");
         $DBLIB->where("projectsLines.projects_id", $this->project['projects_id']);
         $DBLIB->where("projectsLines.projectsLines_deleted", 0);

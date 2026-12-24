@@ -30,7 +30,7 @@ if (!isset($_GET['id'])) {
         $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
         $DBLIB->where("assets.assets_deleted", 0);
         $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-        $DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
+        $DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
         $PAGEDATA['presetAssets'] = $DBLIB->get("assets", null, ["assets.assets_id", "assets.assets_tag", "assetTypes.assetTypes_name", "manufacturers.manufacturers_name"]);
     }
     if ($AUTH->instancePermissionCheck("MAINTENANCE_JOBS:EDIT:USER_ASSIGNED_TO_JOB")) $PAGEDATA['potentialManagers'] = maintenanceJobPotentialAssignees();

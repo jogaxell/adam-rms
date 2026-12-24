@@ -135,26 +135,27 @@ test.describe("shared categories and manufacturers", () => {
   }
   const form = (values: Record<string, unknown>) => Object.entries(values).map(([name, value]) => ({ name, value }));
 
-  test("a business can't change or delete shared ones; a server admin can, while unused", async ({ asA, request, tenants: { a } }) => {
+  test("a business only changes shared ones for itself; a server admin can for every business, while unused", async ({ asA, request, tenants: { a } }) => {
     const { category, manufacturer } = shared();
     try {
-      expect((await asA.api("/api/categories/edit.php", { instances_id: a.instanceId, formData: form({ assetCategories_id: category, assetCategories_name: "Hijacked" }) } as any)).json.result).toBe(false);
-      expect((await asA.api("/api/manufacturer/delete.php", { instances_id: a.instanceId, manufacturers_id: manufacturer })).json.result).toBe(false);
+      // Without server rights it can't be changed for everyone (e2e/authenticated/shared-lists.spec.ts has the rest)
+      expect((await asA.api("/api/categories/edit.php", { everyBusiness: 1, formData: form({ assetCategories_id: category, assetCategories_name: "Hijacked" }) } as any)).json.result).toBe(false);
+      expect((await asA.api("/api/manufacturer/delete.php", { everyBusiness: 1, manufacturers_id: manufacturer })).json.result).toBe(false);
       expect(dbQuery<any>("SELECT assetCategories_name n FROM assetCategories WHERE assetCategories_id = ?", [category])[0].n).not.toBe("Hijacked");
 
       const admin = await newSession(request, TEST_USER.email, TEST_USER.password);
       await admin.page("/");
       // Only the listed columns can be written: instances_id can't move it into a business
-      const renamed = await admin.api("/api/categories/edit.php", { formData: form({ assetCategories_id: category, assetCategories_name: "Renamed shared", instances_id: a.instanceId }) } as any);
+      const renamed = await admin.api("/api/categories/edit.php", { everyBusiness: 1, formData: form({ assetCategories_id: category, assetCategories_name: "Renamed shared", instances_id: a.instanceId }) } as any);
       expect(renamed.json?.result, renamed.body.slice(0, 300)).toBe(true);
       expect(dbQuery<any>("SELECT assetCategories_name n, instances_id i FROM assetCategories WHERE assetCategories_id = ?", [category])[0]).toEqual({ n: "Renamed shared", i: null });
       // In use: can't be deleted
       dbQuery("UPDATE assetTypes SET manufacturers_id = ? WHERE assetTypes_id = ?", [manufacturer, a.assetTypeId]);
-      expect((await admin.api("/api/manufacturer/delete.php", { manufacturers_id: manufacturer })).json.result).toBe(false);
+      expect((await admin.api("/api/manufacturer/delete.php", { manufacturers_id: manufacturer, everyBusiness: 1 })).json.result).toBe(false);
       dbQuery("UPDATE assetTypes SET manufacturers_id = ? WHERE assetTypes_id = ?", [a.manufacturerId, a.assetTypeId]);
-      expect((await admin.api("/api/manufacturer/delete.php", { manufacturers_id: manufacturer })).json.result).toBe(true);
+      expect((await admin.api("/api/manufacturer/delete.php", { manufacturers_id: manufacturer, everyBusiness: 1 })).json.result).toBe(true);
       expect(dbQuery<any>("SELECT COUNT(*) n FROM manufacturers WHERE manufacturers_id = ?", [manufacturer])[0].n).toBe(0);
-      expect((await admin.api("/api/categories/edit.php", { formData: form({ assetCategories_id: category, assetCategories_deleted: 1 }) } as any)).json.result).toBe(true);
+      expect((await admin.api("/api/categories/edit.php", { everyBusiness: 1, formData: form({ assetCategories_id: category, assetCategories_deleted: 1 }) } as any)).json.result).toBe(true);
     } finally {
       dbQuery("UPDATE assetTypes SET manufacturers_id = ? WHERE assetTypes_id = ?", [a.manufacturerId, a.assetTypeId]);
       dbQuery("DELETE FROM manufacturers WHERE manufacturers_id = ?", [manufacturer]);

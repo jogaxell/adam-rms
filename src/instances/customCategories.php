@@ -5,18 +5,18 @@ $PAGEDATA['pageConfig'] = ["TITLE" => "Categories", "BREADCRUMB" => false];
 
 if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_CATEGORIES:VIEW")) die($TWIG->render('404.twig', $PAGEDATA));
 
-$instance = $AUTH->data['instance']['instances_id'];
-$DBLIB->where("(instances_id IS NULL OR instances_id = ?)", [$instance]);
+$instance = (int) $AUTH->data['instance']['instances_id'];
+$DBLIB->where(SharedLists::visible("assetCategoriesGroups", $instance));
 $DBLIB->where("assetCategoriesGroups_deleted", 0);
 $DBLIB->orderBy("assetCategoriesGroups_order", "ASC");
 $DBLIB->orderBy("assetCategoriesGroups_name", "ASC");
 $PAGEDATA['categoryGroups'] = $DBLIB->get("assetCategoriesGroups");
 
-// used = asset types of any business, which is what stops a shared category being deleted
-$categories = $DBLIB->rawQuery("SELECT c.*, COUNT(t.assetTypes_id) AS used FROM assetCategories c
-    LEFT JOIN assetTypes t ON t.assetCategories_id = c.assetCategories_id AND t.assetTypes_deleted = 0
-    WHERE (c.instances_id IS NULL OR c.instances_id = ?) AND c.assetCategories_deleted = 0
-    GROUP BY c.assetCategories_id ORDER BY c.assetCategories_rank, c.assetCategories_name", [$instance]);
+SharedLists::categories($instance);
+$DBLIB->orderBy("assetCategories_rank", "ASC");
+$DBLIB->orderBy("assetCategories_name", "ASC");
+// The group column is the one the business sees the category in
+$categories = $DBLIB->get("assetCategories", null, ["assetCategories.assetCategories_id", "assetCategories.assetCategories_name", "assetCategories.assetCategories_fontAwesome", "assetCategories.instances_id", "assetCategoriesGroups.assetCategoriesGroups_id"]);
 foreach ($PAGEDATA['categoryGroups'] as &$group) {
     $group['categories'] = array_values(array_filter($categories, fn($category) => $category['assetCategoriesGroups_id'] == $group['assetCategoriesGroups_id']));
 }

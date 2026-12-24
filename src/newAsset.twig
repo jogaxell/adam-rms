@@ -34,7 +34,7 @@
                     <label>Manufacturer</label>
                     <select class="form-control  select2bs4" id="manufacturer">
                         {% for manufacturer in manufacturers %}
-                            <option {%  if manufacturer.manufacturers_id == 1 %} selected {% endif %} value="{{ manufacturer.manufacturers_id }}">{{ manufacturer.manufacturers_name }}</option>
+                            <option {%  if manufacturer.manufacturers_id == genericManufacturer %} selected {% endif %} value="{{ manufacturer.manufacturers_id }}">{{ manufacturer.manufacturers_name }}</option>
                         {% endfor %}
                     </select>
                     <div style="text-align: right">
