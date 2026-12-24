@@ -358,6 +358,8 @@ body .daterangepicker td.off, body .daterangepicker td.off.in-range { color: var
 body .daterangepicker td.active, body .daterangepicker td.active:hover { background-color: #2b6da3; color: #fff; }
 .dark-mode .daterangepicker .calendar-time select { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); color: var(--hb-text); }
 
+body .note-editor .note-placeholder { color: var(--hb-text-muted); }
+
 /* SweetAlert toasts and Uppy's file browser link */
 .dark-mode .swal2-popup.swal2-toast .swal2-title { color: var(--hb-text); }
-.uppy-Dashboard-browse, [data-uppy-theme="dark"] .uppy-Dashboard-browse { color: var(--hb-link); }
+body .uppy-Dashboard-browse, [data-uppy-theme="dark"] .uppy-Dashboard-browse { color: var(--hb-link); }

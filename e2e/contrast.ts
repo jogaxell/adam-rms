@@ -158,6 +158,8 @@ export async function auditStates(page: Page, name: string) {
     document.querySelectorAll("details").forEach((d) => (d.open = true));
   });
   findings.push(...(await run(page, name, "expanded")));
+  // jQuery animations (CSS ones are already off) would be measured half faded in
+  await page.evaluate(() => ((window as any).jQuery.fx.off = true));
 
   const tabs = await page.locator('[data-toggle="tab"], [data-toggle="pill"]').count();
   for (let i = 0; i < tabs; i++) {
@@ -169,6 +171,7 @@ export async function auditStates(page: Page, name: string) {
     }, i);
     if (tab === null) continue;
     await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
+    await page.waitForTimeout(250); // widgets that fade themselves in when first shown
     findings.push(...(await run(page, name, `tab ${tab}`)));
   }
 
