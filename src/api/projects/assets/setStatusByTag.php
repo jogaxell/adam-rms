@@ -18,7 +18,9 @@ $assetInfo = ["assets_id" => $asset['assets_id'], "assets_tag" => $asset['assets
 scanOtherJob($projectId, (int) $asset['assets_id'], $assetInfo);
 scanFixed($projectId, (int) $asset['assets_id'], $assetInfo);
 $inspection = scanInspection($projectId, (int) $asset['assets_id'], $status, $assetInfo);
-$bound = scanClaim($projectId, $asset['assets_id'], $assetInfo);
+$bound = scanClaim($projectId, $asset['assets_id'], $assetInfo, $short);
+// The scanner pages show this field as the scan's warning
+if ($short) $inspection = trim($inspection . " " . $short . " of what comes with it " . ($short == 1 ? "is" : "are") . " not free.");
 $unit = scanUnit($projectId, $asset['assets_id']);
 if (!$unit) scanNotOnJob($assetInfo);
 $packedInto = scanPackInto($projectId, $unit, (int) $asset['assets_id']);

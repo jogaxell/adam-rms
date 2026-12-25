@@ -20,14 +20,14 @@ function materialFail(string $message): never
 }
 
 /** Makes a change to the posted job and answers with $changes' result under $name, and the lines that are short now */
-function materialChange(callable $changes, string $name = "result"): never
+function materialChange(callable $changes, string $name = "result", bool $preview = false): never
 {
     try {
-        $done = JobMaterialEditor::run((int) $_POST['projects_id'], $changes);
+        $done = JobMaterialEditor::run((int) $_POST['projects_id'], $changes, $preview);
     } catch (BookingException $error) {
         materialFail($error->getMessage());
     }
-    finish(true, null, [$name => $done['result'], "short" => array_map(fn($id, $short) => ["id" => $id, "short" => $short], array_keys($done['short']), $done['short']), "othersShort" => $done['others'] ? max($done['others']) : 0]);
+    finish(true, null, [$name => $done['result'], "short" => array_map(fn($id, $short) => ["id" => $id, "short" => $short], array_keys($done['short']), $done['short']), "othersShort" => $done['others'] ? max($done['others']) : 0, "kept" => array_map([$GLOBALS['bCMS'], 'sanitizeString'], $done['kept']), "came" => array_map([$GLOBALS['bCMS'], 'sanitizeString'], $done['came'])]);
 }
 
 /** @return int[] a posted list of ids */

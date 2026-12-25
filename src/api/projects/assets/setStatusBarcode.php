@@ -51,7 +51,9 @@ $status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id'])
 scanOtherJob($projectId, $assetId, $assetInfo);
 scanFixed($projectId, $assetId, $assetInfo);
 $inspection = scanInspection($projectId, $assetId, $status, $assetInfo);
-$bound = scanClaim($projectId, $assetId, $assetInfo);
+$bound = scanClaim($projectId, $assetId, $assetInfo, $short);
+// The scanner pages show this field as the scan's warning
+if ($short) $inspection = trim($inspection . " " . $short . " of what comes with it " . ($short == 1 ? "is" : "are") . " not free.");
 $unit = scanUnit($projectId, $assetId);
 if (!$unit) scanNotOnJob($assetInfo);
 

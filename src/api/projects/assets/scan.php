@@ -28,13 +28,16 @@ function scanUnit(int $projectId, int $assetId): ?array
 }
 
 /** Chooses the asset for an open line of its type if it isn't on the job yet. Finishes with CONFLICT if that can't be saved
+ * @param int $short Set to how many of what came with the unit are not free
  * @return bool Whether this scan chose it */
-function scanClaim(int $projectId, int $assetId, array $asset): bool
+function scanClaim(int $projectId, int $assetId, array $asset, ?int &$short = null): bool
 {
     global $bCMS;
     if (scanUnit($projectId, $assetId)) return false;
     try {
-        return JobMaterialEditor::run($projectId, fn($job) => $job->claim($assetId))['result'];
+        $done = JobMaterialEditor::run($projectId, fn($job) => $job->claim($assetId));
+        $short = array_sum($done['short']);
+        return $done['result'];
     } catch (BookingException $error) {
         finish(false, ["message" => $bCMS->sanitizeString($error->getMessage()), "code" => "CONFLICT"] + $asset);
     }

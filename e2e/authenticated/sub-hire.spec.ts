@@ -1,3 +1,5 @@
+import { cacheCdn } from "../cdn";
+import { login } from "../fixtures";
 import { book, newProject, newType, type Dates } from "../projects";
 import { dbQuery, expect, newSession, test, type Session, type Tenant } from "../tenants";
 
@@ -78,4 +80,46 @@ test("sub-hires stay inside the business", async ({ asA, request, tenants }) => 
   expect((await subHire(asA, a, project, line, { quantity: 1, clients_id: theirs })).json.result).toBe(false);
   expect(dbQuery<any>("SELECT COUNT(*) n FROM projectsSubHires WHERE projects_id = ? AND projectsSubHires_deleted = 0", [project])[0].n).toBe(1);
   expect(dbQuery<any>("SELECT projectsSubHires_out o FROM projectsSubHires WHERE projectsSubHires_id = ?", [id])[0].o).toBe(0);
+});
+
+test("the list asks for quantity, supplier and cost only, shows icons, and counts sub-hire in its totals", async ({ asA, page, tenants: { a, password } }) => {
+  const type = newType(a, "Sub totals", 1);
+  const project = await newProject(asA, a, a.users.full.id, DATES);
+  await book(asA, a, project, type.id, 4);
+  const line = lineOf(project, type.id);
+  const id = (await subHire(asA, a, project, line, { quantity: 3, cost: "12", reference: "OLD-7", pickup: "2036-08-03 16:00", return: "2036-08-07 10:00" })).json.response.projectsSubHires_id;
+  // Saving from the new dialog leaves what was entered before
+  expect((await subHire(asA, a, project, line, { projectsSubHires_id: id, quantity: 2, cost: "15" })).json.result).toBe(true);
+  expect(dbQuery<any>("SELECT projectsSubHires_reference r, DATE_FORMAT(projectsSubHires_return, '%Y-%m-%d %H:%i') back FROM projectsSubHires WHERE projectsSubHires_id = ?", [id])[0]).toMatchObject({ r: "OLD-7", back: "2036-08-07 10:00" });
+
+  await cacheCdn(page.context());
+  await login(page, a.users.full.email, password);
+  await page.goto(`/project/?id=${project}#assets-view`);
+  const row = page.locator(".materialSubHireRow");
+  await expect(row.getByRole("button", { name: "Edit sub-hire" })).toHaveText("");
+  await expect(row.getByRole("button", { name: "Remove sub-hire" })).toHaveText("");
+  await expect(row.getByRole("button")).toHaveCount(2);
+  await expect(row).not.toContainText("OLD-7");
+  await expect(page.locator(".materialTable tfoot")).toContainText("4 assets (incl. 2 sub-hired)");
+  await expect(page.locator(".materialSubHireTotal")).toContainText(/Sub-hire costs\s*\S*15\.00/);
+  await expect(page.locator(".materialSubHireTotal")).toContainText("Margin");
+  await page.locator("#materialTabTotal").click();
+  await expect(page.locator("#materialTotal")).toContainText("incl. 2 sub-hired");
+  await expect(page.locator("#materialTotal .materialTileInternal")).toHaveCount(2);
+  await page.locator("#materialTabList").click();
+  await row.getByRole("button", { name: "Edit sub-hire" }).click();
+  const dialog = page.locator(".bootbox");
+  for (const name of ["quantity", "clients_id", "cost", "comment"]) await expect(dialog.locator(`[name=${name}]`)).toBeAttached();
+  for (const name of ["reference", "pickup", "return"]) await expect(dialog.locator(`[name=${name}]`)).toHaveCount(0);
+
+  // Without the cost permission: the count stays, the money doesn't. The client's documents have neither
+  dbQuery("UPDATE instancePositions SET instancePositions_actions = REPLACE(instancePositions_actions, 'PROJECTS:PROJECT_COSTS:VIEW', 'X') WHERE instances_id = ? AND instancePositions_actions LIKE '%PROJECTS:PROJECT_COSTS:VIEW%'", [a.instanceId]);
+  try {
+    const list = (await asA.page(`/project/?id=${project}`)).body;
+    expect(list).toContain("incl. 2 sub-hired");
+    expect(list).not.toContain("materialSubHireTotal");
+    expect(list).not.toContain("materialTileInternal");
+  } finally {
+    dbQuery("UPDATE instancePositions SET instancePositions_actions = REPLACE(instancePositions_actions, ',X', ',PROJECTS:PROJECT_COSTS:VIEW') WHERE instances_id = ?", [a.instanceId]);
+  }
 });
