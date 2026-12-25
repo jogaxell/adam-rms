@@ -118,8 +118,6 @@ $(function () {
 
     let searchTimer, searchNumber = 0, results = [];
 
-    function addQuantity() { return Math.max(1, parseInt($("#materialAddQuantity").val(), 10) || 1); }
-
     function closeResults() {
         results = [];
         $("#materialAddResults").removeClass("show").empty();
@@ -143,7 +141,7 @@ $(function () {
                     name = "<b>" + escapeHtml(entry.asset.tag) + "</b> " + escapeHtml(entry.asset.name);
                     side = entry.asset.reason ? "<span class='text-danger'>" + escapeHtml(entry.asset.reason) + "</span>" : "<span class='text-success'>this asset</span>";
                 } else {
-                    const type = entry.type, enough = type.free >= addQuantity();
+                    const type = entry.type, enough = type.free > 0;
                     name = "<b>" + escapeHtml(type.name) + "</b> <span class='text-muted'>" + escapeHtml(type.category) + "</span>";
                     side = "<span class='" + (enough ? "text-success" : "text-danger") + "'>" + type.free + " of " + type.owned + " free</span>" + (type.held ? " <span class='text-muted'>(" + type.held + " reserved)</span>" : "");
                 }
@@ -163,33 +161,169 @@ $(function () {
         $("#materialAddSearch").attr("aria-activedescendant", $item.attr("id"));
     }
 
-    function add(entry) {
+    /* A scanned or typed tag is that very asset, and a scanned package code that package: they are added at once.
+       Anything picked by name opens the dialog first, which says what is free and what comes with it */
+    function add(entry, entered) {
         if (!entry || !ready()) return;
-        const data = {projectsSections_id: $("#materialAddTo").val() || ""};
-        if (entry.asset) data.assets_id = [entry.asset.id];
-        else if (entry.package) { data.packages_id = entry.package.id; data.quantity = addQuantity(); }
-        else { data.assetTypes_id = entry.type.id; data.quantity = addQuantity(); }
         closeResults();
-        const send = function () {
+        if (entry.asset || (entered && entry.package && entry.package.exact == 1)) {
+            const data = {projectsSections_id: $("#materialAddTo").val() || ""};
+            if (entry.asset) data.assets_id = [entry.asset.id];
+            else { data.packages_id = entry.package.id; data.quantity = 1; }
             post("add", data, function (response) {
                 $("#materialAddSearch").val("").trigger("focus");
                 reload(shortNote(response));
             });
-        };
-        if (!entry.type || !entry.type.extras || !entry.type.extras.length) { send(); return; }
-        /* Optional accessories are offered, not added */
-        const $form = $("<form>").append(entry.type.extras.map((extra, index) => "<div class='custom-control custom-checkbox'><input type='checkbox' class='custom-control-input' id='materialExtra" + index + "' value='" + extra.id + "'>"
-            + "<label class='custom-control-label' for='materialExtra" + index + "'>" + (extra.quantity * data.quantity) + "× " + escapeHtml(extra.name) + "</label></div>").join(""));
-        bootbox.dialog({
-            title: "Add extras for " + escapeHtml(entry.type.name) + "?", message: $form, onEscape: true,
-            buttons: {
-                cancel: {label: "Cancel", className: "btn-default"},
-                confirm: {label: "Add", className: "btn-primary", callback: function () {
-                    data.extras = $form.find(":checked").map(function () { return this.value; }).get();
-                    send();
-                }}
+            return;
+        }
+        pick(entry.package ? {packages_id: entry.package.id} : {assetTypes_id: entry.type.id});
+    }
+
+    let picking = false;
+    function pick(what) {
+        if (picking) return;
+        picking = true;
+        $(document).one("ajaxComplete", () => { picking = false; });
+        ajaxcall("projects/material/pick.php", Object.assign({projects_id: project}, what), result => pickDialog(result.response), false);
+    }
+
+    const quantityOf = $input => /^\d{1,5}$/.test(String($input.val()).trim()) ? parseInt($input.val(), 10) : 0;
+    const day = date => new Date(date + "T12:00:00").toLocaleDateString("en-GB", {day: "numeric", month: "short"});
+
+    /* Free stock on each day around the job, with the number wanted as a line */
+    function chart(days, wanted) {
+        const top = Math.max(1, wanted, ...days.map(d => d.free)), height = value => value / top * 56;
+        const bars = days.map((d, i) => (d.job ? "<rect class='materialChartJob' x='" + (i * 10) + "' y='0' width='10' height='60'/>" : "")
+            + "<rect class='" + (d.free < wanted ? "materialChartShort" : "materialChartFree") + "' x='" + (i * 10 + 1) + "' width='8' y='" + (60 - Math.max(2, height(d.free))) + "' height='" + Math.max(2, height(d.free)) + "'>"
+            + "<title>" + day(d.date) + ": " + d.free + " free" + (d.job ? " (job)" : "") + "</title></rect>").join("");
+        const line = wanted ? "<line class='materialChartWanted' x1='0' x2='" + (days.length * 10) + "' y1='" + (60 - height(wanted)) + "' y2='" + (60 - height(wanted)) + "'/>" : "";
+        const job = days.filter(d => d.job), short = job.filter(d => d.free < wanted).length;
+        const note = short ? "Not enough on " + short + " of the job's " + job.length + " day" + (job.length === 1 ? "" : "s") + " (red)" : "Enough on every day of the job";
+        return "<div class='d-flex justify-content-between small text-muted'><span>Free per day, up to " + top + "</span><span" + (short ? " class='text-danger'" : "") + ">" + note + "</span></div>"
+            + "<svg viewBox='0 0 " + (days.length * 10) + " 60' preserveAspectRatio='none' role='img' aria-label='" + note + "'>" + bars + line + "</svg>"
+            + "<div class='d-flex justify-content-between small text-muted'><span>" + day(days[0].date) + "</span>"
+            + (job.length ? "<span>Job (shaded): " + day(job[0].date) + (job.length > 1 ? " – " + day(job[job.length - 1].date) : "") + "</span>" : "")
+            + "<span>" + day(days[days.length - 1].date) + "</span></div>";
+    }
+
+    const freeText = (free, short) => "<span class='" + (short > 0 ? "text-danger" : "text-muted") + "'>" + free + " free" + (short > 0 ? ", " + short + " short" : "") + "</span>";
+
+    function pickDialog(data) {
+        const isPackage = !!data.package, subject = isPackage ? data.package : data.type;
+        const $sections = $("#materialAddTo");
+        const $form = $("<form class='materialPick' autocomplete='off' novalidate><div class='form-row'>"
+            + "<div class='form-group col-4 col-sm-3 mb-2'><label for='materialPickQuantity'>Quantity</label><input class='form-control' id='materialPickQuantity' inputmode='numeric' value='1'></div>"
+            + ($sections.length ? "<div class='form-group col mb-2'><label for='materialPickSection'>Section</label><select class='form-control' id='materialPickSection'>" + $sections.html() + "</select></div>" : "")
+            + "</div>"
+            + (isPackage ? "<h6 class='font-weight-bold mt-2'>What is in it</h6><div id='materialPickContents'></div>"
+                : "<p class='mb-2' id='materialPickStock' aria-live='polite'></p><div id='materialPickChart' class='materialChart mb-3'></div>"
+                + "<div id='materialPickReferences'></div><div id='materialPickAlternatives'></div>")
+            + "<button type='submit' class='d-none' tabindex='-1'></button></form>");
+        const $quantity = $form.find("#materialPickQuantity");
+        if ($sections.length) $form.find("#materialPickSection").val($sections.val()).on("change", function () { $sections.val(this.value); });
+
+        /* The reference items as rows. Each follows its parent's quantity until another number is typed */
+        const nodes = [];
+        const rows = (items, parent, depth) => items.map(function (item) {
+            const node = {item: item, parent: parent, checked: item.preTicked, edited: false, index: nodes.length};
+            nodes.push(node);
+            const id = "materialPickReference" + node.index;
+            return "<div class='materialPickRow' data-index='" + node.index + "' data-type='" + item.id + "' style='padding-left: " + (depth * 1.5) + "rem'>"
+                + "<div class='custom-control custom-checkbox'><input type='checkbox' class='custom-control-input' id='" + id + "'" + (item.preTicked ? " checked" : "") + "><label class='custom-control-label' for='" + id + "'>" + escapeHtml(item.name) + "</label></div>"
+                + "<span class='small text-nowrap materialPickFree'></span><input class='form-control form-control-sm' inputmode='numeric' aria-label='Quantity of " + escapeHtml(item.name).replace(/'/g, "&#39;") + "'></div>" + rows(item.items, node, depth + 1);
+        }).join("");
+        if (!isPackage && data.references.length) $form.find("#materialPickReferences").html("<h6 class='font-weight-bold mb-1'>Reference items</h6>" + rows(data.references, null, 0));
+
+        const update = function () {
+            const wanted = quantityOf($quantity);
+            $quantity.toggleClass("is-invalid", !wanted);
+            if (isPackage) {
+                $form.find("#materialPickContents").html(data.contents.map(function (content) {
+                    const count = content.quantity * wanted;
+                    return "<div class='materialPickRow'><span>" + count + "× " + escapeHtml(content.name)
+                        + (content.references.length ? "<small class='d-block text-muted'>with " + content.references.map(r => (r.quantity * count) + "× " + escapeHtml(r.name)).join(", ") + "</small>" : "")
+                        + "</span><span class='small text-nowrap'>" + freeText(content.free, count - content.free) + "</span></div>";
+                }).join("") || "<p class='text-muted'>Nothing is in this package.</p>");
+                return;
             }
+            const short = Math.max(0, wanted - data.free);
+            $form.find("#materialPickStock").html("<b class='" + (short ? "text-danger" : "text-success") + "'>" + data.free + " of " + data.owned + " free</b> for the job's dates"
+                + (data.held ? " · " + data.held + " of them reserved by other jobs" : "") + (short ? " · <b class='text-danger'>" + short + " short</b>" : ""));
+            $form.find("#materialPickChart").html(chart(data.days, wanted));
+            /* The same type can be wanted more than once, so what is free is used up row by row */
+            const used = {[data.type.id]: wanted};
+            nodes.forEach(function (node) {
+                const $row = $form.find(".materialPickRow[data-index='" + node.index + "']"), $input = $row.find("input.form-control");
+                node.disabled = !!node.parent && (node.parent.disabled || !node.parent.checked);
+                const base = node.parent ? node.parent.quantity : wanted;
+                if (!node.edited) $input.val(node.item.quantity * base || "");
+                node.quantity = quantityOf($input);
+                const on = node.checked && !node.disabled;
+                $row.find(":checkbox").prop("disabled", node.disabled);
+                $input.prop("disabled", !on).toggleClass("is-invalid", on && !node.quantity && wanted > 0);
+                if (on) used[node.item.id] = (used[node.item.id] || 0) + node.quantity;
+                $row.find(".materialPickFree").html(freeText(node.item.free, on ? Math.min(node.quantity, used[node.item.id] - node.item.free) : 0));
+            });
+            const others = short ? data.alternatives : [];
+            $form.find("#materialPickAlternatives").html(!short ? "" : "<h6 class='font-weight-bold mt-3 mb-1'>Alternatives</h6>" + (others.map(function (other, index) {
+                const instead = Math.min(short, other.free), keep = wanted - instead;
+                const label = (keep ? "Book " + keep + " + " + instead + " of this" : "Book " + instead + " of this instead") + (instead < short ? " (" + (short - instead) + " still short)" : "");
+                return "<div class='materialPickRow'><span>" + escapeHtml(other.name) + " <span class='small text-muted'>" + other.free + " free" + (other.marked ? " · named alternative" : "") + "</span></span>"
+                    + "<button type='button' class='btn btn-sm btn-outline-primary materialPickAlternative' data-index='" + index + "' aria-label='" + label + ": " + escapeHtml(other.name).replace(/'/g, "&#39;") + "'>" + label + "</button></div>";
+            }).join("") || "<p class='small text-muted mb-0'>No other type of this category is free.</p>")
+                + (others.length ? "<div class='custom-control custom-checkbox mt-1'><input type='checkbox' class='custom-control-input' id='materialPickNote'" + (noteOn ? " checked" : "") + "><label class='custom-control-label small' for='materialPickNote'>Note on the line: \"Alternative for " + escapeHtml(data.type.name) + "\"</label></div>" : ""));
+        };
+        let noteOn = true;
+        $form.on("input", "#materialPickQuantity", update);
+        $form.on("input", ".materialPickRow input.form-control", function () { nodes[$(this).closest(".materialPickRow").data("index")].edited = true; update(); });
+        $form.on("change", ".materialPickRow :checkbox", function () { nodes[$(this).closest(".materialPickRow").data("index")].checked = this.checked; update(); });
+        $form.on("change", "#materialPickNote", function () { noteOn = this.checked; });
+
+        /* "other" is an alternative type taking the place of what is short */
+        const submit = function (other) {
+            const wanted = quantityOf($quantity);
+            if (!wanted || wanted > 10000) { $quantity.addClass("is-invalid").trigger("focus"); return false; }
+            const values = {projectsSections_id: $form.find("#materialPickSection").val() || ""};
+            if (isPackage) {
+                values.packages_id = data.package.id;
+                values.quantity = wanted;
+            } else {
+                const instead = other ? Math.min(wanted - data.free, other.free) : 0;
+                values.assetTypes_id = data.type.id;
+                values.quantity = wanted - instead;
+                let invalid = false;
+                /* With some booked as something else, fewer reference items are needed for this type */
+                const scaled = node => !instead ? node.quantity : (node.edited ? Math.max(1, Math.round(node.quantity * values.quantity / wanted)) : node.item.quantity * (node.parent ? scaled(node.parent) : values.quantity));
+                const chosen = parent => nodes.filter(node => node.parent === parent && node.checked).map(function (node) {
+                    if (!node.quantity) invalid = true;
+                    return {id: node.item.id, quantity: scaled(node), items: chosen(node)};
+                });
+                values.references = JSON.stringify(values.quantity ? chosen(null) : []);
+                if (invalid) { $form.find(".is-invalid").first().trigger("focus"); return false; }
+                if (instead) {
+                    values.alternatives = JSON.stringify([{id: other.id, quantity: instead}]);
+                    values.alternativeNote = noteOn ? 1 : 0;
+                }
+            }
+            post("add", values, function (response) {
+                dialog.one("hidden.bs.modal", function () {
+                    $("#materialAddSearch").val("").trigger("focus");
+                    reload(shortNote(response));
+                });
+                close(dialog);
+            });
+            return false;
+        };
+        $form.on("submit", event => { event.preventDefault(); submit(); });
+        $form.on("click", ".materialPickAlternative", function () { submit(data.alternatives[$(this).data("index")]); });
+        update();
+        const dialog = bootbox.dialog({
+            title: escapeHtml(subject.name) + (isPackage ? " <small class='text-muted'>package</small>" : " <small class='text-muted'>" + escapeHtml(subject.category) + "</small>"),
+            message: $form, onEscape: true, scrollable: true,
+            buttons: {cancel: {label: "Cancel", className: "btn-default"}, add: {label: "Add", className: "btn-primary", callback: () => submit()}}
         });
+        dialog.on("shown.bs.modal", () => $quantity.trigger("focus").trigger("select"));
+        dialog.on("hidden.bs.modal", () => $("#materialAddSearch").trigger("focus"));
     }
 
     $(document).on("input", "#materialAddSearch", function () { clearTimeout(searchTimer); searchTimer = setTimeout(search, 200); });
@@ -201,11 +335,10 @@ $(function () {
             event.preventDefault();
             clearTimeout(searchTimer);
             // A barcode scanner types and presses Enter faster than the search answers. Without a list to choose from, only an exact tag is added
-            if (active !== undefined && $(this).data("searched") === $(this).val()) add(results[active]);
-            else search(() => { if (results[0] && (results[0].asset || (results[0].package && results[0].package.exact == 1))) add(results[0]); });
+            if (active !== undefined && $(this).data("searched") === $(this).val()) add(results[active], true);
+            else search(() => { if (results[0] && (results[0].asset || (results[0].package && results[0].package.exact == 1))) add(results[0], true); });
         }
     });
-    $(document).on("input", "#materialAddQuantity", () => { if (results.length) search(); });
     $(document).on("click", "#materialAddResults .dropdown-item", function () { add(results[$(this).data("index")]); });
     $(document).on("click", event => { if (!$(event.target).closest(".materialAdd").length) closeResults(); });
 

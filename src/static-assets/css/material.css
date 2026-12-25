@@ -42,3 +42,15 @@
 #material .fas.small { font-weight: 900; }
 /* Bootstrap darkens a .table-active row and then its cells again, too dark for the grey text on it */
 .materialTable .materialSubHireRow.table-active, .materialTable .materialSubHireRow.table-active > td { background-color: var(--hb-surface-2); }
+
+/* The dialog for adding material */
+.materialPickRow { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .25rem 0; border-top: 1px solid var(--hb-border); }
+.materialPickRow > :first-child { flex: 1; min-width: 0; }
+.materialPickRow input.form-control { width: 4.5rem; flex: none; }
+.materialPickRow .btn { flex: 0 1 auto; }
+.materialPick label { overflow-wrap: anywhere; }
+.materialChart svg { display: block; width: 100%; height: 4.5rem; border-bottom: 1px solid var(--hb-border); }
+.materialChartJob { fill: rgba(128, 128, 128, .18); }
+.materialChartFree { fill: #28a745; }
+.materialChartShort { fill: #dc3545; }
+.materialChartWanted { stroke: currentColor; stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; opacity: .6; }

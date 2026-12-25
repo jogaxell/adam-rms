@@ -129,7 +129,15 @@ $DBLIB->where("assetTypesLinkedTypes.assetTypesLinkedTypes_deleted", 0);
 $DBLIB->where("assetTypes.assetTypes_deleted", 0);
 $DBLIB->join("assetTypes", "assetTypes.assetTypes_id=assetTypesLinkedTypes.linkedAssetTypes_id", "INNER");
 $DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
-$PAGEDATA['typeLinks'] = $DBLIB->get("assetTypesLinkedTypes", null, ["assetTypesLinkedTypes.assetTypesLinkedTypes_quantity", "assetTypesLinkedTypes.assetTypesLinkedTypes_kind", "assetTypes.assetTypes_id", "assetTypes.assetTypes_name"]);
+$PAGEDATA['typeLinks'] = $DBLIB->get("assetTypesLinkedTypes", null, ["assetTypesLinkedTypes.assetTypesLinkedTypes_quantity", "assetTypesLinkedTypes.assetTypesLinkedTypes_preTicked", "assetTypes.assetTypes_id", "assetTypes.assetTypes_name"]);
+
+$DBLIB->where("assetTypesAlternatives.assetTypes_id", $typeId);
+$DBLIB->where("assetTypesAlternatives.instances_id", $instanceId);
+$DBLIB->where("assetTypesAlternatives.assetTypesAlternatives_deleted", 0);
+$DBLIB->where("assetTypes.assetTypes_deleted", 0);
+$DBLIB->join("assetTypes", "assetTypes.assetTypes_id=assetTypesAlternatives.alternativeAssetTypes_id", "INNER");
+$DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
+$PAGEDATA['typeAlternatives'] = $DBLIB->get("assetTypesAlternatives", null, ["assetTypes.assetTypes_id", "assetTypes.assetTypes_name"]);
 
 $DBLIB->where("assetTypesLinkedTypes.linkedAssetTypes_id", $typeId);
 $DBLIB->where("assetTypesLinkedTypes.instances_id", $instanceId);
