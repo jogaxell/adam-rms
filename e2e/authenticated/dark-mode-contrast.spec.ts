@@ -34,6 +34,7 @@ const KEY_PAGES: ((t: Tenant) => string)[] = [
   () => "/instances/permissions.php",
   () => "/instances/projectStatuses.php",
   () => "/instances/settings.php",
+  () => "/instances/jobSettings.php",
   () => "/instances/stats.php",
   () => "/instances/users.php",
   () => "/location/",

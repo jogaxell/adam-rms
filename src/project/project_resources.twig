@@ -32,7 +32,7 @@
     </div>
     <div class="card-body p-0">
         {% if RESOURCES|length == 0 %}
-            <p class="text-muted p-3 mb-0" id="resourcesEmpty">No resources booked yet.{% if canEditResources %} Add crew, vehicles, appointments or delivery slots, each with its own time.{% endif %}</p>
+            <p class="text-muted p-3 mb-0" id="resourcesEmpty">No resources booked yet.{% if canEditResources %} Add crew, {% if module('vehicles') %}vehicles, {% endif %}appointments or delivery slots, each with its own time.{% endif %}</p>
         {% else %}
             <div class="table-responsive">
                 <table class="table table-sm table-hover mb-0" id="resourcesTable">
@@ -109,12 +109,12 @@
                     </div>
                     <div class="form-group">
                         <label for="resourceTitle">Title <span class="text-muted font-weight-normal">(optional)</span></label>
-                        <input type="text" class="form-control" name="projectsResources_title" id="resourceTitle" maxlength="200" placeholder="e.g. Get-in, Truck to venue, Site visit">
+                        <input type="text" class="form-control" name="projectsResources_title" id="resourceTitle" maxlength="200" placeholder="e.g. Get-in, {% if module('vehicles') %}Truck to venue, {% endif %}Site visit">
                     </div>
                     {# Crew (fork): a role and a number of people at a day rate, right under the title; who fills it is further down #}
                     <div class="resourceKind" data-kind="crew">
                         <div class="form-row">
-                            <div class="form-group col-sm-6">
+                            <div class="form-group {{ module('finance') ? 'col-sm-6' : 'col-sm-10' }}">
                                 <label for="resourceRole">Role</label>
                                 {% set roleItems = CREWROLES|length == 0 ? [{id: '', text: 'No crew roles set up yet'}] : [] %}
                                 {% for role in CREWROLES %}{% set roleItems = roleItems|merge([{id: role.crewRoles_id, text: role.crewRoles_name, data: {rate: role.crewRoles_dayRate|moneyDecimal}}]) %}{% endfor %}
@@ -125,6 +125,8 @@
                                 <label for="resourceQuantity">People</label>
                                 <input type="number" class="form-control" name="projectsResources_quantity" id="resourceQuantity" min="1" max="999" step="1" value="1">
                             </div>
+                            {# Without the Finance module there are no rates to see; the booking keeps the role's #}
+                            {% if module('finance') %}
                             <div class="form-group col-6 col-sm-4">
                                 <label for="resourceDayRate">Day rate</label>
                                 <div class="input-group">
@@ -132,6 +134,7 @@
                                     <input type="text" inputmode="decimal" class="form-control" name="projectsResources_dayRate" id="resourceDayRate">
                                 </div>
                             </div>
+                            {% endif %}
                         </div>
                         <p class="small text-muted mt-n2" id="resourceCrewPrice"></p>
                     </div>
@@ -165,6 +168,7 @@
                             </div>
                         </div>
                     </div>
+                    {% if module('vehicles') %}
                     <div class="form-group resourceKind" data-kind="vehicle">
                         <label for="resourceVehicle">Vehicle <span class="text-muted font-weight-normal">(optional)</span></label>
                         {% set vehicleRows = [] %}
@@ -179,6 +183,7 @@
                         </div>
                         <small class="form-text text-muted" id="resourceDriverHint"></small>
                     </div>
+                    {% endif %}
                     <div class="form-group">
                         <label for="resourceLocation">Location <span class="text-muted font-weight-normal">(optional)</span></label>
                         {{ picker.location(RESOURCELOCATIONS, null, {name: 'locations_id', id: 'resourceLocation', empty: 'None'}) }}

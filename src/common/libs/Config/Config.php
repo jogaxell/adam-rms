@@ -180,11 +180,13 @@ class Config
     }
     return $formArray;
   }
-  public function formArrayProcess($formInput)
+  /** Checks and saves a submitted settings form. $only limits it to the settings on that page (v2) */
+  public function formArrayProcess($formInput, ?array $only = null)
   {
     $changesToMake = [];
     $errors = [];
     foreach ($this->CONFIG_STRUCTURE as $key => $value) {
+      if ($only !== null and !in_array($key, $only, true)) continue; // Not on this page
       if ($this->lockedBy($key) !== null) continue; // The environment decides
       if (!empty($value['form']['hidden'])) continue; // Not on any form, so can't be set from one
       if (isset($formInput[$key])) {

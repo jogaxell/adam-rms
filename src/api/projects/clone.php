@@ -149,6 +149,8 @@ if ($copyResources) {
     $DBLIB->where("projectsResources.projectsResources_deleted", 0);
     $DBLIB->where("projectsResources.projectsResources_status", "cancelled", "!=");
     $DBLIB->join("vehicles", "projectsResources.vehicles_id=vehicles.vehicles_id AND vehicles.vehicles_deleted=0", "LEFT");
+    // With the Vehicles module off, hidden vehicle bookings aren't copied
+    if (!$AUTH->data['instance']['modules']['vehicles']) $DBLIB->where("projectsResources.resourceTypes_id NOT IN (SELECT resourceTypes_id FROM resourceTypes WHERE resourceTypes_kind = 'vehicle')");
     $DBLIB->orderBy("projectsResources.projectsResources_id", "ASC");
     $resources = $DBLIB->get("projectsResources", null, ["projectsResources.*", "vehicles.vehicles_id AS keptVehicle"]);
     $resourcePeople = $copyCrewPeople ? $bCMS->resourcePeople(array_column($resources, 'projectsResources_id')) : [];

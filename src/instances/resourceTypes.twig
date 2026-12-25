@@ -10,14 +10,14 @@
                 </div>
             </div>
             <div class="card-body p-0 table-responsive">
-                <p class="text-muted px-3 pt-3 mb-2">The presets resources are booked from on a project's <i>Resources</i> tab. Each resource has its own date and time; a crew type can be linked to a person and a vehicle type to a vehicle, and a person or vehicle booked twice at the same time is flagged.</p>
+                <p class="text-muted px-3 pt-3 mb-2">The presets resources are booked from on a project's <i>Resources</i> tab. Each resource has its own date and time; a crew type can be linked to a person{% if module('vehicles') %} and a vehicle type to a vehicle{% endif %}, and a person{% if module('vehicles') %} or vehicle{% endif %} booked twice at the same time is flagged.</p>
                 <table class="table table-sm mb-0" id="resourceTypesTable">
                     <thead>
                         <tr><th style="width: 5rem">Order</th><th>Name</th><th>Linked to</th><th>Default length</th><th>Used</th><th></th></tr>
                     </thead>
                     <tbody>
                         {% for type in types %}
-                            <tr data-typeid="{{ type.resourceTypes_id }}">
+                            <tr data-typeid="{{ type.resourceTypes_id }}"{% if type.resourceTypes_kind == 'vehicle' and not module('vehicles') %} class="d-none"{% endif %}>
                                 <td class="text-nowrap">
                                     <button type="button" class="btn btn-default btn-xs moveTypeButton" data-move="-1" title="Move up" {{ loop.first ? 'disabled' }}><i class="fas fa-arrow-up"></i></button>
                                     <button type="button" class="btn btn-default btn-xs moveTypeButton" data-move="1" title="Move down" {{ loop.last ? 'disabled' }}><i class="fas fa-arrow-down"></i></button>
@@ -56,7 +56,7 @@
                 <div class="form-group">
                     <label for="typeKind">Linked to</label>
                     <select class="form-control" name="resourceTypes_kind" id="typeKind">
-                        {% for kind, label in kinds %}<option value="{{ kind }}">{{ label }}</option>{% endfor %}
+                        {% for kind, label in kinds %}{% if kind != 'vehicle' or module('vehicles') %}<option value="{{ kind }}">{{ label }}</option>{% endif %}{% endfor %}
                     </select>
                 </div>
                 <div class="form-row">
@@ -124,7 +124,7 @@
         });
         $(".moveTypeButton").on("click", function () {
             var $row = $(this).closest("tr");
-            if ($(this).data("move") < 0) $row.insertBefore($row.prev()); else $row.insertAfter($row.next());
+            if ($(this).data("move") < 0) $row.insertBefore($row.prevAll(":not(.d-none)").first()); else $row.insertAfter($row.nextAll(":not(.d-none)").first());
             var order = $("#resourceTypesTable tbody tr").map(function () { return $(this).data("typeid"); }).get();
             ajaxcall("resourceTypes/sort.php", {"order": order}, function () { location.reload(); });
         });

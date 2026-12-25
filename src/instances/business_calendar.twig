@@ -1,17 +1,13 @@
 {% extends "assets/template.twig" %}
 {% block content %}
-    <div class="float-right mb-2" id="calendarStyle">
-        <span class="small mr-1">Calendar style</span>
-        <div class="btn-group btn-group-sm btn-group-toggle" role="group" aria-label="Calendar style">
-            {% for key, label in {"timeline": "Timeline", "classic": "Classic"} %}
-                <button type="button" class="btn btn-outline-secondary calendarStyle{{ (USERDATA.users_calendarStyle == "classic" ? "classic" : "timeline") == key ? " active" }}" data-style="{{ key }}" aria-pressed="{{ (USERDATA.users_calendarStyle == "classic" ? "classic" : "timeline") == key ? "true" : "false" }}">{{ label }}</button>
-            {% endfor %}
-        </div>
-    </div>
     {% if TIMELINE is defined %}
-        <div class="btn-group btn-group-sm btn-group-toggle mb-2 mr-2" role="group" aria-label="View">
-            <button type="button" class="btn btn-default active calendarView" data-view="calendar">Calendar</button>
-            <button type="button" class="btn btn-default calendarView" data-view="timeline">Timeline</button>
+        {# The one switch between the two views of this page; how calendars look is a setting of the account #}
+        <div class="d-flex justify-content-end align-items-center mb-2" id="calendarViewSwitch">
+            <span class="small text-muted mr-2">View</span>
+            <div class="btn-group btn-group-sm" role="group" aria-label="View">
+                <button type="button" class="btn btn-outline-secondary active calendarView" data-view="calendar" aria-pressed="true"><i class="far fa-calendar-alt mr-1"></i>Calendar</button>
+                <button type="button" class="btn btn-outline-secondary calendarView" data-view="timeline" aria-pressed="false"><i class="fas fa-stream mr-1"></i>Timeline</button>
+            </div>
         </div>
         <div id="viewTimeline" style="display: none">
             {% include 'dashboardTimeline.twig' with {"TIMELINE_RANGES": true} %}
@@ -77,7 +73,7 @@
     <script>
         $(function () {
             function show(view) {
-                $(".calendarView").removeClass("active").filter("[data-view='" + view + "']").addClass("active");
+                $(".calendarView").removeClass("active").attr("aria-pressed", "false").filter("[data-view='" + view + "']").addClass("active").attr("aria-pressed", "true");
                 $("#viewCalendar").toggle(view === "calendar");
                 $("#viewTimeline").toggle(view === "timeline");
                 // FullCalendar measures itself again once it is visible
@@ -89,10 +85,6 @@
                 show(view);
             });
             if (location.hash === "#timeline" && $("#viewTimeline").length) show("timeline");
-            // How the calendar looks, everywhere, for this user
-            $(".calendarStyle:not(.active)").on("click", function () {
-                ajaxcall("account/calendarStyle.php", {style: $(this).data("style")}, function () { location.reload(); });
-            });
         });
     </script>
 {% endblock %}

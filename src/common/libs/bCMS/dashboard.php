@@ -188,7 +188,7 @@ class Dashboard
                     "statuses" => ["label" => "Only these statuses (none ticked: all)", "type" => "multi", "options" => $this->statusOptions(), "default" => []],
                     "changes" => $check("Mark status changes", true),
                 ];
-                if ($this->can("PROJECTS:RESOURCES:VIEW")) $settings["mode"] = $select("Rows", ["jobs" => "Jobs", "lanes" => "People & vehicles"], "jobs");
+                if ($this->can("PROJECTS:RESOURCES:VIEW")) $settings["mode"] = $select("Rows", ["jobs" => "Jobs", "lanes" => $this->module("vehicles") ? "People & vehicles" : "People"], "jobs");
                 return $settings;
             case "nextJobs": return ["count" => $select("How many", [3 => "3", 5 => "5", 10 => "10", 20 => "20"], 5)];
             case "attention": return ["days" => $select("Jobs going out within", [7 => "7 days", 14 => "14 days", 30 => "30 days"], 14), "mine" => $check("Only jobs I manage", false)];

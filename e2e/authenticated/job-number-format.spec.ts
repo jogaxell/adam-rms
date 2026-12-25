@@ -133,7 +133,7 @@ test("the New Project form shows the next number, and the settings offer example
   await expect(page.locator(".swal2-container")).toContainText(`The number ${p}1 had been taken: this is job ${p}2`);
   await expect(page.locator("#projectJobNumberValue")).toHaveText(`#${p}2`);
 
-  await page.goto("/instances/settings.php");
+  await page.goto("/instances/jobSettings.php");
   await page.locator('.jobNumberPreset[data-format="{YYYY}-{MM}-{NNN}"]').click();
   await expect(page.locator("#jobNumberFormatInput")).toHaveValue("{YYYY}-{MM}-{NNN}");
   await expect(page.locator("#jobNumberReset")).toHaveValue("month");

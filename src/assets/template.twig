@@ -207,7 +207,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 
                 /** keep the sidebar's scroll position across page loads, per browser window */
                 (function () {
-                    var storageKey = "adamrms.sidebarScrollY{{ settingsMenu().open ? '.settings' }}"; // The settings list has its own position
+                    var storageKey = "adamrms.sidebarScrollY{{ settingsMenu().open ? '.settings' : (serverSettingsMenu().open ? '.server') }}"; // The settings list has its own position
                     // AdminLTE wraps the sidebar in OverlayScrollbars on window load (layout-fixed), which then does the scrolling
                     function sidebarScroller() {
                         var $sidebar = $(".main-sidebar .sidebar");
@@ -276,6 +276,10 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 			.nav-sidebar .has-treeview > .nav-link > p.sidebarProject { max-width: calc(100% - 4.4rem); }
 			.sidebar-collapse .main-sidebar:not(:hover) .nav-sidebar .nav-link > p.sidebarProject { display: none; }
 			.sidebarSubCount { margin-left: .35em; }
+			/* Projects sit close together; touch screens keep a finger-sized row */
+			.nav-sidebar .nav-item > .nav-link:has(> p.sidebarProject) { padding-top: .2rem; padding-bottom: .2rem; margin-bottom: 2px; }
+			.nav-sidebar .nav-link > p.sidebarProject { line-height: 1.15; }
+			@media (pointer: coarse) { .nav-sidebar .nav-item > .nav-link:has(> p.sidebarProject) { min-height: 2.25rem; padding-top: .35rem; padding-bottom: .35rem; } }
 			/* Server admin items: the name is cut short rather than running under the "Server-Wide" badge */
 			body:not(.sidebar-collapse) .nav-sidebar .nav-link > p.serverItem, .main-sidebar:hover .nav-sidebar .nav-link > p.serverItem { display: inline-flex; align-items: center; vertical-align: top; width: calc(100% - 1.8rem); margin-right: -.5rem; }
 			.nav-sidebar .serverItem > .serverItemName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -463,15 +467,17 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 																								                         with font-awesome or any other icon font library -->
 
 								{% set settings = settingsMenu() %}
-								{% if settings.open %}
+								{% set server = serverSettingsMenu() %}
+								{% if settings.open or server.open %}
+									{% set shown = server.open ? server : settings %}
 									<li class="nav-item">
 										<a href="{{ CONFIG.ROOTURL }}/" class="nav-link">
 											<i class="nav-icon fas fa-arrow-left"></i>
 											<p>Back</p>
 										</a>
 									</li>
-									<li class="nav-header">BUSINESS SETTINGS</li>
-									{% for group, items in settings.groups %}
+									<li class="nav-header">{{ server.open ? 'SERVER-WIDE SETTINGS' : 'BUSINESS SETTINGS' }}</li>
+									{% for group, items in shown.groups %}
 										<li class="nav-header">{{ group|upper }}</li>
 										{% for item in items %}
 											<li class="nav-item">
@@ -752,94 +758,19 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 											</li>
 										{% endif %}
 									{% endif %}
-									{% if "CONFIG:SET"|serverPermissions or "USERS:VIEW"|serverPermissions or "PERMISSIONS:VIEW"|serverPermissions or "INSTANCES:VIEW"|serverPermissions or "VIEW-AUDIT-LOG"|serverPermissions or "VIEW-ANALYTICS"|serverPermissions %}
+									{# Server admin (v2): one entry; its pages have a sidebar of their own, above #}
+									{% if server.url %}
 										<li class="nav-header">SERVER ADMIN</li>
-									{% endif %}
-									{% if "CONFIG:SET"|serverPermissions %}
 										<li class="nav-item">
-											<a href="{{ CONFIG.ROOTURL }}/server/config.php" class="nav-link">
-												<i class="nav-icon fas fa-cog"></i>
+											<a href="{{ server.url }}" class="nav-link">
+												<i class="nav-icon fas fa-server"></i>
 												<p class="serverItem">
-													<span class="serverItemName">Configuration</span>
-													<span class="right badge badge-danger">Server-Wide</span>
-												</p>
-											</a>
-										</li>
-										<li class="nav-item">
-											<a href="{{ CONFIG.ROOTURL }}/server/backups.php" class="nav-link">
-												<i class="nav-icon fas fa-database"></i>
-												<p class="serverItem">
-													<span class="serverItemName">Backups</span>
-													<span class="right badge badge-danger">Server-Wide</span>
-												</p>
-											</a>
-										</li>
-										<li class="nav-item">
-											<a href="{{ CONFIG.ROOTURL }}/server/updates.php" class="nav-link">
-												<i class="nav-icon fas fa-arrow-circle-up"></i>
-												<p class="serverItem">
-													<span class="serverItemName">Updates</span>
+													<span class="serverItemName">Server settings</span>
 													<span class="right badge badge-danger">Server-Wide</span>
 												</p>
 											</a>
 										</li>
 									{% endif %}
-									{% if "USERS:VIEW"|serverPermissions %}
-										<li class="nav-item">
-											<a href="{{ CONFIG.ROOTURL }}/server/users.php" class="nav-link">
-												<i class="nav-icon fas fa-users"></i>
-												<p class="serverItem">
-													<span class="serverItemName">Users</span>
-													<span class="right badge badge-danger">Server-Wide</span>
-												</p>
-											</a>
-										</li>
-									{% endif %}
-									{% if "PERMISSIONS:VIEW"|serverPermissions %}
-										<li class="nav-item">
-											<a href="{{ CONFIG.ROOTURL }}/server/permissions.php" class="nav-link">
-												<i class="nav-icon fas fa-unlock-alt"></i>
-												<p class="serverItem">
-													<span class="serverItemName">Server roles</span>
-													<span class="right badge badge-danger">Server-Wide</span>
-												</p>
-											</a>
-										</li>
-									{% endif %}
-									{% if "INSTANCES:VIEW"|serverPermissions %}
-										<li class="nav-item">
-											<a href="{{ CONFIG.ROOTURL }}/server/instances.php" class="nav-link">
-												<i class="nav-icon fas fa-city"></i>
-												<p class="serverItem">
-													<span class="serverItemName">Businesses</span>
-													<span class="right badge badge-danger">Server-Wide</span>
-												</p>
-											</a>
-										</li>
-									{% endif %}
-									{% if "VIEW-AUDIT-LOG"|serverPermissions %}
-										<li class="nav-item">
-											<a href="{{ CONFIG.ROOTURL }}/server/auditLog.php" class="nav-link">
-												<i class="nav-icon fas fa-gavel"></i>
-												<p class="serverItem">
-													<span class="serverItemName">Audit Log</span>
-													<span class="right badge badge-danger">Server-Wide</span>
-												</p>
-											</a>
-										</li>
-									{% endif %}
-									{% if "VIEW-ANALYTICS"|serverPermissions %}
-										<li class="nav-item">
-											<a href="{{ CONFIG.ROOTURL }}/server/analytics/" class="nav-link">
-												<i class="nav-icon far fa-chart-bar"></i>
-												<p class="serverItem">
-													<span class="serverItemName">Analytics</span>
-													<span class="right badge badge-danger">Server-Wide</span>
-												</p>
-											</a>
-										</li>
-									{% endif %}
-
 
 								{% endif %}
 								{% endif %}{# settings.open #}

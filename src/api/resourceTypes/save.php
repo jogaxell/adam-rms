@@ -21,6 +21,7 @@ $name = trim((string) ($_POST['resourceTypes_name'] ?? ''));
 if ($name === '' or mb_strlen($name) > 100) finish(false, ["code" => "PARAM-ERROR", "message" => "Please give the type a name (up to 100 characters)"]);
 $kind = (string) ($_POST['resourceTypes_kind'] ?? 'other');
 if (!array_key_exists($kind, bCMS::RESOURCE_KINDS)) finish(false, ["code" => "PARAM-ERROR", "message" => "Please choose what the type is linked to"]);
+if ($kind === 'vehicle' and !$AUTH->data['instance']['modules']['vehicles']) finish(false, ["code" => "MODULE-OFF", "message" => "Vehicles are switched off"]);
 $icon = trim((string) ($_POST['resourceTypes_icon'] ?? ''));
 if ($icon === '') $icon = 'fas fa-circle';
 if (!preg_match('/^fa[srlb]? fa-[a-z0-9-]{1,40}$/', $icon)) finish(false, ["code" => "PARAM-ERROR", "message" => "Please choose an icon from the list"]);

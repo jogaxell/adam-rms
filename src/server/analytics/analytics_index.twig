@@ -9,6 +9,7 @@
 			</div>
 		</div>
 	</div>
+    {% if analyticsEventsCount is defined %}
     <div class="row">
         <div class="col-lg-3 offset-lg-3 col-md-6 col-sm-12">
             <div class="small-box bg-info">
@@ -35,4 +36,8 @@
             </div>
         </div>
     </div>
+    {% endif %}
+	{% if SETTINGSFORM is defined %}
+		<div class="row"><div class="col-lg-6 offset-lg-3">{% include 'server/settingsForm.twig' %}</div></div>
+	{% endif %}
 {% endblock %}
