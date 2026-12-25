@@ -3,13 +3,14 @@
     <div class="card-body p-0">
         <div class="list-group list-group-flush">
             {% for job in card.data.jobs %}
-                <{{ card.data.link ? 'a href="' ~ CONFIG.ROOTURL ~ '/project/?id=' ~ job.projects_id ~ '"' : 'div' }} class="list-group-item{{ card.data.link ? ' list-group-item-action' }}">
+                {% if card.data.link %}<a class="list-group-item list-group-item-action" href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}">
+                {% else %}<div class="list-group-item">{% endif %}
                     <div class="d-flex align-items-baseline">
                         <span class="text-truncate mr-auto"><span class="dashMuted">#{{ job|jobNumber }}</span> <b>{{ job.projects_name }}</b></span>
                         <span class="small text-nowrap ml-2">{{ job.start ? job.start|date("D d M H:i") : "No date yet" }}</span>
                     </div>
                     {% if job.roles %}<div class="small dashMuted text-truncate">{{ job.roles|join(", ") }}</div>{% endif %}
-                </{{ card.data.link ? 'a' : 'div' }}>
+                {% if card.data.link %}</a>{% else %}</div>{% endif %}
             {% endfor %}
         </div>
         {% if not card.data.jobs %}<div class="listEmpty"><i class="far fa-calendar fa-2x"></i>You aren't booked on any upcoming job.</div>{% endif %}

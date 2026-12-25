@@ -118,6 +118,12 @@ test("widgets removed before the change stay removed, and the statistics page's 
   expect(widgets.split(",").sort()).toEqual(["myCalendar", "storageUsage"]);
 });
 
+test("the jobs under My next jobs link to their pages", async ({ asA, tenants: { a } }) => {
+  dbQuery("INSERT INTO crewAssignments (projects_id, users_userid, crewAssignments_role, crewAssignments_deleted, crewAssignments_rank) VALUES (?, ?, 'Lead', 0, 0)", [a.projectId, a.users.full.id]);
+  expect(succeeded(await save(asA, a, [{ id: "nextJobs", size: "m" }]))).toBe(true);
+  expect((await asA.page("/")).body).toContain(`class="list-group-item list-group-item-action" href="${BASE_URL}/project/?id=${a.projectId}"`);
+});
+
 test("a role's custom page still replaces the dashboard", async ({ asLimitedA, tenants: { a } }) => {
   dbQuery("UPDATE instancePositions SET cmsPages_id = ? WHERE instancePositions_id = ?", [a.cmsPageId, a.positions.limited]);
   const html = (await asLimitedA.page("/")).body;
