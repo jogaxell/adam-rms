@@ -125,3 +125,28 @@ test("server-written dates and the calendars follow the user; documents don't", 
   await expect(page.locator(".fc-col-header-cell").first()).toContainText(/\d{2}\.\d{2}\./);
   await expect(page.locator(".fc-timegrid-slot-label", { hasText: "15:00" }).first()).toBeAttached();
 });
+
+test("the job's periods and the vacancy filter follow the format too", async ({ page, asA, tenants: { a, password } }) => {
+  dbQuery("UPDATE users SET users_dateFormat = 'DD/MM/YYYY' WHERE users_userid = ?", [a.users.full.id]);
+  const projectId = await newProject(asA, a, a.users.full.id, { start: "2037-04-02 08:00:00", end: "2037-04-03 20:00:00" });
+  await cacheCdn(page.context());
+  await login(page, a.users.full.email, password);
+
+  await page.goto(`/project/?id=${projectId}`);
+  await page.locator("#periodAdd").click();
+  const row = page.locator("#periodsTable tbody tr").last();
+  await row.locator(".periodName-input").fill("Load in");
+  const boxes = row.locator("input.datesShown");
+  await boxes.nth(0).fill("05/04/2037 07:00");
+  await boxes.nth(0).press("Tab");
+  await boxes.nth(1).fill("05/04/2037 09:30");
+  await boxes.nth(1).press("Tab");
+  await expect.poll(() => dbQuery<{ s: string; e: string }>(
+    "SELECT DATE_FORMAT(projectsPeriods_start, '%Y-%m-%d %H:%i') s, DATE_FORMAT(projectsPeriods_end, '%Y-%m-%d %H:%i') e FROM projectsPeriods WHERE projects_id = ? AND projectsPeriods_name = 'Load in' AND projectsPeriods_deleted = 0", [projectId])[0])
+    .toEqual({ s: "2037-04-05 07:00", e: "2037-04-05 09:30" });
+  await page.reload();
+  await expect(page.locator("#periodsTable input.datesShown").first()).toHaveValue("05/04/2037 07:00");
+
+  await page.goto("/project/crew/vacancies.php?from=2037-04-05");
+  await expect(page.locator("#vacancyFromShown")).toHaveValue("05/04/2037");
+});

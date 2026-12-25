@@ -61,7 +61,7 @@ test("the job page lists the history to whoever may see the job", async ({ asA, 
     expect(body.match(/list-group-item statusHistoryEntry/g)).toHaveLength(2);
     expect(body).toContain("Project created");
     expect(body).toContain(`${a.marker} status second`);
-    expect(body).toMatch(/Changed \d+ \w{3} \d{4} \d\d:\d\d by /);
+    expect(body).toMatch(/Changed \d\d\.\d\d\.\d{4} \d\d:\d\d by /);
   }
   // Another business's job: neither the page nor anything recorded about it
   dbQuery("INSERT INTO projectsStatusChanges (projects_id, instances_id, projectsStatusChanges_toName, projectsStatusChanges_timestamp) VALUES (?, ?, ?, NOW())", [b.projectId, b.instanceId, `${b.marker} secret status`]);
@@ -99,7 +99,7 @@ test("markers show on the dashboard and calendar timelines, and can be switched 
   for (const url of ["/", "/instances/calendar.php"]) {
     await page.goto(url);
     const mark = row().locator(".tl-mark").last();
-    await expect(mark, url).toHaveAttribute("title", new RegExp(`${a.marker} status second · \\d+ \\w{3} \\d\\d:\\d\\d · `));
+    await expect(mark, url).toHaveAttribute("title", new RegExp(`${a.marker} status second · \\d\\d\\.\\d\\d\\. \\d\\d:\\d\\d · `));
     // A quote in a name stays inside the tooltip
     await expect(row().locator(".tl-label a")).toHaveAttribute("title", new RegExp(`History "marker" ${run}$`));
   }
