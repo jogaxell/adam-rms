@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../../apiHeadSecure.php';
+require_once __DIR__ . '/../../../../common/libs/Booking/Vacancies.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT")) die("404");
 
@@ -39,6 +40,28 @@ $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("projects_id", $array['projects_id']);
 $project = $DBLIB->getone("projects",["projects_id","projects_manager"]);
 if (!$project) finish(false, ["code" => "PARAM-ERROR", "message"=> "No project for action"]);
+
+// Where accepted people are booked: "r12" a crew booking of this job, "p3" one of its periods, "" the earlier crew list
+unset($array['projectsResources_id'], $array['projectsPeriods_id'], $array['projectsVacantRoles_slotsFilled']);
+if (array_key_exists('bookInto', $array)) {
+    $into = (string) $array['bookInto'];
+    unset($array['bookInto']);
+    $array['projectsResources_id'] = null;
+    $array['projectsPeriods_id'] = null;
+    if (preg_match('/^r(\d{1,10})$/', $into, $m)) {
+        if (!Vacancies::booking((int) $project['projects_id'], $m[1])) finish(false, ["code" => "PARAM-ERROR", "message" => "Please choose one of this job's crew bookings"]);
+        $array['projectsResources_id'] = (int) $m[1];
+    } elseif (preg_match('/^p(\d{1,10})$/', $into, $m)) {
+        if (!in_array((int) $m[1], array_map('intval', array_column(Crewmail::periods((int) $project['projects_id']), 'projectsPeriods_id')), true)) finish(false, ["code" => "PARAM-ERROR", "message" => "Please choose one of this job's periods"]);
+        $array['projectsPeriods_id'] = (int) $m[1];
+    } elseif ($into !== "") finish(false, ["code" => "PARAM-ERROR", "message" => "Please choose where accepted people are booked"]);
+}
+// With crew applications switched off their settings aren't on the form: an existing vacancy keeps them, a new one gets the form's defaults
+if (!Vacancies::applicationsOn($AUTH->data['instance'])) {
+    $settings = ['projectsVacantRoles_firstComeFirstServed' => 0, 'projectsVacantRoles_fileUploads' => 1, 'projectsVacantRoles_collectPhone' => 1, 'projectsVacantRoles_privateToPM' => 1];
+    if ($array['projectsVacantRoles_id'] == "NEW") $array = array_merge($array, $settings);
+    else $array = array_diff_key($array, $settings + ['projectsVacantRoles_applicationVisibleToUsers' => null, 'projectsVacantRoles_questions' => null]);
+}
 
 if ($array['projectsVacantRoles_id'] == "NEW") {
     $array['projectsVacantRoles_id'] = null;

@@ -6,9 +6,6 @@
  */
 class Crewmail
 {
-    /** A table shows at most this many periods; more start a new table */
-    public const PERIODS_PER_TABLE = 6;
-
     /** The texts a business can change, with their defaults */
     public const TEXTS = [
         "title" => "Produktions Crewmail",
@@ -22,16 +19,15 @@ class Crewmail
         "client" => "Kunde",
         "venue" => "Produktionsort",
         "dates" => "Termin",
-        "from" => "von",
-        "to" => "bis",
         "open" => "offen",
-        "after" => "ab",
-        "until" => "bis",
         "clock" => "Uhr",
         "vehicle" => "Fahrzeug",
         "firstField" => "Beschreibung Produktion",
         "emailSubject" => "Crewmail {job}",
+        "emailText" => "Moin,\n\nim Anhang findet ihr die Crewmail zu {job} am {date}.\n\nViele Grüße\n{manager}",
     ];
+    /** What a new business's jobs start with */
+    public const DEFAULT_PERIODS = ["Load-in", "Show", "Load-out"];
     public const ACCENT = "#18E7D3";
 
     /** The business's Crewmail settings: texts (defaults filled in), accent colour */
@@ -69,8 +65,9 @@ class Crewmail
         $clean = [];
         foreach (self::TEXTS as $key => $default) {
             if (!isset($texts[$key]) or !is_string($texts[$key])) continue;
-            $value = trim(preg_replace('/[\x00-\x1F\x7F]/u', ' ', $texts[$key]));
-            if (mb_strlen($value) > 300) throw new BookingException("A text is longer than 300 characters");
+            // The email's text keeps its lines; everything else is one line
+            $value = $key === "emailText" ? trim(preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', '', str_replace(["\r\n", "\r"], "\n", $texts[$key]))) : trim(preg_replace('/[\x00-\x1F\x7F]/u', ' ', $texts[$key]));
+            if (mb_strlen($value) > ($key === "emailText" ? 5000 : 300)) throw new BookingException("A text is too long");
             if ($value !== '' and $value !== $default) $clean[$key] = $value;
         }
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $accent)) throw new BookingException("Choose a colour like #18E7D3");
@@ -89,12 +86,60 @@ class Crewmail
         $DBLIB->rawQuery("UPDATE projects SET projects_crewChanged = NOW() WHERE projects_id = ?", [$projectId]);
     }
 
-    /** The job's periods, in time order */
+    /** The job's periods, in the order they were put in. One may not have its times yet */
     public static function periods(int $projectId): array
     {
         global $DBLIB;
         return $DBLIB->rawQuery("SELECT projectsPeriods_id, projectsPeriods_name, projectsPeriods_start, projectsPeriods_end FROM projectsPeriods WHERE projects_id = ? AND projectsPeriods_deleted = 0
-            ORDER BY projectsPeriods_start, projectsPeriods_rank, projectsPeriods_id", [$projectId]);
+            ORDER BY projectsPeriods_rank, projectsPeriods_start, projectsPeriods_id", [$projectId]);
+    }
+
+    /** The names of the periods a business's new jobs start with */
+    public static function defaultPeriods(array $instance): array
+    {
+        $names = json_decode((string) ($instance['instances_defaultPeriods'] ?? ''), true);
+        return is_array($names) ? array_values(array_filter($names, 'is_string')) : [];
+    }
+
+    /** Gives a new job its business's default periods, without times until prefillPeriods() knows them */
+    public static function addDefaultPeriods(int $projectId, array $instance): void
+    {
+        global $DBLIB;
+        foreach (self::defaultPeriods($instance) as $rank => $name) {
+            if (!$DBLIB->insert("projectsPeriods", ["projects_id" => $projectId, "projectsPeriods_name" => $name, "projectsPeriods_rank" => $rank])) throw new BookingException("Could not add the periods");
+        }
+    }
+
+    /**
+     * Fills in the times of a job's periods from its dates, when it has three of them: delivery start to use start, the use,
+     * and use end to delivery end. Only periods without any times are touched
+     */
+    public static function prefillPeriods(int $projectId): void
+    {
+        global $DBLIB;
+        $periods = self::periods($projectId);
+        if (count($periods) !== 3) return;
+        $job = $DBLIB->rawQueryOne("SELECT projects_dates_use_start, projects_dates_use_end, projects_dates_deliver_start, projects_dates_deliver_end FROM projects WHERE projects_id = ?", [$projectId]);
+        $spans = [
+            [$job['projects_dates_deliver_start'], $job['projects_dates_use_start']],
+            [$job['projects_dates_use_start'], $job['projects_dates_use_end']],
+            [$job['projects_dates_use_end'], $job['projects_dates_deliver_end']],
+        ];
+        foreach ($periods as $index => $period) {
+            [$start, $end] = $spans[$index];
+            if ($period['projectsPeriods_start'] !== null or $period['projectsPeriods_end'] !== null or !$start or !$end or $end <= $start) continue;
+            $DBLIB->rawQuery("UPDATE projectsPeriods SET projectsPeriods_start = ?, projectsPeriods_end = ? WHERE projectsPeriods_id = ?", [$start, $end, $period['projectsPeriods_id']]);
+        }
+    }
+
+    /** The email that goes with the Crewmail: the business's subject and text with {job}, {date} and {manager} filled in */
+    public static function email(array $settings, array $job): array
+    {
+        $day = fn($date) => $date ? date("d.m.Y", strtotime($date)) : "";
+        $dates = $day($job['start']);
+        if ($day($job['end']) !== "" and $day($job['end']) !== $dates) $dates = trim($dates . " - " . $day($job['end']), " -");
+        $fill = ["{job}" => $job['heading'], "{date}" => $dates, "{manager}" => $job['projectLead']];
+        return ["subject" => strtr($settings['texts']['emailSubject'], $fill), "text" => strtr($settings['texts']['emailText'], $fill)];
     }
 
     /** The job's text fields, in their order. A job without any starts with "Beschreibung Produktion" */
@@ -110,15 +155,9 @@ class Crewmail
         return $fields;
     }
 
-    /** "15:00" when a time isn't on the hour boundary of its period */
-    private static function clock(string $date, array $texts): string
-    {
-        return date("H:i", strtotime($date)) . " " . $texts['clock'];
-    }
-
     /**
      * Everything the Crewmail shows
-     * @return array{settings: array, job: array, fields: array, tables: array, recipients: array, changedSinceLast: bool}
+     * @return array{settings: array, job: array, fields: array, timeline: array, recipients: array, changedSinceLast: bool}
      */
     public static function data(int $projectId, array $instance, bool $showOpen = true): array
     {
@@ -126,6 +165,7 @@ class Crewmail
         $settings = self::settings($instance);
         $texts = $settings['texts'];
         $project = $DBLIB->rawQueryOne("SELECT projects.projects_id, projects.projects_name, projects.projects_number, projects.projects_dates_deliver_start, projects.projects_dates_deliver_end,
+                projects.projects_dates_use_start, projects.projects_dates_use_end,
                 projects.projects_crewChanged, clients.clients_name, locations.locations_name, locations.locations_address, manager.users_name1 AS manager1, manager.users_name2 AS manager2
             FROM projects LEFT JOIN clients ON clients.clients_id = projects.clients_id LEFT JOIN locations ON locations.locations_id = projects.locations_id
             LEFT JOIN users AS manager ON manager.users_userid = projects.projects_manager
@@ -135,15 +175,15 @@ class Crewmail
         $job = [
             "number" => $number, "name" => $project['projects_name'], "heading" => $number . " | " . $project['projects_name'],
             "projectLead" => trim($project['manager1'] . " " . $project['manager2']),
-            "start" => $project['projects_dates_deliver_start'], "end" => $project['projects_dates_deliver_end'],
+            "start" => $project['projects_dates_deliver_start'] ?: $project['projects_dates_use_start'],
+            "end" => $project['projects_dates_deliver_end'] ?: $project['projects_dates_use_end'],
             "client" => $project['clients_name'], "venue" => trim($project['locations_name'] . "\n" . $project['locations_address']),
             "fileName" => self::fileName((string) ($instance['instances_name'] ?? ''), $number, $project['projects_name']),
         ];
 
-        $periods = self::periods($projectId);
         // Crew and vehicle bookings that aren't cancelled, with the people on them. Day rates are never read
-        $resources = $DBLIB->rawQuery("SELECT projectsResources.projectsResources_id, projectsResources.projectsPeriods_id, projectsResources_title, projectsResources_start, projectsResources_end,
-                projectsResources_quantity, resourceTypes.resourceTypes_kind, resourceTypes.resourceTypes_name, crewRoles.crewRoles_name, vehicles.vehicles_id, vehicles.vehicles_name, vehicles.vehicles_licensePlate
+        $resources = $DBLIB->rawQuery("SELECT projectsResources.projectsResources_id, projectsResources_title, projectsResources_start, projectsResources_end, projectsResources_status,
+                projectsResources_quantity, resourceTypes.resourceTypes_kind, resourceTypes.resourceTypes_name, resourceTypes.resourceTypes_colour, crewRoles.crewRoles_name, vehicles.vehicles_id, vehicles.vehicles_name, vehicles.vehicles_licensePlate
             FROM projectsResources INNER JOIN resourceTypes ON resourceTypes.resourceTypes_id = projectsResources.resourceTypes_id
             LEFT JOIN crewRoles ON crewRoles.crewRoles_id = projectsResources.crewRoles_id LEFT JOIN vehicles ON vehicles.vehicles_id = projectsResources.vehicles_id
             WHERE projectsResources.projects_id = ? AND projectsResources_deleted = 0 AND projectsResources_status != 'cancelled' AND resourceTypes.resourceTypes_kind IN ('crew', 'vehicle')
@@ -178,44 +218,34 @@ class Crewmail
                 }
                 for ($i = count($who); $i < (int) $resource['projectsResources_quantity'] and $showOpen; $i++) $who[] = ["key" => "open" . ($open++), "name" => $texts['open'], "vehicle" => false, "open" => true];
             }
-            foreach ($periods as $index => $period) {
-                $start = max($resource['projectsResources_start'], $period['projectsPeriods_start']);
-                $end = min($resource['projectsResources_end'], $period['projectsPeriods_end']);
-                $chosen = $resource['projectsPeriods_id'] !== null;
-                if ($chosen ? $resource['projectsPeriods_id'] != $period['projectsPeriods_id'] : $start >= $end) continue;
-                // Times that differ from the period are said
-                $cell = $label;
-                if ($resource['projectsResources_start'] > $period['projectsPeriods_start']) $cell .= " " . $texts['after'] . " " . self::clock($resource['projectsResources_start'], $texts);
-                if ($resource['projectsResources_end'] < $period['projectsPeriods_end']) $cell .= " " . $texts['until'] . " " . self::clock($resource['projectsResources_end'], $texts);
-                if ($chosen and $resource['projectsResources_start'] < $period['projectsPeriods_start']) $cell .= " " . $texts['after'] . " " . self::clock($resource['projectsResources_start'], $texts);
-                foreach ($who as $person) {
-                    $rows[$person['key']] ??= ["name" => $person['name'], "vehicle" => $person['vehicle'], "open" => $person['open'] ?? false, "cells" => []];
-                    $rows[$person['key']]['cells'][$index][] = $cell;
-                }
+            $bar = ["start" => $resource['projectsResources_start'], "end" => $resource['projectsResources_end'], "label" => $label,
+                "colour" => $resource['resourceTypes_colour'], "planned" => $resource['projectsResources_status'] === 'planned'];
+            foreach ($who as $person) {
+                $rows[$person['key']] ??= ["name" => $person['name'], "vehicle" => $person['vehicle'], "open" => $person['open'] ?? false, "bars" => []];
+                $rows[$person['key']]['bars'][] = $bar;
             }
-            // Booked outside every period: still listed, so nobody is left out
-            foreach ($who as $person) $rows[$person['key']] ??= ["name" => $person['name'], "vehicle" => $person['vehicle'], "open" => $person['open'] ?? false, "cells" => []];
         }
         // People first, then open places, then vehicles
         uasort($rows, fn($a, $b) => [$a['vehicle'], $a['open']] <=> [$b['vehicle'], $b['open']]);
-        $rows = array_values(array_map(function ($row) use ($periods) {
-            $cells = [];
-            foreach (array_keys($periods) as $index) $cells[] = implode("; ", array_unique($row['cells'][$index] ?? []));
-            return ["name" => $row['name'], "vehicle" => $row['vehicle'], "open" => $row['open'], "cells" => $cells];
-        }, $rows));
 
-        $tables = [];
-        foreach (array_chunk(array_keys($periods), self::PERIODS_PER_TABLE) as $chunk) {
-            $tables[] = [
-                "periods" => array_map(fn($index) => ["name" => $periods[$index]['projectsPeriods_name'], "start" => $periods[$index]['projectsPeriods_start'], "end" => $periods[$index]['projectsPeriods_end']], $chunk),
-                "rows" => array_map(fn($row) => ["name" => $row['name'], "vehicle" => $row['vehicle'], "open" => $row['open'], "cells" => array_map(fn($index) => $row['cells'][$index], $chunk)], $rows),
-            ];
+        $periods = [];
+        foreach (self::periods($projectId) as $period) {
+            if ($period['projectsPeriods_start'] and $period['projectsPeriods_end']) $periods[] = ["name" => $period['projectsPeriods_name'], "start" => $period['projectsPeriods_start'], "end" => $period['projectsPeriods_end']];
         }
-        if (!$tables) $tables[] = ["periods" => [], "rows" => array_map(fn($row) => $row + ["cells" => []], $rows)];
+        // The timeline is zoomed to what is on it: the bookings and periods, or else the job's dates
+        $spans = array_merge($periods, ...array_values(array_map(fn($row) => $row['bars'], $rows)));
+        if (!$spans and $job['start'] and $job['end']) $spans = [["start" => $job['start'], "end" => $job['end']]];
+        $timeline = [
+            "from" => $spans ? min(array_column($spans, "start")) : null,
+            "to" => $spans ? max(array_column($spans, "end")) : null,
+            "periods" => $periods,
+            "rows" => array_values($rows),
+        ];
 
         $last = $DBLIB->rawQueryOne("SELECT MAX(s3files_meta_uploaded) AS uploaded, MAX(s3files_id) AS latest, COUNT(*) AS versions FROM s3files WHERE s3files_meta_type = 27 AND s3files_meta_subType = ? AND instances_id = ?", [$projectId, $instance['instances_id']]);
         return [
-            "settings" => $settings, "job" => $job, "fields" => self::fields($projectId, $settings), "tables" => $tables, "recipients" => array_values($recipients),
+            "settings" => $settings, "job" => $job, "fields" => self::fields($projectId, $settings), "timeline" => $timeline, "recipients" => array_values($recipients),
+            "email" => self::email($settings, $job),
             "versions" => (int) ($last['versions'] ?? 0),
             "latestFile" => isset($last['latest']) ? (int) $last['latest'] : null,
             "changedSinceLast" => $last && $last['uploaded'] && $project['projects_crewChanged'] && $project['projects_crewChanged'] > $last['uploaded'],

@@ -9,6 +9,7 @@ class Modules
     /** key => [name, description, permission prefixes it owns, on for new businesses] */
     public const MODULES = [
         "crew" => ["Crew and resources", "Crew bookings, crew roles, external crew, resource types, the Resources tab and the Crewmail", ["PROJECTS:PROJECT_CREW:", "PROJECTS:RESOURCES:", "BUSINESS:CREW_ROLES:", "BUSINESS:EXTERNAL_CREW:", "BUSINESS:RESOURCE_TYPES:"], true],
+        "crewApplications" => ["Crew applications", "Crew can apply for open places on jobs. Switched off, the open places are still shown", [], true],
         "vehicles" => ["Vehicles", "Vans and trucks with transport costs and drivers", ["BUSINESS:VEHICLES:"], true],
         "finance" => ["Finance", "Prices, the Finance tab, payments, invoices and quotes, costs and margins", ["PROJECTS:PROJECT_PAYMENTS:", "PROJECTS:PROJECT_COSTS:", "FINANCE:"], true],
         "scanning" => ["Barcodes and scanning", "Barcodes on assets and locations, the barcode scanner page and scanning on jobs", ["ASSETS:ASSET_BARCODES:", "LOCATIONS:LOCATION_BARCODES"], true],

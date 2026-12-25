@@ -8,7 +8,7 @@ require_once __DIR__ . '/EmailHandler.php';
  */
 class CloudflareEmailHandler extends EmailHandler
 {
-  public static function sendEmail($user, $subject, $body, array $attachments = []): bool
+  public static function sendEmail($user, $subject, $body, array $attachments = [], array $bcc = []): bool
   {
     global $CONFIG, $bCMS, $CONFIGCLASS;
 
@@ -33,6 +33,7 @@ class CloudflareEmailHandler extends EmailHandler
       "subject" => $bCMS->cleanString($subject),
       "html" => $body,
     ];
+    if ($bcc) $message["bcc"] = $bcc;
     if ($attachments) $message["attachments"] = array_map(fn($file) => ["content" => base64_encode(file_get_contents($file['path'])), "filename" => $file['name'], "type" => $file['mime'], "disposition" => "attachment"], $attachments);
     $payload = json_encode($message);
 
@@ -76,7 +77,7 @@ class CloudflareEmailHandler extends EmailHandler
       return false;
     }
     if ($httpCode >= 200 && $httpCode < 300 && isset($response['success']) && $response['success'] === true) {
-      return parent::logEmail($user, $subject, $body);
+      return parent::logEmail($user, $subject, $body, $bcc);
     }
 
     // Build a meaningful error message from the API response

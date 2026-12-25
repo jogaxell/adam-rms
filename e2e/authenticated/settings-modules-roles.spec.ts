@@ -81,7 +81,7 @@ test("a new business starts with the standard roles and modules; an existing one
     expect(actions["Warehouse"]).not.toContain("PROJECTS:PROJECT_ASSETS:EDIT:CUSTOM_PRICE");
     // Its creator is its Administrator; training and pages start off
     expect(dbQuery<any>("SELECT p.instancePositions_displayName n FROM userInstances u JOIN instancePositions p ON p.instancePositions_id = u.instancePositions_id WHERE p.instances_id = ?", [id]).map((r) => r.n)).toEqual(["Administrator"]);
-    expect(JSON.parse(dbQuery<any>("SELECT instances_modules m FROM instances WHERE instances_id = ?", [id])[0].m)).toMatchObject({ training: false, cmsPages: false, finance: true });
+    expect(JSON.parse(dbQuery<any>("SELECT instances_modules m FROM instances WHERE instances_id = ?", [id])[0].m)).toMatchObject({ training: false, cmsPages: false, finance: true, crewApplications: true });
 
     // Tenant A has its own roles only: adding the standard ones adds those it lacks, once
     const before = dbQuery<any>("SELECT COUNT(*) n FROM instancePositions WHERE instances_id = ? AND instancePositions_deleted = 0", [a.instanceId])[0].n;

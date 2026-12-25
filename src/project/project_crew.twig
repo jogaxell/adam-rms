@@ -57,6 +57,15 @@
                                                 <span class="badge badge-light border crewPerson mr-1 mb-1" style="font-size: .85rem; font-weight: 500;" title="{{ person.external ? 'External crew (no account)' : 'User' }}"><i class="fas {{ person.external ? 'fa-user-tag' : 'fa-user' }} fa-fw text-muted"></i> {{ person.users_name1 }} {{ person.users_name2 }}{% if person.company %} <span class="text-muted font-weight-normal">&middot; {{ person.company }}</span>{% endif %}</span>
                                             {% endfor %}
                                             {% if open > 0 %}<span class="badge badge-warning crewOpen mb-1" style="font-size: .85rem;">{{ open }} still to assign</span>{% endif %}
+                                            {# Vacancies (fork): the one looking to fill this booking, or a button to advertise it #}
+                                            {% set vacancy = VACANCYBOOKINGS[booking.projectsResources_id] ?? null %}
+                                            {% if booking.projectsResources_status != 'cancelled' %}
+                                                {% if vacancy %}
+                                                    <span class="d-block small text-muted crewVacancy">Advertised: {{ vacancy.state.filledText }}{{ vacancy.state.closed ? ' - ' ~ vacancy.state.closedText|lower }}</span>
+                                                {% elseif open > 0 and "PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT"|instancePermissions %}
+                                                    <a class="btn btn-default btn-xs findCrewButton mb-1" href="{{ CONFIG.ROOTURL }}/project/crew/vacantCrew.php?id={{ project.projects_id }}&booking={{ booking.projectsResources_id }}"><i class="fas fa-search mr-1"></i>Find crew</a>
+                                                {% endif %}
+                                            {% endif %}
                                             {% for conflict in booking.conflicts|filter(c => c.with == 'person') %}
                                                 <div class="text-danger small"><i class="fas fa-exclamation-triangle"></i> {{ conflict.who }} also booked on <a href="{{ CONFIG.ROOTURL }}/project/?id={{ conflict.projects_id }}" class="text-danger"><u>#{{ conflict|jobNumber }} {{ conflict.projects_name }}</u></a>, {{ conflict.start|date("d M H:i") }} &ndash; {{ conflict.end|date("d M H:i") }}</div>
                                             {% endfor %}
@@ -179,6 +188,7 @@
             <div class="card">
                 <div class="card-header">
                     <h4 class="card-title">{{ role.projectsVacantRoles_name }}</h4>
+                    {% if role.state.closed %}<span class="badge badge-secondary ml-2">{{ role.state.closedText }}</span>{% endif %}
                 </div>
                 <div class="card-body">
                     <div class="row">
@@ -187,25 +197,13 @@
                             <p>{{ role.projectsVacantRoles_description }}</p>
                             <h5>Person Specification</h5>
                             <p>{{ role.projectsVacantRoles_personSpecification }}</p>
-                            {% if role.projectsVacantRoles_deadline %}
-                                <p>
-                                    <strong>Deadline: </strong>
-                                    {{ role.projectsVacantRoles_deadline|date("d M Y h:ia") }}
-                                </p>
-                            {% endif %}
-                            <p>
-                                <strong>Places Remaining: </strong>
-                                {{ role.projectsVacantRoles_slots - role.projectsVacantRoles_slotsFilled }}
-                            </p>
+                            {% if role.state.start %}<p><strong>When: </strong>{{ role.state.period ? role.state.period ~ ", " }}{{ role.state.start|date("d M Y H:i") }}{% if role.state.end %} &ndash; {{ role.state.end|date("d M Y H:i") }}{% endif %}</p>{% endif %}
+                            {% if role.projectsVacantRoles_deadline %}<p><strong>Deadline: </strong>{{ role.projectsVacantRoles_deadline|date("d M Y H:i") }}</p>{% endif %}
+                            <p><strong>Places: </strong>{{ role.state.filledText }}</p>
                             <div class="project-actions text-center">
                                 <div class="btn-group">
                                     <a type="button" class="btn btn-default btn-sm" href="{{CONFIG.ROOTURL}}/project/crew/vacancy.php?id={{ role.projectsVacantRoles_id }}&from=project">
-                                        More Info and
-                                        {% if role.projectsVacantRoles_firstComeFirstServed %}
-                                        Sign Up
-                                        {% else %}
-                                        Apply
-                                        {% endif %}
+                                        More Info{% if module('crewApplications') and not role.state.closed %} and {{ role.projectsVacantRoles_firstComeFirstServed ? "Sign Up" : "Apply" }}{% endif %}
                                     </a>
                                 </div>
                             </div>

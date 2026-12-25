@@ -66,6 +66,32 @@
             </script>
         </div>
         {% set canEdit = "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
+        <div class="card" id="defaultPeriodSettings">
+            <form id="defaultPeriods">
+                <div class="card-header"><h3 class="card-title">Projects: default periods</h3></div>
+                <div class="card-body">
+                    <div class="form-group mb-0">
+                        <label for="defaultPeriodsInput">Every new project starts with these periods</label>
+                        <textarea class="form-control" id="defaultPeriodsInput" rows="4" maxlength="2000" placeholder="Load-in&#10;Show&#10;Load-out"{{ canEdit ? '' : ' readonly' }}>{{ DEFAULTPERIODS|join("\n") }}</textarea>
+                        <small class="form-text text-muted">One per line, in order; leave empty for none. Their times are set per project. With three of them, they are filled in from the project's dates: delivery start to use start, the use itself, and use end to delivery end.</small>
+                    </div>
+                </div>
+                {% if canEdit %}<div class="card-footer"><button type="submit" class="btn btn-default">Save</button></div>{% endif %}
+            </form>
+            {% if canEdit %}
+            <script>
+                $(function () {
+                    $("#defaultPeriods").on("submit", function (event) {
+                        event.preventDefault();
+                        ajaxcall("instances/editDefaultPeriods.php", {periods: $("#defaultPeriodsInput").val()}, function (response) {
+                            $("#defaultPeriodsInput").val(response.response.periods.join("\n"));
+                            Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, type: 'success', title: "Default periods saved"});
+                        }, false);
+                    });
+                });
+            </script>
+            {% endif %}
+        </div>
         <div class="card" id="jobNumberSettings">
             <form id="jobNumberFormat">
                 <div class="card-header"><h3 class="card-title">Projects: job numbers</h3></div>

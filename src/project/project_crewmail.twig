@@ -1,20 +1,32 @@
-{# Periods of the job and its Crewmail (PDF for the crew). The PDF is built in the browser by crewmail.js from api/projects/crewmail/data.php #}
+{# The job's Crewmail (PDF for the crew) and its schedule; the periods are on the project page (twigIncludes/periods.twig). The PDF is built in the browser by crewmail.js from api/projects/crewmail/data.php #}
 {% set cmCanEdit = "PROJECTS:RESOURCES:EDIT"|instancePermissions %}
+{% include 'dashboardTimelineStyle.twig' %}
+<style>
+    /* The job's own timeline stays on narrow screens too, scrolling sideways; bands are the periods */
+    .tl.tl-job { display: block; overflow-x: auto; --tl-label: 13rem; }
+    .tl-job .tl-row { min-width: 46rem; }
+    .tl-job .tl-label { position: sticky; left: 0; z-index: 5; background: var(--hb-surface-1, #fff); }
+    .tl-job .tl-track { overflow: hidden; }
+    .tl-job .tl-head .tl-track { display: block; }
+    .tl-job .tl-band { position: absolute; top: 0; bottom: 0; opacity: .35; pointer-events: none; }
+    .dark-mode .tl-job .tl-band { opacity: .14; }
+    .tl-job .tl-line { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--hb-border, #dee2e6); }
+    .tl-job .tl-bar.tl-period { color: #000; font-weight: 700; border-radius: 0; }
+    .tl-job .tl-ticks { position: relative; height: 2.1rem; }
+    .tl-job .tl-ticks span { position: absolute; top: 0; padding-left: .2rem; border-left: 1px solid var(--hb-border, #dee2e6); height: 100%; font-size: .72rem; line-height: 1.1; white-space: nowrap; }
+    .tl-job .tl-ticks small { display: block; opacity: .65; }
+    .tl-job .is-open .tl-label { font-style: italic; opacity: .75; }
+    .tl-job .is-open .tl-bar { opacity: .55; }
+    @media (max-width: 575.98px) { .tl.tl-job { --tl-label: 8rem; } }
+</style>
 <div class="row">
     <div class="col-12">
-        <div class="card" id="periodsCard">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <h3 class="card-title">Periods</h3>
-                {% if cmCanEdit %}<button type="button" class="btn btn-default btn-sm ml-auto" id="periodAdd"><i class="fas fa-plus mr-1"></i>Add period</button>{% endif %}
-            </div>
+        {# The job's schedule as it goes into the Crewmail, drawn by crewmail.js #}
+        <div class="card" id="cmTimelineCard">
+            <div class="card-header"><h3 class="card-title">Schedule</h3></div>
             <div class="card-body p-0">
-                <p class="text-muted p-3 mb-0 d-none" id="periodsEmpty">No periods yet. Add the build, show and strike times, then book crew and vehicles for them.</p>
-                <div class="table-responsive"><table class="table table-sm mb-0 d-none" id="periodsTable">
-                    <thead><tr><th>Name</th><th>From</th><th>To</th>{% if cmCanEdit %}<th></th>{% endif %}</tr></thead>
-                    <tbody></tbody>
-                </table></div>
+                <div class="tl tl-job" id="cmTimeline" aria-label="Schedule timeline"></div>
             </div>
-            <div class="card-footer small text-muted py-1" id="periodsStatus">&nbsp;</div>
         </div>
     </div>
     <div class="col-12">
@@ -52,17 +64,30 @@
     </div></div>
 </div>
 {% if cmCanEdit %}
-<div class="modal fade" id="cmSendModal" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-dialog" role="document"><form class="modal-content" id="cmSendForm">
-        <div class="modal-header"><h5 class="modal-title">Send Crewmail</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button></div>
+<div class="modal fade" id="cmSendModal" tabindex="-1" role="dialog" aria-labelledby="cmSendTitle" aria-hidden="true">
+    <div class="modal-dialog" role="document"><form class="modal-content" id="cmSendForm" autocomplete="off" novalidate>
+        <div class="modal-header"><h5 class="modal-title" id="cmSendTitle">Send Crewmail</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button></div>
         <div class="modal-body">
-            <p class="mb-1">To</p>
-            <div class="border rounded p-2 mb-3" id="cmRecipients" style="max-height: 14rem; overflow-y: auto;"></div>
-            <div class="form-group mb-0">
-                <label for="cmText">Text of the email</label>
-                <textarea class="form-control" id="cmText" rows="4" maxlength="10000"></textarea>
-                <small class="form-text text-muted">The PDF is attached. One email goes to each person.</small>
+            <p class="mb-1">Recipients (<span id="cmRecipientCount">0</span>)</p>
+            <div class="border rounded px-2 mb-2" style="max-height: 12rem; overflow-y: auto;">
+                <ul class="list-unstyled mb-0" id="cmRecipients"></ul>
+                <p class="text-muted small my-2 d-none" id="cmRecipientsNone">Nobody yet: add an address below. Crew booked with an email address are listed here.</p>
             </div>
+            <label class="sr-only" for="cmExtraEmail">Another email address</label>
+            <div class="input-group input-group-sm">
+                <input type="email" class="form-control" id="cmExtraEmail" maxlength="200" placeholder="Another email address">
+                <div class="input-group-append"><button type="button" class="btn btn-default" id="cmExtraAdd"><i class="fas fa-plus mr-1"></i>Add</button></div>
+            </div>
+            <div class="text-danger small mb-2" id="cmExtraError" role="alert"></div>
+            <div class="form-group">
+                <label for="cmSubject">Subject</label>
+                <input type="text" class="form-control" id="cmSubject" maxlength="200">
+            </div>
+            <div class="form-group mb-2">
+                <label for="cmText">Text of the email</label>
+                <textarea class="form-control" id="cmText" rows="7" maxlength="10000"></textarea>
+            </div>
+            <p class="small text-muted mb-0">The PDF is attached. It goes as one email to you ({{ USERDATA.users_email }}), with everyone above in blind copy, so nobody sees the others' addresses.</p>
         </div>
         <div class="modal-footer">
             <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
@@ -71,6 +96,7 @@
     </form></div>
 </div>
 {% endif %}
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/crewmail.js'|withFileVersion }}"></script>
 <script>
 $(function () {
     $("#cmPreviewModal, #cmSendModal").appendTo("body");
@@ -88,97 +114,18 @@ $(function () {
         if (!pdfLoading) {
             pdfLoading = loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/pdfmake.min.js").then(function () {
                 return loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/vfs_fonts.min.js");
-            }).then(function () { return loadScript("{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/crewmail.js'|withFileVersion }}"); });
+            });
             pdfLoading.fail(function () { pdfLoading = null; status("The PDF library could not be loaded.", "danger"); });
         }
         return pdfLoading;
     }
-    function pad(n) { return (n < 10 ? "0" : "") + n; }
-    function toInput(sql) { return String(sql || "").substr(0, 16).replace(" ", "T"); }
-
-    // The booking dialog on the Resources tab reads the same list
-    window.hbPeriodCache = null;
-    function fillPeriodNames() {
-        var names = {};
-        $.each(window.hbPeriodCache || [], function (i, p) { names[p.projectsPeriods_id] = p.projectsPeriods_name; });
-        $(".periodName").each(function () { $(this).text(names[$(this).data("period")] || ""); });
+    /* ---- Schedule ---- */
+    function showTimeline() {
+        var html = window.CrewmailPdf.timelineHtml(data.timeline);
+        $("#cmTimeline").html(html || '<p class="text-muted p-3 mb-0">Nothing is scheduled yet: book crew and vehicles, or give the periods their times.</p>');
     }
-
-    /* ---- Periods ---- */
-    var $periods = $("#periodsTable tbody");
-    function periodRow(p) {
-        var $row = $("<tr>").attr("data-id", p.projectsPeriods_id || "");
-        function cell(type, value, label) {
-            var $input = $("<input>").attr({type: type, "aria-label": label}).addClass("form-control form-control-sm").val(value).prop("disabled", !canEdit);
-            if (type === "text") $input.attr("maxlength", 100);
-            return $("<td>").append($input);
-        }
-        $row.append(cell("text", p.projectsPeriods_name || "", "Name"), cell("datetime-local", toInput(p.projectsPeriods_start), "From"), cell("datetime-local", toInput(p.projectsPeriods_end), "To"));
-        if (canEdit) $row.append($("<td>").addClass("text-right text-nowrap").append(
-            $("<button type=button>").addClass("btn btn-default btn-sm periodUp").attr("title", "Move up").html("<i class='fas fa-arrow-up'></i>"), " ",
-            $("<button type=button>").addClass("btn btn-default btn-sm periodDown").attr("title", "Move down").html("<i class='fas fa-arrow-down'></i>"), " ",
-            $("<button type=button>").addClass("btn btn-danger btn-sm periodRemove").attr("title", "Remove").html("<i class='fas fa-trash'></i>")));
-        return $row;
-    }
-    function periodsShow() {
-        var any = $periods.children().length > 0;
-        $("#periodsTable").toggleClass("d-none", !any);
-        $("#periodsEmpty").toggleClass("d-none", any);
-    }
-    function periodsList() {
-        return $periods.children().map(function () {
-            var $i = $(this).find("input");
-            return {id: $(this).attr("data-id"), name: $.trim($i.eq(0).val()), start: $i.eq(1).val().replace("T", " "), end: $i.eq(2).val().replace("T", " ")};
-        }).get();
-    }
-    var periodTimer = null;
-    function periodsSave() {
-        clearTimeout(periodTimer);
-        periodTimer = setTimeout(function () {
-            var list = periodsList(), problem = "";
-            $.each(list, function (i, p) {
-                if (!p.name) problem = "Give every period a name.";
-                else if (!p.start || !p.end) problem = "Give every period a start and an end.";
-                else if (p.end <= p.start) problem = "\"" + p.name + "\" ends before it starts.";
-            });
-            if (problem) { $("#periodsStatus").text(problem + " Not saved yet."); return; }
-            ajaxcall("projects/crewmail/periods.php", {projects_id: pid, periods: list}, function (response) {
-                var saved = response.response.periods.slice(), used = {};
-                $periods.children().each(function () {
-                    if ($(this).attr("data-id")) return;
-                    var $i = $(this).find("input"), me = this;
-                    $.each(saved, function (i, s) {
-                        if (!used[s.projectsPeriods_id] && s.projectsPeriods_name === $.trim($i.eq(0).val()) && toInput(s.projectsPeriods_start) === $i.eq(1).val()) { used[s.projectsPeriods_id] = 1; $(me).attr("data-id", s.projectsPeriods_id); return false; }
-                    });
-                });
-                window.hbPeriodCache = saved;
-                fillPeriodNames();
-                $("#periodsStatus").text("Saved.");
-                markChanged();
-            }, false);
-        }, 700);
-    }
-    $periods.on("input change", "input", function () { $("#periodsStatus").text("Saving..."); periodsSave(); });
-    $periods.on("click", ".periodUp", function () { var $r = $(this).closest("tr"); $r.prev().before($r); periodsSave(); });
-    $periods.on("click", ".periodDown", function () { var $r = $(this).closest("tr"); $r.next().after($r); periodsSave(); });
-    $periods.on("click", ".periodRemove", function () {
-        var $row = $(this).closest("tr");
-        bootbox.confirm({
-            message: "Remove this period? Bookings on it keep their times.",
-            buttons: {confirm: {label: "Remove", className: "btn-danger"}, cancel: {label: "Cancel"}},
-            callback: function (yes) { if (yes) { $row.remove(); periodsShow(); periodsSave(); } }
-        });
-    });
-    $("#periodAdd").on("click", function () {
-        var last = periodsList().pop(), start = last && last.end ? last.end.replace(" ", "T") : "", d = new Date();
-        if (!start) start = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T09:00";
-        var end = new Date(start + ":00"); end.setHours(end.getHours() + 1);
-        var $row = periodRow({projectsPeriods_start: start, projectsPeriods_end: end.getFullYear() + "-" + pad(end.getMonth() + 1) + "-" + pad(end.getDate()) + " " + pad(end.getHours()) + ":" + pad(end.getMinutes())});
-        $periods.append($row);
-        periodsShow();
-        $row.find("input:first").trigger("focus");
-        $("#periodsStatus").text("Name it to save.");
-    });
+    // The periods are changed on the project page's card: the schedule follows
+    $(document).on("hbPeriodsChanged", function () { markChanged(); load(function () {}); });
 
     /* ---- Text fields ---- */
     var $fields = $("#cmFields");
@@ -257,7 +204,7 @@ $(function () {
     }
     function markChanged() { if (data && data.versions) $("#cmChanged").removeClass("d-none"); lastFileId = null; }
     function load(callback) {
-        api("data.php", {showOpen: $("#cmShowOpen").is(":checked") ? 1 : 0}, function (response) { data = response.response; if (!data.changedSinceLast && data.latestFile) lastFileId = data.latestFile; showMeta(); callback(data); });
+        api("data.php", {showOpen: $("#cmShowOpen").is(":checked") ? 1 : 0}, function (response) { data = response.response; if (!data.changedSinceLast && data.latestFile) lastFileId = data.latestFile; showMeta(); showTimeline(); callback(data); });
     }
     function build(callback) {
         // What is on screen is saved first, so the PDF has it
@@ -275,6 +222,16 @@ $(function () {
     });
     $("#cmPreviewModal").on("hidden.bs.modal", function () { $("#cmPreviewFrame").attr("src", "about:blank"); });
     $("#cmDownload").on("click", function () { status("Building the PDF..."); build(function (pdf, d) { status(""); pdf.download(d.job.fileName); }); });
+    // The Files tab's lists, fetched anew and swapped in, so the new version is there without reloading the page
+    function refreshFiles() {
+        $.get(window.location.pathname + window.location.search).done(function (html) {
+            var $page = $("<div>").append($.parseHTML(html, document, false));
+            $.each(["#projectFilesCard", "#projectFilesModal .modal-body"], function (i, selector) {
+                var $new = $page.find(selector).first();
+                if ($new.length) $(selector).first().html($new.html()).find('[data-toggle="popover"]').popover();
+            });
+        });
+    }
     function create(callback) {
         // One at a time: a second click while storing would make a second version
         var $buttons = $("#cmCreate, #cmSend");
@@ -290,48 +247,78 @@ $(function () {
                     if (!result.result) { status(esc(result.error && result.error.message || "The Crewmail could not be stored."), "danger"); return; }
                     lastFileId = result.response.id;
                     data.versions = result.response.version; data.changedSinceLast = false; showMeta();
-                    status("Version " + result.response.version + " is in the job's files. <a href='#' onclick='location.reload(); return false;'>Reload</a> to see it there.", "success");
+                    status("Version " + result.response.version + " is in the job's files.", "success");
+                    refreshFiles();
                     if (callback) callback();
                 }).fail(function () { status("The Crewmail could not be stored.", "danger"); });
             });
         });
     }
     $("#cmCreate").on("click", function () { create(); });
+    var emailPattern = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
+    function recipientRow(value, label, extra) {
+        var $row = $("<li>").addClass("d-flex align-items-center py-1 cmRecipient" + (extra ? " cmExtra" : "")).attr("data-value", value);
+        $row.append($("<span>").addClass("mr-auto text-break pr-2").html(label));
+        return $row.append($("<button type=button>").addClass("btn btn-default btn-sm cmRecipientRemove").attr({title: "Remove", "aria-label": "Remove " + value}).html("<i class='fas fa-times'></i>"));
+    }
+    function recipientState() {
+        var count = $("#cmRecipients .cmRecipient").length;
+        $("#cmRecipientCount").text(count);
+        $("#cmRecipientsNone").toggleClass("d-none", count > 0);
+        $("#cmSendGo").prop("disabled", !count).text(count ? "Send to " + count : "Send");
+    }
+    function addExtra() {
+        var $input = $("#cmExtraEmail"), address = $.trim($input.val());
+        if (address === "") return true;
+        var known = $.map(data.recipients, function (r) { return r.email.toLowerCase(); }).filter(function (email) {
+            return $("#cmRecipients .cmRecipient:not(.cmExtra)").filter(function () { return $(this).data("email") === email; }).length;
+        }).concat($("#cmRecipients .cmExtra").map(function () { return String($(this).attr("data-value")).toLowerCase(); }).get());
+        var problem = !emailPattern.test(address) ? "That is not an email address." : (known.indexOf(address.toLowerCase()) !== -1 ? "That address is on the list already." : "");
+        $input.toggleClass("is-invalid", !!problem);
+        $("#cmExtraError").text(problem);
+        if (problem) return false;
+        $("#cmRecipients").append(recipientRow(address, esc(address), true));
+        $input.val("");
+        recipientState();
+        return true;
+    }
+    $("#cmExtraAdd").on("click", addExtra);
+    $("#cmExtraEmail").on("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); addExtra(); } })
+        .on("input", function () { $(this).removeClass("is-invalid"); $("#cmExtraError").text(""); });
+    $("#cmRecipients").on("click", ".cmRecipientRemove", function () { $(this).closest("li").remove(); recipientState(); });
     $("#cmSend").on("click", function () {
         function ask() {
-            if (!data.recipients.length) { status("Nobody with an email address is booked on this job yet.", "warning"); return; }
             var $list = $("#cmRecipients").empty();
             $.each(data.recipients, function (i, r) {
-                $list.append($("<div>").addClass("custom-control custom-checkbox").append(
-                    $("<input type=checkbox checked>").addClass("custom-control-input cmRecipient").attr("id", "cmRecipient" + i).val(r.key),
-                    $("<label>").addClass("custom-control-label font-weight-normal").attr("for", "cmRecipient" + i).text(r.name + (r.email ? " (" + r.email + ")" : "")).append(r.external ? " <span class='badge badge-light border'>external</span>" : "")));
+                $list.append(recipientRow(r.key, esc(r.name) + " <span class='text-muted small'>" + esc(r.email) + "</span>" + (r.external ? " <span class='badge badge-light border'>external</span>" : ""), false).data("email", r.email.toLowerCase()));
             });
+            $("#cmExtraEmail").val("").removeClass("is-invalid");
+            $("#cmExtraError").text("");
+            $("#cmSubject").val(data.email.subject);
+            $("#cmText").val(data.email.text);
+            recipientState();
             $("#cmSendModal").modal("show");
         }
-        if (lastFileId && data && !data.changedSinceLast) ask(); else create(ask);
+        load(function (d) { if (lastFileId && !d.changedSinceLast) ask(); else create(ask); });
     });
     $("#cmSendForm").on("submit", function (event) {
         event.preventDefault();
-        var keys = $(".cmRecipient:checked").map(function () { return this.value; }).get();
-        if (!keys.length) return;
+        if (!addExtra()) return; // An address still in the box is added, or said to be wrong
+        var keys = $("#cmRecipients .cmRecipient:not(.cmExtra)").map(function () { return $(this).attr("data-value"); }).get();
+        var extra = $("#cmRecipients .cmExtra").map(function () { return $(this).attr("data-value"); }).get();
+        if (!keys.length && !extra.length) return;
         $("#cmSendGo").prop("disabled", true);
-        api("send.php", {file: lastFileId, recipients: keys, text: $("#cmText").val()}, function (response) {
+        api("send.php", {file: lastFileId, recipients: keys, extra: extra, subject: $("#cmSubject").val(), text: $("#cmText").val()}, function (response) {
             $("#cmSendModal").modal("hide");
-            var r = response.response, text = r.sent.length ? "Sent to " + esc(r.sent.join(", ")) + "." : "";
-            if (r.failed.length) text += " Could not send to " + esc(r.failed.join(", ")) + ".";
-            status(text, r.failed.length ? "warning" : "success");
+            var r = response.response;
+            status("Sent one email to " + esc(r.sent.join(", ")) + ".", "success");
         });
         $(document).one("ajaxComplete", function () { $("#cmSendGo").prop("disabled", false); });
     });
 
     /* ---- First load ---- */
     load(function (d) {
-        window.hbPeriodCache = d.periods;
-        $.each(d.periods, function (i, p) { $periods.append(periodRow(p)); });
-        periodsShow();
         $.each(d.fields, function (i, f) { $fields.append(fieldBox(f)); });
-        fillPeriodNames();
-        $(document).trigger("hbPeriods");
     });
 });
 </script>
