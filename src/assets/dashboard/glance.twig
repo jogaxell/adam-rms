@@ -1,1 +1,56 @@
-{% include 'dashboardRiders.twig' with {"RIDERS": card.data.riders} %}
+{# "At a glance": a container of small tiles, each a number that opens its page or the jobs behind it. Which tiles,
+   and in what order, is the card's own; they are moved, added and removed in the dashboard's edit mode #}
+{% set other = card.key != "glance" ? "-" ~ card.key : "" %}
+<div class="card glanceCard">
+    <div class="card-header"><h3 class="card-title"><i class="{{ card.icon }} mr-2 dashIcon"></i>{{ card.title }}</h3></div>
+    <div class="card-body p-2">
+        <div class="riders dashTiles">
+            {% for tile in card.data.tiles %}
+                {% set value = tile.format == "money" ? tile.value|money(USERDATA.instance.instances_config_currency) : tile.format == "size" ? tile.value|formatsize : tile.value %}
+                {% set sub = tile.format == "size" ? (tile.capacity > 0 ? "of " ~ tile.capacity|formatsize : "no limit") : tile.sub %}
+                <div class="dashTile" data-tile="{{ tile.id }}">
+                    <div class="dashTileControls dashEditOnly">
+                        <button type="button" class="btn btn-xs btn-default dashTileMove" data-move="-1" title="Move earlier" aria-label="Move tile {{ tile.title }} earlier"><i class="fas fa-arrow-left"></i></button>
+                        <button type="button" class="btn btn-xs btn-default dashTileMove" data-move="1" title="Move later" aria-label="Move tile {{ tile.title }} later"><i class="fas fa-arrow-right"></i></button>
+                        {% if CATALOGUE.glance.tiles[tile.id].settings %}<button type="button" class="btn btn-xs btn-default dashTileSettings" title="Settings" aria-label="Settings of tile {{ tile.title }}"><i class="fas fa-cog"></i></button>{% endif %}
+                        <button type="button" class="btn btn-xs btn-default dashTileRemove ml-auto" title="Remove" aria-label="Remove tile {{ tile.title }}"><i class="fas fa-times"></i></button>
+                    </div>
+                    {% if tile.href %}<a class="rider" href="{{ CONFIG.ROOTURL }}{{ tile.href }}" data-rider="{{ tile.id }}">
+                    {% else %}<button type="button" class="rider" data-rider="{{ tile.id }}" aria-expanded="false">{% endif %}
+                        <span class="statTileIcon riderColour-{{ tile.colour }}{{ tile.value == 0 ? ' is-zero' }}" aria-hidden="true"><i class="{{ tile.icon }}"></i></span>
+                        <span class="riderText">
+                            <span class="statTileLabel">{{ tile.title }}</span>
+                            <span class="statTileValue riderValue">{{ value }}</span>
+                            {% if sub %}<span class="statTileSub">{{ sub }}</span>{% endif %}
+                        </span>
+                    {% if tile.href %}</a>{% else %}</button>{% endif %}
+                </div>
+            {% endfor %}
+        </div>
+        {% if not card.data.tiles %}<p class="dashMuted text-center small mb-0 dashNoTiles">No tiles. Choose <b>Edit dashboard</b>, then <b>Add tile</b>.</p>{% endif %}
+        <div class="dashEditOnly dropdown dashTileAdd mt-2">
+            <button type="button" class="btn btn-sm btn-default dropdown-toggle" data-toggle="dropdown" data-flip="false" aria-haspopup="true" aria-expanded="false"><i class="fas fa-plus mr-1"></i>Add tile</button>
+            <div class="dropdown-menu dashTileMenu"></div>
+        </div>
+        {% for tile in card.data.tiles|filter(t => t.items is not null) %}
+            <div class="card riderList" id="riderList-{{ tile.id }}{{ other }}" data-list="{{ tile.id }}" style="display: none">
+                <div class="card-header py-2"><h3 class="card-title">{{ tile.title }}</h3>
+                    <div class="card-tools">
+                        {% if tile.more %}<a class="btn btn-tool" href="{{ CONFIG.ROOTURL }}{{ tile.more[1] }}">{{ tile.more[0] }} <i class="fas fa-arrow-right"></i></a>{% endif %}
+                        <button type="button" class="btn btn-tool riderClose" aria-label="Close"><i class="fas fa-times"></i></button>
+                    </div>
+                </div>
+                <div class="list-group list-group-flush dashScroll">
+                    {% for item in tile.items %}
+                        <a class="list-group-item list-group-item-action" href="{{ CONFIG.ROOTURL }}/project/?id={{ item.projects_id }}">
+                            <span><span class="dashMuted">#{{ item|jobNumber }}</span> {{ item.projects_name }}</span>
+                            <span class="riderDetail">{{ item.detail }}{% if item.amount is defined %}{{ item.detail ? " · " }}{{ item.amount|money(USERDATA.instance.instances_config_currency) }}{% endif %}</span>
+                        </a>
+                    {% else %}
+                        <div class="list-group-item dashMuted">Nothing here right now.</div>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</div>

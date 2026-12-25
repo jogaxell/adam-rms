@@ -1,1 +1,1 @@
-{% include 'dashboardTimeline.twig' with {"TIMELINE": card.data.timeline, "TIMELINE_RESOURCES": card.data.resources, "TIMELINE_PARAMS": card.data.params, "TIMELINE_MODE": card.data.mode} %}
+{% include 'dashboardTimeline.twig' with {"TIMELINE": card.data.timeline, "TIMELINE_RESOURCES": card.data.resources, "TIMELINE_PARAMS": card.data.params, "TIMELINE_MODE": card.data.mode, "TIMELINE_ID": card.key != "timeline" ? "-" ~ card.key : ""} %}

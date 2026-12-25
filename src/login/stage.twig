@@ -35,6 +35,24 @@
         <rect width="100%" height="40" fill="url(#stageTruss)"/>
     </svg>
 </div>
+{# Every login page is its own page load: each animation is put where it would be had it run all along, so the heads
+   don't jump back to the start when switching between logging in, signing up and the magic link. Both directions of an
+   "alternate" animation make up one cycle, hence twice the seconds. Runs before anything is painted #}
+<script>
+    (function () {
+        var now = Date.now();
+        function resume(element, seconds) {
+            if (element) element.style.animationDelay = -(now % (seconds * 2000)) + "ms";
+        }
+        [].forEach.call(document.querySelectorAll(".stage-lamp"), function (lamp) {
+            var seconds = parseFloat(lamp.style.getPropertyValue("--t"));
+            resume(lamp.querySelector(".stage-head"), seconds);
+            resume(lamp.querySelector(".stage-pool"), seconds);
+        });
+        resume(document.querySelector(".stage-haze-a"), 38);
+        resume(document.querySelector(".stage-haze-b"), 47);
+    })();
+</script>
 <style>
     .stage { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 0; overflow: hidden; pointer-events: none;
         --truss: 14px; --floor: 76%;
@@ -63,7 +81,7 @@
 
     .stage-haze { width: 140%; height: 55%; left: -20%; opacity: .7; }
     .stage-haze-a { top: 34%; background: radial-gradient(closest-side at 30% 55%, rgba(120, 140, 210, .16), transparent), radial-gradient(closest-side at 72% 45%, rgba(190, 130, 200, .12), transparent); animation: stage-drift 38s ease-in-out infinite alternate; }
-    .stage-haze-b { top: 48%; background: radial-gradient(closest-side at 62% 55%, rgba(150, 170, 230, .11), transparent), radial-gradient(closest-side at 22% 45%, rgba(100, 180, 200, .09), transparent); animation: stage-drift 47s ease-in-out -20s infinite alternate-reverse; }
+    .stage-haze-b { top: 48%; background: radial-gradient(closest-side at 62% 55%, rgba(150, 170, 230, .11), transparent), radial-gradient(closest-side at 22% 45%, rgba(100, 180, 200, .09), transparent); animation: stage-drift 47s ease-in-out infinite alternate-reverse; }
 
     @keyframes stage-swing { from { transform: rotate(var(--from)); } to { transform: rotate(var(--to)); } }
     @keyframes stage-pool { from { transform: translateX(calc(var(--drop) * var(--k-from))); } to { transform: translateX(calc(var(--drop) * var(--k-to))); } }

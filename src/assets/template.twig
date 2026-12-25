@@ -312,6 +312,31 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 
 	</head>
 	<body class="hold-transition layout-fixed layout-navbar-fixed control-sidebar-push-slide{% if USERDATA.users_dark_mode %} dark-mode{% endif %}{% if pageConfig.NOMENU %} sidebar-collapse{% endif %}">
+		{% if pageConfig.NOMENU != true %}
+			{# The menu stays open or collapsed as each user left it (fork), put in place before the page is painted. Small
+			   screens have the menu over the page, closed on every new one, so nothing is remembered or applied there #}
+			<script>
+				(function () {
+					var key = "sidebarCollapsed:" + {{ USERDATA.users_userid|json_encode|raw }};
+					var desktop = function () { return window.innerWidth > 991; }; // AdminLTE's autoCollapseSize
+					function stored() { try { return localStorage.getItem(key) === "1"; } catch (e) { return false; } }
+					function apply() { if (desktop()) document.body.classList.toggle("sidebar-collapse", stored()); }
+					apply();
+					// Only the user's own clicks are remembered: AdminLTE also opens and closes the menu as the window changes
+					document.addEventListener("click", function (event) {
+						if (!event.target.closest('[data-widget="pushmenu"]') || !desktop()) return;
+						setTimeout(function () {
+							try { localStorage.setItem(key, document.body.classList.contains("sidebar-collapse") ? "1" : "0"); } catch (e) {}
+						}, 0);
+					});
+					var wasDesktop = desktop();
+					window.addEventListener("resize", function () {
+						if (desktop() !== wasDesktop) setTimeout(apply, 0);
+						wasDesktop = desktop();
+					});
+				})();
+			</script>
+		{% endif %}
 		<div class="wrapper">
 			<nav class="main-header navbar navbar-expand {% if USERDATA.users_dark_mode %}navbar-dark{% else %}navbar-white navbar-light{% endif %}">
 				<ul class="navbar-nav">
