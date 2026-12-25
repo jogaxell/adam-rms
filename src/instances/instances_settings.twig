@@ -143,6 +143,60 @@
                 });
             </script>
         </div>
+        <div class="card" id="defaultSectionSettings">
+            <form id="defaultSections">
+                <div class="card-header"><h3 class="card-title">Projects: material sections</h3></div>
+                <div class="card-body">
+                    <p class="text-muted small">New jobs and sub-jobs start with these sections on their material list, in this order. New material goes into the first one unless another is chosen. A duplicated job copies its own sections instead. Jobs that exist don't change.</p>
+                    <ol class="list-unstyled mb-2" id="defaultSectionList">
+                        {% for name in DEFAULTSECTIONS %}
+                            <li class="input-group input-group-sm mb-1">
+                                <input type="text" class="form-control defaultSectionName" maxlength="100" value="{{ name }}" aria-label="Section name"{{ canEdit ? '' : ' readonly' }}>
+                                {% if canEdit %}<div class="input-group-append">
+                                    <button type="button" class="btn btn-default defaultSectionUp" title="Move up" aria-label="Move up"><i class="fas fa-arrow-up"></i></button>
+                                    <button type="button" class="btn btn-default defaultSectionDown" title="Move down" aria-label="Move down"><i class="fas fa-arrow-down"></i></button>
+                                    <button type="button" class="btn btn-default defaultSectionRemove" title="Remove" aria-label="Remove"><i class="fas fa-trash text-danger"></i></button>
+                                </div>{% endif %}
+                            </li>
+                        {% endfor %}
+                    </ol>
+                    {% if canEdit %}<button type="button" class="btn btn-sm btn-default" id="defaultSectionAdd"><i class="fas fa-plus mr-1"></i>Add a section</button>
+                    {% elseif not DEFAULTSECTIONS %}<p class="mb-0">None.</p>{% endif %}
+                </div>
+                {% if canEdit %}<div class="card-footer"><button type="submit" class="btn btn-default">Save</button></div>{% endif %}
+            </form>
+            {% if canEdit %}
+            <template id="defaultSectionRow">
+                <li class="input-group input-group-sm mb-1">
+                    <input type="text" class="form-control defaultSectionName" maxlength="100" aria-label="Section name">
+                    <div class="input-group-append">
+                        <button type="button" class="btn btn-default defaultSectionUp" title="Move up" aria-label="Move up"><i class="fas fa-arrow-up"></i></button>
+                        <button type="button" class="btn btn-default defaultSectionDown" title="Move down" aria-label="Move down"><i class="fas fa-arrow-down"></i></button>
+                        <button type="button" class="btn btn-default defaultSectionRemove" title="Remove" aria-label="Remove"><i class="fas fa-trash text-danger"></i></button>
+                    </div>
+                </li>
+            </template>
+            <script>
+                $(document).ready(function () {
+                    var $list = $("#defaultSectionList");
+                    $("#defaultSectionAdd").on("click", function () {
+                        $list.append($("#defaultSectionRow").html());
+                        $list.find(".defaultSectionName").last().trigger("focus");
+                    });
+                    $list.on("click", ".defaultSectionUp", function () { var $row = $(this).closest("li"); $row.prev().before($row); });
+                    $list.on("click", ".defaultSectionDown", function () { var $row = $(this).closest("li"); $row.next().after($row); });
+                    $list.on("click", ".defaultSectionRemove", function () { $(this).closest("li").remove(); });
+                    $("#defaultSections").on("submit", function (event) {
+                        event.preventDefault();
+                        var names = $list.find(".defaultSectionName").map(function () { return this.value.trim(); }).get().filter(Boolean);
+                        ajaxcall("instances/editDefaultSections.php", {sections: JSON.stringify(names)}, function () {
+                            Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, type: 'success', title: "Sections saved"});
+                        }, false);
+                    });
+                });
+            </script>
+            {% endif %}
+        </div>
     </div>
 </div>
 {% endblock %}

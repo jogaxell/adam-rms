@@ -3,6 +3,7 @@ require_once __DIR__ . '/../apiHeadSecure.php';
 require_once __DIR__ . '/../../common/libs/Booking/BookingAvailability.php';
 require_once __DIR__ . '/../../common/libs/bCMS/jobNumbers.php';
 require_once __DIR__ . '/../../common/libs/bCMS/projectStatusHistory.php';
+require_once __DIR__ . '/../../common/libs/Booking/JobMaterialEditor.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:CREATE") or !isset($_POST['projects_name'])) die("404");
 if (!$bCMS->instanceHasProjectCapacity($AUTH->data['instance']['instances_id'])) finish(false, ["code" => "PROJECT-LIMIT-REACHED", "message" => $bCMS->instanceLimitReachedMessage($AUTH->data['instance']['instances_id'], "project")]);
@@ -82,6 +83,10 @@ ProjectStatusHistory::record($project, $AUTH->data['instance']['instances_id'], 
 $cacheZeroes = ["projects_id" => $project, "projectsFinanceCache_timestamp" => date("Y-m-d H:i:s"), "projectsFinanceCache_timestampUpdated" => date("Y-m-d H:i:s"), "projectsFinanceCache_mass" => 0];
 foreach (["equipmentSubTotal", "equiptmentDiscounts", "equiptmentTotal", "salesTotal", "staffTotal", "externalHiresTotal", "transportTotal", "subJobsTotal", "paymentsReceived", "grandTotal", "value"] as $cacheField) $cacheZeroes["projectsFinanceCache_" . $cacheField] = 0;
 if (!$DBLIB->insert("projectsFinanceCache", $cacheZeroes)) finish(false, ["code" => "CREATE-PROJECT-FAIL", "message" => "Could not set up the new project's finances"]);
+// The sections the business's jobs start with (v2)
+foreach (JobMaterialEditor::defaultSections($AUTH->data['instance']) as $rank => $section) {
+    if (!$DBLIB->insert("projectsSections", ["projects_id" => $project, "projectsSections_name" => $section, "projectsSections_rank" => $rank])) finish(false, ["code" => "CREATE-PROJECT-FAIL", "message" => "Could not set up the new project's sections"]);
+}
 $DBLIB->commit();
 $bCMS->auditLog("INSERT", "projects",null, $AUTH->data['users_userid'],null, $project);
 $bCMS->auditLog("UPDATE-NAME", "projects", "Set the name to ". $_POST['projects_name'], $AUTH->data['users_userid'],null, $project);

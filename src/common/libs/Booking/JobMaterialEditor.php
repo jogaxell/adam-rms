@@ -138,6 +138,30 @@ class JobMaterialEditor
         if (!$DBLIB->has("projectsSections")) throw new BookingException("This section isn't on the job any more. Please reload the page.");
     }
 
+    /** @return string[] The names of the sections a business's new jobs start with */
+    public static function defaultSections(array $instance): array
+    {
+        $names = json_decode((string) ($instance['instances_defaultSections'] ?? ''), true);
+        return is_array($names) ? array_values(array_filter($names, fn($name) => is_string($name) and $name !== '')) : [];
+    }
+
+    /**
+     * The section new material goes into: the chosen one; 0 for explicitly none. Without a choice, the job's first
+     * section, where the business gives its jobs sections to start with
+     */
+    private function sectionFor(?int $sectionId): ?int
+    {
+        global $DBLIB;
+        if ($sectionId === 0) return null;
+        if ($sectionId !== null) {
+            $this->checkSection($sectionId);
+            return $sectionId;
+        }
+        if (!self::defaultSections($this->instance)) return null;
+        $first = $DBLIB->rawQueryOne("SELECT projectsSections_id FROM projectsSections WHERE projects_id = ? AND projectsSections_deleted = 0 ORDER BY projectsSections_rank, projectsSections_id LIMIT 1", [$this->id]);
+        return $first ? (int) $first['projectsSections_id'] : null;
+    }
+
     private static function checkQuantity(float $quantity, bool $whole): void
     {
         if ($quantity <= 0 or $quantity > self::MAX_QUANTITY) throw new BookingException("The quantity must be between 1 and " . self::MAX_QUANTITY);
@@ -150,13 +174,14 @@ class JobMaterialEditor
      * @param int[] $extras Reference items that aren't pre-ticked, to add as well, by their type
      * @param array|null $references Exactly the reference items to add instead of the pre-ticked ones:
      *   [["id" => type, "quantity" => in all, "items" => the same for its own reference items], ...]
+     * @param int|null $price A fixed price for each, which then gets a line of its own; with $discount, for imports
      * @return int The line
      */
-    public function addType(int $typeId, int $quantity, ?int $sectionId = null, ?int $stockInstance = null, array $extras = [], ?array $references = null, ?string $comment = null): int
+    public function addType(int $typeId, int $quantity, ?int $sectionId = null, ?int $stockInstance = null, array $extras = [], ?array $references = null, ?string $comment = null, ?int $price = null, ?float $discount = null): int
     {
-        $this->checkSection($sectionId);
+        $sectionId = $this->sectionFor($sectionId);
         $stockInstance ??= (int) $this->project['instances_id'];
-        $lineId = $this->putType($typeId, $quantity, $stockInstance, $sectionId, null, null, [], $references === null, false, false, $comment);
+        $lineId = $this->putType($typeId, $quantity, $stockInstance, $sectionId, null, null, [], $references === null, false, false, $comment, $price, $discount);
         if ($references !== null) {
             $this->putChosen($references, $typeId, $stockInstance, $sectionId, $lineId, []);
             return $lineId;
@@ -240,7 +265,7 @@ class JobMaterialEditor
     public function addPackage(int $packageId, int $quantity, ?int $sectionId = null): int
     {
         global $DBLIB;
-        $this->checkSection($sectionId);
+        $sectionId = $this->sectionFor($sectionId);
         self::checkQuantity($quantity, true);
         $this->requireDates();
         $package = self::package($packageId, (int) $this->project['instances_id'], (int) $this->userId);
@@ -286,7 +311,7 @@ class JobMaterialEditor
      * @param int[] $path Types being added, so types that come with each other don't go on forever
      */
     /** @param bool $content A package's content, priced like anything booked on its own rather than as a reference item */
-    private function putType(int $typeId, int $quantity, int $stockInstance, ?int $sectionId, ?int $parent, ?array $rates, array $path, bool $withLinks = true, bool $included = false, bool $content = false, ?string $comment = null): int
+    private function putType(int $typeId, int $quantity, int $stockInstance, ?int $sectionId, ?int $parent, ?array $rates, array $path, bool $withLinks = true, bool $included = false, bool $content = false, ?string $comment = null, ?int $price = null, ?float $discount = null): int
     {
         global $DBLIB;
         self::checkQuantity($quantity, true);
@@ -301,7 +326,8 @@ class JobMaterialEditor
             "projectsLines_dayRate" => $rates[0] ?? $type['assetTypes_dayRate'], "projectsLines_weekRate" => $rates[1] ?? $type['assetTypes_weekRate'],
             "projectsLines_discount" => (float) ($parent === null || $content ? $this->project['projects_defaultDiscount'] : $this->instance['instances_config_linkedDefaultDiscount']),
         ];
-        $same = $DBLIB->rawQueryOne("SELECT projectsLines_id, projectsLines_quantity FROM projectsLines WHERE projectsLines_deleted = 0 AND projectsLines_customPrice IS NULL AND projectsLines_bufferHours IS NULL AND "
+        if ($discount !== null) $values["projectsLines_discount"] = $discount;
+        $same = $price !== null ? null : $DBLIB->rawQueryOne("SELECT projectsLines_id, projectsLines_quantity FROM projectsLines WHERE projectsLines_deleted = 0 AND projectsLines_customPrice IS NULL AND projectsLines_bufferHours IS NULL AND "
             . implode(" AND ", array_map(fn($column) => "$column <=> ?", array_keys($values))) . " ORDER BY projectsLines_id LIMIT 1", array_values($values));
         if ($same) {
             $lineId = (int) $same['projectsLines_id'];
@@ -309,7 +335,7 @@ class JobMaterialEditor
             $DBLIB->where("projectsLines_id", $lineId);
             $this->save($DBLIB->update("projectsLines", ["projectsLines_quantity" => $DBLIB->inc($quantity)]));
         } else {
-            $lineId = $DBLIB->insert("projectsLines", $values + ["projectsLines_quantity" => $quantity, "projectsLines_rank" => $this->nextRank("projectsLines"), "projectsLines_added" => date('Y-m-d H:i:s')]);
+            $lineId = $DBLIB->insert("projectsLines", $values + ["projectsLines_customPrice" => $price, "projectsLines_quantity" => $quantity, "projectsLines_rank" => $this->nextRank("projectsLines"), "projectsLines_added" => date('Y-m-d H:i:s')]);
             $this->save((bool) $lineId);
         }
         $this->grown[$lineId] = true;
@@ -408,7 +434,7 @@ class JobMaterialEditor
      */
     public function addUnits(array $assetIds, ?int $sectionId = null): array
     {
-        $this->checkSection($sectionId);
+        $sectionId = $this->sectionFor($sectionId);
         return $this->putUnits($assetIds, $sectionId, null, []);
     }
 
@@ -571,7 +597,7 @@ class JobMaterialEditor
     public function addText(string $name, float $quantity, int $unitPrice, float $discount = 0, ?string $comment = null, ?float $mass = null, ?int $sectionId = null): int
     {
         global $DBLIB;
-        $this->checkSection($sectionId);
+        $sectionId = $this->sectionFor($sectionId);
         self::checkQuantity($quantity, false);
         $lineId = $DBLIB->insert("projectsLines", ["projects_id" => $this->id, "projectsLines_kind" => "text", "projectsLines_name" => $name, "projectsLines_quantity" => $quantity, "projectsLines_customPrice" => $unitPrice, "projectsLines_discount" => $discount,
             "projectsLines_comment" => $comment, "projectsLines_mass" => $mass, "projectsSections_id" => $sectionId, "projectsLines_rank" => $this->nextRank("projectsLines"), "projectsLines_added" => date('Y-m-d H:i:s')]);
@@ -747,15 +773,28 @@ class JobMaterialEditor
         }
     }
 
-    /** Copies another job's material list at today's rates: sections, lines, fixed prices and discounts, but not which units were chosen */
-    public function copyFrom(int $sourceId): int
+    /**
+     * Copies another job's material list at today's rates: sections, lines, fixed prices and discounts, but not which units were chosen
+     * @param int[]|null $only Only these sections of it (0 for the lines in none). A section of the same name that is
+     *   here already and still empty is filled, rather than making a second one
+     * @return int How many lines were copied
+     */
+    public function copyFrom(int $sourceId, ?array $only = null): int
     {
         global $DBLIB;
         $sections = [];
         $DBLIB->where("projects_id", $sourceId);
         $DBLIB->where("projectsSections_deleted", 0);
         $DBLIB->orderBy("projectsSections_rank", "ASC");
-        foreach ($DBLIB->get("projectsSections") as $section) $sections[$section['projectsSections_id']] = $this->saveSection(null, $section['projectsSections_name']);
+        $sourceSections = $DBLIB->get("projectsSections");
+        $known = array_map(fn($section) => (int) $section['projectsSections_id'], $sourceSections);
+        if ($only !== null and array_diff($only, [0, ...$known])) throw new BookingException("This section isn't on that job any more. Please try again.");
+        foreach ($sourceSections as $section) {
+            if ($only !== null and !in_array((int) $section['projectsSections_id'], $only)) continue;
+            $empty = $only === null ? null : $DBLIB->rawQueryOne("SELECT projectsSections_id FROM projectsSections WHERE projects_id = ? AND projectsSections_deleted = 0 AND projectsSections_name = ?
+                AND NOT EXISTS (SELECT 1 FROM projectsLines WHERE projectsLines.projectsSections_id = projectsSections.projectsSections_id AND projectsLines_deleted = 0) ORDER BY projectsSections_rank LIMIT 1", [$this->id, $section['projectsSections_name']]);
+            $sections[$section['projectsSections_id']] = $empty ? (int) $empty['projectsSections_id'] : $this->saveSection(null, $section['projectsSections_name']);
+        }
         $DBLIB->join("assetTypes", "projectsLines.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
         $DBLIB->where("projects_id", $sourceId);
         $DBLIB->where("projectsLines_deleted", 0);
@@ -763,9 +802,12 @@ class JobMaterialEditor
         $DBLIB->orderBy("projectsLines_rank", "ASC");
         $DBLIB->orderBy("projectsLines_id", "ASC");
         $lines = $DBLIB->get("projectsLines", null, ["projectsLines.*", "assetTypes_dayRate AS projectsLines_dayRate", "assetTypes_weekRate AS projectsLines_weekRate"]);
+        if ($only !== null) $lines = array_values(array_filter($lines, fn($line) => in_array(isset($sections[$line['projectsSections_id']]) ? (int) $line['projectsSections_id'] : 0, $only)));
+        if (array_filter($lines, fn($line) => $line['projectsLines_kind'] !== 'text')) $this->requireDates();
+        $rank = $this->nextRank("projectsLines");
         $copies = [];
         foreach ($lines as $line) {
-            $values = ["projects_id" => $this->id, "projectsSections_id" => $sections[$line['projectsSections_id']] ?? null, "projectsLines_parent" => null, "projectsLines_added" => date('Y-m-d H:i:s')] + $line;
+            $values = ["projects_id" => $this->id, "projectsSections_id" => $sections[$line['projectsSections_id']] ?? null, "projectsLines_parent" => null, "projectsLines_added" => date('Y-m-d H:i:s'), "projectsLines_rank" => $rank++] + $line;
             unset($values['projectsLines_id']);
             $copies[$line['projectsLines_id']] = $DBLIB->insert("projectsLines", $values);
             $this->save((bool) $copies[$line['projectsLines_id']]);
