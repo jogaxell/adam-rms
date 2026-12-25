@@ -4,19 +4,25 @@ require_once __DIR__ . '/../../common/libs/Booking/JobMaterialEditor.php';
 require_once __DIR__ . '/../../common/libs/Booking/Crewmail.php';
 
 /*
- * Saves how the business's Crewmail looks (v2): texts[key] (empty means the default), accent (#RRGGBB) and logo
- * (the id of an image uploaded as a Crewmail logo, file type 28; empty for the business logo).
+ * Saves how the business's Crewmail looks (v2): texts[key] (empty means the default), logo (the id of an image
+ * uploaded as a Crewmail logo, file type 28; empty for the business logo) and, if sent, accent (#RRGGBB or empty),
+ * the accent colour of all the business's documents.
  */
 if (!$AUTH->instancePermissionCheck("BUSINESS:BUSINESS_SETTINGS:EDIT")) finish(false, ["code" => "AUTH-ERROR", "message" => "No auth for action"]);
 $texts = $_POST['texts'] ?? [];
 if (!is_array($texts)) finish(false, ["code" => "PARAM-ERROR", "message" => "Invalid texts"]);
 $logo = (string) ($_POST['logo'] ?? '');
 try {
-    Crewmail::saveSettings((int) $AUTH->data['instance']['instances_id'], $texts, (string) ($_POST['accent'] ?? Crewmail::ACCENT), $logo === '' ? null : (int) $logo);
-} catch (BookingException $e) {
+    if (isset($_POST['accent'])) $accent = DocumentSettings::encode($AUTH->data['instance'], ["accent" => $_POST['accent']]);
+    Crewmail::saveSettings((int) $AUTH->data['instance']['instances_id'], $texts, $logo === '' ? null : (int) $logo);
+    if (isset($_POST['accent'])) {
+        $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+        $DBLIB->update("instances", ["instances_documentSettings" => $accent]);
+    }
+} catch (BookingException | InvalidArgumentException $e) {
     finish(false, ["code" => "PARAM-ERROR", "message" => $e->getMessage()]);
 }
-$instance = $DBLIB->rawQueryOne("SELECT instances_crewmailSettings FROM instances WHERE instances_id = ?", [$AUTH->data['instance']['instances_id']]);
+$instance = $DBLIB->rawQueryOne("SELECT instances_crewmailSettings, instances_documentSettings FROM instances WHERE instances_id = ?", [$AUTH->data['instance']['instances_id']]);
 $bCMS->auditLog("EDIT-INSTANCE", "instances", json_encode(["instances_crewmailSettings" => $instance['instances_crewmailSettings']]), $AUTH->data['users_userid'], null, $AUTH->data['instance']['instances_id']);
 finish(true, null, ["settings" => Crewmail::settings($instance)]);
 

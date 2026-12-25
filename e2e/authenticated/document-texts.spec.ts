@@ -26,7 +26,7 @@ test("without own texts the documents keep the AdamRMS wording", async ({ asA, t
   expect(jsStrings(await invoice(asA, a, "quote"))).toContain("Grand Total");
   expect(jsStrings(await invoice(asA, a, "quote"))).toContain("Quotation");
   const settings = (await asA.page("/instances/configuration/invoices.php")).body;
-  expect(settings).toContain('id="documentTextsCard"');
+  expect(settings).toContain('id="documentSettings"');
   expect(settings).toContain('placeholder="Our Reference:"');
 });
 

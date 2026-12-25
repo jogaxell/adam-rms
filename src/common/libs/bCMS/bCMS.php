@@ -945,6 +945,14 @@ class bCMS
     "mass" => ["Details", "Mass", "Mass Estimate:", false, 60],
     "value" => ["Details", "Value", "Value Estimate:", false, 60],
     "venue" => ["Details", "Venue", "Venue", false, 60],
+    "date" => ["Details", "Date of the document", "Date:", false, 60],
+    "invoiceNumber" => ["Details", "Invoice number", "Invoice number:", false, 60],
+    "dueDate" => ["Details", "Due date", "Due date:", false, 60],
+    "validUntil" => ["Details", "Quote valid until", "Valid until:", false, 60],
+    "vatId" => ["Company footer", "VAT ID", "VAT ID:", false, 60],
+    "taxNumber" => ["Company footer", "Tax number", "Tax number:", false, 60],
+    "managingDirector" => ["Company footer", "Managing director", "Managing director:", false, 60],
+    "register" => ["Company footer", "Commercial register", "Register:", false, 60],
     "equipmentSubTotal" => ["Totals", "Equipment subtotal", "Equipment SubTotal", false, 60],
     "discounts" => ["Totals", "Discounts", "Discounts", false, 60],
     "adjustments" => ["Totals", "No discounts", "Adjustments", false, 60],
@@ -957,6 +965,17 @@ class bCMS
     "subTotal" => ["Totals", "Subtotal", "SubTotal", false, 60],
     "paymentsReceived" => ["Totals", "Payments received", "Payments Received to Date", false, 60],
     "grandTotal" => ["Totals", "Grand total", ["invoice" => "Grand Total Outstanding", "quote" => "Grand Total", "deliveryNote" => "Grand Total Outstanding", "pickingList" => "Grand Total", "returnNote" => "Grand Total"], false, 60],
+  ];
+  /** Which documents show a text (fork); one not listed here is on all of them. The settings only offer these */
+  const PROJECT_DOCUMENT_TEXT_TYPES = [
+    "notes" => ["invoice", "quote", "deliveryNote"], "deliveryNotes" => ["deliveryNote"], "outByCase" => ["deliveryNote"], "notInCase" => ["deliveryNote"],
+    "back" => ["returnNote"], "missing" => ["returnNote"], "stillOut" => ["returnNote"],
+    "additionalHires" => ["invoice", "quote"], "sales" => ["invoice", "quote"], "staff" => ["invoice", "quote"], "transport" => ["invoice", "quote"], "subJobs" => ["invoice", "quote"], "total" => ["invoice", "quote"],
+    "hireLength" => ["invoice", "quote"], "mass" => ["invoice", "quote", "deliveryNote"], "value" => ["invoice", "quote", "deliveryNote"],
+    "date" => ["invoice", "quote", "deliveryNote"], "invoiceNumber" => ["invoice"], "dueDate" => ["invoice"], "validUntil" => ["quote"],
+    "vatId" => ["invoice", "quote", "deliveryNote"], "taxNumber" => ["invoice", "quote", "deliveryNote"], "managingDirector" => ["invoice", "quote", "deliveryNote"], "register" => ["invoice", "quote", "deliveryNote"],
+    "equipmentSubTotal" => ["invoice", "quote"], "discounts" => ["invoice", "quote"], "adjustments" => ["invoice", "quote"], "equipmentTotal" => ["invoice", "quote"], "salesTotal" => ["invoice", "quote"],
+    "staffing" => ["invoice", "quote"], "subHires" => ["invoice", "quote"], "transportTotal" => ["invoice", "quote"], "subJobsTotal" => ["invoice", "quote"], "subTotal" => ["invoice"], "paymentsReceived" => ["invoice"], "grandTotal" => ["invoice", "quote"],
   ];
   const PROJECT_DOCUMENT_PLACEHOLDERS = ["{job_number}" => "Job number", "{project}" => "Project name", "{client}" => "Client", "{business}" => "Business name", "{date}" => "Today's date", "{document}" => "Document title", "{page}" => "Page (page footer only)", "{pages}" => "Number of pages (page footer only)"];
   /**
@@ -1015,6 +1034,8 @@ class bCMS
       $types = ["invoice" => $default, "quote" => $default, "deliveryNote" => $default];
       return $warehouse === null ? $types : $types + ["pickingList" => $warehouse, "returnNote" => $warehouse];
     };
+    // Money is only on invoices and quotes
+    $money = fn($default) => ["invoice" => $default, "quote" => $default];
     return [
       "instancelogo" => ["label" => "Business Logo", "defaults" => $all(true, true)],
       "addresses" => ["label" => "Addresses", "defaults" => $all(true, true)],
@@ -1033,12 +1054,12 @@ class bCMS
       "finance" => ["label" => "Financial Totals", "defaults" => ["invoice" => true, "quote" => true]],
       "prices" => ["label" => "Prices", "defaults" => ["invoice" => true, "quote" => true]],
       "discounts" => ["label" => "Equipment Discounts", "defaults" => ["invoice" => true, "quote" => true]],
-      "subHires" => ["label" => "Additional Hires", "defaults" => $all(true)],
-      "sales" => ["label" => "Sales", "defaults" => $all(true)],
-      "staff" => ["label" => "Staff", "defaults" => $all(true)],
-      "transport" => ["label" => "Transport", "defaults" => ["invoice" => true, "quote" => true, "deliveryNote" => false]], // fork
-      "subJobs" => ["label" => "Jobs (sub-jobs)", "defaults" => ["invoice" => true, "quote" => true, "deliveryNote" => false]], // fork
-      "paymentTerms" => ["label" => "Invoice/Quotation Footer", "defaults" => $all(true)],
+      "subHires" => ["label" => "Additional Hires", "defaults" => $money(true)],
+      "sales" => ["label" => "Sales", "defaults" => $money(true)],
+      "staff" => ["label" => "Staff", "defaults" => $money(true)],
+      "transport" => ["label" => "Transport", "defaults" => $money(true)], // fork
+      "subJobs" => ["label" => "Jobs (sub-jobs)", "defaults" => $money(true)], // fork
+      "paymentTerms" => ["label" => "Invoice/Quotation Footer", "defaults" => $money(true)],
     ];
   }
   /**
