@@ -226,6 +226,13 @@
             <p class="hint">{{ notesValue ? notesValue|nl2br : 'None.' }}<br/>You can't change these.</p>
         {% endif %}
         {% endif %}
+        {% if PREVIEWSECTIONS %}
+        <h2>Sub-jobs</h2>
+        <label><input type="checkbox" name="withSections" value="1" {{ GET['withSections'] ? 'checked' }}> Include sub-jobs (a section each)</label>
+        {% for job in PREVIEWSECTIONS %}
+            <label style="margin-left: 1.3rem;"><input type="checkbox" name="sections[]" value="{{ job.projects_id }}" {{ job.checked or not GET['withSections'] ? 'checked' }}> #{{ job|jobNumber }} {{ job.projects_name }}</label>
+        {% endfor %}
+        {% endif %}
         <h2>Show in the document</h2>
         {% for option in PREVIEWOPTIONS %}
             {% if option.finance and loop.index0 > 0 and not PREVIEWOPTIONS[loop.index0 - 1].finance %}<h2>Money</h2>{% endif %}

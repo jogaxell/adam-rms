@@ -73,6 +73,7 @@ $project = $DBLIB->insert("projects", [
     "clients_id" => $clientId,
     "locations_id" => $locationId,
     "projects_parent_project_id" => ($_POST['projects_parent_project_id'] ?? null),
+    "projects_useParentPeriods" => isset($parentProject) ? 1 : 0,
     "projects_dates_use_start" => $hasProjectDates ? date("Y-m-d H:i:s", strtotime($_POST['projects_dates_use_start'])) : null,
     "projects_dates_use_end" => $hasProjectDates ? date("Y-m-d H:i:s", strtotime($_POST['projects_dates_use_end'])) : null
 ]);
@@ -88,8 +89,9 @@ if (!$DBLIB->insert("projectsFinanceCache", $cacheZeroes)) finish(false, ["code"
 foreach (JobMaterialEditor::defaultSections($AUTH->data['instance']) as $rank => $section) {
     if (!$DBLIB->insert("projectsSections", ["projects_id" => $project, "projectsSections_name" => $section, "projectsSections_rank" => $rank])) finish(false, ["code" => "CREATE-PROJECT-FAIL", "message" => "Could not set up the new project's sections"]);
 }
-// The periods every new job of the business starts with (v2), with times as far as its dates give them
-Crewmail::addDefaultPeriods((int) $project, $AUTH->data['instance']);
+// The periods every new job of the business starts with (v2), with times as far as its dates give them. A sub-job
+// starts with its main job's periods instead
+if (!isset($parentProject)) Crewmail::addDefaultPeriods((int) $project, $AUTH->data['instance']);
 Crewmail::prefillPeriods((int) $project);
 $DBLIB->commit();
 $bCMS->auditLog("INSERT", "projects",null, $AUTH->data['users_userid'],null, $project);

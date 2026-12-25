@@ -153,6 +153,8 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/projects/changeJobNumber.php", params: (t) => ({ projects_id: t.projectId, projects_number: "TAKEN-BY-E2E" }) },
   { endpoint: "/api/projects/changeStatus.php", params: (t) => ({ projects_id: t.projectId, projectsStatuses_id: t.projectStatusIds.second }) },
   { endpoint: "/api/projects/changeSubProject.php", params: (t) => ({ projects_id: t.subProjectId, projects_parent_project_id: -1 }) },
+  { endpoint: "/api/projects/cascade.php", params: (t) => ({ projects_id: t.projectId, kind: "status", subJobs: [t.subProjectId] }) },
+  { endpoint: "/api/projects/crewmail/useParentPeriods.php", params: (t) => ({ projects_id: t.subProjectId, use: 1 }) },
   // Valid references from the caller's own business, applied to the target's project
   { endpoint: "/api/projects/changeProjectManager.php", params: (t, self) => ({ projects_id: t.projectId, users_userid: self.users.full.id }) },
   { endpoint: "/api/projects/changeClient.php", params: (t, self) => ({ projects_id: t.projectId, clients_id: self.clientId }) },

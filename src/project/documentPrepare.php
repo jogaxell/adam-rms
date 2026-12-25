@@ -6,7 +6,7 @@ require_once __DIR__ . '/../common/libs/bCMS/documentSettings.php';
  * into $PAGEDATA. Used by the document (projectInvoice.php) and by the preview in the document settings.
  * $PAGEDATA['GET'] holds what is ticked to be shown.
  */
-function prepareProjectDocument(string $documentType, int $fileNumber): void
+function prepareProjectDocument(string $documentType, int $fileNumber, ?array $sections = null): void
 {
     global $PAGEDATA, $AUTH, $bCMS;
     $PAGEDATA['fileNumber'] = $fileNumber;
@@ -26,33 +26,9 @@ function prepareProjectDocument(string $documentType, int $fileNumber): void
     }
     if ($isWarehouse) foreach (["totalmass", "totalvalue", "invoiceNotes"] as $key) unset($PAGEDATA['GET'][$key]);
 
-    // Picking list: each line's first storage location, so a section can be sorted in the order of the shelves
-    if ($documentType == "pickingList") {
-        $PAGEDATA['PICKORDER'] = [];
-        $lines = $PAGEDATA['MATERIAL']->lines;
-        foreach ($lines as $line) {
-            foreach ($line['units'] as $unit) {
-                if (!$unit['storage_name']) continue;
-                for ($walk = $line; $walk; $walk = $lines[$walk['projectsLines_parent']] ?? null) {
-                    $first = $PAGEDATA['PICKORDER'][$walk['id']] ?? null;
-                    if ($first === null or strcasecmp($unit['storage_name'], $first) < 0) $PAGEDATA['PICKORDER'][$walk['id']] = $unit['storage_name'];
-                }
-            }
-        }
-    }
-
-    // Packages that are charged by their contents (no price of their own) show the sum of what is in them when the contents are left out
-    if ($documentType == "invoice" or $documentType == "quote") {
-        $PAGEDATA['CONTENTSUMS'] = [];
-        $lines = $PAGEDATA['MATERIAL']->lines;
-        foreach ($lines as $line) {
-            for ($parent = $lines[$line['projectsLines_parent']] ?? null; $parent; $parent = $lines[$parent['projectsLines_parent']] ?? null) {
-                if ($parent['projectsLines_kind'] != 'package') continue;
-                $sum = $PAGEDATA['CONTENTSUMS'][$parent['id']] ?? ["price" => $line['price']->multiply(0), "discountPrice" => $line['price']->multiply(0)];
-                $PAGEDATA['CONTENTSUMS'][$parent['id']] = ["price" => $sum['price']->add($line['price']), "discountPrice" => $sum['discountPrice']->add($line['discountPrice'])];
-            }
-        }
-    }
+    if ($documentType == "pickingList") $PAGEDATA['PICKORDER'] = pickOrder($PAGEDATA['MATERIAL']);
+    if ($documentType == "invoice" or $documentType == "quote") $PAGEDATA['CONTENTSUMS'] = contentSums($PAGEDATA['MATERIAL']);
+    if ($sections !== null) prepareSubJobSections($documentType, $sections);
 
     // The business's own texts for this kind of document (fork), placeholders filled in
     $texts = $bCMS->projectDocumentTexts($AUTH->data['instance'])[$documentType];
@@ -118,4 +94,74 @@ function prepareProjectDocument(string $documentType, int $fileNumber): void
         "company" => array_map(fn($column) => implode("\n", $column), $company),
         "accent" => $settings['accent'] ? DocumentSettings::ink($settings['accent']) : null,
     ];
+}
+
+
+/** For the picking list: each line's first storage location, so a section can be sorted in the order of the shelves */
+function pickOrder(JobMaterial $material): array
+{
+    $order = [];
+    $lines = $material->lines;
+    foreach ($lines as $line) {
+        foreach ($line['units'] as $unit) {
+            if (!$unit['storage_name']) continue;
+            for ($walk = $line; $walk; $walk = $lines[$walk['projectsLines_parent']] ?? null) {
+                $first = $order[$walk['id']] ?? null;
+                if ($first === null or strcasecmp($unit['storage_name'], $first) < 0) $order[$walk['id']] = $unit['storage_name'];
+            }
+        }
+    }
+    return $order;
+}
+
+/** Packages that are charged by their contents (no price of their own) show the sum of what is in them when the contents are left out */
+function contentSums(JobMaterial $material): array
+{
+    $sums = [];
+    $lines = $material->lines;
+    foreach ($lines as $line) {
+        for ($parent = $lines[$line['projectsLines_parent']] ?? null; $parent; $parent = $lines[$parent['projectsLines_parent']] ?? null) {
+            if ($parent['projectsLines_kind'] != 'package') continue;
+            $sum = $sums[$parent['id']] ?? ["price" => $line['price']->multiply(0), "discountPrice" => $line['price']->multiply(0)];
+            $sums[$parent['id']] = ["price" => $sum['price']->add($line['price']), "discountPrice" => $sum['discountPrice']->add($line['discountPrice'])];
+        }
+    }
+    return $sums;
+}
+
+/**
+ * The chosen sub-jobs of a main job's document: $PAGEDATA['SECTIONS'] has each with its material and money, and
+ * $PAGEDATA['COMBINED'] the sums of the main job and those, which the document's totals show. Needs data.php
+ */
+function prepareSubJobSections(string $documentType, array $chosen): void
+{
+    global $PAGEDATA, $AUTH;
+    $jobs = array_filter($PAGEDATA['project']['subProjects'], fn($job) => in_array((int) $job['projects_id'], $chosen));
+    $start = fn($job) => [(string) ($job['projects_dates_deliver_start'] ?? $job['projects_dates_use_start']), $job['projects_id']];
+    usort($jobs, fn($a, $b) => $start($a) <=> $start($b));
+
+    $combined = $PAGEDATA['FINANCIALS'];
+    $zero = $combined['payments']['subJobs']['total']->multiply(0);
+    // The sub-jobs left out don't count
+    $combined['payments']['subJobs'] = ["ledger" => [], "total" => $zero, "paid" => $zero, "outstanding" => $zero];
+    $combined['payments']['subTotal'] = $combined['payments']['subTotal']->subtract($PAGEDATA['FINANCIALS']['payments']['subJobs']['total']);
+
+    $PAGEDATA['SECTIONS'] = [];
+    foreach ($jobs as $job) {
+        $project = projectRow((int) $job['projects_id']);
+        if (!$project) continue;
+        $material = new JobMaterial($project, (new projectFinance())->durationMathsForProject($project), $AUTH->data['instance']['instances_config_currency']);
+        $financials = projectFinancials($project, $material);
+        $PAGEDATA['SECTIONS'][] = ["project" => $project, "MATERIAL" => $material, "FINANCIALS" => $financials,
+            "PICKORDER" => $documentType == "pickingList" ? pickOrder($material) : [],
+            "CONTENTSUMS" => $documentType == "pickingList" ? [] : contentSums($material)];
+        $combined['mass'] += $financials['mass'];
+        $combined['value'] = $combined['value']->add($financials['value']);
+        if ($project['projectsTypes_config_finance'] != 1) continue;
+        foreach (["subTotal", "discounts", "total"] as $key) $combined['prices'][$key] = $combined['prices'][$key]->add($financials['prices'][$key]);
+        foreach (["received", "sales", "subHire", "staff", "transport"] as $key) $combined['payments'][$key]['total'] = $combined['payments'][$key]['total']->add($financials['payments'][$key]['total']);
+        $combined['payments']['subTotal'] = $combined['payments']['subTotal']->add($financials['payments']['subTotal']);
+    }
+    $combined['payments']['total'] = $combined['payments']['subTotal']->subtract($combined['payments']['received']['total']);
+    $PAGEDATA['COMBINED'] = $combined;
 }

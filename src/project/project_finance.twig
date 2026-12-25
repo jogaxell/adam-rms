@@ -63,19 +63,19 @@
 						</td>
 					</tr>
 					{% endif %}
-					{# Sub-jobs (fork): each sub-job's total, before its payments #}
-					{% if FINANCIALS.payments.subJobs.ledger|length > 0 or not FINANCIALS.payments.subJobs.total.isZero %}
-					<tr>
+					{# Sub-jobs (fork): a line each, with its total before payments #}
+					{% for job in FINANCIALS.payments.subJobs.ledger %}
+					<tr class="subJobLine" data-projectid="{{ job.projects_id }}">
 						<td style="width: 35%;"></td>
 						<td style="width: 15%;text-align: right;"></td>
 						<td style="width: 35%;">
-							<a href="#subJobsCard" class="text-reset" id="financeSubJobsLink">Jobs</a>
+							<a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}#payments-view">#{{ job|jobNumber }} {{ job.projects_name }}</a>
 						</td>
-						<td style="width: 15%;text-align: right;" id="financeSubJobsTotal">
-							{{ FINANCIALS.payments.subJobs.total|money }}
+						<td style="width: 15%;text-align: right;">
+							{{ job.total|money }}
 						</td>
 					</tr>
-					{% endif %}
+					{% endfor %}
 					<tr style="background-color: rgba(0,0,0,.03);">
                         <td style="width: 35%;"></td>
 						<td style="width: 15%;text-align: right;"></td>
@@ -91,9 +91,11 @@
 						<td style="width: 10%;"></td>
 						<td style="width: 40%;">
 							Payments Received to Date
+							{% if not FINANCIALS.payments.subJobs.paid.isZero %}<br><small class="text-muted">{{ FINANCIALS.payments.subJobs.paid|money }} of it on sub-jobs</small>{% endif %}
 						</td>
-						<td style="width: 15%;text-align: right;">
-							{{ FINANCIALS.payments.received.total.isZero ? '' : '‑' }}{{ FINANCIALS.payments.received.total|money }}
+						<td style="width: 15%;text-align: right;" id="financePaidTotal">
+							{% set paid = FINANCIALS.payments.received.total.add(FINANCIALS.payments.subJobs.paid) %}
+							{{ paid.isZero ? '' : '‑' }}{{ paid|money }}
 						</td>
 					</tr>
 					<tr>
@@ -102,7 +104,7 @@
 						<td style="width: 35%;">
 							<b>Grand Total Outstanding</b>
 						</td>
-						<td style="width: 15%;text-align: right;">
+						<td style="width: 15%;text-align: right;" id="financeOutstandingTotal">
 							{{ FINANCIALS.payments.total|money }}
 						</td>
 					</tr>
@@ -189,6 +191,63 @@
 		</div>
 	</div>
 </div>
+{# Sub-jobs (fork): what each sub-job is, was paid and still has to pay. All of it counts towards this job #}
+{% if FINANCIALS.payments.subJobs.ledger %}
+	<div class="card" id="subJobsCard">
+		<div class="card-header">
+			<h3 class="card-title">Sub-jobs</h3>
+		</div>
+		<div class="card-body p-0">
+			<style>
+				@media (max-width: 575.98px) {
+					#subJobsTable, #subJobsTable tbody, #subJobsTable tfoot { display: block; width: 100%; }
+					#subJobsTable thead { display: none; }
+					#subJobsTable tr { display: block; padding: .4rem .75rem; border-top: 1px solid var(--hb-border, #dee2e6); }
+					#subJobsTable td, #subJobsTable th { display: flex; justify-content: space-between; border: 0; padding: .1rem 0; text-align: right !important; }
+					#subJobsTable td[data-label]::before, #subJobsTable th[data-label]::before { content: attr(data-label); opacity: .75; margin-right: .75rem; font-weight: 400; }
+					#subJobsTable .subJobName { display: block; text-align: left !important; }
+				}
+			</style>
+			<table class="table table-sm mb-0" id="subJobsTable">
+				<thead>
+					<tr>
+						<th style="width: 100%;">Job</th>
+						<th>Status</th>
+						<th class="text-right">Total</th>
+						<th class="text-right">Paid</th>
+						<th class="text-right">Outstanding</th>
+					</tr>
+				</thead>
+				<tbody>
+					{% for job in FINANCIALS.payments.subJobs.ledger %}
+						<tr class="subJobRow" data-projectid="{{ job.projects_id }}">
+							<td class="subJobName">
+								<a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}#payments-view">#{{ job|jobNumber }} {{ job.projects_name }}</a>
+								{% if job.projects_dates_deliver_start %}<div class="small text-muted">{{ job.projects_dates_deliver_start|userDate }}{% if job.projects_dates_deliver_end and job.projects_dates_deliver_end|date("Y-m-d") != job.projects_dates_deliver_start|date("Y-m-d") %} &ndash; {{ job.projects_dates_deliver_end|userDate }}{% endif %}</div>{% endif %}
+								{% for payment in job.payments %}
+									<div class="small text-muted subJobPayment">Paid {{ payment.payments_date|userDate }}: {{ payment.payments_amount|money }}{% if payment.payments_method %} &middot; {{ payment.payments_method }}{% endif %}{% if payment.payments_reference %} &middot; {{ payment.payments_reference }}{% endif %}{% if payment.payments_comment %} &middot; {{ payment.payments_comment }}{% endif %}</div>
+								{% endfor %}
+							</td>
+							<td data-label="Status"><span class="badge" style="background-color: {{ job.projectsStatuses_backgroundColour }}; color: {{ job.projectsStatuses_foregroundColour }};">{{ job.projectsStatuses_name }}</span></td>
+							<td class="text-right text-nowrap subJobTotal" data-label="Total">{{ job.total|money }}</td>
+							<td class="text-right text-nowrap subJobPaid" data-label="Paid">{{ job.paid|money }}</td>
+							<td class="text-right text-nowrap subJobOutstanding" data-label="Outstanding">{{ job.outstanding|money }}</td>
+						</tr>
+					{% endfor %}
+				</tbody>
+				<tfoot>
+					<tr>
+						<th colspan="2" class="text-right d-none d-sm-table-cell">Sub-jobs together</th>
+						<th class="text-right text-nowrap" data-label="Total">{{ FINANCIALS.payments.subJobs.total|money }}</th>
+						<th class="text-right text-nowrap" data-label="Paid">{{ FINANCIALS.payments.subJobs.paid|money }}</th>
+						<th class="text-right text-nowrap" data-label="Outstanding" id="subJobsOutstanding">{{ FINANCIALS.payments.subJobs.outstanding|money }}</th>
+					</tr>
+				</tfoot>
+			</table>
+			<p class="small text-muted px-3 py-2 mb-0">Totals and payments of sub-jobs are part of this job's totals above. A payment is recorded on the job it was made for.</p>
+		</div>
+	</div>
+{% endif %}
 <div class="row">
 	<div class="col-lg-6 col-md-6 col-sm-12">
 		{% if FINANCIALS.payments.sales.ledger %}
@@ -374,40 +433,6 @@
 							{% endfor %}
 						</tbody>
 					</table>
-				</div>
-			</div>
-		{% endif %}
-		{# Sub-jobs (fork): what each sub-job adds to this job - its total only, its kit and costs stay on its own page #}
-		{% if FINANCIALS.payments.subJobs.ledger %}
-			<div class="card" id="subJobsCard">
-				<div class="card-header">
-					<h3 class="card-title">Jobs</h3>
-				</div>
-				<div class="card-body p-0 table-responsive">
-					<table class="table table-bordered mb-0">
-						<thead>
-							<tr>
-								<th style="width: 100%;">Job</th>
-								<th>Dates</th>
-								<th>Status</th>
-								<th>Total</th>
-							</tr>
-						</thead>
-						<tbody>
-							{% for job in FINANCIALS.payments.subJobs.ledger %}
-								<tr class="subJobRow" data-projectid="{{ job.projects_id }}">
-									<td><a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}">#{{ job|jobNumber }} {{ job.projects_name }}</a></td>
-									<td class="text-nowrap">{% if job.projects_dates_deliver_start %}{% if job.projects_dates_deliver_end and job.projects_dates_deliver_end|date("Y-m-d") != job.projects_dates_deliver_start|date("Y-m-d") %}{{ job.projects_dates_deliver_start|userDayMonth }}{% else %}{{ job.projects_dates_deliver_start|userDate }}{% endif %}{% if job.projects_dates_deliver_end and job.projects_dates_deliver_end|date("Y-m-d") != job.projects_dates_deliver_start|date("Y-m-d") %}&ndash;{{ job.projects_dates_deliver_end|userDate }}{% endif %}{% endif %}</td>
-									<td>{{ job.projectsStatuses_name }}</td>
-									<td style="width:100px;text-align: right;" class="text-nowrap">{{ job.total|money }}</td>
-								</tr>
-							{% endfor %}
-						</tbody>
-						<tfoot>
-							<tr><th colspan="3" class="text-right">Total</th><th class="text-right text-nowrap">{{ FINANCIALS.payments.subJobs.total|money }}</th></tr>
-						</tfoot>
-					</table>
-					<p class="small text-muted px-3 py-2 mb-0">Each sub-job's total before payments: its equipment after discounts, sales, additional hires, staff and transport. Payments are recorded on the job they're made for.</p>
 				</div>
 			</div>
 		{% endif %}

@@ -77,6 +77,9 @@ window.CrewmailPdf = (function () {
         data.fields.forEach(function (field) {
             out.push({ text: field.projectsCrewmailFields_title, fontSize: 8, margin: [30, 3, 0, 0] });
         });
+        (data.sections || []).forEach(function (section) {
+            out.push({ text: section.name, fontSize: 8, margin: [30, 3, 0, 0] });
+        });
         out.push(line(), { text: t.schedule, fontSize: 11 });
         return out;
     }
@@ -112,6 +115,26 @@ window.CrewmailPdf = (function () {
                 block.fontSize = block.fontSize || 8;
                 return block;
             }));
+        });
+        return out;
+    }
+
+    // A section for each sub-job: its name and dates, venue and texts
+    function subJobPages(data, t) {
+        var out = [];
+        (data.sections || []).forEach(function (section, i) {
+            if (i === 0) out = out.concat(pageTitle(t.details, data.job.heading, false));
+            var when = [date(section.start, true, t.clock), date(section.end, true, t.clock)].filter(Boolean).join(" - ");
+            out.push({ text: section.name, fontSize: 13, bold: true, margin: [0, i ? 14 : 0, 0, 2], headlineLevel: 1 });
+            if (when) out.push({ text: t.period + ": " + when, fontSize: 8, margin: [0, 0, 0, 2] });
+            if (section.venue) out.push({ text: t.venue + ": " + section.venue.replace(/\n/g, ", "), fontSize: 8, margin: [0, 0, 0, 2] });
+            section.fields.forEach(function (field) {
+                out.push({ text: (field.title || "").toUpperCase(), fontSize: 8, bold: true, margin: [0, 6, 0, 2] });
+                out = out.concat(body(field.body).map(function (block) {
+                    block.fontSize = block.fontSize || 8;
+                    return block;
+                }));
+            });
         });
         return out;
     }
@@ -404,7 +427,7 @@ window.CrewmailPdf = (function () {
 
     function docDefinition(data) {
         var t = data.settings.texts;
-        var content = cover(data, t).concat(general(data, t), fieldPages(data, t));
+        var content = cover(data, t).concat(general(data, t), fieldPages(data, t), subJobPages(data, t));
         content = colourTitles(content.concat(schedule(data, t)), data.settings.ink);
         return {
             pageSize: "A4",

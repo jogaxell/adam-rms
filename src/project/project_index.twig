@@ -416,6 +416,7 @@
                                         </script>
                                     </div>
                                     {% if "PROJECTS:RESOURCES:VIEW"|instancePermissions %}{% include 'project/twigIncludes/periods.twig' %}{% endif %}
+                                    {% include 'project/twigIncludes/subJobs.twig' %}
                                     {% if project.auditLog|length > 0 %}
                                         <div class="card">
                                             <div class="card-header">
@@ -848,6 +849,22 @@
                         <input type="hidden" name="pdf" value="true">
                         <input type="hidden" name="type" value="">
                         <input type="hidden" name="id" value="{{ project.projects_id }}">
+                        {% if project.subProjects %}
+                        <div class="form-group border-bottom pb-2" id="pdfSubJobs">
+                            <div class="custom-control custom-checkbox">
+                                <input type="checkbox" class="custom-control-input" id="pdfWithSections" name="withSections" value="1" checked>
+                                <label class="custom-control-label" for="pdfWithSections">Include sub-jobs <span class="text-muted font-weight-normal">(a section each)</span></label>
+                            </div>
+                            <div class="ml-4" id="pdfSections">
+                                {% for job in project.subProjects|sort((a, b) => a.projects_dates_deliver_start <=> b.projects_dates_deliver_start) %}
+                                    <div class="custom-control custom-checkbox">
+                                        <input type="checkbox" class="custom-control-input pdfSection" id="pdfSection{{ job.projects_id }}" name="sections[]" value="{{ job.projects_id }}" checked>
+                                        <label class="custom-control-label font-weight-normal" for="pdfSection{{ job.projects_id }}">#{{ job|jobNumber }} {{ job.projects_name }}</label>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
                         <div class="form-group">
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" name="instancelogo" {% if USERDATA.instance.instances_logo %}checked{% else %}disabled{% endif %}>
@@ -966,19 +983,21 @@
             </form>
         </div>
     </div>
+    {% if project.subProjects %}{% include 'project/twigIncludes/cascade.twig' %}{% endif %}
     <script>
         // Changes dates or status. The answer is {changed, blocked, problems}: what doesn't fit is asked about, and sent again with confirmed=1 on a yes
-        function changeJob(url, data) {
+        // done: what follows a change, instead of reloading
+        function changeJob(url, data, done) {
             ajaxcall(url, data, function (answer) {
                 var result = answer.response;
-                if (result.changed) return location.reload();
+                if (result.changed) return done ? done() : location.reload();
                 var list = "<ul>" + result.problems.map(function (problem) { return "<li>" + $("<div>").text(problem).html() + "</li>"; }).join("") + "</ul>";
                 if (result.blocked) return bootbox.alert("This business doesn't allow overbooking:" + list);
                 bootbox.confirm({
                     message: "This doesn't fit:" + list,
                     buttons: {confirm: {label: "Change anyway", className: "btn-danger"}, cancel: {label: "Cancel", className: "btn-success"}},
                     callback: function (ok) {
-                        if (ok) changeJob(url, $.extend({}, data, {"confirmed": 1}));
+                        if (ok) changeJob(url, $.extend({}, data, {"confirmed": 1}), done);
                     }
                 });
             });
@@ -1002,6 +1021,10 @@
                 var type = $(e.relatedTarget).data('document') || ($(e.relatedTarget).data('delivery-note') ? "deliveryNote" : $(e.relatedTarget).data('quote') ? "quote" : "invoice");
                 $("#pdfGenerateModal .modal-title").text(titles[type]);
                 $('#pdfGenerateModal input[name="type"]').val(type);
+                // Sections for sub-jobs: quotes, invoices and picking lists
+                var sectioned = ["invoice", "quote", "pickingList"].indexOf(type) !== -1;
+                $("#pdfSubJobs").toggle(sectioned).find("input").prop("disabled", !sectioned);
+                if (sectioned) $("#pdfWithSections").trigger("change");
                 $('#pdfGenerateModal input.form-check-input').each(function () {
                     var known = Object.keys(documentDefaults).some(function (documentType) { return this.name in documentDefaults[documentType]; }, this);
                     if (!known) return; // not a document option - leave it as it is
@@ -1013,6 +1036,9 @@
                         $(this).parent().hide();
                     }
                 });
+            });
+            $("#pdfWithSections").on("change", function () {
+                $("#pdfSections input").prop("disabled", !this.checked);
             });
             $("#assetAssignmentCheckboxAll").click(function () {
                 $(".assetAssignmentCheckbox").prop('checked', $(this).prop('checked'));
@@ -1268,8 +1294,9 @@
                 {% endif %}
             });
             $('#datePickerInput').on('apply.daterangepicker', function(ev, picker) {
-                ajaxcall("projects/changeProjectDates.php", {"projects_id": "{{ project.projects_id }}","projects_dates_use_start":picker.startDate.format(Dates.SERVER),"projects_dates_use_end":picker.endDate.format(Dates.SERVER)}, function (data) {
-                    location.reload();
+                var start = picker.startDate.format(Dates.SERVER), end = picker.endDate.format(Dates.SERVER);
+                ajaxcall("projects/changeProjectDates.php", {"projects_id": "{{ project.projects_id }}","projects_dates_use_start":start,"projects_dates_use_end":end}, function (data) {
+                    {% if project.subProjects %}SubJobCascade.dates("useDates", {{ (project.projects_dates_use_start ?? '')|json_encode|raw }}, start, end, {{ (project.projects_dates_use_end ?? '')|json_encode|raw }});{% else %}location.reload();{% endif %}
                 });
             });
             Pickers.dateTime('#datePickerInputDeliver', {
@@ -1281,7 +1308,9 @@
                 {% endif %}
             });
             function changeProjectDeliverDates(start, end) {
-                changeJob("projects/changeProjectDeliverDates.php", {"projects_id": "{{ project.projects_id }}", "projects_dates_deliver_start": start, "projects_dates_deliver_end": end});
+                changeJob("projects/changeProjectDeliverDates.php", {"projects_id": "{{ project.projects_id }}", "projects_dates_deliver_start": start, "projects_dates_deliver_end": end}{% if project.subProjects %}, function () {
+                    SubJobCascade.dates("dates", {{ (project.projects_dates_deliver_start ?? '')|json_encode|raw }}, start, end, {{ (project.projects_dates_deliver_end ?? '')|json_encode|raw }});
+                }{% endif %});
             }
             $('#datePickerInputDeliver').on('apply.daterangepicker', function(ev, picker) {
                 changeProjectDeliverDates(picker.startDate.format(Dates.SERVER),picker.endDate.format(Dates.SERVER));
@@ -1346,7 +1375,7 @@
             {% endif %}
             {% if "PROJECTS:EDIT:STATUS"|instancePermissions %}
             function changeStatus(newStatus) {
-                changeJob("projects/changeStatus.php", {"projectsStatuses_id": newStatus, "projects_id": "{{ project.projects_id }}"});
+                changeJob("projects/changeStatus.php", {"projectsStatuses_id": newStatus, "projects_id": "{{ project.projects_id }}"}{% if project.subProjects %}, function () { SubJobCascade.status(newStatus); }{% endif %});
             }
             $("#editProjectStatus").click(function () {
                 bootbox.prompt({

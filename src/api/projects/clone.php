@@ -78,6 +78,7 @@ $projectId = $DBLIB->insert("projects", [
     "projectsTypes_id" => $source['projectsTypes_id'],
     "projects_parent_project_id" => $source['projects_parent_project_id'],
     "projects_status_follow_parent" => $source['projects_status_follow_parent'],
+    "projects_useParentPeriods" => $source['projects_useParentPeriods'],
 ]);
 if (!$projectId) finish(false, ["code" => "CREATE-PROJECT-FAIL", "message" => "Could not create the new project"]);
 ProjectStatusHistory::record($projectId, $source['instances_id'], null, $firstStatus['projectsStatuses_id'] ?? null, $AUTH->data['users_userid'], true);
