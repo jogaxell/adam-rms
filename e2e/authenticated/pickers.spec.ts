@@ -134,6 +134,7 @@ test("a new client can still be created from the client picker", async ({ page, 
   await open(page, "#client");
   await search(page).fill(name);
   await options(page).filter({ hasText: "Create client" }).click();
+  await page.locator("#clientModal").getByRole("button", { name: "Create client" }).click();
   await expect.poll(() => dbQuery("SELECT instances_id FROM clients WHERE clients_name = ?", [name])).toEqual([{ instances_id: a.instanceId }]);
   await expect(page.locator("#client + .select2")).toContainText(name);
   dbQuery("UPDATE clients SET clients_deleted = 1 WHERE clients_name = ?", [name]);

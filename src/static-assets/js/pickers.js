@@ -118,7 +118,7 @@
 
     /**
      * Turns a select into a picker. options: allowClear (false to leave out the clear button),
-     * create ({label, save(name, done(id), failed())} for "＋ Create ..." entries), url/params/accept/extra/item
+     * create ({label, save(name, done(id, savedName), failed())} for "＋ Create ..." entries), url/params/accept/extra/item
      * (searching pickers), select2 (anything else select2 takes).
      */
     function init(element, options) {
@@ -166,9 +166,9 @@
                 var name = event.params.data.newName;
                 function drop() { $select.find("option[value='" + $.escapeSelector("new:" + name) + "']").remove(); }
                 $select.prop("disabled", true);
-                o.create.save(name, function (id) {
+                o.create.save(name, function (id, saved) {
                     drop();
-                    $select.append(new Option(name, id, true, true)).prop("disabled", false).trigger("change");
+                    $select.append(new Option(saved || name, id, true, true)).prop("disabled", false).trigger("change");
                 }, function () {
                     drop();
                     $select.val("").prop("disabled", false).trigger("change");
