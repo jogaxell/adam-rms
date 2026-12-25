@@ -52,7 +52,7 @@ $(function () {
             if (mouseDown || $("#material .dropdown-menu.show:not(#materialAddResults)").length) return void setTimeout(() => put(html), 100);
             const ids = (selector, key) => $(selector).map(function () { return $(this).closest("tr").data(key); }).get();
             const open = ids(".materialToggle[aria-expanded=true]", "line"), checked = ids(".materialLineCheck:checked", "line"), checkedUnits = ids(".materialUnitCheck:checked", "unit");
-            const $search = $("#materialAddSearch"), searching = $search.is(":focus"), term = $search.val(), addTo = $("#materialAddTo").val();
+            const $search = $("#materialAddSearch"), searching = $search.is(":focus"), term = $search.val(), addTo = $("#materialAddTo").val(), fromBusiness = $("#materialStockFrom").val();
             const scroll = $(window).scrollTop(), listScroll = $(".materialScroll").scrollTop(), line = $(".materialLine.is-current").data("line");
             const panel = $(".jobAttentionPanel:not(.d-none)").attr("id");
             const typed = $(".materialField").filter(function () { return differs($(this)); }).map(function () { return {key: keyOf($(this)), value: $(this).val()}; }).get();
@@ -66,6 +66,7 @@ $(function () {
             checked.forEach(id => $("#materialLine" + id + " .materialLineCheck").prop("checked", true));
             checkedUnits.forEach(id => $(".materialUnit[data-unit='" + id + "'] .materialUnitCheck").prop("checked", true));
             if (addTo) $("#materialAddTo").val(addTo);
+            if (fromBusiness) $("#materialStockFrom").val(fromBusiness);
             if (term) { $("#materialAddSearch").val(term); if (searching) search(); }
             if (searching) $("#materialAddSearch").trigger("focus");
             typed.forEach(field => { const $field = fieldOf(field.key); if ($field.length) $field.val(field.value).toggleClass("is-changed", differs($field)); });
@@ -209,6 +210,10 @@ $(function () {
 
     let searchTimer, searchNumber = 0, results = [];
 
+    /* The business whose stock is searched and booked; empty (the job's own) where there is no choice */
+    const stockFrom = () => $("#materialStockFrom").val() || "";
+    $(document).on("change", "#materialStockFrom", function () { closeResults(); if ($("#materialAddSearch").val().trim()) search(); $("#materialAddSearch").trigger("focus"); });
+
     function closeResults() {
         results = [];
         $("#materialAddResults").removeClass("show").empty();
@@ -218,7 +223,7 @@ $(function () {
     function search(then) {
         const term = $("#materialAddSearch").val().trim(), current = ++searchNumber;
         if (!term) { closeResults(); return; }
-        $.post($("#material").data("api") + "search.php", {projects_id: project, term: term}, function (answer) {
+        $.post($("#material").data("api") + "search.php", {projects_id: project, term: term, stockInstance: stockFrom()}, function (answer) {
             if (current !== searchNumber) return;
             if (!answer.result) { closeResults(); return; }
             const packages = (answer.response.packages || []).map(item => ({package: item}));
@@ -281,7 +286,7 @@ $(function () {
             });
             return;
         }
-        pick(entry.package ? {packages_id: entry.package.id} : {assetTypes_id: entry.type.id});
+        pick(entry.package ? {packages_id: entry.package.id} : {assetTypes_id: entry.type.id, stockInstance: stockFrom()});
     }
 
     let picking = false;
@@ -290,7 +295,7 @@ $(function () {
         picking = true;
         whenSaved(function () {
             $(document).one("ajaxComplete", () => { picking = false; });
-            ajaxcall("projects/material/pick.php", Object.assign({projects_id: project}, what), result => pickDialog(result.response), false);
+            ajaxcall("projects/material/pick.php", Object.assign({projects_id: project}, what), result => pickDialog(result.response, what.stockInstance), false);
         });
     }
 
@@ -315,7 +320,7 @@ $(function () {
 
     const freeText = (free, short) => "<span class='" + (short > 0 ? "text-danger" : "text-muted") + "'>" + free + " free" + (short > 0 ? ", " + short + " short" : "") + "</span>";
 
-    function pickDialog(data) {
+    function pickDialog(data, stockInstance) {
         const isPackage = !!data.package, subject = isPackage ? data.package : data.type;
         const $sections = $("#materialAddTo");
         const $form = $("<form class='materialPick' autocomplete='off' novalidate><div class='form-row'>"
@@ -438,7 +443,7 @@ $(function () {
         const find = function () {
             const term = $form.find("#materialPickFind").val().trim(), current = ++findNumber;
             if (!term) { found = []; offers(); return; }
-            $.post($("#material").data("api") + "search.php", {projects_id: project, term: term}, function (answer) {
+            $.post($("#material").data("api") + "search.php", {projects_id: project, term: term, stockInstance: stockInstance || ""}, function (answer) {
                 if (current !== findNumber || !answer.result) return;
                 found = answer.response.types.filter(type => type.id !== data.type.id);
                 offers();
@@ -455,6 +460,7 @@ $(function () {
                 values.packages_id = data.package.id;
                 values.quantity = wanted;
             } else {
+                values.stockInstance = stockInstance || "";
                 // The alternatives take the place of what is short; what is chosen beyond that is booked as well
                 const instead = Math.min(chosenSum(), Math.max(0, wanted - data.free));
                 values.assetTypes_id = data.type.id;
@@ -485,8 +491,11 @@ $(function () {
         };
         $form.on("submit", event => { event.preventDefault(); submit(); });
         update();
+        const $from = $("#materialStockFrom option[value='" + stockInstance + "']");
+        const otherBusiness = stockInstance && $from.index() > 0 ? $from.text() : ""; // The job's own business comes first
         const dialog = bootbox.dialog({
-            title: escapeHtml(subject.name) + (isPackage ? " <small class='text-muted'>package</small>" : " <small class='text-muted'>" + escapeHtml(subject.category) + "</small>"),
+            title: escapeHtml(subject.name) + (isPackage ? " <small class='text-muted'>package</small>" : " <small class='text-muted'>" + escapeHtml(subject.category) + "</small>")
+                + (otherBusiness ? " <span class='badge badge-info'>" + escapeHtml(otherBusiness) + "</span>" : ""),
             message: $form, onEscape: true, scrollable: true,
             buttons: {cancel: {label: "Cancel", className: "btn-default"}, add: {label: "Add", className: "btn-primary", callback: () => submit()}}
         });
@@ -808,7 +817,7 @@ $(function () {
 
     /* ---- The counts that need attention, in the job's header ---- */
 
-    const unitKinds = ["pick", "overdue", "blocked", "flagged", "inspection", "taken"];
+    const unitKinds = ["overdue", "blocked", "flagged", "inspection", "taken"];
     let attention = null;
 
     /** Shows only the lines the chosen chip counts */
@@ -826,7 +835,6 @@ $(function () {
         categories();
         const count = $(".materialLine:not(.notAttention)").length;
         $("#materialAttentionNotice").toggleClass("d-none", !attention).find("> span").text(attention ? "Showing " + count + " line" + (count === 1 ? "" : "s") + ": " + $chip.text().trim() : "");
-        $("#materialAttentionNotice .jobTabLink").toggleClass("d-none", attention !== "pick" || !$("#nav-bar a[href='#assets-board']").length);
         showSelection();
     }
     const showTab = hash => $("#nav-bar a[href='" + hash + "']").tab("show");

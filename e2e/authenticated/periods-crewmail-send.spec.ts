@@ -34,7 +34,7 @@ test("a new job starts with the business's default periods, timed from its dates
   try {
     expect((await save(asLimitedA, "Nope")).json?.result).not.toBe(true);
     expect((await save(asA, "Load-in\n\n Show \nLoad-out")).json.response.periods).toEqual(["Load-in", "Show", "Load-out"]);
-    expect((await asA.page("/instances/jobSettings.php")).body).toContain('id="defaultPeriodsInput"');
+    expect((await asA.page("/instances/jobSettings.php")).body).toContain('id="defaultPeriodList"');
     const project = await newProject(asA, a, a.users.full.id, DATES);
     // Without the dates of use, the times can't be told yet
     expect(periodsOf(project)).toEqual(["Load-in", "Show", "Load-out"].map((name) => ({ name, s: null, e: null })));

@@ -100,7 +100,7 @@ class bID
 
         // Tying a token to one IP address logs out anyone whose address changes (mobile data, VPN, ISP reconnect),
         // so whether we do it is a server wide choice
-        if (($CONFIG['AUTH_SESSION_BIND_IP'] ?? "Enabled") == "Enabled") $this->checkTokenIpAddress($tokenCheck);
+        if (($CONFIG['AUTH_SESSION_BIND_IP'] ?? "Disabled") == "Enabled") $this->checkTokenIpAddress($tokenCheck);
 
         $this->refreshTokenLastUsed($tokenCheck);
 

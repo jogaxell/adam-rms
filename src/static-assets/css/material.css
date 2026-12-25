@@ -8,6 +8,13 @@
 /* (the search's basis is small so that the section picker stays beside it on a phone) */
 .materialAdd > .position-relative { flex-basis: 12rem; }
 #materialAddTo { width: auto; max-width: 12rem; }
+.materialStockFromBox { display: flex; align-items: center; }
+.materialStockFromBox label { white-space: nowrap; }
+#materialStockFrom { width: auto; max-width: 12rem; }
+/* What covers a line with sub-hired units */
+.materialSupply { margin-left: .25rem; }
+.materialSupplyOver { color: #8a5a00; }
+body.dark-mode .materialSupplyOver { color: #ffc107; }
 #materialAddResults { max-height: 60vh; overflow-y: auto; }
 #materialAddResults .dropdown-item { white-space: normal; }
 #materialSelection { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin-left: auto; }

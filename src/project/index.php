@@ -135,6 +135,24 @@ if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FO
     }
 }
 
+// The overview's list of dates (v2), with the main job of a sub-job above it
+require_once __DIR__ . '/../common/libs/bCMS/jobDates.php';
+$PAGEDATA['PARENTJOB'] = null;
+if ($PAGEDATA['project']['projects_parent_project_id']) {
+    $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->where("projects.projects_deleted", 0);
+    $DBLIB->where("projects.projects_id", $PAGEDATA['project']['projects_parent_project_id']);
+    $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
+    $PAGEDATA['PARENTJOB'] = $DBLIB->getOne("projects", ["projects.projects_id", "projects.projects_name", "projects_dates_use_start", "projects_dates_use_end", "projects_dates_deliver_start", "projects_dates_deliver_end",
+        "projectsStatuses_name", "projectsStatuses_backgroundColour", "projectsStatuses_foregroundColour"]);
+}
+$PAGEDATA['JOBDATES'] = JobDates::entries($PAGEDATA['project'], $PAGEDATA['PERIODS'] ?? null, $PAGEDATA['RESOURCES'],
+    $AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW") and $PAGEDATA['project']['projectsTypes_config_crew'] == 1);
+if (($_GET['part'] ?? '') === 'dates') { // The list on its own, after periods change on the page
+    echo $TWIG->render('project/twigIncludes/dates.twig', $PAGEDATA);
+    exit;
+}
+
 /**
  * Variables for the board view (asset dispatch)
  */

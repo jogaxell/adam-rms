@@ -73,6 +73,15 @@
                 {% if can.book %}
                     <div class="materialAdd">
                         {% if hasDates %}
+                            {% if USERDATA.instances|length > 1 %}
+                                <div class="materialStockFromBox">
+                                    <label for="materialStockFrom" class="small text-muted mb-0 mr-1">Stock from</label>
+                                    <select class="form-control form-control-sm" id="materialStockFrom" title="Whose stock the search shows and books">
+                                        {% for business in USERDATA.instances|filter(b => b.instances_id == project.instances_id) %}<option value="{{ business.instances_id }}">{{ business.instances_name }}</option>{% endfor %}
+                                        {% for business in USERDATA.instances|filter(b => b.instances_id != project.instances_id) %}<option value="{{ business.instances_id }}">{{ business.instances_name }}</option>{% endfor %}
+                                    </select>
+                                </div>
+                            {% endif %}
                             <div class="flex-grow-1 position-relative" style="min-width: 12rem;">
                                 <input type="search" class="form-control form-control-sm" id="materialAddSearch" placeholder="Add material: type a name{{ module('scanning') ? ', a tag or scan a barcode' : ' or a tag' }}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="materialAddResults" aria-label="Add material">
                                 <div class="dropdown-menu w-100" id="materialAddResults" role="listbox"></div>
@@ -105,7 +114,6 @@
             </div>
             <div id="materialAttentionNotice" class="d-none" role="status">
                 <span></span>
-                <button type="button" class="btn btn-link btn-sm p-0 jobTabLink d-none" data-tab="#assets-board">Open Asset Dispatch</button>
                 <button type="button" class="btn btn-link btn-sm p-0" id="materialAttentionClear">Show all lines</button>
             </div>
             {% if MATERIAL.lines|length == 0 and MATERIAL.sections|length == 1 %}

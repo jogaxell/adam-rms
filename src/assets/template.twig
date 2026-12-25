@@ -89,6 +89,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 		<script>window.DATE_PREFS = {{ datePreferences()|json_encode|raw }};</script>
 		<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/dates.js'|withFileVersion }}"></script>
 		<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/pickers.js'|withFileVersion }}"></script>
+		<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/session.js'|withFileVersion }}"></script>
 		<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/fork-modern.css'|withFileVersion }}">
 		<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/hb-theme.css'|withFileVersion }}">
 		{% include 'assets/templates/brandingStyle.twig' %}
@@ -155,6 +156,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
                         callback(result);
                         }
                     } else {
+                        if (isAuthError(result)) { sessionEnded(); return false; } // session.js says so and leads to sign in
                         if (result.error && result.error.message) {
                         var errorMessage = result.error.message; // Putting this inline breaks the function below
                         } else {
@@ -274,15 +276,16 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 			/* Job number in front of each project in the sidebar (fork) */
 			.sidebarJobNumber { margin-right: .4em; font-size: .75em; font-variant-numeric: tabular-nums; opacity: .8; white-space: nowrap; }
 			.nav-link.active .sidebarJobNumber { opacity: 1; }
-			/* Project names wrap onto two lines (the full name is in the tooltip) */
-			.nav-sidebar .nav-link > p.sidebarProject { display: -webkit-inline-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; line-height: 1.25; max-width: calc(100% - 2.6rem); vertical-align: top; overflow-wrap: anywhere; }
-			.nav-sidebar .has-treeview > .nav-link > p.sidebarProject { max-width: calc(100% - 4.4rem); }
+			/* Projects are a compact list (fork): one line each in small type, the full name in the tooltip; touch screens keep a finger-sized row */
+			.nav-sidebar .nav-item > .nav-link:has(> p.sidebarProject) { display: flex; align-items: center; min-height: 1.6rem; padding-top: .15rem; padding-bottom: .15rem; margin-bottom: 1px; font-size: .8rem; line-height: 1.2; }
+			.nav-sidebar .nav-link > p.sidebarProject { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.2; }
+			.nav-sidebar .nav-link:has(> p.sidebarProject) > .nav-icon { flex: none; font-size: .75rem; }
 			.sidebar-collapse .main-sidebar:not(:hover) .nav-sidebar .nav-link > p.sidebarProject { display: none; }
-			.sidebarSubCount { margin-left: .35em; }
-			/* Projects sit close together; touch screens keep a finger-sized row */
-			.nav-sidebar .nav-item > .nav-link:has(> p.sidebarProject) { padding-top: .2rem; padding-bottom: .2rem; margin-bottom: 2px; }
-			.nav-sidebar .nav-link > p.sidebarProject { line-height: 1.15; }
-			@media (pointer: coarse) { .nav-sidebar .nav-item > .nav-link:has(> p.sidebarProject) { min-height: 2.25rem; padding-top: .35rem; padding-bottom: .35rem; } }
+			/* A job with sub-jobs: their number and the arrow follow the name in the row */
+			.nav-sidebar .nav-link:has(> p.sidebarProject) > .sidebarSubCount { order: 2; position: static; flex: none; margin: 0 0 0 .35rem !important; font-size: .65rem; }
+			.nav-sidebar .nav-link:has(> p.sidebarProject) > .right.fas { order: 3; position: static; flex: none; margin-left: .35rem; }
+			.sidebar-collapse .main-sidebar:not(:hover) .nav-sidebar .nav-link:has(> p.sidebarProject) > .right { display: none; }
+			@media (pointer: coarse) { .nav-sidebar .nav-item > .nav-link:has(> p.sidebarProject) { min-height: 2.25rem; } }
 			/* Server admin items: the name is cut short rather than running under the "Server-Wide" badge */
 			body:not(.sidebar-collapse) .nav-sidebar .nav-link > p.serverItem, .main-sidebar:hover .nav-sidebar .nav-link > p.serverItem { display: inline-flex; align-items: center; vertical-align: top; width: calc(100% - 1.8rem); margin-right: -.5rem; }
 			.nav-sidebar .serverItem > .serverItemName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

@@ -8,10 +8,12 @@ Each warning is on the page where something can be done about it.
 | Warning | Where | How |
 |---|---|---|
 | Stock not held, reserved only | Material | Chip with a panel; "not held" is also said on Asset Dispatch |
-| Short, to choose, to pick, overdue | Material | Chip that filters the list; badges on the lines |
+| Short, overdue | Material | Chip that filters the list; badges on the lines |
+| Choose in advance | Material | A small "choose" mark on the line only, no chip: only where which asset goes out decides what else is booked (case contents, linked items) |
+| Sub-hire: enough, too many, short | Material | On the line: "10 booked · 8 own + 2 sub-hired". Sub-hired units count, so they are not short |
 | Missing and written-off units | Material and Asset Dispatch | Chip with a panel / table, both with Found and Write off |
 | Blocked, flagged, inspection due, double-booked | Material | Chip that filters; line and asset badges |
-| Units to pick, overdue units | Asset Dispatch | Sentences above the board |
+| Units to pick, overdue units | Asset Dispatch | Sentences above the board. Picking is not said on Material |
 | Sub-hires due back | Asset Dispatch | Sentences above the board |
 | Quote out of date | Finance and the documents tab | Notice at the top; the badge on the quote stays |
 | Outstanding money | Finance, overview | "Grand Total Outstanding" and At a glance |
@@ -21,5 +23,8 @@ Each warning is on the page where something can be done about it.
 
 The "Needs attention" line above the material list is sent again with the list, so it follows every change.
 The other tabs are loaded again when opened after a change to the material.
+
+Dates are on the overview, in one list: the job's own, its periods, resource bookings and sub-jobs, and the main job
+above a sub-job's. Each entry leads to where it is changed.
 
 Material is added on the list; the assets page with `?project=` and its API still exist.

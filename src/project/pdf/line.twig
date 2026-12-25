@@ -2,14 +2,12 @@
 {% set isText = line.projectsLines_kind == 'text' %}
 {# A package without its contents, charged by them (no price of its own): its price columns add up what is in it #}
 {% set aloneSum = line.projectsLines_kind == 'package' and not GET.contents and line.projectsLines_dayRate is null and line.projectsLines_weekRate is null and line.projectsLines_customPrice is null ? CONTENTSUMS[line.id] ?? null %}
-{% set stockOwner = line.projectsLines_stockInstance and line.projectsLines_stockInstance != project.instances_id ? line.owner_name %}
 [
     {% if GET.checkboxes and not GET.showAll %}"[  ]",{% endif %}
     { text: {{ ((line.quantity + 0) ~ 'x')|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' },
     { margin: [ {{ depth * 12 }}, 0, 0, 0 ], stack: [
         { text: [
             { text: {{ ((depth > 0 ? '+ ' : '') ~ (isText and GET.checkboxes and GET.showAll ? '[  ] ' : '') ~ line.name)|json_encode(constant('JSON_HEX_TAG'))|raw }}, bold: {{ depth == 0 ? 'true' : 'false' }} }
-            {% if stockOwner %}, { text: {{ (' ' ~ stockOwner)|json_encode(constant('JSON_HEX_TAG'))|raw }}, fontSize: 7, color: '#777777' }{% endif %}
         ] },
         {% if GET.showAll and not isText and (line.units|length > 0 or line.open > 0) %}
             {% set parts = [] %}

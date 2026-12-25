@@ -30,6 +30,16 @@ function materialChange(callable $changes, string $name = "result", bool $previe
     finish(true, null, [$name => $done['result'], "short" => array_map(fn($id, $short) => ["id" => $id, "short" => $short], array_keys($done['short']), $done['short']), "othersShort" => $done['others'] ? max($done['others']) : 0, "kept" => array_map([$GLOBALS['bCMS'], 'sanitizeString'], $done['kept']), "came" => array_map([$GLOBALS['bCMS'], 'sanitizeString'], $done['came'])]);
 }
 
+/** Whose stock is being booked from: the posted business (stockInstance), one the user belongs to, or else the job's own */
+function materialStockInstance(): int
+{
+    global $AUTH;
+    $posted = $_POST['stockInstance'] ?? '';
+    if ($posted === '') return (int) $AUTH->data['instance']['instances_id'];
+    if (!is_numeric($posted) or !in_array((int) $posted, array_map('intval', $AUTH->data['instance_ids']), true)) materialFail("You can't book this business's stock");
+    return (int) $posted;
+}
+
 /** @return int[] a posted list of ids */
 function materialIds(string $field): array
 {

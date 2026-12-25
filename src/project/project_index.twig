@@ -49,6 +49,17 @@
         .jobHeader { margin-bottom: .5rem; }
         .jobHeader > .card-header { padding: .5rem .75rem; }
         .jobNotice { padding: .4rem .75rem; margin-bottom: .5rem; }
+        .jobDatesRow { display: flex; align-items: baseline; gap: .5rem; padding: .25rem .75rem; font-size: .875rem; border-top: 1px solid var(--hb-border, #dee2e6); }
+        .jobDatesRow:first-child { border-top: 0; }
+        .jobDatesIcon { flex: none; opacity: .7; }
+        .jobDatesWhen { flex: 0 0 13.5rem; font-variant-numeric: tabular-nums; }
+        .jobDatesWhat { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        @media (max-width: 575.98px) {
+            .jobDatesRow { flex-wrap: wrap; row-gap: 0; }
+            .jobDatesWhen { flex: 1 1 calc(100% - 2rem); opacity: .8; }
+            .jobDatesWhat { flex-basis: 100%; padding-left: 1.75rem; }
+        }
+        @media (pointer: coarse) { .jobDatesWhat a { display: inline-block; padding: .35rem 0; } }
 
         /* Remove bottom margin from comment cards */
         .timeline-body > p {
@@ -98,9 +109,6 @@
                                 {% endif %}
                                 {% if "PROJECTS:RESOURCES:VIEW"|instancePermissions %}
                                     <li class="nav-item"><a class="nav-link" href="#resources-view" data-toggle="tab"><i class="fas fa-stream"></i> Resources{% if RESOURCES|length > 0 %} <span class="badge badge-light">{{ RESOURCES|length }}</span>{% endif %}</a></li>
-                                {% endif %}
-                                {% if project.subProjects %}
-                                    <li class="nav-item"><a class="nav-link" href="#calendar-view" data-toggle="tab"><i class="fas fa-calendar-alt"></i> Sub Projects</a></li>
                                 {% endif %}
                                 {% if project.auditLog|length > 0 %}
                                 <li class="nav-item"><a class="nav-link" href="#log-view" data-toggle="tab"><i class="fas fa-comments"></i> Comments & History</a></li>
@@ -415,6 +423,7 @@
                                             });
                                         </script>
                                     </div>
+                                    {% include 'project/twigIncludes/dates.twig' %}
                                     {% if "PROJECTS:RESOURCES:VIEW"|instancePermissions %}{% include 'project/twigIncludes/periods.twig' %}{% endif %}
                                     {% if project.auditLog|length > 0 %}
                                         <div class="card">
@@ -494,16 +503,6 @@
                         <div class="tab-pane" id="resources-view">
                             {% if "PROJECTS:RESOURCES:VIEW"|instancePermissions %}
                                 {% include 'project/project_resources.twig' %}
-                            {% endif %}
-                        </div>
-                        <div class="tab-pane" id="calendar-view">
-                            {% if project.subProjects %}
-                                    <div class="card">
-                                        <div class="card-body p-0">
-                                            {% embed 'assets/widgets/calendar.twig' with {"projects": project.subProjects, "useStartDate": true } %}
-                                            {% endembed %}
-                                        </div>
-                                    </div>
                             {% endif %}
                         </div>
                         <div class="tab-pane" id="log-view">
@@ -1797,6 +1796,26 @@
                 });
             });
             {% endif %}
+
+            // The Dates list: an entry leads to where it is changed, on another tab or further down this one
+            $(document).on("click", ".jobDatesLink", function (event) {
+                event.preventDefault();
+                var target = $(this).attr("href"), $tab = $('#nav-bar a[href="' + target + '"]');
+                if ($tab.length) return $tab.tab("show");
+                var element = document.querySelector(target);
+                if (!element) return;
+                element.scrollIntoView({block: "center", behavior: "smooth"});
+                $(element).find("input, button").filter(":visible").first().trigger("focus");
+            });
+            // Periods are changed on this page without reloading it, so the list is fetched again
+            var datesTimer;
+            $(document).ajaxComplete(function (event, xhr, settings) {
+                if (settings.url.indexOf("/api/projects/crewmail/periods.php") === -1) return;
+                clearTimeout(datesTimer);
+                datesTimer = setTimeout(function () {
+                    $.get(location.pathname, {id: {{ project.projects_id }}, part: "dates"}, function (html) { $("#jobDates").replaceWith(html); });
+                }, 300);
+            });
 
             // Show initial Tab
             var hash = location.hash.replace(/^#/, '');

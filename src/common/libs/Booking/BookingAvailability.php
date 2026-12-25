@@ -190,6 +190,7 @@ class BookingAvailability
                 "id" => (int) $row['projectsLines_id'], "project" => (int) $row['projects_id'], "name" => $row['projects_name'], "quantity" => max(0, (int) $row['projectsLines_quantity'] - (int) $row['fixedUnits'] - (int) $row['subHired']), // Fixed units come from their case, sub-hired ones from the supplier
                 "start" => self::time($row['projects_dates_deliver_start']), "end" => self::time($row['projects_dates_deliver_end']),
                 "effect" => $row['projectsStatuses_stockEffect'], "booked" => self::time($row['projects_booked']), "sort" => (int) $row['projectsLines_rank'],
+                "subHired" => (int) $row['subHired'], "withoutSubHire" => max(0, (int) $row['projectsLines_quantity'] - (int) $row['fixedUnits']),
             ];
         }
         return $types;
@@ -245,7 +246,8 @@ class BookingAvailability
 
     /**
      * How a job's lines are covered
-     * @return array<int, array{short: int, others: int, tight: array|null, taken: array}> by projectsLines_id. others = how many units of the
+     * @return array<int, array{short: int, others: int, tight: array|null, taken: array, spare?: int}> by projectsLines_id. spare (only on lines with a
+     *   sub-hire) = how many sub-hired units are more than the line needs. others = how many units of the
      *   type jobs booked later are short of because of this job, which was booked first. taken = chosen units another job
      *   has booked at the same time: [["assets_id", "projects_id", "projects_name"], ...]. Empty without delivery dates or once its status releases the stock
      */
@@ -270,7 +272,13 @@ class BookingAvailability
                 foreach ($shortages as $lineId => $short) {
                     $line = $type['lines'][array_search($lineId, array_column($type['lines'], 'id'))];
                     $others ??= $line['effect'] === 'book' ? max(0, -self::spare($type['units'], $type['lines'], $line['start'], $line['end'], $projectId) - array_sum($shortages)) : 0;
-                    $result[$lineId] = ["short" => $short, "others" => $others, "tight" => self::tightReturn($type['units'], $type['lines'], $line, (int) ($rows[$lineId]['projectsLines_bufferHours'] ?? $type['buffer'])), "taken" => []];
+                    // How short the line would be without its supplier, to tell whether too many are sub-hired
+                    $spare = [];
+                    if ($line['subHired']) {
+                        $alone = array_map(fn($other) => $other['id'] === $lineId ? ["quantity" => $other['withoutSubHire']] + $other : $other, $type['lines']);
+                        $spare = ["spare" => max(0, $line['subHired'] - self::shortages($type['units'], $alone, $projectId)[$lineId])];
+                    }
+                    $result[$lineId] = ["short" => $short, "others" => $others, "tight" => self::tightReturn($type['units'], $type['lines'], $line, (int) ($rows[$lineId]['projectsLines_bufferHours'] ?? $type['buffer'])), "taken" => []] + $spare;
                 }
             }
         }

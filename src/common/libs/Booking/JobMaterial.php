@@ -111,6 +111,7 @@ class JobMaterial
             INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id WHERE projectsUnitContents.projects_id = ? ORDER BY assets.assets_tag", [$this->project['projects_id']]) as $row) {
             $with[$row['projectsLines_id']][] = $row['assets_tag'];
         }
+        $bringing = $this->typesBringingThings($rows);
         foreach ($rows as $row) {
             $id = (int) $row['projectsLines_id'];
             $isText = $row['projectsLines_kind'] === 'text';
@@ -118,7 +119,7 @@ class JobMaterial
             $chosen = $units[$id] ?? [];
             $price = BookingTotals::linePrice($row, $maths, $this->currency);
             $sum = BookingTotals::sum([$row], [$id => $chosen], $maths, $this->currency);
-            $state = $cover[$id] ?? ["short" => 0, "others" => 0, "tight" => null, "taken" => []];
+            $state = $cover[$id] ?? ["short" => 0, "others" => 0, "tight" => null, "taken" => [], "spare" => null];
             $takenBy = array_column($state['taken'], null, 'assets_id');
             foreach ($chosen as $index => $unit) $chosen[$index]['taken'] = $takenBy[$unit['assets_id']] ?? null;
             $this->lines[$id] = $row + [
@@ -135,7 +136,27 @@ class JobMaterial
                 "mass" => $sum['mass'], "value" => $sum['value'],
                 "children" => [],
             ] + $state;
+            // Only where it matters which asset goes: it decides what else is booked. Everything else is chosen when picked
+            $this->lines[$id]['chooseAhead'] = $this->lines[$id]['open'] > 0 && isset($bringing[$row['projectsLines_stockInstance'] . "-" . $row['assetTypes_id']]);
         }
+    }
+
+    /**
+     * The types on the job that have assets bringing something along: what is inside or linked to them, or items set on the one asset
+     * @return array<string, true> by "owning business-type"
+     */
+    private function typesBringingThings(array $lines): array
+    {
+        global $DBLIB;
+        $typeIds = array_values(array_unique(array_filter(array_map(fn($line) => (int) $line['assetTypes_id'], $lines))));
+        if (!$typeIds) return [];
+        $bringing = [];
+        foreach ($DBLIB->rawQuery("SELECT DISTINCT unit.instances_id, unit.assetTypes_id FROM assets AS unit
+            WHERE unit.assetTypes_id IN (" . implode(",", $typeIds) . ") AND unit.assets_deleted = 0 AND (
+                EXISTS (SELECT 1 FROM assets AS child WHERE child.assets_linkedTo = unit.assets_id AND child.assets_deleted = 0)
+                OR EXISTS (SELECT 1 FROM assetsLinkedTypes WHERE assetsLinkedTypes.assets_id = unit.assets_id AND assetsLinkedTypes.instances_id = ? AND assetsLinkedTypes_deleted = 0))",
+            [$this->project['instances_id']]) as $row) $bringing[$row['instances_id'] . "-" . $row['assetTypes_id']] = true;
+        return $bringing;
     }
 
     /** Every sub-hire of the job, with its line's name */

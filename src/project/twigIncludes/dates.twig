@@ -1,0 +1,39 @@
+{# Everything on this job with a date, in order (JobDates::entries), each leading to where it is changed. A sub-job's
+   parent is at the top. Sent on its own too (?part=dates) after periods or dates change #}
+<div class="card" id="jobDates">
+    <div class="card-header"><h3 class="card-title">Dates</h3></div>
+    <div class="card-body p-0">
+        {% if not PARENTJOB and not JOBDATES %}
+            <p class="text-muted p-3 mb-0">No dates yet.</p>
+        {% else %}
+        <ul class="list-unstyled mb-0 jobDatesList">
+            {% if PARENTJOB %}
+                <li class="jobDatesRow jobDatesParent">
+                    <i class="fas fa-sitemap fa-fw jobDatesIcon" aria-hidden="true"></i>
+                    <span class="jobDatesWhen">
+                        {% set start = PARENTJOB.projects_dates_use_start ?: PARENTJOB.projects_dates_deliver_start %}
+                        {% set end = PARENTJOB.projects_dates_use_start ? PARENTJOB.projects_dates_use_end : PARENTJOB.projects_dates_deliver_end %}
+                        {% if start %}{{ start|userDayMonthTime }}{% if end %} – {{ end|date('Y-m-d') == start|date('Y-m-d') ? end|userTime : end|userDayMonthTime }}{% endif %}{% else %}No date{% endif %}
+                    </span>
+                    <span class="jobDatesWhat">Main job: <a href="{{ CONFIG.ROOTURL }}/project/?id={{ PARENTJOB.projects_id }}">{{ PARENTJOB.projects_name }}</a>
+                        {% if PARENTJOB.projectsStatuses_name %}<span class="badge" style="background-color: {{ PARENTJOB.projectsStatuses_backgroundColour }}; color: {{ PARENTJOB.projectsStatuses_foregroundColour }};">{{ PARENTJOB.projectsStatuses_name }}</span>{% endif %}</span>
+                </li>
+            {% endif %}
+            {% for entry in JOBDATES %}
+                <li class="jobDatesRow" data-kind="{{ entry.kind }}">
+                    <i class="{{ entry.icon }} fa-fw jobDatesIcon" aria-hidden="true"></i>
+                    <span class="jobDatesWhen">
+                        {% if entry.start %}{{ entry.start|userDayMonthTime }}{% if entry.end %} – {{ entry.end|date('Y-m-d') == entry.start|date('Y-m-d') ? entry.end|userTime : entry.end|userDayMonthTime }}{% endif %}{% else %}No date{% endif %}
+                    </span>
+                    <span class="jobDatesWhat">
+                        {% if entry.url %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ entry.url }}">{{ entry.name }}</a>
+                        {% else %}<a href="{{ entry.target }}" class="jobDatesLink">{{ entry.name }}</a>{% endif %}
+                        {% if entry.detail %}<span class="text-muted">{{ entry.detail }}</span>{% endif %}
+                        {% if entry.project and entry.project.projectsStatuses_name %}<span class="badge" style="background-color: {{ entry.project.projectsStatuses_backgroundColour }}; color: {{ entry.project.projectsStatuses_foregroundColour }};">{{ entry.project.projectsStatuses_name }}</span>{% endif %}
+                    </span>
+                </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </div>
+</div>

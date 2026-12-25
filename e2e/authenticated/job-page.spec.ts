@@ -35,7 +35,9 @@ test("one line of counts above the list; a chip filters the lines or opens a pan
   await openMaterial(page, a, password, project);
   const bar = page.locator("#needsAttention");
   await expect(bar.locator('[data-attention="short"]')).toHaveText("2 short");
-  await expect(bar.locator('[data-attention="choose"]')).toHaveText("3 to choose");
+  // Only shortages: what is still to choose or pick isn't a warning here
+  await expect(bar.locator('[data-attention="choose"], [data-attention="pick"]')).toHaveCount(0);
+  await expect(page.locator(".materialChooseAhead")).toHaveCount(0);
   await expect(bar.locator('[data-attention="reserved"]')).toHaveText("Reserved only");
   // Nothing else repeats it above the list
   await expect(page.locator("#assets-view .alert-danger")).toHaveCount(0);

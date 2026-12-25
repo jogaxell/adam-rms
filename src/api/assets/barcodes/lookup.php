@@ -4,7 +4,7 @@ require_once __DIR__ . '/../../../common/libs/Booking/AssetInfo.php';
 
 // Read-only barcode lookup for the Barcode Scanner page: never records a scan, so looking something up
 // can't change where an asset is believed to be.
-if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:VIEW")) finish(false, ["code" => "AUTH", "message" => "Sorry - you can't look up barcodes"]);
+if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:VIEW")) finish(false, ["code" => "AUTH-ERROR", "message" => "Sorry - you can't look up barcodes"]);
 
 $instanceId = $AUTH->data['instance']['instances_id'];
 $hasType = isset($_POST['type']) && strlen($_POST['type']) > 0 && $_POST['type'] !== 'UNKNOWN';

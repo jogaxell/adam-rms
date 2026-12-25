@@ -22,6 +22,7 @@
     {% if not unit.assetsAssignmentsStatus_step or unit.assetsAssignmentsStatus_step == 'pick' %}{% set toPick = toPick|merge([unit.assets_tag|aTag]) %}{% endif %}
 {% endfor %}
 {% set rest = [] %}
+{% if line.projectsLines_stockInstance != project.instances_id and line.owner_name %}{% set rest = rest|merge(['Stock of ' ~ line.owner_name]) %}{% endif %}
 {% if toPick|length %}{% set rest = rest|merge([toPick|join(', ')]) %}{% endif %}
 {% if line.open > 0 %}{% set rest = rest|merge([line.open ~ ' still to choose']) %}{% endif %}
 {% if line.subHired > 0 %}{% set rest = rest|merge([line.subHired ~ ' sub-hired']) %}{% endif %}

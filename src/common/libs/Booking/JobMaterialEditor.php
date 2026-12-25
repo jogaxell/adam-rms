@@ -217,7 +217,7 @@ class JobMaterialEditor
             $quantity = is_array($item) ? filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT) : false;
             if (!isset($offered[$id]) or in_array($id, $path) or count($path) > 10) throw new BookingException("The reference items of this type have changed. Please try again.");
             if ($quantity === false) throw new BookingException("The quantity must be between 1 and " . self::MAX_QUANTITY);
-            $line = $this->putType($id, $quantity, $stockInstance, $sectionId, $parent, null, $path, false);
+            $line = $this->putType($id, $quantity, $this->linkedStock($id, $stockInstance), $sectionId, $parent, null, $path, false);
             $this->putChosen((array) ($item['items'] ?? []), $id, $stockInstance, $sectionId, $line, $path);
         }
     }
@@ -228,16 +228,16 @@ class JobMaterialEditor
      * @param array $alternatives [["id" => type, "quantity"], ...]
      * @return int[] The lines
      */
-    public function addChoice(int $typeId, int $quantity, ?int $sectionId, array $references, array $alternatives, bool $note): array
+    public function addChoice(int $typeId, int $quantity, ?int $sectionId, array $references, array $alternatives, bool $note, ?int $stockInstance = null): array
     {
         global $DBLIB;
         $lines = [];
-        if ($quantity > 0 or !$alternatives) $lines[] = $this->addType($typeId, $quantity, $sectionId, null, [], $references);
+        if ($quantity > 0 or !$alternatives) $lines[] = $this->addType($typeId, $quantity, $sectionId, $stockInstance, [], $references);
         $comment = null;
         if ($alternatives and $note) {
             $DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $this->project['instances_id']), "LEFT");
             $DBLIB->where("assetTypes_id", $typeId);
-            $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?)", [$this->project['instances_id']]);
+            $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?)", [$stockInstance ?? $this->project['instances_id']]);
             $type = $DBLIB->getOne("assetTypes", ["assetTypes.assetTypes_name", "manufacturers.manufacturers_id", "manufacturers.manufacturers_name"]);
             if (!$type) throw new BookingException("Asset type not found");
             require_once __DIR__ . '/JobMaterial.php';
@@ -247,7 +247,7 @@ class JobMaterialEditor
             $id = is_array($item) ? (int) ($item['id'] ?? 0) : 0;
             $amount = is_array($item) ? filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT) : false;
             if ($id < 1 or $id === $typeId or $amount === false) throw new BookingException("Invalid alternative");
-            $lines[] = $this->addType($id, $amount, $sectionId, null, [], null, $comment);
+            $lines[] = $this->addType($id, $amount, $sectionId, $stockInstance, [], null, $comment);
         }
         return $lines;
     }
@@ -367,7 +367,17 @@ class JobMaterialEditor
     private function putLinked(int $typeId, int $quantity, int $stockInstance, ?int $sectionId, int $parent, array $path): ?int
     {
         if (in_array($typeId, $path) or count($path) > 10) return null;
-        return $this->putType($typeId, $quantity, $stockInstance, $sectionId, $parent, null, $path);
+        return $this->putType($typeId, $quantity, $this->linkedStock($typeId, $stockInstance), $sectionId, $parent, null, $path);
+    }
+
+    /** Whose stock a reference item comes from: the same as what it goes with, unless only the job's business has that type */
+    private function linkedStock(int $typeId, int $stockInstance): int
+    {
+        global $DBLIB;
+        $own = (int) $this->project['instances_id'];
+        if ($stockInstance === $own) return $own;
+        $type = $DBLIB->rawQueryOne("SELECT instances_id FROM assetTypes WHERE assetTypes_id = ?", [$typeId]);
+        return (int) ($type['instances_id'] ?? 0) === $own ? $own : $stockInstance;
     }
 
     private function requireDates(): void

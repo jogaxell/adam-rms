@@ -1,8 +1,7 @@
 {# What still has to be done about this job's material (v2), as one slim line of counts above the list. A chip filters the
    list to the lines it counts (static-assets/js/material.js), or opens a short list for what isn't on a line. What the
-   warehouse has to do is on Asset Dispatch too (dispatchAttention.twig). See docs/job-page-warnings.md #}
+   warehouse has to do, such as picking, is on Asset Dispatch (dispatchAttention.twig). See docs/job-page-warnings.md #}
 {% set chips = [] %}
-{% set open = project.projects_archived != 1 %}
 {% set effect = project.projectsStatuses_stockEffect %}
 {% set units = MATERIAL.units() %}
 {% if effect == 'release' %}
@@ -12,12 +11,6 @@
 {% endif %}
 {% if MATERIAL.totals.short > 0 %}
     {% set chips = chips|merge([{kind: 'short', colour: 'danger', icon: 'fa-exclamation-circle', text: MATERIAL.totals.short ~ ' short', title: "Not enough free stock"}]) %}
-{% endif %}
-{% if open and MATERIAL.totals.open > MATERIAL.totals.short %}
-    {% set chips = chips|merge([{kind: 'choose', colour: 'warning', icon: 'fa-hand-pointer', text: (MATERIAL.totals.open - MATERIAL.totals.short) ~ ' to choose', title: "Units not chosen yet"}]) %}
-{% endif %}
-{% if open and ATTENTION_SOON and ATTENTION.toPick > 0 %}
-    {% set chips = chips|merge([{kind: 'pick', colour: 'warning', icon: 'fa-dolly', text: ATTENTION.toPick ~ ' to pick', title: "Chosen units not picked yet (Asset Dispatch)"}]) %}
 {% endif %}
 {% if ATTENTION.overdue > 0 %}
     {% set chips = chips|merge([{kind: 'overdue', colour: 'danger', icon: 'fa-clock', text: ATTENTION.overdue ~ ' overdue', title: "Still out although the job has ended: check them in, or mark them missing on the scanner page"}]) %}

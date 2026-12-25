@@ -8,8 +8,7 @@
 {% set flagged = module('maintenance') ? line.units|filter(u => not u.flagsblocks.COUNT.BLOCK and (u.flagsblocks.COUNT.FLAG > 0 or (u.caseWarning and u.caseWarning.flagged > 0))) : [] %}
 {% set inspection = module('inspections') ? line.units|filter(u => u.inspectionDue or (u.caseWarning and u.caseWarning.inspectionDue > 0)) : [] %}
 {% set taken = line.units|filter(u => u.taken) %}
-{% set flags = [line.short > 0 ? 'short', line.open > line.short ? 'choose',
-    line.units|filter(u => u.assetsAssignmentsStatus_step is null or u.assetsAssignmentsStatus_step == 'pick')|length ? 'pick',
+{% set flags = [line.short > 0 ? 'short',
     line.units|filter(u => u.assetsAssignmentsStatus_step == 'out' and not u.assetsAssignments_missing)|length ? 'overdue',
     blocked|length ? 'blocked', flagged|length ? 'flagged', inspection|length ? 'inspection', taken|length ? 'taken']|filter(f => f) %}
 <tr class="materialLine" id="materialLine{{ line.id }}" data-line="{{ line.id }}" data-flags="{{ flags|join(' ') }}" data-kind="{{ line.projectsLines_kind }}" data-open="{{ line.open }}"{% if isText %} data-mass="{{ line.projectsLines_mass is null ? '' : line.projectsLines_mass + 0 }}"{% endif %}>
@@ -33,6 +32,12 @@
         {% if line.projectsLines_stockInstance and line.projectsLines_stockInstance != project.instances_id %}<span class="badge badge-info" title="Stock of another business">{{ line.owner_name }}</span>{% endif %}
         {% if line.short > 0 %}<span class="badge badge-danger materialShort" title="Not enough free stock for this job's dates">{{ line.short }} short</span>
             {% if can.book and not isText %}<button type="button" class="btn btn-xs btn-outline-danger materialSubHire" data-short="{{ line.short }}" data-quantity="{{ quantityText }}" title="Cover the missing units from a supplier. Internal: the client doesn't see it">Sub-hire</button>{% endif %}{% endif %}
+        {% if line.subHired > 0 %}
+            {# Sub-hired units count towards the quantity: enough, too many or still short #}
+            {% set excess = line.spare ?? max(0, line.subHired - line.quantity) %}
+            <span class="small text-nowrap materialSupply {{ line.short > 0 ? 'text-danger' : (excess > 0 ? 'materialSupplyOver' : 'text-success') }}" title="Internal: what is booked, and what covers it">{{ quantityText }} booked · {{ max(0, line.quantity - line.short - (line.subHired - excess)) + 0 }} own + {{ line.subHired }} sub-hired{% if excess > 0 %} · +{{ excess + 0 }} more sub-hired than needed{% elseif line.short == 0 %} <i class="fas fa-check" aria-label="enough"></i>{% endif %}</span>
+        {% endif %}
+        {% if line.chooseAhead %}<span class="badge badge-light border materialChooseAhead" tabindex="0" title="Choose {{ line.open }} in advance: which asset goes out decides what else is booked with it (case contents or linked items)"><i class="fas fa-hand-pointer"></i> choose</span>{% endif %}
         {% if blocked|length %}<span class="badge badge-danger materialMark" tabindex="0" title="{% for u in blocked %}{{ u.assets_tag }}: {% for job in u.flagsblocks.BLOCK %}{{ job.maintenanceJobs_title }}{{ job.maintenanceJobsStatuses_name ? ' (' ~ job.maintenanceJobsStatuses_name ~ ')' }}{{ not loop.last ? ', ' }}{% else %}blocked inside the case{% endfor %}{{ not loop.last ? '; ' }}{% endfor %}"><i class="fas fa-ban"></i> {{ blocked|length }} blocked</span>{% endif %}
         {% if flagged|length %}<span class="badge badge-warning materialMark" tabindex="0" title="{% for u in flagged %}{{ u.assets_tag }}: {% for job in u.flagsblocks.FLAG %}{{ job.maintenanceJobs_title }}{{ job.maintenanceJobsStatuses_name ? ' (' ~ job.maintenanceJobsStatuses_name ~ ')' }}{{ not loop.last ? ', ' }}{% else %}flagged inside the case{% endfor %}{{ not loop.last ? '; ' }}{% endfor %}"><i class="far fa-flag"></i> {{ flagged|length }} flagged</span>{% endif %}
         {% if inspection|length %}<span class="badge badge-warning materialMark" tabindex="0" title="Inspection due before the job ends: {{ inspection|map(u => u.assets_tag)|join(', ') }}"><i class="fas fa-clipboard-check"></i> {{ inspection|length }} due</span>{% endif %}

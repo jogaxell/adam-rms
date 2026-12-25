@@ -2,7 +2,7 @@
 require_once __DIR__ . '/apiHead.php';
 
 if (!$GLOBALS['AUTH']->login) {
-    if ($CONFIG['DEV']) finish(false,["message"=>"AUTH FAIL - " . $GLOBALS['AUTH']->debug]);
+    if ($CONFIG['DEV']) finish(false,["code" => "AUTH", "message"=>"AUTH FAIL - " . $GLOBALS['AUTH']->debug]);
     else finish(false,["code" => "AUTH", "message"=>"AUTH FAIL"]);
 }
 // Cross-site request forgery: every endpoint also accepts GET, so a link or form on another website could

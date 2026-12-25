@@ -439,11 +439,11 @@ $configStructureArray = [
     "form" => [
       "type" => "select",
       "default" => function () {
-        return "Enabled";
+        return "Disabled";
       },
       "name" => "Lock sessions to IP address",
       "group" => "Security & Login",
-      "description" => "Whether a login is tied to the IP address it was created from. Enabling this limits the damage a stolen session could do, but it signs users out the moment their IP changes - switching between Wi-Fi and mobile data, a VPN, or an ISP that reconnects with a new address. Disable this if users report being logged out at random.",
+      "description" => "Whether a login is tied to the IP address it was created from. Disabled (the default) keeps people signed in when their address changes: switching between Wi-Fi and mobile data, a VPN, a provider handing out a new address, or a site behind Cloudflare seeing them over IPv6 one time and IPv4 the next. Enabled limits what a stolen session cookie or app login could do, at the price of signing people out whenever their address changes.",
       "required" => true,
       "maxlength" => 255,
       "minlength" => 5,
@@ -453,7 +453,7 @@ $configStructureArray = [
       }
     ],
     "specialRequest" => false,
-    "default" => "Enabled",
+    "default" => "Disabled",
     "envFallback" => "CONFIG_AUTH_SESSION_BIND_IP",
   ],
   "CSP_EXTRA_SOURCES" => [
