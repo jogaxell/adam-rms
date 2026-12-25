@@ -14,7 +14,7 @@
             <dt class="col-sm-3">Inspection</dt><dd class="col-sm-9">{{ record.inspectionTemplates_name }}</dd>
             <dt class="col-sm-3">Date</dt><dd class="col-sm-9">{{ record.inspectionRecords_timestamp|userDateTime }}</dd>
             <dt class="col-sm-3">Tester</dt><dd class="col-sm-9">{{ tester ?: "Unknown" }}</dd>
-            {% if record.inspectionRecords_nextDue %}<dt class="col-sm-3">Next due</dt><dd class="col-sm-9">{{ record.inspectionRecords_nextDue|date("d M Y") }}</dd>{% endif %}
+            {% if record.inspectionRecords_nextDue %}<dt class="col-sm-3">Next due</dt><dd class="col-sm-9">{{ record.inspectionRecords_nextDue|userDate }}</dd>{% endif %}
             {% if record.inspectionRecords_corrects %}<dt class="col-sm-3">Corrects</dt><dd class="col-sm-9"><a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ record.inspectionRecords_corrects }}">The record of {{ record.correctedTimestamp|userDateTime }}</a></dd>{% endif %}
         </dl>
         <table class="table table-sm">
