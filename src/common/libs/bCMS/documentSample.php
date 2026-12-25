@@ -70,7 +70,7 @@ function sampleDocumentData(array $instance): void
         "subHire" => $ledger([$entry(1, "Generator", 15000)]),
         "staff" => $ledger([]),
         "transport" => $ledger([$entry(1, "There and back", 9000, ["vehicles_name" => "Van", "vehicles_licensePlate" => "B AB 123", "payments_distanceKm" => 75.0])]),
-        "subJobs" => ["ledger" => [], "total" => $money(0)],
+        "subJobs" => ["ledger" => [], "total" => $money(0), "paid" => $money(0)],
     ];
     $crew = ["projectsResources_status" => "confirmed", "projectsResources_quantity" => 2, "crewRoles_name" => "Technician", "days" => 3, "projectsResources_start" => $day(14, "08:00:00"), "projectsResources_end" => $day(16, "23:00:00"), "dayRate" => $money(25000), "price" => $money(150000)];
     $payments["staff"]["total"] = $crew['price'];

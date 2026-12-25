@@ -79,6 +79,8 @@ if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
         $PAGEDATA['RESOURCES'][$index]['conflicts'] = $resource['projectsResources_status'] === 'cancelled' ? [] : $bCMS->resourceConflicts($AUTH->data['instance']['instances_id'], array_column($people, 'key'), $resource['vehicles_id'], ResourcePeriods::times($resource), $resource['projectsResources_id']);
     }
     $PAGEDATA['PERIODS'] = Crewmail::periods((int) $PAGEDATA['project']['projects_id']);
+    // Periods of other jobs a booking here can be for: the main job's, or the sub-jobs'
+    $PAGEDATA['PERIODGROUPS'] = array_values(array_filter(ResourcePeriods::groups((int) $PAGEDATA['project']['projects_id']), fn($group) => !$group['own']));
     $PAGEDATA['CREWBOOKINGS'] = array_values(array_filter($PAGEDATA['RESOURCES'], fn($resource) => $resource['resourceTypes_kind'] === 'crew'));
     if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:EDIT")) {
         $PAGEDATA['CREWROLES'] = $bCMS->crewRoles($AUTH->data['instance']['instances_id']);
@@ -213,6 +215,10 @@ $DBLIB->where("userInstances.userInstances_deleted",  0);
 $DBLIB->where("(userInstances.userInstances_archived IS NULL OR userInstances.userInstances_archived >= '" . date('Y-m-d H:i:s') . "')");
 $PAGEDATA['potentialProjectManagers'] = $DBLIB->get('users', null, ["users.users_name1", "users.users_name2", "users.users_userid", "userInstances.userInstances_label", "instancePositions.instancePositions_displayName"]);
 
+
+// The sub-jobs' table on the overview: what's on each, and its money for those who may see it
+require_once __DIR__ . '/../common/libs/Booking/SubJobOverview.php';
+$PAGEDATA['SUBJOBS'] = SubJobOverview::rows($PAGEDATA['project']['subProjects']);
 
 //Edit Options - can create sub projects?
 $PAGEDATA['canCreateSubProjects'] = $bCMS->instanceHasProjectCapacity($AUTH->data['instance']['instances_id']);

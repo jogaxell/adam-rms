@@ -46,6 +46,10 @@
                         </tr>
                     </thead>
                     <tbody>
+                        {# The periods this job's bookings can be for: its own and the other jobs' #}
+                        {% set offered = [] %}
+                        {% for period in PERIODS %}{% set offered = offered|merge([period.projectsPeriods_id]) %}{% endfor %}
+                        {% for group in PERIODGROUPS|default([]) %}{% for period in group.periods %}{% set offered = offered|merge([period.projectsPeriods_id]) %}{% endfor %}{% endfor %}
                         {% for resource in RESOURCES %}
                             <tr data-resourceid="{{ resource.projectsResources_id }}" class="{{ resource.projectsResources_status == 'cancelled' ? 'text-muted' : '' }}">
                                 <td>
@@ -83,7 +87,7 @@
                                 </td>
                                 {% if canEditResources %}
                                     <td class="text-right text-nowrap">
-                                        <button type="button" class="btn btn-default btn-sm editResourceButton" title="Edit" data-resource='{{ {"projectsResources_id": resource.projectsResources_id, "resourceTypes_id": resource.resourceTypes_id, "projectsResources_title": resource.projectsResources_title, "projectsResources_start": resource.projectsResources_start|date("Y-m-d\\TH:i"), "projectsResources_end": resource.projectsResources_end|date("Y-m-d\\TH:i"), "crewRoles_id": resource.crewRoles_id, "projectsResources_quantity": resource.projectsResources_quantity, "projectsResources_dayRate": resource.projectsResources_dayRate is null ? '' : resource.projectsResources_dayRate|moneyDecimal, "people": resource.people|map(p => p.key), "vehicles_id": resource.vehicles_id, "locations_id": resource.locations_id, "projectsResources_notes": resource.projectsResources_notes, "projectsResources_status": resource.projectsResources_status, "periods": resource.slots|map(s => s.name ? s.periodId : 's' ~ s.id), "slots": resource.slots|map(s => {value: s.name ? s.periodId : 's' ~ s.id, start: s.start, end: s.end})}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
+                                        <button type="button" class="btn btn-default btn-sm editResourceButton" title="Edit" data-resource='{{ {"projectsResources_id": resource.projectsResources_id, "resourceTypes_id": resource.resourceTypes_id, "projectsResources_title": resource.projectsResources_title, "projectsResources_start": resource.projectsResources_start|date("Y-m-d\\TH:i"), "projectsResources_end": resource.projectsResources_end|date("Y-m-d\\TH:i"), "crewRoles_id": resource.crewRoles_id, "projectsResources_quantity": resource.projectsResources_quantity, "projectsResources_dayRate": resource.projectsResources_dayRate is null ? '' : resource.projectsResources_dayRate|moneyDecimal, "people": resource.people|map(p => p.key), "vehicles_id": resource.vehicles_id, "locations_id": resource.locations_id, "projectsResources_notes": resource.projectsResources_notes, "projectsResources_status": resource.projectsResources_status, "periods": resource.slots|map(s => s.periodId in offered and s.name ? s.periodId : 's' ~ s.id), "slots": resource.slots|map(s => {value: s.periodId in offered and s.name ? s.periodId : 's' ~ s.id, name: s.name, start: s.start, end: s.end})}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
                                         <button type="button" class="btn btn-default btn-sm duplicateResourceButton" title="Duplicate"><i class="far fa-copy"></i></button>
                                         <button type="button" class="btn btn-danger btn-sm deleteResourceButton" title="Remove"><i class="fas fa-trash"></i></button>
                                     </td>
@@ -238,14 +242,19 @@
             // being edited keeps the times it has in its periods, also in one that has since been removed
             var bookedSlots = [];
             function toInput(sql) { return String(sql || "").substr(0, 16).replace(" ", "T"); }
+            // This job's periods first, then the other jobs' it can use (the main job's, or the sub-jobs'), by job
             function periodChoices() {
-                var booked = {}, choices = [];
+                var booked = {}, choices = [], groups = window.hbPeriodGroups || [];
                 $.each(bookedSlots, function (i, s) { booked[s.value] = s; });
-                $.each(window.hbPeriodCache || [], function (i, p) {
-                    var slot = booked[p.projectsPeriods_id];
-                    choices.push({value: String(p.projectsPeriods_id), name: p.projectsPeriods_name, start: toInput(slot ? slot.start : p.projectsPeriods_start), end: toInput(slot ? slot.end : p.projectsPeriods_end)});
-                });
-                $.each(bookedSlots, function (i, s) { if (String(s.value).charAt(0) === "s") choices.push({value: s.value, name: "Removed period", start: toInput(s.start), end: toInput(s.end)}); });
+                function add(periods, group) {
+                    $.each(periods, function (i, p) {
+                        var slot = booked[p.projectsPeriods_id];
+                        choices.push({value: String(p.projectsPeriods_id), name: p.projectsPeriods_name, group: group, start: toInput(slot ? slot.start : p.projectsPeriods_start), end: toInput(slot ? slot.end : p.projectsPeriods_end)});
+                    });
+                }
+                add(window.hbPeriodCache || [], groups.length ? "This job" : "");
+                $.each(groups, function (i, g) { add(g.periods, g.name); });
+                $.each(bookedSlots, function (i, s) { if (String(s.value).charAt(0) === "s") choices.push({value: s.value, name: s.name || "Removed period", group: "", start: toInput(s.start), end: toInput(s.end)}); });
                 return choices;
             }
             function chosenPeriods() {
@@ -260,7 +269,10 @@
                 var kind = $("#resourceType option:selected").data("kind"), choices = periodChoices();
                 var checked = $(".resourcePeriodCheck:checked").map(function () { return this.value; }).get();
                 var $list = $("#resourcePeriodList").empty();
+                var group = "";
                 $.each(choices, function (i, c) {
+                    if (c.group && c.group !== group) $("<div>").addClass("small font-weight-bold resourcePeriodJob" + (i ? " mt-2" : "")).text(c.group).appendTo($list);
+                    group = c.group;
                     $("<div>").addClass("custom-control custom-checkbox").append(
                         $("<input>").attr({type: "checkbox", id: "resourcePeriod" + c.value, value: c.value}).addClass("custom-control-input resourcePeriodCheck").prop("checked", checked.indexOf(c.value) !== -1),
                         $("<label>").addClass("custom-control-label font-weight-normal d-flex flex-wrap justify-content-between").attr("for", "resourcePeriod" + c.value)

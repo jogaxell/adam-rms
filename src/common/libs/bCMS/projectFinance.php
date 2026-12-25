@@ -38,7 +38,9 @@ class projectFinance
   }
   /**
    * A job's sub-jobs with what each adds to its finances (fork): those not deleted whose type has finance switched
-   * on, each with "contribution" (minor units). @return ["jobs" => [...], "total" => int]
+   * on, each with "contribution" (its total) and "paid" (payments received on it), in minor units. They count towards
+   * the main job: its outstanding amount is what they have left to pay, on top of its own.
+   * @return array{jobs: array, total: int, paid: int}
    */
   public static function subJobs($parentId)
   {
@@ -50,17 +52,21 @@ class projectFinance
     $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
     $DBLIB->orderBy("projects.projects_dates_deliver_start", "ASC");
     $DBLIB->orderBy("projects.projects_id", "ASC");
-    $jobs = $DBLIB->get("projects", null, ["projects.projects_id", "projects.projects_number", "projects.projects_name", "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "projectsStatuses.projectsStatuses_name"]);
+    $jobs = $DBLIB->get("projects", null, ["projects.projects_id", "projects.projects_number", "projects.projects_name", "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_foregroundColour", "projectsStatuses.projectsStatuses_backgroundColour"]);
     $total = 0;
+    $paid = 0;
     foreach ($jobs as $index => $job) {
-      $jobs[$index]['contribution'] = self::subJobContribution(self::latestCache($job['projects_id']));
+      $cache = self::latestCache($job['projects_id']);
+      $jobs[$index]['contribution'] = self::subJobContribution($cache);
+      $jobs[$index]['paid'] = $cache ? (int) $cache['projectsFinanceCache_paymentsReceived'] : 0;
       $total += $jobs[$index]['contribution'];
+      $paid += $jobs[$index]['paid'];
     }
-    return ["jobs" => $jobs, "total" => $total];
+    return ["jobs" => $jobs, "total" => $total, "paid" => $paid];
   }
   /**
-   * Brings a job's "Jobs" total in its latest finance cache row up to date with its sub-jobs (fork), moving its grand
-   * total by the same amount. Called whenever a sub-job's totals or the set of sub-jobs may have changed.
+   * Brings what a job's sub-jobs have outstanding (projectsFinanceCache_subJobsTotal) in its latest cache row up to date
+   * (fork), moving its grand total by the same amount. Called whenever a sub-job's totals or the set of sub-jobs may have changed.
    */
   public static function refreshSubJobsTotal($parentId)
   {
@@ -68,7 +74,8 @@ class projectFinance
     if (!$parentId) return true;
     $cache = self::latestCache($parentId);
     if (!$cache) return true; // Worked out when the job is first opened
-    $difference = self::subJobs($parentId)['total'] - (int) $cache['projectsFinanceCache_subJobsTotal'];
+    $subJobs = self::subJobs($parentId);
+    $difference = $subJobs['total'] - $subJobs['paid'] - (int) $cache['projectsFinanceCache_subJobsTotal'];
     if ($difference === 0) return true;
     $DBLIB->where("projectsFinanceCache_id", $cache['projectsFinanceCache_id']);
     return $DBLIB->update("projectsFinanceCache", ["projectsFinanceCache_subJobsTotal" => $DBLIB->inc($difference), "projectsFinanceCache_grandTotal" => $DBLIB->inc($difference)]);

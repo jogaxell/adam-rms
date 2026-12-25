@@ -1,0 +1,247 @@
+{# The lists of a job's document: its equipment, additional hires, sales, staff, sub-jobs and transport. In a section for one
+   job of several (inSection) the headings are smaller and start no new page #}
+                {% set outByCase = GET.type == 'deliveryNote' ? MATERIAL.byCase(['prepared', 'out']) : [] %}
+                {% if project.projectsTypes_config_assets == 1 and (GET.type == 'pickingList' or GET.type == 'returnNote' or GET['assets']) %}
+                    { text: {{ (GET.type == 'deliveryNote' and outByCase|length ? TEXTS.outByCase : TEXTS.equipment)|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: {{ inSection is defined ? 14 : 20 }}, bold: true }{{ accent|raw }}{% if inSection is not defined %}, pageBreak: 'before'{% endif %} },
+                    {% if GET.type == 'pickingList' %}{% include 'project/pdf/pickingList.twig' %}
+                    {% elseif GET.type == 'returnNote' %}{% include 'project/pdf/returnNote.twig' %}
+                    {% elseif outByCase|length %}{% include 'project/pdf/byCase.twig' with {"groups": outByCase} %}
+                    {% else %}{% include 'project/pdf/material.twig' %}{% endif %}
+                {% endif %}
+                {% if FINANCIALS.payments.subHire.ledger|length > 0 and project.projectsTypes_config_finance == 1 and GET['subHires']  %}
+                    { text: {{ TEXTS.additionalHires|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: {{ inSection is defined ? 14 : 20 }}, bold: true }{{ accent|raw }}{% if inSection is not defined %}, pageBreak: 'before'{% endif %} },
+                    { 
+                        table: {
+                            widths: ['auto', '*'{% if GET['prices'] %},'auto','auto'{% endif %}],
+                            body: [
+                                {% for payment in FINANCIALS.payments.subHire.ledger %}
+                                [
+                                    "{{ payment.payments_quantity > 1 ? payment.payments_quantity ~ "x" : "" }}",
+                                    "{{ payment.payments_comment|escape("js") }}",
+                                    {% if GET['prices'] %}
+                                        {
+                                            text: "{{ payment.payments_amount|money|escape("js") }}",
+                                            style: {alignment: 'right'}
+                                        },
+                                        {
+                                            text: "{{ payment.payments_amountTotal|money|escape("js") }}",
+                                            style: {alignment: 'right'}
+                                        },
+                                    {% endif %}
+                                ],
+                                {% endfor %}
+                            ],
+                        },
+                        layout: 'noBorders',
+                        margin: [ 0, 10, 0, 10 ]
+                    },
+                    {% if GET['prices'] %}
+                    {
+                        columns: [
+                            {
+                                width: '*',
+                                text: {{ (TEXTS.total ~ ' ')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+                                style: { bold: true, alignment: 'right' },
+                                margin: [ 0, 0, 5, 0 ]
+                            },
+                            {
+                                width: 'auto',
+                                text: "{{ FINANCIALS.payments.subHire.total|money|escape("js") }}",
+                            },
+                            
+                        ]
+                    },
+                    {% endif %}
+                {% endif %}
+                {% if FINANCIALS.payments.sales.ledger|length > 0 and project.projectsTypes_config_finance == 1 and GET['sales'] %}
+                    { text: {{ TEXTS.sales|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: {{ inSection is defined ? 14 : 20 }}, bold: true }{{ accent|raw }} },
+                    { 
+                        table: {
+                            widths: ['auto', '*'{% if GET['prices'] %},'auto','auto'{% endif %}],
+                            body: [
+                                {% set currentSupplier = "" %}
+                                {% for payment in FINANCIALS.payments.sales.ledger %}
+                                {% if currentSupplier != payment.payments_supplier %}
+                                    {% set currentSupplier = payment.payments_supplier %}
+                                    [{ 
+                                        text: "{{ payment.payments_supplier|escape("js") }}", 
+                                        style: { bold: true },
+                                        fillColor: '#F5F5F5',
+                                        colSpan: {{ GET['prices'] ? 4 : 2 }},
+                                        margin: 3
+                                    },
+                                    {% for i in range(2, (GET['prices'] ? 4 : 2)) %}{},{% endfor %}
+                                    ],
+                                {% endif %}
+                                [
+                                    "{{ payment.payments_quantity > 1 ? payment.payments_quantity ~ "x" : "" }}",
+                                    "{{ payment.payments_comment|escape("js") }}",
+                                    {% if GET['prices'] %}
+                                        {
+                                            text: "{{ payment.payments_amount|money|escape("js") }}",
+                                            style: {alignment: 'right'}
+                                        },
+                                        {
+                                            text: "{{ payment.payments_amountTotal|money|escape("js") }}",
+                                            style: {alignment: 'right'}
+                                        },
+                                    {% endif %}
+                                ],
+                                {% endfor %}
+                            ],
+                        },
+                        layout: 'noBorders',
+                        margin: [ 0, 10, 0, 10 ]
+                    },
+                    {% if GET['prices'] %}
+                    {
+                        columns: [
+                            {
+                                width: '*',
+                                text: {{ (TEXTS.total ~ ' ')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+                                style: { bold: true, alignment: 'right' },
+                                margin: [ 0, 0, 5, 0 ]
+                            },
+                            {
+                                width: 'auto',
+                                text: "{{ FINANCIALS.payments.sales.total|money|escape("js") }}",
+                            },
+                            
+                        ]
+                    },
+                    {% endif %}
+                {% endif %}
+                {% if project.projectsTypes_config_finance == 1 and (FINANCIALS.payments.staff.ledger|length > 0 or FINANCIALS.crew|filter(b => b.projectsResources_status != 'cancelled')|length > 0) and GET['staff'] %}
+                    { text: {{ TEXTS.staff|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: {{ inSection is defined ? 14 : 20 }}, bold: true }{{ accent|raw }} },
+                    { 
+                        table: {
+                            widths: ['auto', '*'{% if GET['prices'] %},'auto','auto'{% endif %}],
+                            body: [
+                                {# Crew (fork): each booked role, its people x days at the day rate #}
+                                {% for booking in FINANCIALS.crew|filter(b => b.projectsResources_status != 'cancelled') %}
+                                [
+                                    "{{ booking.projectsResources_quantity }}x",
+                                    "{{ (booking.crewRoles_name ~ ', ' ~ booking.days ~ (booking.days == 1 ? ' day' : ' days') ~ ' (' ~ booking.projectsResources_start|documentDayMonth ~ (booking.days > 1 ? ' - ' ~ booking.projectsResources_end|documentDayMonth : '') ~ ')')|escape("js") }}",
+                                    {% if GET['prices'] %}
+                                        {
+                                            text: "{{ (booking.dayRate|money ~ ' / day')|escape("js") }}",
+                                            style: {alignment: 'right'}
+                                        },
+                                        {
+                                            text: "{{ booking.price|money|escape("js") }}",
+                                            style: {alignment: 'right'}
+                                        },
+                                    {% endif %}
+                                ],
+                                {% endfor %}
+                                {% set currentSupplier = "" %}
+                                {% for payment in FINANCIALS.payments.staff.ledger %}
+                                {% if currentSupplier != payment.payments_supplier %}
+                                    {% set currentSupplier = payment.payments_supplier %}
+                                    [{ 
+                                        text: "{{ payment.payments_supplier|escape("js") }}", 
+                                        style: { bold: true },
+                                        fillColor: '#F5F5F5',
+                                        colSpan: {{ GET['prices'] ? 4 : 2 }},
+                                        margin: 3
+                                    },
+                                    {% for i in range(2, (GET['prices'] ? 4 : 2)) %}{},{% endfor %}
+                                    ],
+                                {% endif %}
+                                [
+                                    "{{ payment.payments_quantity > 1 ? payment.payments_quantity ~ "x" : "" }}",
+                                    "{{ payment.payments_comment|escape("js") }}",
+                                    {% if GET['prices'] %}
+                                        {
+                                            text: "{{ payment.payments_amount|money|escape("js") }}",
+                                            style: {alignment: 'right'}
+                                        },
+                                        {
+                                            text: "{{ payment.payments_amountTotal|money|escape("js") }}",
+                                            style: {alignment: 'right'}
+                                        },
+                                    {% endif %}
+                                ],
+                                {% endfor %}
+                            ],
+                        },
+                        layout: 'noBorders',
+                        margin: [ 0, 10, 0, 10 ]
+                    },
+                    {% if GET['prices'] %}
+                    {
+                        columns: [
+                            {
+                                width: '*',
+                                text: {{ (TEXTS.total ~ ' ')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+                                style: { bold: true, alignment: 'right' },
+                                margin: [ 0, 0, 5, 0 ]
+                            },
+                            {
+                                width: 'auto',
+                                text: "{{ FINANCIALS.payments.staff.total|money|escape("js") }}",
+                            },
+                            
+                        ]
+                    },
+                    {% endif %}
+                {% endif %}
+                {# Jobs (fork): each sub-job and its total, nothing of what's on it #}
+                {% if inSection is not defined and project.projectsTypes_config_finance == 1 and FINANCIALS.payments.subJobs.ledger|length > 0 and GET['subJobs'] %}
+                    { text: {{ TEXTS.subJobs|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: {{ inSection is defined ? 14 : 20 }}, bold: true }{{ accent|raw }} },
+                    {
+                        table: {
+                            widths: ['*', 'auto'{% if GET['prices'] %}, 'auto'{% endif %}],
+                            body: [
+                                {% for job in FINANCIALS.payments.subJobs.ledger %}
+                                [
+                                    { text: "{{ ('#' ~ job|jobNumber ~ ' ' ~ job.projects_name)|escape("js") }}", bold: true },
+                                    "{{ (job.projects_dates_deliver_start ? job.projects_dates_deliver_start|documentDate ~ (job.projects_dates_deliver_end and job.projects_dates_deliver_end|date('Y-m-d') != job.projects_dates_deliver_start|date('Y-m-d') ? ' - ' ~ job.projects_dates_deliver_end|documentDate : '') : '')|escape("js") }}",
+                                    {% if GET['prices'] %}{ text: "{{ job.total|money|escape("js") }}", style: { alignment: 'right' } },{% endif %}
+                                ],
+                                {% endfor %}
+                            ],
+                        },
+                        layout: 'noBorders',
+                        margin: [ 0, 10, 0, 10 ]
+                    },
+                    {% if GET['prices'] %}
+                    {
+                        columns: [
+                            { width: '*', text: {{ (TEXTS.total ~ ' ')|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { bold: true, alignment: 'right' }, margin: [ 0, 0, 5, 0 ] },
+                            { width: 'auto', text: "{{ FINANCIALS.payments.subJobs.total|money|escape("js") }}" },
+                        ]
+                    },
+                    {% endif %}
+                {% endif %}
+                {# Transport (fork): vehicle, km and price per km #}
+                {% if project.projectsTypes_config_finance == 1 and FINANCIALS.payments.transport.ledger|length > 0 and GET['transport'] %}
+                    { text: {{ TEXTS.transport|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: {{ inSection is defined ? 14 : 20 }}, bold: true }{{ accent|raw }} },
+                    {
+                        table: {
+                            widths: ['*', 'auto'{% if GET['prices'] %},'auto','auto'{% endif %}],
+                            body: [
+                                {% for payment in FINANCIALS.payments.transport.ledger %}
+                                [
+                                    { text: [ { text: "{{ (payment.vehicles_name ?: payment.payments_supplier)|escape("js") }}", bold: true }{% if payment.vehicles_licensePlate %}, " ({{ payment.vehicles_licensePlate|escape("js") }})"{% endif %}{% if payment.payments_comment %}, "\n{{ payment.payments_comment|escape("js") }}"{% endif %} ] },
+                                    { text: "{{ payment.payments_distanceKm|number_format(1, '.', ',') }} km", style: {alignment: 'right'} },
+                                    {% if GET['prices'] %}
+                                        { text: "{{ payment.payments_amount|money|escape("js") }}/km", style: {alignment: 'right'} },
+                                        { text: "{{ payment.payments_amountTotal|money|escape("js") }}", style: {alignment: 'right'} },
+                                    {% endif %}
+                                ],
+                                {% endfor %}
+                            ],
+                        },
+                        layout: 'noBorders',
+                        margin: [ 0, 10, 0, 10 ]
+                    },
+                    {% if GET['prices'] %}
+                    {
+                        columns: [
+                            { width: '*', text: {{ (TEXTS.total ~ ' ')|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { bold: true, alignment: 'right' }, margin: [ 0, 0, 5, 0 ] },
+                            { width: 'auto', text: "{{ FINANCIALS.payments.transport.total|money|escape("js") }}" },
+                        ]
+                    },
+                    {% endif %}
+                {% endif %}

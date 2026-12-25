@@ -169,18 +169,41 @@ class Crewmail
             ORDER BY COALESCE(projects_dates_deliver_start, projects_dates_use_start), projects_id", [$projectId, $instanceId]);
     }
 
+    /** A sub-job's own part of its main job's Crewmail: its name, dates, venue and the texts it has */
+    private static function section(int $projectId): array
+    {
+        global $DBLIB;
+        $job = $DBLIB->rawQueryOne("SELECT projects.projects_id, projects_name, projects_number, COALESCE(projects_dates_deliver_start, projects_dates_use_start) AS start,
+                COALESCE(projects_dates_deliver_end, projects_dates_use_end) AS end, locations_name, locations_address
+            FROM projects LEFT JOIN locations ON locations.locations_id = projects.locations_id WHERE projects.projects_id = ?", [$projectId]);
+        $fields = $DBLIB->rawQuery("SELECT projectsCrewmailFields_title AS title, projectsCrewmailFields_body AS body FROM projectsCrewmailFields
+            WHERE projects_id = ? AND projectsCrewmailFields_deleted = 0 AND TRIM(projectsCrewmailFields_body) != '' ORDER BY projectsCrewmailFields_rank, projectsCrewmailFields_id", [$projectId]);
+        return ["projects_id" => $projectId, "name" => ($job['projects_number'] ?: $job['projects_id']) . " | " . $job['projects_name'], "start" => $job['start'], "end" => $job['end'],
+            "venue" => trim($job['locations_name'] . "\n" . $job['locations_address']), "fields" => $fields];
+    }
+
+    /** What the pages ask for: "0" none, a list of ids ("12,15"), anything else every sub-job */
+    public static function chosenSubJobs($value)
+    {
+        $value = (string) ($value ?? '1');
+        if ($value === '0') return false;
+        if ($value === '1' or $value === '') return true;
+        return array_map('intval', explode(",", $value));
+    }
+
     /**
-     * Everything the Crewmail shows. With $withSubJobs the sub-jobs' crew, vehicles and periods are in the schedule too,
-     * in a group of their own each, and their crew are among the recipients
-     * @return array{settings: array, job: array, fields: array, timeline: array, recipients: array, changedSinceLast: bool}
+     * Everything the Crewmail shows. The sub-jobs in $withSubJobs (true: all) have their crew, vehicles and periods in
+     * the schedule too, in a group of their own each, their crew among the recipients, and a section of their own
+     * @param bool|int[] $withSubJobs
+     * @return array{settings: array, job: array, fields: array, sections: array, timeline: array, recipients: array, changedSinceLast: bool}
      */
-    public static function data(int $projectId, array $instance, bool $showOpen = true, bool $withSubJobs = true): array
+    public static function data(int $projectId, array $instance, bool $showOpen = true, $withSubJobs = true): array
     {
         global $DBLIB;
         $settings = self::settings($instance);
         $texts = $settings['texts'];
         $project = $DBLIB->rawQueryOne("SELECT projects.projects_id, projects.projects_name, projects.projects_number, projects.projects_dates_deliver_start, projects.projects_dates_deliver_end,
-                projects.projects_dates_use_start, projects.projects_dates_use_end,
+                projects.projects_dates_use_start, projects.projects_dates_use_end, projects.projects_parent_project_id, projects.projects_useParentPeriods,
                 projects.projects_crewChanged, clients.clients_name, locations.locations_name, locations.locations_address, manager.users_name1 AS manager1, manager.users_name2 AS manager2
             FROM projects LEFT JOIN clients ON clients.clients_id = projects.clients_id LEFT JOIN locations ON locations.locations_id = projects.locations_id
             LEFT JOIN users AS manager ON manager.users_userid = projects.projects_manager
@@ -199,13 +222,22 @@ class Crewmail
         $recipients = [];
         $periods = array_values(array_filter(self::periods($projectId), fn($period) => $period['projectsPeriods_start'] and $period['projectsPeriods_end']));
         $timedPeriods = fn(array $list) => array_map(fn($period) => ["name" => $period['projectsPeriods_name'], "start" => $period['projectsPeriods_start'], "end" => $period['projectsPeriods_end']], $list);
+        // A sub-job using its main job's periods shows those its bookings are for
+        if (!$periods and $project['projects_parent_project_id'] and $project['projects_useParentPeriods']) {
+            $booked = array_column($DBLIB->rawQuery("SELECT DISTINCT s.projectsPeriods_id FROM projectsResourcesPeriods AS s INNER JOIN projectsResources AS r ON r.projectsResources_id = s.projectsResources_id
+                WHERE r.projects_id = ? AND r.projectsResources_deleted = 0 AND r.projectsResources_status != 'cancelled'", [$projectId]), 'projectsPeriods_id');
+            $periods = array_values(array_filter(self::periods((int) $project['projects_parent_project_id']), fn($period) => in_array($period['projectsPeriods_id'], $booked) and $period['projectsPeriods_start'] and $period['projectsPeriods_end']));
+        }
         $periods = $timedPeriods($periods);
         $rows = self::scheduleRows($projectId, $instance, $texts, $showOpen, $recipients);
 
         $subJobs = self::subJobs($projectId, (int) $instance['instances_id']);
         $groups = [];
         $crewChanged = $project['projects_crewChanged'];
-        foreach ($withSubJobs ? $subJobs : [] as $subJob) {
+        $sections = [];
+        $chosen = array_filter($subJobs, fn($subJob) => $withSubJobs === true or (is_array($withSubJobs) and in_array((int) $subJob['projects_id'], $withSubJobs)));
+        foreach ($chosen as $subJob) {
+            $sections[] = self::section((int) $subJob['projects_id']);
             $subNumber = $subJob['projects_number'] ?: (string) $subJob['projects_id'];
             $group = ["projects_id" => (int) $subJob['projects_id'], "name" => $subNumber . " | " . $subJob['projects_name'],
                 "periods" => $timedPeriods(array_values(array_filter(self::periods((int) $subJob['projects_id']), fn($period) => $period['projectsPeriods_start'] and $period['projectsPeriods_end']))),
@@ -230,9 +262,10 @@ class Crewmail
 
         $last = $DBLIB->rawQueryOne("SELECT MAX(s3files_meta_uploaded) AS uploaded, MAX(s3files_id) AS latest, COUNT(*) AS versions FROM s3files WHERE s3files_meta_type = 27 AND s3files_meta_subType = ? AND instances_id = ?", [$projectId, $instance['instances_id']]);
         return [
-            "settings" => $settings, "job" => $job, "fields" => self::fields($projectId, $settings), "timeline" => $timeline, "recipients" => array_values($recipients),
+            "settings" => $settings, "job" => $job, "fields" => self::fields($projectId, $settings), "sections" => $sections, "timeline" => $timeline, "recipients" => array_values($recipients),
             "email" => self::email($settings, $job),
             "subJobs" => count($subJobs),
+            "subJobList" => array_map(fn($subJob) => ["projects_id" => (int) $subJob['projects_id'], "name" => ($subJob['projects_number'] ?: $subJob['projects_id']) . " | " . $subJob['projects_name']], $subJobs),
             "versions" => (int) ($last['versions'] ?? 0),
             "latestFile" => isset($last['latest']) ? (int) $last['latest'] : null,
             "changedSinceLast" => $last && $last['uploaded'] && $crewChanged && $crewChanged > $last['uploaded'],

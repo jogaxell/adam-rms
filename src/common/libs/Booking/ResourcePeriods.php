@@ -32,6 +32,32 @@ class ResourcePeriods
             "name" => $row['projectsPeriods_name'] ?? null, "start" => $row['projectsResourcesPeriods_start'], "end" => $row['projectsResourcesPeriods_end']];
     }
 
+    /**
+     * Whose periods a job's bookings can be for, its own first: a sub-job that uses the main job's periods also has
+     * those, and a main job also has its sub-jobs'
+     * @return array<int, array{projects_id: int, name: string, own: bool, periods: array}>
+     */
+    public static function groups(int $projectId): array
+    {
+        global $DBLIB;
+        $fields = "projects_id, projects_name, projects_number, projects_parent_project_id, projects_useParentPeriods, instances_id";
+        $job = $DBLIB->rawQueryOne("SELECT " . $fields . " FROM projects WHERE projects_id = ?", [$projectId]);
+        if (!$job) return [];
+        if ($job['projects_parent_project_id']) {
+            $others = $job['projects_useParentPeriods'] ? $DBLIB->rawQuery("SELECT " . $fields . " FROM projects WHERE projects_id = ? AND instances_id = ? AND projects_deleted = 0", [$job['projects_parent_project_id'], $job['instances_id']]) : [];
+        } else {
+            $others = $DBLIB->rawQuery("SELECT " . $fields . " FROM projects WHERE projects_parent_project_id = ? AND instances_id = ? AND projects_deleted = 0 ORDER BY projects_dates_deliver_start, projects_id", [$projectId, $job['instances_id']]);
+        }
+        $groups = [];
+        foreach ([$job, ...$others] as $source) {
+            $groups[] = ["projects_id" => (int) $source['projects_id'], "own" => (int) $source['projects_id'] === $projectId,
+                "name" => "#" . ($source['projects_number'] ?: $source['projects_id']) . " " . $source['projects_name'],
+                "periods" => $DBLIB->rawQuery("SELECT projectsPeriods_id, projectsPeriods_name, projectsPeriods_start, projectsPeriods_end FROM projectsPeriods WHERE projects_id = ? AND projectsPeriods_deleted = 0
+                    ORDER BY projectsPeriods_rank, projectsPeriods_start, projectsPeriods_id", [$source['projects_id']])];
+        }
+        return $groups;
+    }
+
     /** Every slot of this job's bookings, by slot id */
     public static function ofProject(int $projectId): array
     {
@@ -54,15 +80,15 @@ class ResourcePeriods
      * its times - also when its period has been removed). A period already on the edited booking keeps the time it has
      * there; a new one brings the period's, which may not be known yet ("start" null).
      * @param array $current the edited booking's slots
-     * @return ?array slots without ids; null when something chosen isn't on this job
+     * @return ?array slots without ids; null when something chosen isn't on this job, or on one whose periods it can use
      */
     public static function choose(int $projectId, array $chosen, array $current): ?array
     {
         global $DBLIB;
         if (!$chosen) return [];
         $periods = [];
-        foreach ($DBLIB->rawQuery("SELECT projectsPeriods_id, projectsPeriods_name, projectsPeriods_start, projectsPeriods_end FROM projectsPeriods WHERE projects_id = ? AND projectsPeriods_deleted = 0", [$projectId]) as $period) {
-            $periods[(int) $period['projectsPeriods_id']] = $period;
+        foreach (self::groups($projectId) as $group) {
+            foreach ($group['periods'] as $period) $periods[(int) $period['projectsPeriods_id']] = $period;
         }
         $kept = array_column(array_filter($current, fn($slot) => $slot['periodId'] !== null), null, 'periodId');
         $onJob = null;

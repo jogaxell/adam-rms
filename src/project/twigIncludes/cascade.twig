@@ -1,0 +1,92 @@
+{# After a main job's status or dates changed: offers the same for its sub-jobs (api/projects/cascade.php), then reloads #}
+<script>
+window.SubJobCascade = (function () {
+    var jobs = [
+        {% for job in project.subProjects %}
+            {id: {{ job.projects_id }}, name: {{ ('#' ~ (job|jobNumber) ~ ' ' ~ job.projects_name)|json_encode(constant('JSON_HEX_TAG'))|raw }}, status: {{ job.projectsStatuses_id|default(0) }}, follows: {{ job.projects_status_follow_parent ? 'true' : 'false' }},
+                use: {{ job.projects_dates_use_start ? 'true' : 'false' }}, deliver: {{ job.projects_dates_deliver_start ? 'true' : 'false' }}},
+        {% endfor %}
+    ];
+    var pid = {{ project.projects_id }};
+    function reload() { location.reload(); }
+    function text(value) { return $("<div>").text(value).html(); }
+    // Stored times come as in the database, picked ones as the date boxes send them: both as "YYYY-MM-DD HH:mm"
+    function time(value) { return value ? moment(value, ["YYYY-MM-DD HH:mm:ss", Dates.SERVER], true).format("YYYY-MM-DD HH:mm") : ""; }
+    // How far the start moved, in words
+    function moved(from, to) {
+        var days = moment(to.substr(0, 10)).diff(moment(from.substr(0, 10)), "days");
+        if (days) return Math.abs(days) + (Math.abs(days) === 1 ? " day " : " days ") + (days > 0 ? "later" : "earlier");
+        return "to " + to.substr(11, 5);
+    }
+    function send(kind, payload, ids) {
+        ajaxcall("projects/cascade.php", $.extend({projects_id: pid, kind: kind, subJobs: ids}, payload), function (answer) {
+            var refused = $.grep(answer.response.results, function (r) { return !r.changed; });
+            if (!refused.length) return reload();
+            var list = "<ul class='pl-3' id='cascadeRefused'>" + $.map(refused, function (r) {
+                return "<li><b>" + text(r.name) + "</b>: " + $.map(r.problems, text).join(", ") + (r.blocked && r.problems.length ? " <span class='text-muted'>(overbooking is not allowed)</span>" : "") + "</li>";
+            }).join("") + "</ul>";
+            var changed = answer.response.results.length - refused.length;
+            var message = "<p>" + changed + " of " + answer.response.results.length + " sub-jobs changed. Not changed:</p>" + list;
+            var forced = $.map(refused, function (r) { return r.blocked ? null : r.projects_id; });
+            if (!forced.length) return bootbox.alert({title: "Sub-jobs", message: message, callback: reload});
+            bootbox.confirm({
+                title: "Sub-jobs",
+                message: message,
+                buttons: {confirm: {label: "Change anyway", className: "btn-danger"}, cancel: {label: "Leave them", className: "btn-success"}},
+                callback: function (yes) { if (yes) send(kind, $.extend({}, payload, {confirmed: 1}), forced); else reload(); }
+            });
+        });
+    }
+    function dialog(kind, title, intro, list, ticked, payload) {
+        var body = $("<div id='cascadeDialog'>").append($("<p>").text(intro));
+        if (payload.from_start) {
+            $.each([["shift", "Move each by the same amount (" + moved(payload.from_start, payload.to_start) + ")"], ["same", "Give them this job's dates"]], function (i, mode) {
+                body.append($("<div class='custom-control custom-radio'>").append(
+                    $("<input type='radio' class='custom-control-input' name='cascadeMode'>").attr({id: "cascadeMode" + mode[0], value: mode[0]}).prop("checked", i === 0),
+                    $("<label class='custom-control-label font-weight-normal'>").attr("for", "cascadeMode" + mode[0]).text(mode[1])));
+            });
+            body.append("<hr class='my-2'>");
+        }
+        $.each(list, function (i, job) {
+            body.append($("<div class='custom-control custom-checkbox'>").append(
+                $("<input type='checkbox' class='custom-control-input cascadeJob'>").attr({id: "cascadeJob" + job.id, value: job.id}).prop("checked", ticked(job)),
+                $("<label class='custom-control-label font-weight-normal'>").attr("for", "cascadeJob" + job.id).text(job.name)));
+        });
+        bootbox.dialog({
+            title: title,
+            message: body,
+            onEscape: reload,
+            buttons: {
+                cancel: {label: "Only this job", className: "btn-default", callback: reload},
+                ok: {label: "Apply to sub-jobs", className: "btn-primary", callback: function () {
+                    var ids = body.find(".cascadeJob:checked").map(function () { return parseInt(this.value, 10); }).get();
+                    if (!ids.length) return reload();
+                    var mode = body.find("[name='cascadeMode']:checked").val() || "same";
+                    send(kind, kind === "status" ? {} : {mode: mode, from_start: payload.from_start || ""}, ids);
+                }}
+            }
+        });
+    }
+    return {
+        status: function (statusId) {
+            var others = $.grep(jobs, function (job) { return !job.follows && job.status !== parseInt(statusId, 10); });
+            if (!others.length) return reload();
+            var following = $.grep(jobs, function (job) { return job.follows; }).length;
+            dialog("status", "Change the sub-jobs too?", "Give these sub-jobs the same status." + (following ? " " + following + " following this job's status changed with it." : ""), others, function () { return true; }, {});
+        },
+        // kind: "dates" (assets in use) or "useDates"; from and to are this job's start before and after
+        dates: function (kind, from, to, end, fromEnd) {
+            from = time(from);
+            to = time(to);
+            end = time(end);
+            fromEnd = time(fromEnd);
+            if (!jobs.length || (from === to && end === fromEnd)) return reload();
+            var has = function (job) { return kind === "dates" ? job.deliver : job.use; };
+            // A moved job takes its sub-jobs along; a new length alone overwrites nothing unless ticked
+            var shifted = from && from !== to;
+            dialog(kind, "Change the sub-jobs too?", kind === "dates" ? "The dates assets are in use changed." : "The job's dates changed.", jobs,
+                function (job) { return shifted ? true : !has(job); }, shifted ? {from_start: from, to_start: to} : {});
+        }
+    };
+})();
+</script>

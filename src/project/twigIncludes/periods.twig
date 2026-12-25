@@ -20,8 +20,26 @@
         <h3 class="card-title">Periods</h3>
         {% if canEditPeriods %}<button type="button" class="btn btn-default btn-sm ml-auto" id="periodAdd"><i class="fas fa-plus mr-1"></i>Add period</button>{% endif %}
     </div>
+    {# A sub-job can book for the main job's periods as well #}
+    {% if project.projects_parent_project_id %}
+        <div class="card-body py-2 border-bottom">
+            <div class="custom-control custom-switch">
+                <input type="checkbox" class="custom-control-input" id="useParentPeriods" {{ project.projects_useParentPeriods ? 'checked' }} {{ canEditPeriods ? '' : 'disabled' }}>
+                <label class="custom-control-label font-weight-normal" for="useParentPeriods">Use the main job's periods</label>
+            </div>
+            {% for group in PERIODGROUPS|default([]) %}
+                <ul class="list-unstyled small mb-0 mt-1" id="parentPeriods">
+                    {% for period in group.periods %}
+                        <li class="d-flex flex-wrap justify-content-between"><span class="mr-2">{{ period.projectsPeriods_name }}</span><span class="text-muted">{% if period.projectsPeriods_start %}{{ period.projectsPeriods_start|userDayMonthTime(true) }} &ndash; {{ period.projectsPeriods_start|date("Y-m-d") == period.projectsPeriods_end|date("Y-m-d") ? period.projectsPeriods_end|userTime : period.projectsPeriods_end|userDayMonthTime(true) }}{% else %}no times yet{% endif %}</span></li>
+                    {% else %}
+                        <li class="text-muted">The main job ({{ group.name }}) has no periods yet.</li>
+                    {% endfor %}
+                </ul>
+            {% endfor %}
+        </div>
+    {% endif %}
     <div class="card-body p-0">
-        <p class="text-muted p-3 mb-0 d-none" id="periodsEmpty">No periods yet.{% if canEditPeriods %} Add the load-in, show and load-out times, then book crew and vehicles for them.{% endif %}</p>
+        <p class="text-muted p-3 mb-0 d-none" id="periodsEmpty">No {{ project.projects_parent_project_id ? "periods of its own" : "periods" }} yet.{% if canEditPeriods %} Add the load-in, show and load-out times, then book crew and vehicles for them.{% endif %}</p>
         <table class="table table-sm mb-0 d-none" id="periodsTable">
             <thead><tr><th>Name</th><th>From</th><th>To</th>{% if canEditPeriods %}<th></th>{% endif %}</tr></thead>
             <tbody></tbody>
@@ -33,6 +51,7 @@
 (function () {
     var list = {{ PERIODS|default([])|json_encode|raw }};
     window.hbPeriodCache = list; // The booking dialog reads it
+    window.hbPeriodGroups = {{ PERIODGROUPS|default([])|json_encode|raw }}; // The main job's or the sub-jobs' periods, for it too
     $(function () {
         var pid = {{ project.projects_id }}, canEdit = {{ canEditPeriods ? 'true' : 'false' }};
         var $periods = $("#periodsTable tbody"), timer = null, saving = false, again = false;
@@ -41,6 +60,7 @@
         function local(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
         function fillPeriodNames() {
             var names = {};
+            $.each(window.hbPeriodGroups || [], function (i, group) { $.each(group.periods, function (j, p) { names[p.projectsPeriods_id] = p.projectsPeriods_name; }); });
             $.each(window.hbPeriodCache || [], function (i, p) { names[p.projectsPeriods_id] = p.projectsPeriods_name; });
             $(".periodName").each(function () { $(this).text(names[$(this).data("period")] || ""); });
         }
@@ -98,6 +118,9 @@
             }, false);
         }
         function save() { $("#periodsStatus").text("Saving..."); clearTimeout(timer); timer = setTimeout(flush, 700); }
+        $("#useParentPeriods").on("change", function () {
+            ajaxcall("projects/crewmail/useParentPeriods.php", {projects_id: pid, use: this.checked ? 1 : 0}, function () { location.reload(); });
+        });
         $periods.on("input change", "input", save);
         $periods.on("click", ".periodUp", function () { var $r = $(this).closest("tr"); $r.prev().before($r); show(); save(); });
         $periods.on("click", ".periodDown", function () { var $r = $(this).closest("tr"); $r.next().after($r); show(); save(); });

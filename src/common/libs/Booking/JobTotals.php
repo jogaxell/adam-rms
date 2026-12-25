@@ -32,9 +32,10 @@ class JobTotals
         $DBLIB->where("crewRoles_id IS NOT NULL");
         foreach ($DBLIB->get("projectsResources") as $booking) $totals['staffTotal'] = $totals['staffTotal']->add(projectFinance::crewResourcePrice($booking, $currencyCode));
 
+        $subJobs = projectFinance::subJobs($projectId);
         $totals = array_map(fn($amount) => (int) $amount->getAmount(), $totals) + [
             "equipmentSubTotal" => (int) $material['subTotal']->getAmount(), "equiptmentDiscounts" => (int) $material['discounts']->getAmount(), "equiptmentTotal" => (int) $material['total']->getAmount(),
-            "value" => (int) $material['value']->getAmount(), "mass" => round($material['mass'], 5), "subJobsTotal" => projectFinance::subJobs($projectId)['total'],
+            "value" => (int) $material['value']->getAmount(), "mass" => round($material['mass'], 5), "subJobsTotal" => $subJobs['total'] - $subJobs['paid'], // What the sub-jobs have left to pay
         ];
         $totals['grandTotal'] = $totals['equiptmentTotal'] + $totals['salesTotal'] + $totals['externalHiresTotal'] + $totals['staffTotal'] + $totals['transportTotal'] + $totals['subJobsTotal'] - $totals['paymentsReceived'];
         return $totals;
@@ -60,6 +61,7 @@ class JobTotals
             if (!$saved) throw new RuntimeException("Could not save the totals of job " . $projectId);
             $parent = projectFinance::parentOf($projectId);
             if ($parent) $parents[$parent] = true;
+            if ($parent and $changed) self::changed((int) $parent); // Its documents include this job
         }
         foreach (array_keys($parents) as $parent) projectFinance::refreshSubJobsTotal($parent);
     }

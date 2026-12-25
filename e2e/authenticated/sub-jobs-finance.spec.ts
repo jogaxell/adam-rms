@@ -49,16 +49,20 @@ test("a sub-job's total counts towards its parent as Jobs, and follows every cha
   // A change on the sub-job reaches the parent's running totals straight away
   await ok(api("/api/projects/material/edit.php", { projects_id: sub, changes: JSON.stringify([{ id: line, quantity: "4" }]) }), "changing");
   await expectFinances(asA, a, parent, withJobs(base, 18000));
-  // A payment received on the sub-job stays the sub-job's
+  // A payment received on the sub-job counts towards the main job: less is outstanding there too, though it stays
+  // recorded on the sub-job
   await ok(api("/api/projects/newPayment.php", { formData: formData({ projects_id: sub, payments_amount: "50.00", payments_type: 1, payments_date: "2037-06-01" }) }), "payment");
   expect((await finances(asA, a, sub)).worked.received).toBe(5000);
-  await expectFinances(asA, a, parent, withJobs(base, 18000));
+  await expectFinances(asA, a, parent, withJobs(base, 13000));
+  expect(subJobsCache(parent)).toBe(13000);
 
   // A second sub-job adds to it; the invoice and the Finance tab show Jobs
   const sub2 = (await ok(api("/api/projects/new.php", { projects_name: `Stage B ${run}`, projects_manager: a.users.full.id, projectsType_id: a.projectTypeId, projects_parent_project_id: parent }), "second sub-job")).response.projects_id;
   await ok(api("/api/projects/material/addText.php", { projects_id: sub2, name: "Lights", customPrice: "100" }), "line 2");
-  await expectFinances(asA, a, parent, withJobs(base, 28000));
-  expect((await documentSummary(asA, parent, "invoice"))["Jobs"]).toBe("£280.00");
+  await expectFinances(asA, a, parent, withJobs(base, 23000));
+  const summary = await documentSummary(asA, parent, "invoice");
+  expect(summary["Jobs"]).toBe("£280.00");
+  expect(summary["Payments Received to Date"]).toBe("-£50.00");
   const page = (await asA.page(`/project/?id=${parent}`)).body;
   expect(page).toContain('id="subJobsCard"');
   expect(page).toContain(`Stage B ${run}`);
@@ -70,11 +74,11 @@ test("a sub-job's total counts towards its parent as Jobs, and follows every cha
 
   // Taking a sub-job out, putting it back, deleting it
   await ok(api("/api/projects/changeSubProject.php", { projects_id: sub2, projects_parent_project_id: -1 }), "unlinking");
-  await expectFinances(asA, a, parent, withJobs(base, 18000));
+  await expectFinances(asA, a, parent, withJobs(base, 13000));
   await ok(api("/api/projects/changeSubProject.php", { projects_id: sub2, projects_parent_project_id: parent }), "linking");
-  await expectFinances(asA, a, parent, withJobs(base, 28000));
+  await expectFinances(asA, a, parent, withJobs(base, 23000));
   await ok(api("/api/projects/delete.php", { projects_id: sub2 }), "deleting");
-  await expectFinances(asA, a, parent, withJobs(base, 18000));
+  await expectFinances(asA, a, parent, withJobs(base, 13000));
 
   // A sub-job whose type has no finance doesn't count
   dbQuery("INSERT INTO projectsTypes (instances_id, projectsTypes_name, projectsTypes_config_finance) VALUES (?, ?, 0)", [a.instanceId, `No finance ${run}`]);
@@ -82,7 +86,7 @@ test("a sub-job's total counts towards its parent as Jobs, and follows every cha
   await ok(api("/api/projects/changeProjectType.php", { projects_id: sub, projectsTypes_id: noFinance }), "type without finance");
   await expectFinances(asA, a, parent, base);
   await ok(api("/api/projects/changeProjectType.php", { projects_id: sub, projectsTypes_id: a.projectTypeId }), "type back");
-  await expectFinances(asA, a, parent, withJobs(base, 18000));
+  await expectFinances(asA, a, parent, withJobs(base, 13000));
   dbQuery("UPDATE projectsTypes SET projectsTypes_deleted = 1 WHERE projectsTypes_id = ?", [noFinance]);
 
   // A project can't be its own parent
