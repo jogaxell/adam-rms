@@ -1808,13 +1808,8 @@
                 $(element).find("input, button").filter(":visible").first().trigger("focus");
             });
             // Periods are changed on this page without reloading it, so the list is fetched again
-            var datesTimer;
-            $(document).ajaxComplete(function (event, xhr, settings) {
-                if (settings.url.indexOf("/api/projects/crewmail/periods.php") === -1) return;
-                clearTimeout(datesTimer);
-                datesTimer = setTimeout(function () {
-                    $.get(location.pathname, {id: {{ project.projects_id }}, part: "dates"}, function (html) { $("#jobDates").replaceWith(html); });
-                }, 300);
+            $(document).on("hbPeriodsChanged", function () {
+                $.get(location.pathname, {id: {{ project.projects_id }}, part: "dates"}, function (html) { $("#jobDates").replaceWith(html); });
             });
 
             // Show initial Tab

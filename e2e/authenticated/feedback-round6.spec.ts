@@ -81,6 +81,8 @@ test("projects in the sidebar are one compact line, finger sized on touch screen
   await open(page, a.users.full.email, password, "/");
   expect(await height(page)).toBeGreaterThanOrEqual(25);
   expect(await height(page)).toBeLessThanOrEqual(29);
+  // The long name is cut off inside the menu rather than widening its row past it
+  expect(await page.locator(`.nav-sidebar a[href$="/project/?id=${project}"]`).evaluate((e) => e.getBoundingClientRect().right - e.closest(".sidebar")!.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
   const touch = await browser.newContext({ baseURL: BASE_URL, viewport: { width: 1200, height: 800 }, hasTouch: true, isMobile: true });
   const phone = await touch.newPage();
   await open(phone, a.users.full.email, password, "/");
@@ -191,7 +193,16 @@ test("the overview lists the job's dates in order, with sub-jobs, and a sub-job 
   dbQuery("UPDATE projects SET projects_name = 'Main festival', projects_dates_use_start = '2036-03-02 12:00:00', projects_dates_use_end = '2036-03-03 23:00:00' WHERE projects_id = ?", [project]);
   const sub = await newProject(asA, a, a.users.full.id, { start: "2036-03-03 08:00:00", end: "2036-03-03 20:00:00" });
   dbQuery("UPDATE projects SET projects_name = 'Side stage', projects_parent_project_id = ? WHERE projects_id = ?", [project, sub]);
-  dbQuery("INSERT INTO projectsPeriods (projects_id, projectsPeriods_name, projectsPeriods_start, projectsPeriods_end, projectsPeriods_rank) VALUES (?, 'Rigging', '2036-03-01 07:00:00', '2036-03-01 18:00:00', 9)", [project]);
+
+  // A booking in two periods with a gap is listed at each of them, not as one long stretch
+  await asA.page(`/instances/resourceTypes.php`); // A business gets its resource types when first looked at
+  const saved = (await asA.api("/api/projects/crewmail/periods.php", { instances_id: a.instanceId, projects_id: project, periods: [
+    { name: "Rigging", start: "2036-03-01 07:00", end: "2036-03-01 18:00" }, { name: "Get-out", start: "2036-03-05 08:00", end: "2036-03-05 14:00" },
+  ] } as any)).json;
+  const crew = dbQuery<{ id: number }>("SELECT resourceTypes_id id FROM resourceTypes WHERE instances_id = ? AND resourceTypes_kind = 'crew' AND resourceTypes_deleted = 0 LIMIT 1", [a.instanceId])[0].id;
+  const booked = (await asA.api("/api/projects/resources/save.php", { instances_id: a.instanceId, projects_id: project, resourceTypes_id: crew,
+    projectsResources_title: "Stagehand", periods: saved.response.periods.map((p: any) => p.projectsPeriods_id).join(",") } as any)).json;
+  expect(booked.result).toBe(true);
 
   await open(page, a.users.full.email, password, `/project/?id=${project}#calendar-view`);
   const dates = page.locator("#jobDates");
@@ -201,6 +212,10 @@ test("the overview lists the job's dates in order, with sub-jobs, and a sub-job 
   expect(names.indexOf("Rigging")).toBeLessThan(names.indexOf("Assets in use"));
   expect(names.indexOf("Assets in use")).toBeLessThan(names.indexOf("Event"));
   expect(names.indexOf("Event")).toBeLessThan(names.indexOf("Side stage"));
+  const stagehand = dates.locator('.jobDatesRow[data-kind="resource"]');
+  await expect(stagehand).toHaveCount(2);
+  await expect(stagehand.first()).toContainText("Rigging");
+  await expect(stagehand.last()).toContainText("Get-out");
   // A period added on the page appears without reloading
   await page.locator("#periodAdd").click();
   const inputs = page.locator("#periodsTable tbody tr").last().locator("input:not(.datesShown)");
