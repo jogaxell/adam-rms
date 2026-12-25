@@ -784,33 +784,43 @@ class bCMS
   /**
    * Other bookings of the same people or vehicle that overlap [start, end) in this business (fork): resources on
    * any project that aren't cancelled or deleted. Overlap, not touching: one ending at 12:00 and one starting at
-   * 12:00 don't clash. $people is one person or a list (a crew booking's people: user ids, "u12" or "e5").
+   * 12:00 don't clash. $times is when this one is there ([["start", "end"], ...]); it and the others count only in
+   * their periods, not the gaps between them (v2). Each other booking comes once, with its first overlapping time. $people is one person or a list (a crew booking's people: user ids, "u12" or "e5").
    *
    * @return array [["projectsResources_id", "projects_id", "projects_name", "projects_number", "start", "end", "with" => "person"|"vehicle", "who"], ...]
    */
-  function resourceConflicts($instanceId, $people, $vehicleId, $start, $end, $excludeId = null)
+  function resourceConflicts($instanceId, $people, $vehicleId, array $times, $excludeId = null)
   {
     global $DBLIB;
     $conflicts = [];
     [$userIds, $externalIds] = self::splitPeople($people);
-    $base = function () use ($DBLIB, $instanceId, $start, $end, $excludeId) {
+    $theirStart = "COALESCE(slot.projectsResourcesPeriods_start, projectsResources.projectsResources_start)";
+    $theirEnd = "COALESCE(slot.projectsResourcesPeriods_end, projectsResources.projectsResources_end)";
+    $overlap = [];
+    $bounds = [];
+    foreach ($times as $time) {
+      $overlap[] = "(" . $theirStart . " < ? AND " . $theirEnd . " > ?)";
+      array_push($bounds, $time['end'], $time['start']);
+    }
+    if (!$overlap) return [];
+    $base = function () use ($DBLIB, $instanceId, $overlap, $bounds, $theirStart, $excludeId) {
       $DBLIB->where("projectsResources.instances_id", $instanceId);
       $DBLIB->where("projectsResources.projectsResources_deleted", 0);
       $DBLIB->where("projectsResources.projectsResources_status", "cancelled", "!=");
-      $DBLIB->where("projectsResources.projectsResources_start", $end, "<");
-      $DBLIB->where("projectsResources.projectsResources_end", $start, ">");
+      $DBLIB->join("projectsResourcesPeriods slot", "slot.projectsResources_id=projectsResources.projectsResources_id", "LEFT");
+      $DBLIB->where("(" . implode(" OR ", $overlap) . ")", $bounds);
       $DBLIB->where("projects.projects_deleted", 0);
       if ($excludeId) $DBLIB->where("projectsResources.projectsResources_id", $excludeId, "!=");
       $DBLIB->join("projects", "projectsResources.projects_id=projects.projects_id", "LEFT");
-      $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
+      $DBLIB->orderBy($theirStart, "ASC");
     };
-    $fields = ["projectsResources.projectsResources_id", "projects.projects_id", "projects.projects_name", "projects.projects_number", "projectsResources.projectsResources_start AS start", "projectsResources.projectsResources_end AS end"];
+    $fields = ["projectsResources.projectsResources_id", "projects.projects_id", "projects.projects_name", "projects.projects_number", $theirStart . " AS start", $theirEnd . " AS end"];
     if ($userIds) {
       $base();
       $DBLIB->join("projectsResourcesPeople", "projectsResourcesPeople.projectsResources_id=projectsResources.projectsResources_id", "INNER");
       $DBLIB->join("users", "projectsResourcesPeople.users_userid=users.users_userid", "LEFT");
       $DBLIB->where("projectsResourcesPeople.users_userid", $userIds, "IN");
-      foreach ($DBLIB->get("projectsResources", 20, array_merge($fields, ["users.users_userid", "users.users_name1", "users.users_name2"])) as $row) {
+      foreach ($DBLIB->get("projectsResources", 200, array_merge($fields, ["users.users_userid", "users.users_name1", "users.users_name2"])) as $row) {
         $row['with'] = "person";
         $row['who'] = trim($row['users_name1'] . " " . $row['users_name2']);
         $conflicts[] = $row;
@@ -821,7 +831,7 @@ class bCMS
       $DBLIB->join("projectsResourcesPeople", "projectsResourcesPeople.projectsResources_id=projectsResources.projectsResources_id", "INNER");
       $DBLIB->join("crewExternal", "projectsResourcesPeople.crewExternal_id=crewExternal.crewExternal_id", "LEFT");
       $DBLIB->where("projectsResourcesPeople.crewExternal_id", $externalIds, "IN");
-      foreach ($DBLIB->get("projectsResources", 20, array_merge($fields, ["crewExternal.crewExternal_id", "crewExternal.crewExternal_name1", "crewExternal.crewExternal_name2"])) as $row) {
+      foreach ($DBLIB->get("projectsResources", 200, array_merge($fields, ["crewExternal.crewExternal_id", "crewExternal.crewExternal_name1", "crewExternal.crewExternal_name2"])) as $row) {
         $row['with'] = "person";
         $row['who'] = trim($row['crewExternal_name1'] . " " . $row['crewExternal_name2']);
         $conflicts[] = $row;
@@ -830,13 +840,15 @@ class bCMS
     if ($vehicleId) {
       $base();
       $DBLIB->where("projectsResources.vehicles_id", $vehicleId);
-      foreach ($DBLIB->get("projectsResources", 20, $fields) as $row) {
+      foreach ($DBLIB->get("projectsResources", 200, $fields) as $row) {
         $row['with'] = "vehicle";
         $row['who'] = null;
         $conflicts[] = $row;
       }
     }
-    return $conflicts;
+    $once = [];
+    foreach ($conflicts as $conflict) $once[$conflict['projectsResources_id'] . "|" . $conflict['with'] . "|" . $conflict['who']] ??= $conflict;
+    return array_values($once);
   }
   /**
    * The people assigned to resources (fork): resource id => [person, ...] in the order they were assigned. A person

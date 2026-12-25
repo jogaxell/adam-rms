@@ -73,10 +73,19 @@ $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.
 $DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
 $DBLIB->join("locations", "COALESCE(projectsResources.locations_id, projects.locations_id)=locations.locations_id", "LEFT");
 $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
-foreach ($DBLIB->get("projectsResources", null, ["projectsResources.projectsResources_id", "projectsResources.instances_id", "projectsResources.projectsResources_title", "projectsResources.projectsResources_start", "projectsResources.projectsResources_end", "projectsResources.projectsResources_notes", "projectsResources.projectsResources_status", "resourceTypes.resourceTypes_name", "crewRoles.crewRoles_name", "projects.projects_name", "locations.locations_name", "locations.locations_address"]) as $resource) {
+$booked = $DBLIB->get("projectsResources", null, ["projectsResources.projectsResources_id", "projectsResources.instances_id", "projectsResources.projectsResources_title", "projectsResources.projectsResources_start", "projectsResources.projectsResources_end", "projectsResources.projectsResources_notes", "projectsResources.projectsResources_status", "resourceTypes.resourceTypes_name", "crewRoles.crewRoles_name", "projects.projects_name", "locations.locations_name", "locations.locations_address"]);
+require_once __DIR__ . '/../../common/libs/Booking/ResourcePeriods.php';
+$bookedSlots = ResourcePeriods::slots(array_column($booked, 'projectsResources_id'));
+// One booked for several periods (v2) is an event in each, not one over the gaps
+$events = [];
+foreach ($booked as $resource) {
+    $times = ResourcePeriods::times($resource + ["slots" => $bookedSlots[$resource['projectsResources_id']] ?? []]);
+    foreach ($times as $index => $time) $events[] = ["projectsResources_start" => $time['start'], "projectsResources_end" => $time['end'], "uid" => $resource['projectsResources_id'] . ($index ? "-" . $index : "")] + $resource;
+}
+foreach ($events as $resource) {
     if ($resource['crewRoles_name']) $resource['resourceTypes_name'] = $resource['crewRoles_name']; // Crew (fork): the role they're booked in
     if (!$bCMS->userIsInInstance($PAGEDATA['user']['users_userid'], $resource['instances_id'])) continue;
-    $vEvent = new \Eluceo\iCal\Component\Event("adamrms-resource-" . $resource['projectsResources_id']);
+    $vEvent = new \Eluceo\iCal\Component\Event("adamrms-resource-" . $resource['uid']);
     $vEvent->setUseTimezone(true);
     $vEvent
         ->setDtStart(new \DateTime($resource['projectsResources_start'], $dtz))

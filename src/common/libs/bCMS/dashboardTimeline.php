@@ -10,6 +10,10 @@ require_once __DIR__ . '/projectStatusHistory.php';
 
 class dashboardTimeline
 {
+    /** When a booking is there: in each of its periods (v2, ResourcePeriods), or else from its own start to its end */
+    const BOOKED_START = "COALESCE(slot.projectsResourcesPeriods_start, projectsResources.projectsResources_start)";
+    const BOOKED_END = "COALESCE(slot.projectsResourcesPeriods_end, projectsResources.projectsResources_end)";
+
     /** While a business has the Vehicles module off, its vehicle bookings are left out */
     private static function skipVehicles($instanceId)
     {
@@ -185,15 +189,16 @@ class dashboardTimeline
         $DBLIB->where("projectsResources.instances_id", $instanceId);
         $DBLIB->where("projectsResources.projectsResources_deleted", 0);
         $DBLIB->where("projectsResources.projectsResources_status", "cancelled", "!=");
-        $DBLIB->where("projectsResources.projectsResources_start", $to, "<");
-        $DBLIB->where("projectsResources.projectsResources_end", $from, ">");
+        $DBLIB->join("projectsResourcesPeriods slot", "slot.projectsResources_id=projectsResources.projectsResources_id", "LEFT");
+        $DBLIB->where(self::BOOKED_START . " < ?", [$to]);
+        $DBLIB->where(self::BOOKED_END . " > ?", [$from]);
         $DBLIB->where("projects.projects_deleted", 0);
         $DBLIB->join("projects", "projectsResources.projects_id=projects.projects_id", "LEFT");
         $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
         $DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
         $DBLIB->join("vehicles", "projectsResources.vehicles_id=vehicles.vehicles_id", "LEFT");
-        $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
-        $rows = $DBLIB->get("projectsResources", 2000, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_title", "projectsResources.projectsResources_start AS start", "projectsResources.projectsResources_end AS end", "projectsResources.projectsResources_status AS status", "projectsResources.vehicles_id", "projects.projects_id", "projects.projects_number", "projects.projects_name", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_icon", "resourceTypes.resourceTypes_colour", "crewRoles.crewRoles_name", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate"]);
+        $DBLIB->orderBy(self::BOOKED_START, "ASC");
+        $rows = $DBLIB->get("projectsResources", 2000, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_title", self::BOOKED_START . " AS start", self::BOOKED_END . " AS end", "projectsResources.projectsResources_status AS status", "projectsResources.vehicles_id", "projects.projects_id", "projects.projects_number", "projects.projects_name", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_icon", "resourceTypes.resourceTypes_colour", "crewRoles.crewRoles_name", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate"]);
         $people = $bCMS->resourcePeople(array_column($rows, 'projectsResources_id'));
         $lanes = [];
         foreach ($rows as $row) {
@@ -214,7 +219,8 @@ class dashboardTimeline
             foreach ($bookings as $i => $booking) $bookings[$i]['clash'] = false;
             for ($i = 0; $i < count($bookings); $i++) {
                 for ($j = $i + 1; $j < count($bookings) and $bookings[$j]['start'] < $bookings[$i]['end']; $j++) {
-                    $bookings[$i]['clash'] = $bookings[$j]['clash'] = true;
+                    // Two periods of one booking that overlap aren't a clash
+                    if ($bookings[$j]['projectsResources_id'] != $bookings[$i]['projectsResources_id']) $bookings[$i]['clash'] = $bookings[$j]['clash'] = true;
                 }
             }
             $lanes[$key]['bookings'] = $bookings;
@@ -258,15 +264,16 @@ class dashboardTimeline
             $DBLIB->where("projectsResources.instances_id", $instanceId);
             $DBLIB->where("projectsResources.projectsResources_deleted", 0);
             $DBLIB->where("projectsResources.projectsResources_status", "cancelled", "!=");
-            $DBLIB->where("projectsResources.projectsResources_start", $to, "<");
-            $DBLIB->where("projectsResources.projectsResources_end", $from, ">");
+            $DBLIB->join("projectsResourcesPeriods slot", "slot.projectsResources_id=projectsResources.projectsResources_id", "LEFT");
+            $DBLIB->where(self::BOOKED_START . " < ?", [$to]);
+            $DBLIB->where(self::BOOKED_END . " > ?", [$from]);
             $DBLIB->where("projects.projects_deleted", 0);
             $DBLIB->join("projects", "projectsResources.projects_id=projects.projects_id", "LEFT");
             $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
             $DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
             $DBLIB->join("vehicles", "projectsResources.vehicles_id=vehicles.vehicles_id", "LEFT");
-            $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
-            $windowResources = $DBLIB->get("projectsResources", 2000, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_title", "projectsResources.projectsResources_start AS start", "projectsResources.projectsResources_end AS end", "projectsResources.projectsResources_status AS status", "projectsResources.projectsResources_quantity", "projects.projects_id", "projects.projects_number", "projects.projects_name", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_kind", "resourceTypes.resourceTypes_icon", "resourceTypes.resourceTypes_colour", "crewRoles.crewRoles_name", "vehicles.vehicles_name"]);
+            $DBLIB->orderBy(self::BOOKED_START, "ASC");
+            $windowResources = $DBLIB->get("projectsResources", 2000, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_title", self::BOOKED_START . " AS start", self::BOOKED_END . " AS end", "projectsResources.projectsResources_status AS status", "projectsResources.projectsResources_quantity", "projects.projects_id", "projects.projects_number", "projects.projects_name", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_kind", "resourceTypes.resourceTypes_icon", "resourceTypes.resourceTypes_colour", "crewRoles.crewRoles_name", "vehicles.vehicles_name"]);
             $windowPeople = $bCMS->resourcePeople(array_column($windowResources, 'projectsResources_id'));
             foreach ($windowResources as $resource) {
                 if (!isset($byId[$resource['projects_id']])) {

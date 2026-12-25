@@ -53,13 +53,19 @@
                                     <span class="resourceTitle">{{ resource.projectsResources_title ?: (resource.crewRoles_name ? resource.projectsResources_quantity ~ '× ' ~ resource.crewRoles_name : resource.resourceTypes_name) }}</span>
                                     {% if resource.projectsResources_title %}<span class="text-muted small d-block ml-4">{{ resource.crewRoles_name ? resource.projectsResources_quantity ~ '× ' ~ resource.crewRoles_name : resource.resourceTypes_name }}</span>{% endif %}
                                     {% if resource.crewRoles_id and project.projectsTypes_config_finance == 1 %}<span class="text-muted small d-block ml-4 resourcePrice">{{ resource.projectsResources_quantity }} &times; {{ resource.days }} day{{ resource.days == 1 ? '' : 's' }} &times; {{ resource.projectsResources_dayRate|money }} = {{ resource.price|money }}</span>{% endif %}
-                                    {% if resource.projectsPeriods_id %}<span class="text-muted small d-block ml-4"><i class="far fa-clock fa-fw"></i><span class="periodName" data-period="{{ resource.projectsPeriods_id }}"></span></span>{% endif %}
+                                    {% set named = resource.slots|filter(s => s.name) %}
+                                    {% if named %}<span class="text-muted small d-block ml-4 resourcePeriods"><i class="far fa-clock fa-fw"></i>{% for slot in named %}<span class="periodName" data-period="{{ slot.periodId }}">{{ slot.name }}</span>{{ not loop.last ? ', ' }}{% endfor %}</span>{% endif %}
                                     {% if resource.projectsResources_notes %}<span class="text-muted small d-block ml-4" style="white-space: pre-line">{{ resource.projectsResources_notes }}</span>{% endif %}
                                 </td>
                                 <td class="text-nowrap">
-                                    {% set sameDay = resource.projectsResources_start|date("Y-m-d") == resource.projectsResources_end|date("Y-m-d") %}
-                                    {{ resource.projectsResources_start|userDateTime(true) }} &ndash;
-                                    {% if sameDay %}{{ resource.projectsResources_end|userTime }}{% else %}<br>{{ resource.projectsResources_end|userDateTime(true) }}{% endif %}
+                                    {# One line for each time it is there (v2), so the gaps between periods show #}
+                                    {% for time in resource.slots|length > 1 ? resource.slots : [{start: resource.projectsResources_start, end: resource.projectsResources_end}] %}
+                                        <div class="resourceTime">
+                                            {% set sameDay = time.start|date("Y-m-d") == time.end|date("Y-m-d") %}
+                                            {{ time.start|userDateTime(true) }} &ndash;
+                                            {% if sameDay %}{{ time.end|userTime }}{% else %}<br>{{ time.end|userDateTime(true) }}{% endif %}
+                                        </div>
+                                    {% endfor %}
                                 </td>
                                 <td>
                                     {% for person in resource.people %}<i class="fas {{ person.external ? 'fa-user-tag' : 'fa-user' }} fa-fw text-muted"></i> {{ person.users_name1 }} {{ person.users_name2 }}{% if person.company %} <span class="text-muted small">&middot; {{ person.company }}</span>{% endif %}<br>{% endfor %}
@@ -77,7 +83,7 @@
                                 </td>
                                 {% if canEditResources %}
                                     <td class="text-right text-nowrap">
-                                        <button type="button" class="btn btn-default btn-sm editResourceButton" title="Edit" data-resource='{{ {"projectsResources_id": resource.projectsResources_id, "resourceTypes_id": resource.resourceTypes_id, "projectsResources_title": resource.projectsResources_title, "projectsResources_start": resource.projectsResources_start|date("Y-m-d\\TH:i"), "projectsResources_end": resource.projectsResources_end|date("Y-m-d\\TH:i"), "crewRoles_id": resource.crewRoles_id, "projectsResources_quantity": resource.projectsResources_quantity, "projectsResources_dayRate": resource.projectsResources_dayRate is null ? '' : resource.projectsResources_dayRate|moneyDecimal, "people": resource.people|map(p => p.key), "vehicles_id": resource.vehicles_id, "locations_id": resource.locations_id, "projectsResources_notes": resource.projectsResources_notes, "projectsResources_status": resource.projectsResources_status, "projectsPeriods_id": resource.projectsPeriods_id}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
+                                        <button type="button" class="btn btn-default btn-sm editResourceButton" title="Edit" data-resource='{{ {"projectsResources_id": resource.projectsResources_id, "resourceTypes_id": resource.resourceTypes_id, "projectsResources_title": resource.projectsResources_title, "projectsResources_start": resource.projectsResources_start|date("Y-m-d\\TH:i"), "projectsResources_end": resource.projectsResources_end|date("Y-m-d\\TH:i"), "crewRoles_id": resource.crewRoles_id, "projectsResources_quantity": resource.projectsResources_quantity, "projectsResources_dayRate": resource.projectsResources_dayRate is null ? '' : resource.projectsResources_dayRate|moneyDecimal, "people": resource.people|map(p => p.key), "vehicles_id": resource.vehicles_id, "locations_id": resource.locations_id, "projectsResources_notes": resource.projectsResources_notes, "projectsResources_status": resource.projectsResources_status, "periods": resource.slots|map(s => s.name ? s.periodId : 's' ~ s.id), "slots": resource.slots|map(s => {value: s.name ? s.periodId : 's' ~ s.id, start: s.start, end: s.end})}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
                                         <button type="button" class="btn btn-default btn-sm duplicateResourceButton" title="Duplicate"><i class="far fa-copy"></i></button>
                                         <button type="button" class="btn btn-danger btn-sm deleteResourceButton" title="Remove"><i class="fas fa-trash"></i></button>
                                     </td>
@@ -138,12 +144,14 @@
                         </div>
                         <p class="small text-muted mt-n2" id="resourceCrewPrice"></p>
                     </div>
+                    {# Periods (v2): one or several, which needn't follow each other #}
                     <div class="form-group d-none" id="resourcePeriodGroup">
-                        <label for="resourcePeriod">Period</label>
-                        <select class="form-control" name="projectsPeriods_id" id="resourcePeriod"></select>
-                        <small class="form-text text-muted">Choosing one fills in its times. You can still change them.</small>
+                        <label class="d-block" id="resourcePeriodsLabel">Periods <span class="text-muted font-weight-normal">(one or more)</span></label>
+                        <input type="hidden" name="periods" id="resourcePeriods">
+                        <div class="border rounded p-2" id="resourcePeriodList" role="group" aria-labelledby="resourcePeriodsLabel" style="max-height: 11rem; overflow-y: auto;"></div>
+                        <small class="form-text text-muted" id="resourcePeriodHint"></small>
                     </div>
-                    <div class="form-row">
+                    <div class="form-row" id="resourceTimes">
                         <div class="form-group col-sm-6">
                             <label for="resourceStart">Start</label>
                             <input type="datetime-local" class="form-control" name="projectsResources_start" id="resourceStart" required>
@@ -226,31 +234,75 @@
                 crewState();
                 periodState();
             }
-            // Period: for crew and vehicles, from the job's periods (the Periods card on the project page)
-            function periodState() {
-                var kind = $("#resourceType option:selected").data("kind"), periods = window.hbPeriodCache || [], chosen = $("#resourcePeriod").val();
-                var $select = $("#resourcePeriod").empty().append($("<option>").val("").text("None"));
-                $.each(periods, function (i, p) { $select.append($("<option>").val(p.projectsPeriods_id).text(p.projectsPeriods_name)); });
-                $select.val(chosen);
-                $("#resourcePeriodGroup").toggleClass("d-none", !periods.length || (kind !== "crew" && kind !== "vehicle"));
+            // Periods (v2): for crew and vehicles, from the job's periods (the Periods card on the project page). The booking
+            // being edited keeps the times it has in its periods, also in one that has since been removed
+            var bookedSlots = [];
+            function toInput(sql) { return String(sql || "").substr(0, 16).replace(" ", "T"); }
+            function periodChoices() {
+                var booked = {}, choices = [];
+                $.each(bookedSlots, function (i, s) { booked[s.value] = s; });
+                $.each(window.hbPeriodCache || [], function (i, p) {
+                    var slot = booked[p.projectsPeriods_id];
+                    choices.push({value: String(p.projectsPeriods_id), name: p.projectsPeriods_name, start: toInput(slot ? slot.start : p.projectsPeriods_start), end: toInput(slot ? slot.end : p.projectsPeriods_end)});
+                });
+                $.each(bookedSlots, function (i, s) { if (String(s.value).charAt(0) === "s") choices.push({value: s.value, name: "Removed period", start: toInput(s.start), end: toInput(s.end)}); });
+                return choices;
             }
-            $("#resourcePeriod").on("change", function () {
-                var period = $.grep(window.hbPeriodCache || [], function (p) { return p.projectsPeriods_id == $("#resourcePeriod").val(); })[0];
-                if (!period || !period.projectsPeriods_start) return; // Its times aren't known yet
-                $("#resourceStart").val(String(period.projectsPeriods_start).substr(0, 16).replace(" ", "T"));
-                $("#resourceEnd").val(String(period.projectsPeriods_end).substr(0, 16).replace(" ", "T"));
-                userChoseEnd = true;
+            function chosenPeriods() {
+                var checked = $(".resourcePeriodCheck:checked").map(function () { return this.value; }).get();
+                return $.grep(periodChoices(), function (c) { return checked.indexOf(c.value) !== -1; });
+            }
+            function when(start, end) {
+                if (!start) return "no times yet";
+                return Dates.dayMonthTime(start, true) + " – " + (start.substr(0, 10) === end.substr(0, 10) ? Dates.time(end) : Dates.dayMonthTime(end, true));
+            }
+            function periodState() {
+                var kind = $("#resourceType option:selected").data("kind"), choices = periodChoices();
+                var checked = $(".resourcePeriodCheck:checked").map(function () { return this.value; }).get();
+                var $list = $("#resourcePeriodList").empty();
+                $.each(choices, function (i, c) {
+                    $("<div>").addClass("custom-control custom-checkbox").append(
+                        $("<input>").attr({type: "checkbox", id: "resourcePeriod" + c.value, value: c.value}).addClass("custom-control-input resourcePeriodCheck").prop("checked", checked.indexOf(c.value) !== -1),
+                        $("<label>").addClass("custom-control-label font-weight-normal d-flex flex-wrap justify-content-between").attr("for", "resourcePeriod" + c.value)
+                            .append($("<span>").addClass("mr-2").text(c.name), $("<span>").addClass("text-muted small").text(when(c.start, c.end)))).appendTo($list);
+                });
+                $("#resourcePeriodGroup").toggleClass("d-none", !choices.length || (kind !== "crew" && kind !== "vehicle"));
+                timeState();
+            }
+            // With several periods the times are theirs
+            function timeState() {
+                var kind = $("#resourceType option:selected").data("kind"), chosen = chosenPeriods(), several = chosen.length > 1 && (kind === "crew" || kind === "vehicle");
+                $("#resourcePeriods").val(kind === "crew" || kind === "vehicle" ? $.map(chosen, function (c) { return c.value; }).join(",") : "");
+                $("#resourceTimes").toggleClass("d-none", several);
+                $("#resourceStart, #resourceEnd").prop("required", !several);
+                var untimed = several ? $.grep(chosen, function (c) { return !c.start; }) : [];
+                $("#resourcePeriodHint").toggleClass("text-danger", untimed.length > 0).toggleClass("text-muted", !untimed.length)
+                    .text(untimed.length ? "Give \"" + untimed[0].name + "\" its times first (the Periods card on the job)." : (several ? "Booked in each of the " + chosen.length + " periods, at their times - not in the gaps between them." : "Choosing one fills in its times, which you can still change."));
+            }
+            $(document).on("change", ".resourcePeriodCheck", function () {
+                var chosen = chosenPeriods();
+                if (chosen.length === 1 && chosen[0].start) {
+                    $("#resourceStart").val(chosen[0].start);
+                    $("#resourceEnd").val(chosen[0].end);
+                    userChoseEnd = true;
+                }
+                timeState();
                 crewState();
             });
             $(document).on("hbPeriods", periodState);
             // Crew (fork): the day rate follows the role until it's changed; no more people than the number
             var currencyFormat = new Intl.NumberFormat("en-GB", {style: "currency", currency: "{{ USERDATA.instance.instances_config_currency|e('js') }}"});
+            // The days charged: each calendar day it is there on, once
             function crewDays() {
-                var start = parseLocal($("#resourceStart").val()), end = parseLocal($("#resourceEnd").val());
-                if (!start || !end || end <= start) return 0;
-                var last = new Date(end.getTime() - 1000);
-                var a = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate()), b = Date.UTC(last.getFullYear(), last.getMonth(), last.getDate());
-                return Math.round((b - a) / 86400000) + 1;
+                var chosen = chosenPeriods(), days = {};
+                var times = chosen.length > 1 ? chosen : [{start: $("#resourceStart").val(), end: $("#resourceEnd").val()}];
+                $.each(times, function (i, t) {
+                    var start = parseLocal(t.start), end = parseLocal(t.end);
+                    if (!start || !end || end <= start) return;
+                    var last = new Date(end.getTime() - 1000);
+                    for (var d = new Date(start.getFullYear(), start.getMonth(), start.getDate()); d <= last; d.setDate(d.getDate() + 1)) days[local(d).substr(0, 10)] = true;
+                });
+                return Object.keys(days).sort();
             }
             function crewState() {
                 var quantity = Math.max(1, parseInt($("#resourceQuantity").val(), 10) || 1);
@@ -258,8 +310,10 @@
                 $(".resourcePerson").each(function () { $(this).prop("disabled", !this.checked && $checked.length >= quantity); });
                 $("#resourcePeople").val($checked.map(function () { return this.value; }).get().join(","));
                 $("#resourcePeopleCount").text("(" + $checked.length + " of " + quantity + ")");
-                var rate = parseFloat(String($("#resourceDayRate").val()).replace(",", ".")), days = crewDays();
-                $("#resourceCrewPrice").text($("#resourceRole").val() && !isNaN(rate) && days ? quantity + " × " + days + " day" + (days === 1 ? "" : "s") + " × " + currencyFormat.format(rate) + " = " + currencyFormat.format(Math.round(quantity * days * rate * 100) / 100) : "");
+                var rate = parseFloat(String($("#resourceDayRate").val()).replace(",", ".")), dates = crewDays(), days = dates.length;
+                var counted = days + " day" + (days === 1 ? "" : "s") + (days && days <= 8 ? " (" + $.map(dates, function (d) { return Dates.dayMonth(d); }).join(", ") + ")" : "");
+                var priced = $("#resourceRole").val() && !isNaN(rate) && days;
+                $("#resourceCrewPrice").text(priced ? quantity + " × " + counted + " × " + currencyFormat.format(rate) + " = " + currencyFormat.format(Math.round(quantity * days * rate * 100) / 100) : (days ? counted : ""));
             }
             // Driver (fork): only when adding a vehicle booking, and only for a vehicle with a driver role
             var editingResource = false;
@@ -289,7 +343,7 @@
                 if (resource.crewRoles_id && !$('#resourceRole option[value="' + resource.crewRoles_id + '"]').length) {
                     $("#resourceRole").append($("<option>").val(resource.crewRoles_id).text("(deleted role)")); // A deleted role stays on its bookings
                 }
-                $.each(["projectsResources_id", "resourceTypes_id", "projectsResources_title", "projectsResources_start", "projectsResources_end", "crewRoles_id", "projectsResources_quantity", "projectsResources_dayRate", "vehicles_id", "locations_id", "projectsResources_notes", "projectsResources_status", "projectsPeriods_id"], function (i, key) {
+                $.each(["projectsResources_id", "resourceTypes_id", "projectsResources_title", "projectsResources_start", "projectsResources_end", "crewRoles_id", "projectsResources_quantity", "projectsResources_dayRate", "vehicles_id", "locations_id", "projectsResources_notes", "projectsResources_status"], function (i, key) {
                     if (resource[key] !== undefined && resource[key] !== null) $form.find('[name="' + key + '"]').val(resource[key]);
                     else if (key !== "resourceTypes_id" && key !== "projectsResources_status") $form.find('[name="' + key + '"]').val("");
                 });
@@ -300,8 +354,11 @@
                 if (!resource.projectsResources_start) $("#resourceStart").val(projectStart);
                 userChoseEnd = !!resource.projectsResources_end;
                 defaultEnd();
+                bookedSlots = resource.slots || [];
+                $("#resourcePeriodList").empty();
+                periodState();
+                $.each(resource.periods || [], function (i, value) { $("#resourcePeriod" + value).prop("checked", true); });
                 showKind();
-                $('#resourcePeriod').val(resource.projectsPeriods_id || '');
                 editingResource = !!resource.projectsResources_id;
                 $("#resourceBookDriver").prop("checked", true);
                 driverState();

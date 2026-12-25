@@ -39,7 +39,7 @@ $PAGEDATA['calendarProjects'] = $DBLIB->get("projects", null, ["projects_id", "p
 if ($AUTH->instancePermissionCheck("PROJECTS:VIEW")) {
     $locationId = $PAGEDATA['LOCATION'] ? (int) $PAGEDATA['LOCATION']['locations_id'] : null;
     $PAGEDATA['TIMELINE_RESOURCES'] = $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW");
-    $PAGEDATA['TIMELINE'] = dashboardTimeline::timeline($AUTH->data['instance']['instances_id'], date("Y-m-d"), 10, $PAGEDATA['TIMELINE_RESOURCES'], true, $locationId);
+    $PAGEDATA['TIMELINE'] = dashboardTimeline::timeline($AUTH->data['instance']['instances_id'], date("Y-m-01"), (int) date("t"), $PAGEDATA['TIMELINE_RESOURCES'], true, $locationId);
     $PAGEDATA['TIMELINE_PARAMS'] = ["all" => 1, "locations_id" => $locationId];
 }
 

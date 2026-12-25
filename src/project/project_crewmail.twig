@@ -2,30 +2,45 @@
 {% set cmCanEdit = "PROJECTS:RESOURCES:EDIT"|instancePermissions %}
 {% include 'dashboardTimelineStyle.twig' %}
 <style>
-    /* The job's own timeline stays on narrow screens too, scrolling sideways; bands are the periods */
-    .tl.tl-job { display: block; overflow-x: auto; --tl-label: 13rem; }
-    .tl-job .tl-row { min-width: 46rem; }
-    .tl-job .tl-label { position: sticky; left: 0; z-index: 5; background: var(--hb-surface-1, #fff); }
-    .tl-job .tl-track { overflow: hidden; }
+    /* The job's own timeline; bands are the periods */
+    .tl.tl-job { --tl-label: 13rem; }
+    .tl-job .tl-track { overflow: clip; }
     .tl-job .tl-head .tl-track { display: block; }
     .tl-job .tl-band { position: absolute; top: 0; bottom: 0; opacity: .35; pointer-events: none; }
     .dark-mode .tl-job .tl-band { opacity: .14; }
-    .tl-job .tl-line { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--hb-border, #dee2e6); }
+    .tl-job .tl-line { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--hb-border, #dee2e6); opacity: .5; }
+    .tl-job .tl-line.is-midnight { opacity: 1; border-left-width: 2px; }
+    .tl-job .tl-weekend { position: absolute; top: 0; bottom: 0; background: rgba(127,127,127,.09); pointer-events: none; }
     .tl-job .tl-bar.tl-period { color: #000; font-weight: 700; border-radius: 0; }
-    .tl-job .tl-ticks { position: relative; height: 2.1rem; }
-    .tl-job .tl-ticks span { position: absolute; top: 0; padding-left: .2rem; border-left: 1px solid var(--hb-border, #dee2e6); height: 100%; font-size: .72rem; line-height: 1.1; white-space: nowrap; }
-    .tl-job .tl-ticks small { display: block; opacity: .65; }
-    .tl-job .is-open .tl-label { font-style: italic; opacity: .75; }
-    .tl-job .is-open .tl-bar { opacity: .55; }
-    @media (max-width: 575.98px) { .tl.tl-job { --tl-label: 8rem; } }
+    .tl-job .tl-ticks { position: relative; height: 1.4rem; }
+    .tl-job .tl-ticks span { position: absolute; top: 0; padding-left: .2rem; border-left: 1px solid var(--hb-border, #dee2e6); height: 100%; font-size: .72rem; line-height: 1.3rem; white-space: nowrap; }
+    .tl-job .tl-ticks span.is-midnight { font-weight: 700; }
+    .tl-job .tl-group { border-top-width: 2px; font-weight: 700; }
+    .tl-job .tl-group .tl-label, .tl-job .tl-group .tl-track { background: var(--hb-surface-2, #f1f3f5); }
+    .tl-job .is-open .tl-label { font-style: italic; opacity: 1; }
+    .tl-job .is-open .tl-label i, .tl-job .is-open .tl-bar { opacity: .55; }
+    .dark-mode .tl-job .is-open .tl-bar { opacity: .8; }
 </style>
 <div class="row">
     <div class="col-12">
         {# The job's schedule as it goes into the Crewmail, drawn by crewmail.js #}
         <div class="card" id="cmTimelineCard">
-            <div class="card-header"><h3 class="card-title">Schedule</h3></div>
+            <div class="card-header d-flex flex-wrap align-items-center" style="gap: .5rem">
+                <h3 class="card-title">Schedule <span class="text-muted ml-2" id="cmMonth"></span></h3>
+                <div class="d-flex flex-wrap align-items-center ml-auto" style="gap: .75rem">
+                    <div class="custom-control custom-checkbox d-none" id="cmViewSubGroup">
+                        <input type="checkbox" class="custom-control-input" id="cmViewSubJobs" checked>
+                        <label class="custom-control-label font-weight-normal" for="cmViewSubJobs">Show sub-jobs</label>
+                    </div>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Change the month">
+                        <button type="button" class="btn btn-default cmMove" data-move="-1" title="Previous month" aria-label="Previous month"><i class="fas fa-chevron-left"></i></button>
+                        <button type="button" class="btn btn-default cmMove" data-move="0">Today</button>
+                        <button type="button" class="btn btn-default cmMove" data-move="1" title="Next month" aria-label="Next month"><i class="fas fa-chevron-right"></i></button>
+                    </div>
+                </div>
+            </div>
             <div class="card-body p-0">
-                <div class="tl tl-job" id="cmTimeline" aria-label="Schedule timeline"></div>
+                <div class="tl tl-job" id="cmTimeline" aria-label="Schedule timeline" tabindex="0"></div>
             </div>
         </div>
     </div>
@@ -45,9 +60,15 @@
                 </div>
             </div>
             <div class="card-body">
-                <div class="custom-control custom-checkbox mb-3">
-                    <input type="checkbox" class="custom-control-input" id="cmShowOpen" checked>
-                    <label class="custom-control-label font-weight-normal" for="cmShowOpen">Show open places</label>
+                <div class="d-flex flex-wrap mb-3" style="gap: 1rem">
+                    <div class="custom-control custom-checkbox">
+                        <input type="checkbox" class="custom-control-input" id="cmShowOpen" checked>
+                        <label class="custom-control-label font-weight-normal" for="cmShowOpen">Show open places</label>
+                    </div>
+                    <div class="custom-control custom-checkbox d-none cmSubGroup">
+                        <input type="checkbox" class="custom-control-input cmSubJobs" id="cmSubJobs" checked>
+                        <label class="custom-control-label font-weight-normal" for="cmSubJobs">Include sub-jobs</label>
+                    </div>
                 </div>
                 <div id="cmFields"></div>
                 {% if cmCanEdit %}<button type="button" class="btn btn-default btn-sm" id="cmFieldAdd"><i class="fas fa-plus mr-1"></i>Add text field</button>{% endif %}
@@ -68,6 +89,10 @@
     <div class="modal-dialog" role="document"><form class="modal-content" id="cmSendForm" autocomplete="off" novalidate>
         <div class="modal-header"><h5 class="modal-title" id="cmSendTitle">Send Crewmail</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button></div>
         <div class="modal-body">
+            <div class="custom-control custom-checkbox mb-2 d-none cmSubGroup">
+                <input type="checkbox" class="custom-control-input cmSubJobs" id="cmSendSubJobs" checked>
+                <label class="custom-control-label font-weight-normal" for="cmSendSubJobs">Include sub-jobs <span class="text-muted small">(in the PDF and the recipients)</span></label>
+            </div>
             <p class="mb-1">Recipients (<span id="cmRecipientCount">0</span>)</p>
             <div class="border rounded px-2 mb-2" style="max-height: 12rem; overflow-y: auto;">
                 <ul class="list-unstyled mb-0" id="cmRecipients"></ul>
@@ -96,6 +121,7 @@
     </form></div>
 </div>
 {% endif %}
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/timelinePan.js'|withFileVersion }}"></script>
 <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/crewmail.js'|withFileVersion }}"></script>
 <script>
 $(function () {
@@ -119,11 +145,64 @@ $(function () {
         }
         return pdfLoading;
     }
-    /* ---- Schedule ---- */
-    function showTimeline() {
-        var html = window.CrewmailPdf.timelineHtml(data.timeline);
-        $("#cmTimeline").html(html || '<p class="text-muted p-3 mb-0">Nothing is scheduled yet: book crew and vehicles, or give the periods their times.</p>');
+    /* ---- Schedule: a month at a time, scrolled sideways; it starts at the job's start ---- */
+    var view = null, month = null, jobStart = null, rootUrl = {{ CONFIG.ROOTURL|json_encode|raw }};
+    var el = document.getElementById("cmTimeline");
+    var dayPx = 0, atDay = null, keep = null; // Where to scroll to, in days from the month's first
+    function parseTime(value) {
+        var m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(value || "");
+        return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : null;
     }
+    // The day of the shown month to start at: the job's start, today, or the month's first
+    function dayOf(date) {
+        if (!date || date.getFullYear() !== month.getFullYear() || date.getMonth() !== month.getMonth()) return 0;
+        return Math.max(0, date.getDate() - 1 + date.getHours() / 24 - .15);
+    }
+    function scrollToDay(day) {
+        if (!el.clientWidth) { atDay = day; return; } // The Crew tab isn't open yet
+        atDay = null;
+        el.scrollLeft = day * dayPx;
+    }
+    function showTimeline() {
+        if (!view) return;
+        var timeline = view.timeline;
+        if (!$("#cmViewSubJobs").is(":checked")) timeline = $.extend({}, timeline, {groups: []});
+        if (!month) {
+            jobStart = parseTime(view.timeline.from);
+            var first = jobStart || new Date();
+            month = new Date(first.getFullYear(), first.getMonth(), 1);
+            atDay = dayOf(jobStart);
+        }
+        var days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+        // A short job is shown larger: its days and one more, three at least and twelve at most
+        var from = parseTime(view.timeline.from), to = parseTime(view.timeline.to);
+        var long = from && to ? Math.ceil((to - from) / 86400000) + 1 : 12;
+        var sized = TimelinePan.size(el, days, window.matchMedia("(max-width: 575.98px)").matches ? 2 : Math.max(3, Math.min(12, long)), 80, 208);
+        dayPx = sized.day;
+        // Hours between the days where there's room for them
+        var step = dayPx >= 420 ? 3 : dayPx >= 210 ? 6 : dayPx >= 110 ? 12 : 24;
+        var left = el.scrollLeft;
+        $("#cmMonth").text(month.toLocaleDateString("en-GB", {month: "long", year: "numeric"}));
+        $(el).html(window.CrewmailPdf.timelineHtml(timeline, {
+            window: {from: month, to: new Date(month.getFullYear(), month.getMonth() + 1, 1), step: step},
+            trackPx: days * dayPx,
+            link: function (id) { return rootUrl + "/project/?id=" + id + "#crew-view"; }
+        }));
+        if (atDay !== null) scrollToDay(atDay); else el.scrollLeft = left;
+    }
+    TimelinePan.attach(el);
+    el.addEventListener("scroll", function () { if (el.clientWidth && dayPx) keep = el.scrollLeft / dayPx; });
+    TimelinePan.onResize(el, function () {
+        if (atDay === null) atDay = keep;
+        showTimeline();
+    });
+    $(".cmMove").on("click", function () {
+        var move = parseInt($(this).data("move"), 10), today = new Date();
+        month = move === 0 ? new Date(today.getFullYear(), today.getMonth(), 1) : new Date(month.getFullYear(), month.getMonth() + move, 1);
+        atDay = move === 0 ? dayOf(today) : dayOf(jobStart);
+        showTimeline();
+    });
+    $("#cmViewSubJobs").on("change", showTimeline);
     // The periods are changed on the project page's card: the schedule follows
     $(document).on("hbPeriodsChanged", function () { markChanged(); load(function () {}); });
 
@@ -203,12 +282,22 @@ $(function () {
         $("#cmChanged").toggleClass("d-none", !data.changedSinceLast || !data.versions);
     }
     function markChanged() { if (data && data.versions) $("#cmChanged").removeClass("d-none"); lastFileId = null; }
-    function load(callback) {
-        api("data.php", {showOpen: $("#cmShowOpen").is(":checked") ? 1 : 0}, function (response) { data = response.response; if (!data.changedSinceLast && data.latestFile) lastFileId = data.latestFile; showMeta(); showTimeline(); callback(data); });
+    // forPdf leaves the sub-jobs out when the Crewmail shouldn't have them; the page's schedule has its own switch
+    function load(callback, forPdf) {
+        var subJobs = !forPdf || $("#cmSubJobs").is(":checked");
+        api("data.php", {showOpen: $("#cmShowOpen").is(":checked") ? 1 : 0, subJobs: subJobs ? 1 : 0}, function (response) {
+            data = response.response;
+            if (!data.changedSinceLast && data.latestFile && lastFileId !== false) lastFileId = data.latestFile;
+            $(".cmSubGroup").toggleClass("d-none", !data.subJobs);
+            $("#cmViewSubGroup").toggleClass("d-none", !data.subJobs);
+            showMeta();
+            if (subJobs) { view = data; showTimeline(); }
+            callback(data);
+        });
     }
     function build(callback) {
         // What is on screen is saved first, so the PDF has it
-        fieldsFlush(function () { load(function (d) { pdfLib().done(function () { callback(window.pdfMake.createPdf(window.CrewmailPdf.docDefinition(d)), d); }); }); });
+        fieldsFlush(function () { load(function (d) { pdfLib().done(function () { callback(window.pdfMake.createPdf(window.CrewmailPdf.docDefinition(d)), d); }); }, true); });
     }
     $("#cmPreview").on("click", function () {
         status("Building the preview...");
@@ -286,12 +375,19 @@ $(function () {
     $("#cmExtraEmail").on("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); addExtra(); } })
         .on("input", function () { $(this).removeClass("is-invalid"); $("#cmExtraError").text(""); });
     $("#cmRecipients").on("click", ".cmRecipientRemove", function () { $(this).closest("li").remove(); recipientState(); });
+    // The people booked, keeping the addresses added by hand
+    function recipientList() {
+        var $list = $("#cmRecipients"), $extra = $list.children(".cmExtra").detach();
+        $list.empty();
+        $.each(data.recipients, function (i, r) {
+            $list.append(recipientRow(r.key, esc(r.name) + " <span class='text-muted small'>" + esc(r.email) + "</span>" + (r.external ? " <span class='badge badge-light border'>external</span>" : ""), false).data("email", r.email.toLowerCase()));
+        });
+        $list.append($extra);
+    }
     $("#cmSend").on("click", function () {
         function ask() {
-            var $list = $("#cmRecipients").empty();
-            $.each(data.recipients, function (i, r) {
-                $list.append(recipientRow(r.key, esc(r.name) + " <span class='text-muted small'>" + esc(r.email) + "</span>" + (r.external ? " <span class='badge badge-light border'>external</span>" : ""), false).data("email", r.email.toLowerCase()));
-            });
+            recipientList();
+            $("#cmRecipients .cmExtra").remove();
             $("#cmExtraEmail").val("").removeClass("is-invalid");
             $("#cmExtraError").text("");
             $("#cmSubject").val(data.email.subject);
@@ -299,7 +395,18 @@ $(function () {
             recipientState();
             $("#cmSendModal").modal("show");
         }
-        load(function (d) { if (lastFileId && !d.changedSinceLast) ask(); else create(ask); });
+        load(function (d) { if (lastFileId && !d.changedSinceLast) ask(); else create(ask); }, true);
+    });
+    // Other contents, so a stored version no longer matches: the next Send makes a new one
+    $("#cmShowOpen").on("change", function () { lastFileId = false; load(function () {}); });
+    $(".cmSubJobs").on("change", function () {
+        var on = this.checked;
+        $(".cmSubJobs").prop("checked", on);
+        lastFileId = false;
+        if (this.id !== "cmSendSubJobs") return;
+        // In the send dialog: the PDF to attach is made anew, and who can get it follows
+        $("#cmSendGo").prop("disabled", true).text("Creating the Crewmail...");
+        create(function () { recipientList(); recipientState(); });
     });
     $("#cmSendForm").on("submit", function (event) {
         event.preventDefault();
@@ -308,7 +415,7 @@ $(function () {
         var extra = $("#cmRecipients .cmExtra").map(function () { return $(this).attr("data-value"); }).get();
         if (!keys.length && !extra.length) return;
         $("#cmSendGo").prop("disabled", true);
-        api("send.php", {file: lastFileId, recipients: keys, extra: extra, subject: $("#cmSubject").val(), text: $("#cmText").val()}, function (response) {
+        api("send.php", {file: lastFileId, recipients: keys, extra: extra, subject: $("#cmSubject").val(), text: $("#cmText").val(), subJobs: $("#cmSubJobs").is(":checked") ? 1 : 0}, function (response) {
             $("#cmSendModal").modal("hide");
             var r = response.response;
             status("Sent one email to " + esc(r.sent.join(", ")) + ".", "success");

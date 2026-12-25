@@ -161,11 +161,20 @@ class Crewmail
         return $fields;
     }
 
+    /** The job's sub-jobs (not deleted), in the order they start */
+    public static function subJobs(int $projectId, int $instanceId): array
+    {
+        global $DBLIB;
+        return $DBLIB->rawQuery("SELECT projects_id, projects_name, projects_number, projects_crewChanged FROM projects WHERE projects_parent_project_id = ? AND instances_id = ? AND projects_deleted = 0
+            ORDER BY COALESCE(projects_dates_deliver_start, projects_dates_use_start), projects_id", [$projectId, $instanceId]);
+    }
+
     /**
-     * Everything the Crewmail shows
+     * Everything the Crewmail shows. With $withSubJobs the sub-jobs' crew, vehicles and periods are in the schedule too,
+     * in a group of their own each, and their crew are among the recipients
      * @return array{settings: array, job: array, fields: array, timeline: array, recipients: array, changedSinceLast: bool}
      */
-    public static function data(int $projectId, array $instance, bool $showOpen = true): array
+    public static function data(int $projectId, array $instance, bool $showOpen = true, bool $withSubJobs = true): array
     {
         global $DBLIB;
         $settings = self::settings($instance);
@@ -187,6 +196,56 @@ class Crewmail
             "fileName" => self::fileName((string) ($instance['instances_name'] ?? ''), $number, $project['projects_name']),
         ];
 
+        $recipients = [];
+        $periods = array_values(array_filter(self::periods($projectId), fn($period) => $period['projectsPeriods_start'] and $period['projectsPeriods_end']));
+        $timedPeriods = fn(array $list) => array_map(fn($period) => ["name" => $period['projectsPeriods_name'], "start" => $period['projectsPeriods_start'], "end" => $period['projectsPeriods_end']], $list);
+        $periods = $timedPeriods($periods);
+        $rows = self::scheduleRows($projectId, $instance, $texts, $showOpen, $recipients);
+
+        $subJobs = self::subJobs($projectId, (int) $instance['instances_id']);
+        $groups = [];
+        $crewChanged = $project['projects_crewChanged'];
+        foreach ($withSubJobs ? $subJobs : [] as $subJob) {
+            $subNumber = $subJob['projects_number'] ?: (string) $subJob['projects_id'];
+            $group = ["projects_id" => (int) $subJob['projects_id'], "name" => $subNumber . " | " . $subJob['projects_name'],
+                "periods" => $timedPeriods(array_values(array_filter(self::periods((int) $subJob['projects_id']), fn($period) => $period['projectsPeriods_start'] and $period['projectsPeriods_end']))),
+                "rows" => self::scheduleRows((int) $subJob['projects_id'], $instance, $texts, $showOpen, $recipients)];
+            if ($group['rows'] or $group['periods']) $groups[] = $group;
+            $crewChanged = max((string) $crewChanged, (string) $subJob['projects_crewChanged']);
+        }
+
+        // The timeline is zoomed to what is on it: the bookings and periods, or else the job's dates
+        $spans = [];
+        foreach (array_merge([["periods" => $periods, "rows" => $rows]], $groups) as $part) {
+            $spans = array_merge($spans, $part['periods'], ...array_map(fn($row) => $row['bars'], $part['rows']));
+        }
+        if (!$spans and $job['start'] and $job['end']) $spans = [["start" => $job['start'], "end" => $job['end']]];
+        $timeline = [
+            "from" => $spans ? min(array_column($spans, "start")) : null,
+            "to" => $spans ? max(array_column($spans, "end")) : null,
+            "periods" => $periods,
+            "rows" => $rows,
+            "groups" => $groups,
+        ];
+
+        $last = $DBLIB->rawQueryOne("SELECT MAX(s3files_meta_uploaded) AS uploaded, MAX(s3files_id) AS latest, COUNT(*) AS versions FROM s3files WHERE s3files_meta_type = 27 AND s3files_meta_subType = ? AND instances_id = ?", [$projectId, $instance['instances_id']]);
+        return [
+            "settings" => $settings, "job" => $job, "fields" => self::fields($projectId, $settings), "timeline" => $timeline, "recipients" => array_values($recipients),
+            "email" => self::email($settings, $job),
+            "subJobs" => count($subJobs),
+            "versions" => (int) ($last['versions'] ?? 0),
+            "latestFile" => isset($last['latest']) ? (int) $last['latest'] : null,
+            "changedSinceLast" => $last && $last['uploaded'] && $crewChanged && $crewChanged > $last['uploaded'],
+        ];
+    }
+
+    /**
+     * A job's schedule: a row for each person, open place and vehicle booked, with a bar for each time they are there.
+     * Those who can be emailed are added to $recipients
+     */
+    private static function scheduleRows(int $projectId, array $instance, array $texts, bool $showOpen, array &$recipients): array
+    {
+        global $DBLIB;
         // Crew and vehicle bookings that aren't cancelled, with the people on them. Day rates are never read
         $resources = $DBLIB->rawQuery("SELECT projectsResources.projectsResources_id, projectsResources_title, projectsResources_start, projectsResources_end, projectsResources_status,
                 projectsResources_quantity, resourceTypes.resourceTypes_kind, resourceTypes.resourceTypes_name, resourceTypes.resourceTypes_colour, crewRoles.crewRoles_name, vehicles.vehicles_id, vehicles.vehicles_name, vehicles.vehicles_licensePlate
@@ -204,8 +263,9 @@ class Crewmail
                 ORDER BY projectsResourcesPeople_id") as $person) $people[$person['projectsResources_id']][] = $person;
         }
 
+        require_once __DIR__ . '/ResourcePeriods.php';
+        $slots = ResourcePeriods::slots(array_column($resources, 'projectsResources_id'));
         $rows = [];
-        $recipients = [];
         $open = 0;
         foreach ($resources as $resource) {
             $isVehicle = $resource['resourceTypes_kind'] === 'vehicle';
@@ -224,11 +284,13 @@ class Crewmail
                 }
                 for ($i = count($who); $i < (int) $resource['projectsResources_quantity'] and $showOpen; $i++) $who[] = ["key" => "open" . ($open++), "name" => $texts['open'], "vehicle" => false, "open" => true];
             }
-            $bar = ["start" => $resource['projectsResources_start'], "end" => $resource['projectsResources_end'], "label" => $label,
-                "colour" => $resource['resourceTypes_colour'], "planned" => $resource['projectsResources_status'] === 'planned'];
+            // One bar for each period it is booked for, so the gaps between them show
+            $bars = array_map(fn($time) => ["start" => $time['start'], "end" => $time['end'], "label" => $label,
+                "colour" => $resource['resourceTypes_colour'], "planned" => $resource['projectsResources_status'] === 'planned'],
+                ResourcePeriods::times($resource + ["slots" => $slots[$resource['projectsResources_id']] ?? []]));
             foreach ($who as $person) {
                 $rows[$person['key']] ??= ["name" => $person['name'], "vehicle" => $person['vehicle'], "open" => $person['open'] ?? false, "bars" => []];
-                $rows[$person['key']]['bars'][] = $bar;
+                array_push($rows[$person['key']]['bars'], ...$bars);
             }
         }
         // People first, then open places, then vehicles
@@ -238,24 +300,7 @@ class Crewmail
         foreach (self::periods($projectId) as $period) {
             if ($period['projectsPeriods_start'] and $period['projectsPeriods_end']) $periods[] = ["name" => $period['projectsPeriods_name'], "start" => $period['projectsPeriods_start'], "end" => $period['projectsPeriods_end']];
         }
-        // The timeline is zoomed to what is on it: the bookings and periods, or else the job's dates
-        $spans = array_merge($periods, ...array_values(array_map(fn($row) => $row['bars'], $rows)));
-        if (!$spans and $job['start'] and $job['end']) $spans = [["start" => $job['start'], "end" => $job['end']]];
-        $timeline = [
-            "from" => $spans ? min(array_column($spans, "start")) : null,
-            "to" => $spans ? max(array_column($spans, "end")) : null,
-            "periods" => $periods,
-            "rows" => array_values($rows),
-        ];
-
-        $last = $DBLIB->rawQueryOne("SELECT MAX(s3files_meta_uploaded) AS uploaded, MAX(s3files_id) AS latest, COUNT(*) AS versions FROM s3files WHERE s3files_meta_type = 27 AND s3files_meta_subType = ? AND instances_id = ?", [$projectId, $instance['instances_id']]);
-        return [
-            "settings" => $settings, "job" => $job, "fields" => self::fields($projectId, $settings), "timeline" => $timeline, "recipients" => array_values($recipients),
-            "email" => self::email($settings, $job),
-            "versions" => (int) ($last['versions'] ?? 0),
-            "latestFile" => isset($last['latest']) ? (int) $last['latest'] : null,
-            "changedSinceLast" => $last && $last['uploaded'] && $project['projects_crewChanged'] && $project['projects_crewChanged'] > $last['uploaded'],
-        ];
+        return array_values($rows);
     }
 
     /** Like jEvents_Crewmail_2609-01_120_Jahre_Pauli_Jazznacht.pdf */

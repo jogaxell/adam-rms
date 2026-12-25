@@ -153,13 +153,14 @@ if ($copyResources) {
     if (!$AUTH->data['instance']['modules']['vehicles']) $DBLIB->where("projectsResources.resourceTypes_id NOT IN (SELECT resourceTypes_id FROM resourceTypes WHERE resourceTypes_kind = 'vehicle')");
     $DBLIB->orderBy("projectsResources.projectsResources_id", "ASC");
     $resources = $DBLIB->get("projectsResources", null, ["projectsResources.*", "vehicles.vehicles_id AS keptVehicle"]);
+    require_once __DIR__ . '/../../common/libs/Booking/ResourcePeriods.php';
+    $resourceSlots = ResourcePeriods::slots(array_column($resources, 'projectsResources_id'));
     $resourcePeople = $copyCrewPeople ? $bCMS->resourcePeople(array_column($resources, 'projectsResources_id')) : [];
     foreach ($resources as $resource) {
         $copy = [
             "projects_id" => $projectId,
             "instances_id" => $AUTH->data['instance']['instances_id'],
             "resourceTypes_id" => $resource['resourceTypes_id'],
-            "projectsPeriods_id" => $resource['projectsPeriods_id'] ? ($periodIds[$resource['projectsPeriods_id']] ?? null) : null,
             "projectsResources_title" => $resource['projectsResources_title'],
             "projectsResources_start" => $shift($resource['projectsResources_start']),
             "projectsResources_end" => $shift($resource['projectsResources_end']),
@@ -175,6 +176,9 @@ if ($copyResources) {
         ];
         $insert = $DBLIB->insert("projectsResources", $copy);
         if (!$insert) finish(false, ["code" => "RESOURCE-FAIL", "message" => "Could not copy the resources"]);
+        $copySlots = array_map(fn($slot) => ["periodId" => $slot['periodId'] ? ($periodIds[$slot['periodId']] ?? null) : null, "start" => $shift($slot['start']), "end" => $shift($slot['end'])], $resourceSlots[$resource['projectsResources_id']] ?? []);
+        if (count($copySlots) === 1 and !$copySlots[0]['periodId']) $copySlots = [];
+        if (!ResourcePeriods::save((int) $insert, $copySlots)) finish(false, ["code" => "RESOURCE-FAIL", "message" => "Could not copy the resources' periods"]);
         foreach ($resourcePeople[$resource['projectsResources_id']] ?? [] as $person) {
             // Users still in the business, external crew it hasn't deleted
             if ($person['external']) {

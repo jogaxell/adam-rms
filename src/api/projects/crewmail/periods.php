@@ -1,9 +1,11 @@
 <?php
 require_once __DIR__ . '/common.php';
+require_once __DIR__ . '/../../../common/libs/Booking/ResourcePeriods.php';
 
 /*
  * Sets the job's periods (Aufbau, Show, Abbau ...): periods[] of {id (empty for new), name, start, end}, in order.
- * Periods left out are removed; bookings on them keep their times but lose the period.
+ * Periods left out are removed; bookings on them keep their times
+ * (one only for that period loses it).
  */
 if (!$AUTH->instancePermissionCheck("PROJECTS:RESOURCES:EDIT")) finish(false, ["code" => "AUTH-ERROR", "message" => "No auth for action"]);
 $project = crewmailProject();
@@ -40,7 +42,7 @@ foreach ($clean as $period) {
 $gone = array_diff(array_map('intval', array_keys($existing)), $kept);
 if ($gone) {
     $DBLIB->rawQuery("UPDATE projectsPeriods SET projectsPeriods_deleted = 1 WHERE projectsPeriods_id IN (" . implode(",", $gone) . ")");
-    $DBLIB->rawQuery("UPDATE projectsResources SET projectsPeriods_id = NULL WHERE projectsPeriods_id IN (" . implode(",", $gone) . ")");
+    ResourcePeriods::periodsRemoved($gone);
 }
 Crewmail::changed((int) $project['projects_id']);
 $DBLIB->commit();

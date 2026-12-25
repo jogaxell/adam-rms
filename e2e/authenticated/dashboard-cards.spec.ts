@@ -189,12 +189,15 @@ test("edit mode moves, drags, resizes, hides, adds, sets up and resets cards", a
   await page.locator(".bootbox").getByRole("button", { name: "Save" }).click();
   await expect.poll(() => stored(a.users.full.id, a)?.filter((card) => card.id === "timeline").map((card) => card.settings?.days)).toEqual(["21", "7"]);
   const second = page.locator('[data-key="timeline-2"]');
-  await expect(second.locator(".card-title")).toHaveText("Next 7 days");
-  await expect(page.locator('[data-key="timeline"] .card-title')).toHaveText("Next 21 days");
+  // Both show the month; the setting is how many of its days are in view, and each moves on its own
+  const month = (offset: number) => new Date(new Date().getFullYear(), new Date().getMonth() + offset, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  await expect(second.locator(".card-title")).toHaveText(month(0));
+  const dayWidth = async (key: string) => (await page.locator(`[data-key="${key}"] .tl-day`).first().boundingBox())!.width;
+  expect(await dayWidth("timeline-2")).toBeGreaterThan(await dayWidth("timeline"));
   await page.getByRole("button", { name: "Done" }).click();
-  await second.locator(".timelineMove[data-move='10']").click(); // Each timeline moves on its own
-  await expect(second.locator(".card-title")).not.toHaveText("Next 7 days");
-  await expect(page.locator('[data-key="timeline"] .card-title')).toHaveText("Next 21 days");
+  await second.locator(".timelineMove[data-move='1']").click();
+  await expect(second.locator(".card-title")).toHaveText(month(1));
+  await expect(page.locator('[data-key="timeline"] .card-title')).toHaveText(month(0));
   await page.getByRole("button", { name: "Edit dashboard" }).click();
   await page.getByRole("button", { name: "Remove Timeline 2" }).click();
   await expect.poll(() => stored(a.users.full.id, a)?.filter((card) => card.id === "timeline").length).toBe(1);
@@ -334,7 +337,9 @@ test("the calendar is Timeline or Classic as each user chooses, everywhere", asy
 
   await page.goto(`/user.php?id=${a.users.full.id}`);
   await page.locator('.nav-link[href="#account"]').click();
+  const reloaded = page.waitForEvent("load"); // The page reloads once it is saved
   await page.locator("#users_calendarStyle").selectOption("classic");
+  await reloaded;
   await expect.poll(() => style(a.users.full.id)).toBe("classic");
   await page.goto("/instances/calendar.php");
   await expect(page.locator(".fc.fc-style-classic")).toBeVisible();

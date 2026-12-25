@@ -393,8 +393,14 @@ try {
 
     // ---- Periods, crew, vehicle, Crewmail ----
     $book = function (int $projectId, string $kind, array $row, array $people = []) use ($instanceId, $adminId, $resourceTypes): void {
+        $periodRows = $row['periods'] ?? (isset($row['projectsPeriods_id']) ? [$row] : []);
+        unset($row['periods'], $row['projectsPeriods_id']);
         $id = add("projectsResources", $row + ["projects_id" => $projectId, "instances_id" => $instanceId, "resourceTypes_id" => $resourceTypes[$kind],
             "projectsResources_quantity" => 1, "projectsResources_status" => "confirmed", "projectsResources_createdBy" => $adminId]);
+        foreach ($periodRows as $period) {
+            add("projectsResourcesPeriods", ["projectsResources_id" => $id, "projectsPeriods_id" => $period['projectsPeriods_id'],
+                "projectsResourcesPeriods_start" => $period['projectsResources_start'], "projectsResourcesPeriods_end" => $period['projectsResources_end']]);
+        }
         foreach ($people as $person) {
             add("projectsResourcesPeople", ["projectsResources_id" => $id, "users_userid" => $person[0] === "u" ? substr($person, 1) : null,
                 "crewExternal_id" => $person[0] === "e" ? substr($person, 1) : null]);
@@ -413,6 +419,9 @@ try {
         $book($projectId, "crew", $periods['Abbau'] + $crew('helfer', 3) + ["projectsResources_title" => "Abbau"], ["u" . $users['warehouse']]); // Two places open
         $book($projectId, "vehicle", $periods['Aufbau'] + ["projectsResources_title" => "Materialtransport", "vehicles_id" => $vehicle, "locations_id" => $hall]);
         $book($projectId, "crew", $periods['Aufbau'] + $crew('fahrer') + ["projectsResources_title" => "Driver: Sprinter Koffer"], ["u" . $users['warehouse']]);
+        // A stagehand there to load in and out only
+        $book($projectId, "crew", ["periods" => [$periods['Aufbau'], $periods['Abbau']], "projectsResources_start" => $periods['Aufbau']['projectsResources_start'], "projectsResources_end" => $periods['Abbau']['projectsResources_end']]
+            + $crew('helfer') + ["projectsResources_title" => "Stagehand: Auf- und Abbau"], ["u" . $users['pm']]);
         foreach ([
             "Anfahrt und Parken" => "Laderampe an der **R\u{00fc}ckseite**, Einfahrt \u{00fc}ber den Hof.\n\n- Parkkarte beim Hausmeister\n- Bitte Schrittgeschwindigkeit",
             "Verpflegung und Kleidung" => "# Catering\nWarmes Essen ab 18:00 Uhr.\n\nSchwarze Arbeitskleidung und Sicherheitsschuhe.",
@@ -422,6 +431,11 @@ try {
         }
         Crewmail::changed($projectId);
     }
+    // The premiere and its sub-job: the parent's schedule and Crewmail show both
+    $times = fn(int $day, string $from, string $to) => ["projectsResources_start" => at($day, $from), "projectsResources_end" => at($day, $to)];
+    $book($later, "crew", $times(20, "09:00", "18:00") + $crew('technik', 2) + ["projectsResources_title" => "Aufbau"], ["u" . $users['tech']]);
+    $book($later, "crew", $times(21, "17:00", "23:00") + $crew('technik') + ["projectsResources_title" => "Premiere"], ["u" . $users['tech']]);
+    $book($foyer, "crew", $times(21, "21:00", "23:59") + $crew('helfer', 2) + ["projectsResources_title" => "Foyer"], ["u" . $users['warehouse']]);
     add("projectsVacantRoles", ["projects_id" => $later, "projectsVacantRoles_name" => "Followspot-Operator", "projectsVacantRoles_description" => "Verfolger f\u{00fc}r beide Vorstellungen.",
         "projectsVacantRoles_slots" => 2, "projectsVacantRoles_slotsFilled" => 0, "projectsVacantRoles_open" => 1, "projectsVacantRoles_privateToPM" => 0, "projectsVacantRoles_added" => date("Y-m-d H:i:s")]);
 
