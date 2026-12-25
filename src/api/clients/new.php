@@ -1,12 +1,15 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
 
-if (!$AUTH->instancePermissionCheck("CLIENTS:CREATE") or !isset($_POST['clients_name'])) die("404");
+require_once __DIR__ . '/../../common/libs/Clients.php';
 
-$client = $DBLIB->insert("clients", [
-    "clients_name" => $_POST['clients_name'],
-    "instances_id" => $AUTH->data['instance']['instances_id'],
-]);
+$input = Clients::input($_POST);
+if (!$AUTH->instancePermissionCheck("CLIENTS:CREATE") or !isset($input['clients_name'])) die("404");
+
+[$fields, $error] = Clients::read($input);
+if ($error) finish(false, ["code" => "PARAM-ERROR", "message" => $error]);
+
+$client = $DBLIB->insert("clients", $fields + ["instances_id" => $AUTH->data['instance']['instances_id']]);
 if (!$client) finish(false, ["code" => "CREATE-CLIENT-FAIL", "message"=> "Could not create new client"]);
 
 $bCMS->auditLog("INSERT", "clients",null, $AUTH->data['users_userid'],null, $client);
@@ -66,5 +69,41 @@ Requires Instance Permission CLIENTS:CREATE",
  *         @OA\Schema(
  *             type="string"), 
  *         ), 
+ *     @OA\Parameter(
+ *         name="clients_address",
+ *         in="query",
+ *         description="Address",
+ *         @OA\Schema(type="string"),
+ *     ),
+ *     @OA\Parameter(
+ *         name="clients_website",
+ *         in="query",
+ *         description="Website",
+ *         @OA\Schema(type="string"),
+ *     ),
+ *     @OA\Parameter(
+ *         name="clients_email",
+ *         in="query",
+ *         description="Email address",
+ *         @OA\Schema(type="string"),
+ *     ),
+ *     @OA\Parameter(
+ *         name="clients_phone",
+ *         in="query",
+ *         description="Phone number",
+ *         @OA\Schema(type="string"),
+ *     ),
+ *     @OA\Parameter(
+ *         name="clients_notes",
+ *         in="query",
+ *         description="Notes",
+ *         @OA\Schema(type="string"),
+ *     ),
+ *     @OA\Parameter(
+ *         name="clients_supplier",
+ *         in="query",
+ *         description="1 when jobs can sub-hire from them",
+ *         @OA\Schema(type="integer"),
+ *     ),
  * )
  */

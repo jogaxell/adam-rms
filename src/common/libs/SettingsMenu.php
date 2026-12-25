@@ -17,6 +17,14 @@ class SettingsMenu
             ["Calendar", "instances/calendarSettings.php", "far fa-calendar-alt", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], null],
             ["Public site", "instances/public.php", "fab fa-chrome", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], null],
         ],
+        // The main menu's other business pages, so they can be reached from the settings too (see SHORTCUTS)
+        "Manage" => [
+            ["Clients", "clients.php", "fas fa-briefcase", ["CLIENTS:VIEW"], null],
+            ["Vehicles", "vehicles.php", "fas fa-truck", ["BUSINESS:VEHICLES:VIEW"], "vehicles"],
+            ["Payments", "ledger.php", "fas fa-coins", ["FINANCE:PAYMENTS_LEDGER:VIEW"], "finance"],
+            ["Job calendar", "instances/calendar.php", "far fa-calendar-check", [], null],
+            ["Pages", "cms/list.php", "far fa-newspaper", ["CMS:CMS_PAGES:CREATE"], "cmsPages"],
+        ],
         "People" => [
             ["Users", "instances/users.php", "fas fa-users", ["BUSINESS:USERS:VIEW:LIST"], null],
             ["Roles & permissions", "instances/permissions.php", "fas fa-unlock-alt", ["BUSINESS:ROLES_AND_PERMISSIONS:VIEW"], null],
@@ -42,6 +50,9 @@ class SettingsMenu
         ],
     ];
 
+    /** Groups of everyday pages: listed with the settings, but opened with the main menu as before */
+    private const SHORTCUTS = ["Manage"];
+
     /** → {open: the current page is a settings page, groups: group => [{label, url, icon, current}]} */
     public static function build(bID $auth, array $config, string $requestUri): array
     {
@@ -54,6 +65,7 @@ class SettingsMenu
             foreach ($items as [$label, $page, $icon, $permissions, $module]) {
                 // A folder covers every page in it
                 $current = str_ends_with($page, "/") ? str_contains($path, "/" . $page) : str_ends_with($path, "/" . $page);
+                if (in_array($group, self::SHORTCUTS)) $current = false;
                 if ($current) $open = true;
                 if ($module !== null and !$modules[$module]) continue;
                 if ($label === "Logo" and !$filesOn) continue;
@@ -62,7 +74,8 @@ class SettingsMenu
             }
         }
         // Nothing but the overview: there are no settings for this user
-        if (count($groups) === 1 and count($groups["Business"] ?? []) === 1) $groups = [];
+        $settings = array_diff_key($groups, array_flip(self::SHORTCUTS));
+        if (count($settings) === 1 and count($settings["Business"] ?? []) === 1) $groups = [];
         return ["open" => $open and $groups, "groups" => $groups];
     }
 }

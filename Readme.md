@@ -84,6 +84,7 @@ This is a fork of [adam-rms/adam-rms](https://github.com/adam-rms/adam-rms). Eve
 - **Privacy switches** — telemetry is Off unless chosen on the first setup screen, and page-view analytics disabled; the footer and login page link to the source code, as the AGPL asks.
 - **Backups and updates from the web** — AdamRMS backs up its own database into the file storage on a schedule, before every update that changes the database, and on *Back up now*; *Server → Backups* lists, downloads and deletes them, and `php bin/backup.php restore` restores one. *Server → Updates* shows new releases with their notes and updates with one click through Watchtower (only the AdamRMS container, only within the chosen major version).
 - **Settings from environment variables** — every server setting can be given as `CONFIG_<NAME>`, which wins over the database and shows as locked on the grouped *Server → Config* page (secrets are never shown), so a Docker Compose file can ship a set-up server.
+- **One client form** — creating a client asks for everything editing does (name, email, phone, address, website, notes, supplier), also when it's created from the New Project form or a job's page. The settings menu lists Clients, Vehicles, Payments, the job calendar and Pages too.
 
 AdamRMS Open Source is a free rental management system for theatre, AV and broadcast, which you run on your own server. It helps hire businesses track assets, manage projects, handle client relationships and bill for their work, all from one web-based platform.
 
