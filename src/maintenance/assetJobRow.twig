@@ -4,6 +4,7 @@
     <div class="d-flex flex-wrap align-items-baseline" style="gap: .35rem;">
         <span class="font-weight-bold mr-auto"><span class="text-muted">#{{ job.maintenanceJobs_id }}</span> {{ job.maintenanceJobs_title }}</span>
         {% if job.maintenanceJobs_blockAssets == 1 and not job.resolvedHere %}<span class="badge badge-danger"><i class="fas fa-ban mr-1"></i>Blocked</span>{% endif %}
+        {% if not job.resolvedHere and job.maintenanceJobs_id in thisAsset.inspectionFailures|default([])|column('job') %}<span class="badge badge-danger"><i class="fas fa-clipboard-check mr-1"></i>Re-inspection needed</span>{% endif %}
         {% if job.maintenanceJobs_flagAssets == 1 and not job.resolvedHere %}<span class="badge badge-warning"><i class="fas fa-flag mr-1"></i>Flagged</span>{% endif %}
         {% if job.resolvedHere %}<span class="badge badge-success" title="Marked fixed on this asset; the job is still {{ job.maintenanceJobsStatuses_name ?: 'open' }} for others"><i class="fas fa-check mr-1"></i>Fixed on this asset</span>{% endif %}
         <span class="badge assetJobStatus">{{ job.maintenanceJobsStatuses_name ?: 'Awaiting sorting' }}</span>

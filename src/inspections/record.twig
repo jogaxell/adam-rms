@@ -1,6 +1,7 @@
 {% extends "assets/template.twig" %}
+{% block htmlIncludes %}{% include 'inspections/styles.twig' %}{% endblock %}
 {% block content %}
-<div class="card">
+<div class="card insp">
     <div class="card-header">
         <h3 class="card-title">Inspection record <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ record.assetTypes_id }}&amp;asset={{ record.assets_id }}"><b>{{ record.assets_tag }}</b></a> {{ record.assetTypes_name }}</h3>
         <div class="card-tools"><a href="{{ CONFIG.ROOTURL }}/inspections/" class="btn btn-default btn-sm">Inspections</a></div>
@@ -23,7 +24,7 @@
                 <tr>
                     <td>{{ answer.label }}</td>
                     <td>{{ answer.answer }}</td>
-                    <td>{% if answer.passed %}<span class="badge badge-success">Passed</span>{% else %}<span class="badge badge-danger">Failed</span>{% endif %}</td>
+                    <td>{% if answer.na is defined and answer.na %}<span class="badge badge-secondary">N/A</span>{% elseif answer.passed %}<span class="badge badge-success">Passed</span>{% else %}<span class="badge badge-danger">Failed</span>{% endif %}</td>
                 </tr>
             {% endfor %}
             </tbody>
@@ -34,6 +35,7 @@
             <ul>{% for file in files %}<li><a href="{{ file.s3files_id|s3URL }}" target="_blank">{{ file.s3files_name }}</a> <span class="text-muted small">{{ file.s3files_meta_uploaded|date("d M Y H:i") }}</span></li>{% endfor %}</ul>
         {% endif %}
         <button type="button" class="btn btn-default" id="pdfDownload"><i class="fas fa-file-pdf mr-1"></i>Download PDF</button>
+        <button type="button" class="btn btn-default" id="pdfPrint"><i class="fas fa-print mr-1"></i>Print</button>
         {% if "INSPECTIONS:INSPECT"|instancePermissions %}
             <a href="{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset={{ record.assets_id }}&amp;template={{ record.inspectionTemplates_id }}&amp;corrects={{ record.inspectionRecords_id }}" class="btn btn-default"><i class="fas fa-pen mr-1"></i>Correct this record</a>
         {% endif %}
@@ -41,10 +43,12 @@
 </div>
 {% include 'inspections/pdf.twig' %}
 <script>
-    $("#pdfDownload").on("click", function () {
-        var $button = $(this).prop("disabled", true);
+    $("#pdfDownload, #pdfPrint").on("click", function () {
+        var $button = $(this).prop("disabled", true), print = this.id === "pdfPrint";
         $.getJSON("{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ record.inspectionRecords_id }}&json=1", function (data) {
-            inspectionPdf(data).download(inspectionPdfName(data));
+            var pdf = inspectionPdf(data);
+            if (print) pdf.print();
+            else pdf.download(inspectionPdfName(data));
         }).always(function () { $button.prop("disabled", false); });
     });
 </script>

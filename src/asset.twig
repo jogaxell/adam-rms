@@ -145,77 +145,28 @@
                     <h5>Showing assets from business {{ ASSET_INSTANCE.instances_name }}</h5>
                 </div>
             {% endif %}
+            {# One short warning for each thing that blocks or flags the unit; the details are in its Maintenance tab #}
             {% if assets|length == 1 %}
+                {% set ownUnit = ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
+                {% set hasTab = ownUnit and ("MAINTENANCE_JOBS:VIEW"|instancePermissions or assets[0].inspections|default([])) %}
                 {% for kind in ['BLOCK', 'FLAG'] %}
-                    {% for flag in module('maintenance') ? assets[0].flagsblocks[kind]|filter(f => kind == 'BLOCK' or f.maintenanceJobs_blockAssets != 1) : [] %}
-                        <div class="alert {{ kind == 'BLOCK' ? 'alert-danger' : 'alert-warning' }} d-flex align-items-start">
-                            <i class="{{ kind == 'BLOCK' ? 'fas fa-ban' : 'fas fa-flag' }} fa-lg mr-3 mt-1"></i>
-                            <div class="flex-grow-1" style="min-width: 0;">
-                                <b>{{ kind == 'BLOCK' ? 'Blocked' : 'Flagged' }}: {{ flag.maintenanceJobs_title }}</b>
-                                <span class="ml-1" style="opacity: .8;">{{ kind == 'BLOCK' ? "– can't be added to projects until the job is closed." : "– can still be booked, but check it first." }}</span>
-                                {% if flag.maintenanceJobs_faultDescription|trim|length > 0 %}<div class="small mt-1" style="white-space: pre-line;">{{ flag.maintenanceJobs_faultDescription|length > 200 ? flag.maintenanceJobs_faultDescription|slice(0, 200) ~ '…' : flag.maintenanceJobs_faultDescription }}</div>{% endif %}
+                    {% for flag in assets[0].flagsblocks[kind]|filter(f => (f.inspection is defined or module('maintenance')) and (kind == 'BLOCK' or f.maintenanceJobs_blockAssets != 1)) %}
+                        <div class="alert {{ kind == 'BLOCK' ? 'alert-danger' : 'alert-warning' }} d-flex flex-wrap align-items-center py-2 assetMark" style="gap: .5rem;">
+                            <i class="{{ kind == 'BLOCK' ? 'fas fa-ban' : 'fas fa-flag' }}"></i>
+                            <div class="mr-auto" style="min-width: 0;" title="{{ kind == 'BLOCK' ? "Can't be added to projects" : 'Can still be booked, but check it first' }}">
+                                {% if flag.inspection is defined %}<b>Blocked:</b> failed {{ flag.inspection.name }} on {{ flag.inspection.timestamp|date("d M Y") }}. It has to pass again.
+                                {% else %}<b>{{ kind == 'BLOCK' ? 'Blocked' : 'Flagged' }}:</b> {{ flag.maintenanceJobs_title }}{% endif %}
                             </div>
-                            <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ flag.maintenanceJobs_id }}" class="btn btn-sm btn-light text-nowrap ml-2">Job #{{ flag.maintenanceJobs_id }} <i class="fas fa-arrow-right ml-1"></i></a>
+                            {% if flag.inspection is defined and ownUnit and "INSPECTIONS:INSPECT"|instancePermissions %}
+                                <a href="{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset={{ assets[0].assets_id }}&amp;template={{ flag.inspection.templates_id }}" class="btn btn-sm btn-light text-nowrap" style="text-decoration: none; color: #212529;">Inspect now</a>
+                            {% endif %}
+                            {% if hasTab %}<a href="#maintenance" class="alert-link small text-nowrap showMaintenance">Details</a>
+                            {% elseif flag.maintenanceJobs_id %}<a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ flag.maintenanceJobs_id }}" class="alert-link small text-nowrap">Job #{{ flag.maintenanceJobs_id }}</a>{% endif %}
                         </div>
                     {% endfor %}
                 {% endfor %}
-            {% endif %}
-            {% if assets|length == 1 and assets[0].inspections is defined and assets[0].inspections|length > 0 %}
-                {% set unit = assets[0] %}
-                <div class="card" id="inspectionsCard">
-                    <div class="card-header">
-                        <h3 class="card-title"><i class="fas fa-clipboard-check mr-1"></i>Inspections</h3>
-                        <div class="card-tools"><a class="btn btn-tool" href="{{ CONFIG.ROOTURL }}/inspections/">Due list</a></div>
-                    </div>
-                    <div class="card-body p-0">
-                        <table class="table table-sm mb-0">
-                            {% for inspection in unit.inspections %}
-                                <tr>
-                                    <td class="align-middle"><b>{{ inspection.name }}</b>
-                                        {% if inspection.failed %}<span class="badge badge-danger ml-1">Failed</span>
-                                        {% elseif inspection.overdue %}<span class="badge {{ inspection.dueEffect == 'block' ? 'badge-danger' : 'badge-warning' }} ml-1">{{ inspection.last ? 'Overdue' : 'Never inspected' }}</span>
-                                        {% elseif inspection.last %}<span class="badge badge-success ml-1">Passed</span>{% endif %}
-                                        <br><small class="text-muted">
-                                            {{ inspection.last ? 'Last ' ~ inspection.last.inspectionRecords_timestamp|date("d M Y") : 'Not inspected yet' }}
-                                            · {{ inspection.nextDue ? 'next due ' ~ inspection.nextDue|date("d M Y") : 'no due date' }}
-                                            · every {{ inspection.interval ? inspection.interval ~ ' months' : '- (no interval set)' }}{% if unit.inspectionIntervals[inspection.inspectionTemplates_id] is defined %} (own interval){% endif %}
-                                        </small>
-                                    </td>
-                                    <td class="text-right align-middle text-nowrap">
-                                        {% if "INSPECTIONS:TEMPLATES:EDIT"|instancePermissions %}<button type="button" class="btn btn-sm btn-default inspectionInterval" data-template="{{ inspection.inspectionTemplates_id }}" data-months="{{ unit.inspectionIntervals[inspection.inspectionTemplates_id] ?? '' }}" title="An interval for this unit only"><i class="far fa-clock"></i></button>{% endif %}
-                                        {% if "INSPECTIONS:INSPECT"|instancePermissions %}<a class="btn btn-sm btn-primary" href="{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset={{ unit.assets_id }}&template={{ inspection.inspectionTemplates_id }}">Inspect</a>{% endif %}
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                        </table>
-                        {% if unit.inspectionRecords|length > 0 %}
-                            <div class="px-3 pt-2 pb-1 small text-muted text-uppercase">Records</div>
-                            <ul class="list-unstyled px-3 mb-2 small">
-                                {% for record in unit.inspectionRecords %}
-                                    <li><a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ record.inspectionRecords_id }}">{{ record.inspectionRecords_timestamp|date("d M Y H:i") }}</a>
-                                        {{ record.inspectionTemplates_name }} · <span class="{{ record.inspectionRecords_passed ? 'text-success' : 'text-danger' }}">{{ record.inspectionRecords_passed ? 'passed' : 'failed' }}</span>
-                                        · {{ record.users_name1 }} {{ record.users_name2 }}{% if record.inspectionRecords_corrects %} · correction{% endif %}</li>
-                                {% endfor %}
-                            </ul>
-                        {% endif %}
-                    </div>
-                </div>
-                {% if "INSPECTIONS:TEMPLATES:EDIT"|instancePermissions %}
-                <script>
-                    $(function () {
-                        $(".inspectionInterval").on("click", function () {
-                            var button = $(this);
-                            bootbox.prompt({
-                                title: "Interval for this unit, in months (empty: the template's)",
-                                inputType: "number", min: 1, max: 240, value: button.data("months"),
-                                callback: function (months) {
-                                    if (months === null) return;
-                                    ajaxcall("inspections/interval.php", {assets_id: "{{ unit.assets_id }}", inspectionTemplates_id: button.data("template"), months: months}, function () { location.reload(); });
-                                }
-                            });
-                        });
-                    });
-                </script>
+                {% if not ownUnit and assets[0].inspections|default([]) %}
+                    <div class="card"><div class="card-body pb-0">{% include 'inspections/assetSection.twig' with {unit: assets[0]} %}</div></div>
                 {% endif %}
             {% endif %}
             {% if assets|length == 1 and assets[0].caseWarning and assets[0].caseWarning.inspectionDue > 0 and module('inspections') %}
@@ -292,7 +243,13 @@
                         {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and "ASSETS:ASSET_FILE_ATTACHMENTS:VIEW"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#files" data-toggle="tab">Asset Files</a></li>{% endif %}
                         <li class="nav-item"><a class="nav-link" href="#location" data-toggle="tab">Location</a></li>
                         {% if "ASSETS:ASSET_BARCODES:VIEW"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#barcodes" data-toggle="tab">Barcodes</a></li>{% endif %}
-                        {% if  "MAINTENANCE_JOBS:VIEW"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#maintenance" data-toggle="tab">Maintenance{% if assets[0].openJobs|length > 0 %} <span class="badge {{ assets[0].flagsblocks.COUNT.BLOCK > 0 ? 'badge-danger' : (assets[0].flagsblocks.COUNT.FLAG > 0 ? 'badge-warning' : 'badge-secondary') }}" title="{{ assets[0].openJobs|length }} open job{{ assets[0].openJobs|length != 1 ? 's' }}">{{ assets[0].openJobs|length }}</span>{% endif %}</a></li>{% endif %}
+                        {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions or assets[0].inspections|default([]) %}
+                            {% set inspectionDue = assets[0].inspections|default([])|filter(i => i.overdue and not i.failed) %}
+                            <li class="nav-item"><a class="nav-link" href="#maintenance" data-toggle="tab">{{ "MAINTENANCE_JOBS:VIEW"|instancePermissions ? 'Maintenance' : 'Inspections' }}
+                                {% if assets[0].openJobs|default([])|length > 0 %} <span class="badge {{ assets[0].flagsblocks.COUNT.BLOCK > 0 ? 'badge-danger' : (assets[0].flagsblocks.COUNT.FLAG > 0 ? 'badge-warning' : 'badge-secondary') }}" title="{{ assets[0].openJobs|length }} open job{{ assets[0].openJobs|length != 1 ? 's' }}">{{ assets[0].openJobs|length }}</span>{% endif %}
+                                {% if inspectionDue %} <span class="badge badge-warning" title="Inspection due">due</span>{% endif %}
+                            </a></li>
+                        {% endif %}
                     </ul>
                 </div><!-- /.card-header -->
                 <div class="card-body" style="padding: 0;">
@@ -707,9 +664,11 @@
                                 {% endif %}
                             </div>
                         {% endif %}
-                        {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions %}
+                        {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions or assets[0].inspections|default([]) %}
                             {% set thisAsset = assets[0] %}
                             <div class="tab-pane" style="padding: 1.25rem" id="maintenance">
+                                {% if thisAsset.inspections|default([]) %}{% include 'inspections/assetSection.twig' with {unit: thisAsset} %}{% endif %}
+                                {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions %}
                                 {# Report a fault: a quick form here, or the full one with every option #}
                                 <div class="d-flex flex-wrap align-items-center mb-3" style="gap: .5rem;">
                                     <h5 class="mb-0 mr-auto">Maintenance of {{ thisAsset.assets_tag|aTag }} <span class="text-muted font-weight-normal">{{ asset.assetTypes_name }}</span></h5>
@@ -825,6 +784,7 @@
                                     .assetJobHistoryTitle { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
                                     .assetJobHistory .olderJob { display: none; }
                                 </style>
+                                {% endif %}
                             </div>
                         {% endif %}
                     </div>
@@ -1476,12 +1436,18 @@
                 });
                 $("#maintenanceJobstitle").on("input", function () { $(this).removeClass("is-invalid"); });
                 $("#assetNewJob").on("shown.bs.collapse", function () { $("#maintenanceJobstitle").focus(); });
+                {% endif %}
                 // asset.php?...#maintenance opens this tab (and #report-fault opens the form too)
                 if (location.hash === "#maintenance" || location.hash === "#report-fault") {
-                    $('a[href="#maintenance"]').tab("show");
+                    $('.nav-pills a[href="#maintenance"]').tab("show");
                     if (location.hash === "#report-fault") $("#assetNewJob").collapse("show");
                 }
-                {% endif %}
+                // The "Details" of a warning above
+                $(".showMaintenance").on("click", function (event) {
+                    event.preventDefault();
+                    var tab = $('.nav-pills a[href="#maintenance"]').tab("show");
+                    $("html, body").animate({scrollTop: tab.offset().top - 70}, 200);
+                });
                 {% if "ASSETS:TRANSFER"|instancePermissions %}
                 Pickers.init($("#assetMigrateInstance"), {accept: function (item) {
                     return item.permissions.includes("ASSETS:TRANSFER") && item.instances_id != "{{ USERDATA.instance.instances_id }}";

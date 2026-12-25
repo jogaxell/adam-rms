@@ -117,7 +117,7 @@ class BookingAvailability
     }
 
     /**
-     * Assets of the given businesses that maintenance blocks. The same rule as AssetInfo::marks()
+     * Assets of the given businesses that maintenance or a failed inspection blocks. The same rule as AssetInfo::marks()
      * @return array<int, true>
      */
     public static function blockedAssets(array $instanceIds): array
@@ -131,6 +131,8 @@ class BookingAvailability
         foreach ($DBLIB->get("maintenanceJobs", null, ["maintenanceJobs_assets", "maintenanceJobs_assetsResolved"]) as $job) {
             foreach (array_diff(explode(",", (string) $job['maintenanceJobs_assets']), explode(",", (string) $job['maintenanceJobs_assetsResolved'])) as $asset) if ($asset !== '') $blocked[(int) $asset] = true;
         }
+        require_once __DIR__ . '/Inspections.php';
+        foreach (Inspections::failures(null, $instanceIds) as $asset => $failures) $blocked[$asset] = true;
         return $blocked;
     }
 

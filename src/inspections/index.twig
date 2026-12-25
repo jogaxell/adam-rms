@@ -1,6 +1,19 @@
 {% extends "assets/template.twig" %}
+{% block htmlIncludes %}
+    {% include 'inspections/styles.twig' %}
+    <style>
+        @media (max-width: 767.98px) {
+            .dueTable thead { display: none; }
+            .dueTable tbody, .dueTable tr, .dueTable td { display: block; }
+            .dueTable tr { position: relative; padding: .5rem 6.5rem .5rem 0; border-top: 1px solid rgba(128, 128, 128, .25); min-height: 4rem; }
+            .dueTable td { border: 0; padding: 0; }
+            .dueTable td[data-label]:before { content: attr(data-label) ": "; font-size: .8rem; opacity: .75; }
+            .dueTable td.dueAction { position: absolute; right: 0; top: .5rem; }
+        }
+    </style>
+{% endblock %}
 {% block content %}
-<div class="card">
+<div class="card insp">
     <div class="card-header">
         <h3 class="card-title">Inspections</h3>
         <div class="card-tools">
@@ -36,28 +49,28 @@
             </div>
             {% if capped %}<div class="alert alert-info py-1">Only the first 3000 units are listed.</div>{% endif %}
             <div class="table-responsive">
-                <table class="table table-sm table-hover mb-0">
+                <table class="table table-sm table-hover mb-0 dueTable">
                     <thead><tr><th>Unit</th><th>Type</th><th>Template</th><th>Last inspection</th><th>Next due</th><th></th></tr></thead>
                     <tbody>
                     {% for unit in units %}
                         <tr class="unit" data-template="{{ unit.inspectionTemplates_id }}" data-overdue="{{ unit.overdue ? 1 : 0 }}" data-soon="{{ unit.soon ? 1 : 0 }}" data-failed="{{ unit.failed ? 1 : 0 }}">
-                            <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ unit.assetTypes_id }}&amp;asset={{ unit.assets_id }}"><b>{{ unit.assets_tag }}</b></a></td>
+                            <td class="align-middle"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ unit.assetTypes_id }}&amp;asset={{ unit.assets_id }}"><b>{{ unit.assets_tag }}</b></a></td>
                             <td>{{ unit.assetTypes_name }}</td>
                             <td>{{ unit.template }}</td>
-                            <td>
+                            <td data-label="Last">
                                 {% if unit.last %}
                                     <a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ unit.last.inspectionRecords_id }}">{{ unit.last.inspectionRecords_timestamp|date("d M Y") }}</a>
                                     {% if unit.failed %}<span class="badge badge-danger">Failed</span>{% else %}<span class="badge badge-success">Passed</span>{% endif %}
                                     {% if unit.tester %}<span class="text-muted small">{{ unit.tester }}</span>{% endif %}
                                 {% else %}<span class="text-muted">Never</span>{% endif %}
                             </td>
-                            <td>
+                            <td data-label="Next due">
                                 {% if unit.nextDue is null %}<span class="text-muted">No due date</span>
                                 {% elseif unit.overdue %}<span class="text-danger font-weight-bold">{{ unit.last ? unit.nextDue|date("d M Y") : "Now" }}</span>{% if unit.last %} <span class="badge badge-danger">Overdue</span>{% endif %}
                                 {% elseif unit.soon %}<span class="text-warning font-weight-bold">{{ unit.nextDue|date("d M Y") }}</span>
                                 {% else %}{{ unit.nextDue|date("d M Y") }}{% endif %}
                             </td>
-                            <td class="text-right">
+                            <td class="text-right align-middle dueAction">
                                 {% if "INSPECTIONS:INSPECT"|instancePermissions %}
                                     <a href="{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset={{ unit.assets_id }}&amp;template={{ unit.inspectionTemplates_id }}" class="btn btn-sm btn-primary">Inspect</a>
                                 {% endif %}

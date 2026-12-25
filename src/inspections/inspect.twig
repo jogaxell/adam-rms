@@ -1,74 +1,98 @@
 {% extends "assets/template.twig" %}
 {% block htmlIncludes %}
+    {% include 'inspections/styles.twig' %}
     <style>
-        .answer-buttons .btn { min-width: 6rem; padding: .75rem 1.25rem; font-size: 1.1rem; margin: 0 .5rem .5rem 0; }
-        .check-card.unanswered { border-left: 3px solid var(--danger, #dc3545); }
-        .reading-bad { color: var(--danger, #dc3545); font-weight: bold; }
-        .reading-bad input { border-color: var(--danger, #dc3545); }
+        .check-row { padding: .6rem 0; border-bottom: 1px solid rgba(128, 128, 128, .25); }
+        .check-row.unanswered { box-shadow: inset 3px 0 0 #dc3545; padding-left: .6rem; }
+        .check-row .answer-buttons .btn, .check-row .choice-option { margin-bottom: 0; margin-top: .25rem; margin-right: .5rem; }
+        .reading-bad input { border-color: #dc3545; }
+        .reading-good input { border-color: #28a745; }
+        .dark-mode .reading-bad input { border-color: #ff6b6b; }
+        .reading-verdict { min-height: 1.4em; }
+        .summary-list { font-size: .9rem; }
+        .sameType .list-group-item { min-height: 2.75rem; }
     </style>
 {% endblock %}
 {% block content %}
-<div class="card">
+<div class="card insp">
     <div class="card-header">
         <h3 class="card-title"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&amp;asset={{ asset.assets_id }}"><b>{{ asset.assets_tag }}</b></a> {{ asset.assetTypes_name }} &middot; {{ template.inspectionTemplates_name }}</h3>
-        <div class="card-tools"><a href="{{ CONFIG.ROOTURL }}/inspections/" class="btn btn-default btn-sm">Inspections</a></div>
+        <div class="card-tools">
+            {% if job %}<a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="btn btn-default btn-sm">Job #{{ job.maintenanceJobs_id }}</a>{% endif %}
+            <a href="{{ CONFIG.ROOTURL }}/inspections/" class="btn btn-default btn-sm">Inspections</a>
+        </div>
     </div>
     <div class="card-body">
-        <p class="text-muted mb-2">
-            {% if state.last %}
-                Last inspected {{ state.last.inspectionRecords_timestamp|date("d M Y") }}:
-                {% if state.failed %}<span class="text-danger">failed</span>{% else %}<span class="text-success">passed</span>{% endif %}
-                (<a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ state.last.inspectionRecords_id }}">record</a>).
-            {% else %}Never inspected.{% endif %}
-            {% if state.nextDue %}Next due {{ state.last ? state.nextDue|date("d M Y") : "now" }}.{% else %}No due date.{% endif %}
+        <p class="mb-2" id="stateLine">
+            {% if state.last and not state.failed and not state.overdue %}
+                <span class="text-success"><i class="fas fa-check-circle mr-1"></i>Passed {{ state.last.inspectionRecords_timestamp|date("d M Y") }} &middot; {{ state.nextDue ? 'next due ' ~ state.nextDue|date("d M Y") : 'no due date' }}</span>
+                <a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ state.last.inspectionRecords_id }}">Record</a>
+            {% else %}
+                <span class="text-muted">
+                    {% if state.last %}
+                        Last inspected {{ state.last.inspectionRecords_timestamp|date("d M Y") }}:
+                        {% if state.failed %}<span class="text-danger">failed</span>{% else %}passed{% endif %}
+                        (<a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ state.last.inspectionRecords_id }}">record</a>).
+                    {% else %}Never inspected.{% endif %}
+                    {% if state.nextDue %}Next due {{ state.last ? state.nextDue|date("d M Y") : "now" }}.{% else %}No due date.{% endif %}
+                </span>
+            {% endif %}
         </p>
         {% if template.inspectionTemplates_description %}<p class="small text-muted">{{ template.inspectionTemplates_description }}</p>{% endif %}
         {% if corrects %}<div class="alert alert-info">Correcting the record of {{ corrects.inspectionRecords_timestamp|date("d M Y H:i") }}. The old record stays; this one replaces it as the newest.</div>{% endif %}
-        <div id="formError" class="alert alert-danger d-none" role="alert"></div>
 
         <div id="inspectForm">
             {% for check in template.checks %}
-                <div class="card check-card mb-2" data-id="{{ check.inspectionChecks_id }}" data-kind="{{ check.inspectionChecks_kind }}" {% if check.inspectionChecks_kind == "reading" %}data-min="{{ check.minText }}" data-max="{{ check.maxText }}"{% endif %}>
-                    <div class="card-body py-2">
-                        <div class="mb-1"><b>{{ check.inspectionChecks_label }}</b></div>
-                        {% if check.inspectionChecks_kind == "yesno" %}
-                            <div class="answer-buttons">
-                                <button type="button" class="btn btn-outline-success" data-value="yes">Yes</button>
-                                <button type="button" class="btn btn-outline-danger" data-value="no">No</button>
+                {% set unit = check.inspectionChecks_unit %}
+                <div class="check-row" data-id="{{ check.inspectionChecks_id }}" data-kind="{{ check.inspectionChecks_kind }}" data-label="{{ check.inspectionChecks_label }}" {% if check.inspectionChecks_kind == "reading" %}data-min="{{ check.minText }}" data-max="{{ check.maxText }}"{% endif %}>
+                    <div><b>{{ check.inspectionChecks_label }}</b></div>
+                    {% if check.inspectionChecks_kind == "yesno" %}
+                        <div class="answer-buttons" role="group" aria-label="{{ check.inspectionChecks_label }}">
+                            <button type="button" class="btn btn-outline-success" data-value="yes">Yes</button>
+                            <button type="button" class="btn btn-outline-danger" data-value="no">No</button>
+                            {% if check.inspectionChecks_allowNa %}<button type="button" class="btn btn-outline-secondary" data-value="na" title="Not applicable">N/A</button>{% endif %}
+                        </div>
+                    {% elseif check.inspectionChecks_kind == "choice" %}
+                        <div role="radiogroup" aria-label="{{ check.inspectionChecks_label }}">
+                            {% for choice in check.choices %}
+                                <label class="choice-option"><input type="radio" name="check{{ check.inspectionChecks_id }}" value="{{ loop.index0 }}" data-pass="{{ choice.pass is defined and not choice.pass ? 0 : 1 }}"><span>{{ choice.label }}</span></label>
+                            {% endfor %}
+                        </div>
+                    {% elseif check.inspectionChecks_kind == "reading" %}
+                        {% if check.minText is not null and check.maxText is not null %}{% set limit = check.minText ~ ' – ' ~ check.maxText ~ ' ' ~ unit %}
+                        {% elseif check.minText is not null %}{% set limit = '≥ ' ~ check.minText ~ ' ' ~ unit %}
+                        {% elseif check.maxText is not null %}{% set limit = '≤ ' ~ check.maxText ~ ' ' ~ unit %}
+                        {% else %}{% set limit = '' %}{% endif %}
+                        <div class="d-flex flex-wrap align-items-center mt-1" style="gap: .25rem .75rem;">
+                            <div class="input-group reading" style="max-width: 14rem">
+                                <input type="text" inputmode="decimal" class="form-control" autocomplete="off" aria-label="{{ check.inspectionChecks_label }}">
+                                {% if unit %}<div class="input-group-append"><span class="input-group-text">{{ unit }}</span></div>{% endif %}
                             </div>
-                        {% elseif check.inspectionChecks_kind == "choice" %}
-                            <div class="answer-buttons">
-                                {% for choice in check.choices %}<button type="button" class="btn btn-outline-primary" data-value="{{ loop.index0 }}">{{ choice.label }}</button>{% endfor %}
-                            </div>
-                        {% elseif check.inspectionChecks_kind == "reading" %}
-                            <div class="input-group reading" style="max-width: 18rem">
-                                <input type="text" inputmode="decimal" class="form-control form-control-lg" autocomplete="off" aria-label="{{ check.inspectionChecks_label }}">
-                                {% if check.inspectionChecks_unit %}<div class="input-group-append"><span class="input-group-text">{{ check.inspectionChecks_unit }}</span></div>{% endif %}
-                            </div>
-                            {% if check.minText is not null or check.maxText is not null %}
-                                <div class="small text-muted mt-1">{% if check.minText is not null %}min {{ check.minText }} {{ check.inspectionChecks_unit }}{% endif %}{% if check.minText is not null and check.maxText is not null %} &middot; {% endif %}{% if check.maxText is not null %}max {{ check.maxText }} {{ check.inspectionChecks_unit }}{% endif %}</div>
-                            {% endif %}
-                        {% else %}
-                            <input type="text" class="form-control" maxlength="2000" autocomplete="off" aria-label="{{ check.inspectionChecks_label }}">
-                        {% endif %}
-                    </div>
+                            <div class="reading-verdict" aria-live="polite" data-limit="{{ limit|trim }}">{% if limit %}<span class="text-muted">Passes {{ limit|trim }}</span>{% endif %}</div>
+                        </div>
+                    {% else %}
+                        <input type="text" class="form-control mt-1" maxlength="2000" autocomplete="off" aria-label="{{ check.inspectionChecks_label }}">
+                    {% endif %}
                 </div>
             {% endfor %}
             <div class="form-group mt-3">
                 <label for="comment">Comment</label>
                 <textarea id="comment" class="form-control" rows="2" maxlength="5000">{{ corrects ? corrects.inspectionRecords_comment }}</textarea>
             </div>
-            <button type="button" class="btn btn-primary btn-lg" id="save"><i class="fas fa-check mr-1"></i>Save</button>
+            <div id="summary" class="alert py-2 px-3" role="status" aria-live="polite"></div>
+            <div id="formError" class="alert alert-danger d-none" role="alert"></div>
+            <button type="button" class="btn btn-primary px-4" id="save"><i class="fas fa-check mr-2"></i>Complete inspection</button>
         </div>
 
         <div id="result" class="d-none">
             <div id="resultAlert" class="alert" role="alert"></div>
-            <p id="resultNext"></p>
-            <p>
-                <button type="button" class="btn btn-default" id="pdfDownload" disabled><i class="fas fa-file-pdf mr-1"></i>Download PDF record</button>
+            {% if job %}<p><a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="btn btn-primary" id="backToJob"><i class="fas fa-arrow-left mr-2"></i>Back to job #{{ job.maintenanceJobs_id }}</a></p>{% endif %}
+            <div class="d-flex flex-wrap mb-3" style="gap: .5rem;">
+                <button type="button" class="btn btn-default" id="pdfDownload"><i class="fas fa-file-pdf mr-1"></i>Download PDF</button>
+                <button type="button" class="btn btn-default" id="pdfPrint"><i class="fas fa-print mr-1"></i>Print</button>
                 {% if filesOn %}<button type="button" class="btn btn-default" id="attachShow"><i class="fas fa-paperclip mr-1"></i>Attach test device file</button>{% endif %}
                 <a href="#" class="btn btn-default" id="recordLink">Open record</a>
-            </p>
+            </div>
             {% if filesOn %}
                 <div id="attachBox" class="d-none mb-3">
                     {% embed 'assets/templates/uppy.twig' with {'type': 'INSPECTION-FILE', 'paste': false, 'typeId': 25, 'subTypeId': 0, 'imagesOnly': false } %}
@@ -77,10 +101,11 @@
                     <div id="attachInfo" class="text-success mt-1 d-none">File attached. It is listed on the record.</div>
                 </div>
             {% endif %}
-            <div class="mt-3" style="max-width: 32rem">
+            <div style="max-width: 32rem">
                 <div class="d-flex align-items-center mb-1"><label class="mb-0 flex-grow-1">Next unit of the same type</label><button type="button" class="btn btn-sm btn-default" data-scan-sound-toggle></button></div>
                 <div id="scanMessage" class="alert alert-warning py-1 px-2 d-none" role="alert"></div>
                 {% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "nextScanned", "scannerIdSuffix": "Next"} %}{% endembed %}
+                <div id="sameType" class="sameType mt-3"></div>
             </div>
         </div>
     </div>
@@ -89,84 +114,174 @@
 {% include 'inspections/pdf.twig' %}
 <script>
     var assetId = {{ asset.assets_id }}, templateId = {{ template.inspectionTemplates_id }}, correctsId = {{ corrects ? corrects.inspectionRecords_id : 'null' }};
+    var jobId = {{ job ? job.maintenanceJobs_id : 'null' }};
     var prefill = {{ prefillJson|raw }};
-    var filesOn = {{ filesOn ? 'true' : 'false' }};
-    var pdf = null, pdfData = null;
+    var recordId = null;
 
-    function readingBad($card, text) {
-        var number = parseFloat(String(text).replace(",", "."));
-        if (text.trim() === "" || isNaN(number)) return false;
-        var min = $card.data("min"), max = $card.data("max");
-        return (min !== "" && number < parseFloat(min)) || (max !== "" && number > parseFloat(max));
+    function escapeText(text) { return $("<div>").text(text).html(); }
+    function showDate(value) { return new Date(value.replace(" ", "T")).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}); }
+
+    // Where one check stands: "pass", "fail", "na" or "open". Only a guide: the server judges what is saved
+    function checkState($row) {
+        var kind = $row.data("kind");
+        if (kind === "yesno") {
+            var value = $row.find(".answer-buttons .btn.active").data("value");
+            return value === undefined ? "open" : (value === "yes" ? "pass" : (value === "no" ? "fail" : "na"));
+        }
+        if (kind === "choice") {
+            var $picked = $row.find("input:checked");
+            return $picked.length ? ($picked.data("pass") == 1 ? "pass" : "fail") : "open";
+        }
+        if (kind === "reading") {
+            var text = $row.find("input").val().trim().replace(",", ".");
+            if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) return "open";
+            var number = parseFloat(text), min = String($row.attr("data-min") || ""), max = String($row.attr("data-max") || "");
+            return (min !== "" && number < parseFloat(min)) || (max !== "" && number > parseFloat(max)) ? "fail" : "pass";
+        }
+        return "pass"; // Text is optional and never fails
     }
-    $(".check-card").each(function () {
-        var $card = $(this), kind = $card.data("kind"), value = prefill[$card.data("id")];
-        if (value === undefined) return;
-        if (kind === "yesno" || kind === "choice") $card.find("[data-value='" + value + "']").addClass("active");
-        else $card.find("input").val(value);
-        if (kind === "reading") $card.find(".reading").toggleClass("reading-bad", readingBad($card, String(value)));
-    });
-    // The buttons are toggles that act like radio buttons; solid fill shows the choice
-    $("#inspectForm").on("click", ".answer-buttons .btn", function () {
-        var $card = $(this).closest(".check-card");
-        $card.find(".btn").removeClass("active");
-        $(this).addClass("active");
-        $card.removeClass("unanswered");
-    });
-    $("#inspectForm").on("input", ".check-card input", function () {
-        var $card = $(this).closest(".check-card");
-        $card.removeClass("unanswered");
-        if ($card.data("kind") === "reading") $card.find(".reading").toggleClass("reading-bad", readingBad($card, this.value));
-    });
 
-    function fail(message) { $("#formError").html(message).removeClass("d-none"); $("html, body").animate({scrollTop: 0}, 150); }
+    function update() {
+        var failed = [], open = 0;
+        $(".check-row").each(function () {
+            var $row = $(this), state = checkState($row);
+            if (state === "fail") failed.push($row.attr("data-label"));
+            if (state === "open") open++;
+            else $row.removeClass("unanswered");
+            $row.find(".choice-option").removeClass("active").has("input:checked").addClass("active");
+            if ($row.data("kind") === "reading") {
+                var $verdict = $row.find(".reading-verdict"), limit = String($verdict.attr("data-limit") || ""), typed = $row.find("input").val().trim() !== "";
+                $row.find(".reading").toggleClass("reading-bad", state === "fail").toggleClass("reading-good", state === "pass" && limit !== "");
+                if (typed && state === "open") $verdict.html("<span class='text-danger'>Enter a number</span>");
+                else if (!limit) $verdict.empty();
+                else if (!typed) $verdict.html($("<span class='text-muted'>").text("Passes " + limit));
+                else $verdict.html($("<b>").addClass(state === "pass" ? "text-success" : "text-danger").append($("<i class='mr-1'>").addClass("fas " + (state === "pass" ? "fa-check" : "fa-times")), document.createTextNode((state === "pass" ? "Passes (" : "Fails (") + limit + ")")));
+            }
+        });
+        var $summary = $("#summary").removeClass("alert-success alert-danger alert-secondary");
+        var list = failed.length ? "<ul class='summary-list mb-0 pl-4'>" + failed.map(function (label) { return "<li>" + escapeText(label) + "</li>"; }).join("") + "</ul>" : "";
+        var failedText = failed.length + (failed.length === 1 ? " check failed" : " checks failed");
+        if (open) $summary.addClass("alert-secondary").html("<b>Incomplete &ndash; " + open + (open === 1 ? " check open" : " checks open") + "</b>" + (failed.length ? " &middot; " + failedText + " so far" + list : ""));
+        else if (failed.length) $summary.addClass("alert-danger").html("<b><i class='fas fa-times-circle mr-1'></i>Will not pass &ndash; " + failedText + "</b>" + list);
+        else $summary.addClass("alert-success").html("<b><i class='fas fa-check-circle mr-1'></i>Will pass</b>");
+    }
+
+    $(".check-row").each(function () {
+        var $row = $(this), kind = $row.data("kind"), value = prefill[$row.data("id")];
+        if (value === undefined) return;
+        if (kind === "yesno") $row.find("[data-value='" + value + "']").addClass("active");
+        else if (kind === "choice") $row.find("input[value='" + value + "']").prop("checked", true);
+        else $row.find("input").val(value);
+    });
+    // Yes, No and N/A are toggles that act like radio buttons; solid fill shows the choice
+    $("#inspectForm").on("click", ".answer-buttons .btn", function () {
+        $(this).addClass("active").siblings().removeClass("active");
+        update();
+    });
+    $("#inspectForm").on("input change", ".check-row input", update);
+    update();
+
+    function fail(message) { $("#save").prop("disabled", false); $("#formError").html(message).removeClass("d-none"); }
+
+    var answers = {};
+    function send(job) {
+        $("#formError").addClass("d-none");
+        $("#save").prop("disabled", true);
+        inspectionPost("record.php", {assets_id: assetId, inspectionTemplates_id: templateId, answers: JSON.stringify(answers), comment: $("#comment").val(),
+            corrects: correctsId === null ? "" : correctsId, job: job === null ? "" : job, ask: 1}, function (response) {
+            if (response.needsJob) chooseJob(response.jobs);
+            else saved(response);
+        }, fail);
+    }
+
+    // A unit that failed goes on a new maintenance job, or on one that is already open
+    function chooseJob(jobs) {
+        var $list = $("<div id='jobChoice'>");
+        function option(value, title, detail, checked) {
+            var $label = $("<label class='d-flex align-items-start mb-0 py-2 border-bottom font-weight-normal' style='cursor: pointer;'>");
+            var $input = $("<input type='radio' name='failureJob' class='mr-2 mt-1'>").val(value).prop("checked", !!checked);
+            var $text = $("<span>").append($("<span class='d-block'>").text(title));
+            if (detail) $text.append($("<small class='text-muted'>").text(detail));
+            $list.append($label.append($input, $text));
+        }
+        option("new", "Open a new maintenance job", "", true);
+        jobs.forEach(function (job) {
+            var unesc = function (text) { return $("<div>").html(text).text(); };
+            option(job.id, "Add to #" + job.id + " " + unesc(job.title), unesc(job.status) + (job.match === "unit" ? " · this unit is already on it" : (job.match === "type" ? " · has units of this type" : "")), false);
+        });
+        $list.css({"max-height": "50vh", "overflow-y": "auto"});
+        bootbox.dialog({
+            title: "This unit failed. Which maintenance job?", message: $list, className: "insp", onEscape: function () { $("#save").prop("disabled", false); },
+            buttons: {
+                cancel: {label: "Cancel", className: "btn-default", callback: function () { $("#save").prop("disabled", false); }},
+                ok: {label: "Save inspection", className: "btn-primary", callback: function () { send($list.find("input:checked").val()); }}
+            }
+        });
+    }
+
     $("#save").on("click", function () {
-        var answers = {}, missing = 0;
-        $(".check-card").each(function () {
-            var $card = $(this), kind = $card.data("kind"), value;
-            if (kind === "yesno" || kind === "choice") value = $card.find(".btn.active").data("value");
-            else value = $card.find("input").val().trim();
-            if (value === undefined || value === "") { if (kind !== "text") { missing++; $card.addClass("unanswered"); } return; }
-            answers[$card.data("id")] = value;
+        answers = {};
+        var missing = 0;
+        $(".check-row").each(function () {
+            var $row = $(this), kind = $row.data("kind"), value;
+            if (kind === "yesno") value = $row.find(".btn.active").data("value");
+            else if (kind === "choice") value = $row.find("input:checked").val();
+            else value = $row.find("input").val().trim();
+            if (kind !== "text" && checkState($row) === "open") { missing++; $row.addClass("unanswered"); return; }
+            if (value !== undefined && value !== "") answers[$row.data("id")] = value;
         });
         if (missing) return fail("Answer every check. " + missing + (missing === 1 ? " is" : " are") + " still open.");
-        $("#formError").addClass("d-none");
-        var $button = $(this).prop("disabled", true);
-        inspectionPost("record.php", {assets_id: assetId, inspectionTemplates_id: templateId, answers: JSON.stringify(answers), comment: $("#comment").val(), corrects: correctsId === null ? "" : correctsId}, saved, function (message) {
-            $button.prop("disabled", false);
-            fail(message);
-        });
+        send(jobId);
     });
 
     function saved(record) {
-        $("#inspectForm, #formError").addClass("d-none");
+        recordId = record.inspectionRecords_id;
+        $("#inspectForm, #formError, #stateLine").addClass("d-none");
         var $alert = $("#resultAlert").addClass(record.passed ? "alert-success" : "alert-danger");
-        if (record.passed) $alert.html("<h4 class='mb-0'><i class='fas fa-check-circle mr-1'></i>Passed</h4>");
-        else {
-            var job = record.maintenanceJobs_id ? " Maintenance job <a href='{{ CONFIG.ROOTURL }}/maintenance/job.php?id=" + record.maintenanceJobs_id + "'>#" + record.maintenanceJobs_id + "</a> is open." : "";
-            $alert.html("<h4 class='mb-1'><i class='fas fa-times-circle mr-1'></i>Failed</h4>The unit is now blocked." + job);
+        if (record.passed) {
+            $alert.html("<h5 class='mb-0'><i class='fas fa-check-circle mr-1'></i>Passed</h5>");
+            if (record.nextDue) $alert.append($("<div>").text("Next due " + showDate(record.nextDue)));
+            if (record.completedJob) $alert.append($("<div>").text("The unit is completed on job #" + jobId + "."));
+        } else {
+            var job = record.maintenanceJobs_id ? " It is on maintenance job <a class='alert-link' href='{{ CONFIG.ROOTURL }}/maintenance/job.php?id=" + record.maintenanceJobs_id + "'>#" + record.maintenanceJobs_id + "</a>." : "";
+            $alert.html("<h5 class='mb-1'><i class='fas fa-times-circle mr-1'></i>Failed</h5>The unit is now blocked until it passes." + job);
         }
-        if (record.nextDue) $("#resultNext").text("Next due " + new Date(record.nextDue.replace(" ", "T")).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}) + ".");
-        $("#recordLink").attr("href", "{{ CONFIG.ROOTURL }}/inspections/record.php?id=" + record.inspectionRecords_id);
+        $("#recordLink").attr("href", "{{ CONFIG.ROOTURL }}/inspections/record.php?id=" + recordId);
+        sameType(record.sameType, record.sameTypeTotal);
         $("#result").removeClass("d-none");
-        if (window.hbUploaders && window.hbUploaders.length) window.hbUploaders[window.hbUploaders.length - 1].uppy.setMeta({subtype: String(record.inspectionRecords_id)});
+        $("html, body").animate({scrollTop: 0}, 150);
+        if (window.hbUploaders && window.hbUploaders.length) window.hbUploaders[window.hbUploaders.length - 1].uppy.setMeta({subtype: String(recordId)});
         window.barcodeScanner.Next.focus();
         scanFeedback(record.passed ? "done" : "problem");
-
-        // The PDF is made here from the saved record, then kept with it when file storage is on
-        $.getJSON("{{ CONFIG.ROOTURL }}/inspections/record.php?id=" + record.inspectionRecords_id + "&json=1", function (data) {
-            pdfData = data;
-            pdf = inspectionPdf(data);
-            $("#pdfDownload").prop("disabled", false);
-            if (filesOn) pdf.getBlob(function (blob) {
-                var form = new FormData();
-                form.append("file", blob, "inspection.pdf");
-                form.append("id", record.inspectionRecords_id);
-                $.ajax({url: "{{ CONFIG.ROOTURL }}/api/inspections/uploadPdf.php", type: "POST", data: form, processData: false, contentType: false});
-            });
-        });
     }
-    $("#pdfDownload").on("click", function () { if (pdf) pdf.download(inspectionPdfName(pdfData)); });
+
+    // The other units of the type, one tap each to inspect next
+    function sameType(units, total) {
+        var $box = $("#sameType").empty();
+        if (!units.length) return $box.append($("<p class='text-muted'>").text("No other {{ asset.assetTypes_name|e('js') }} is due, and all were inspected in the last 30 days."));
+        [[true, "Due or overdue"], [false, "Not inspected in the last 30 days"]].forEach(function (group) {
+            var inGroup = units.filter(function (unit) { return unit.due === group[0]; });
+            if (!inGroup.length) return;
+            $box.append($("<div class='text-uppercase text-muted small font-weight-bold mb-1'>").text(group[1]));
+            var $list = $("<div class='list-group mb-3'>");
+            inGroup.forEach(function (unit) {
+                var detail = unit.last ? "Last " + showDate(unit.last) + (unit.failed ? " (failed)" : "") + (unit.nextDue ? " · due " + showDate(unit.nextDue) : "") : "Never inspected";
+                $list.append($("<a class='list-group-item list-group-item-action d-flex align-items-center py-2'>")
+                    .attr("href", "{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset=" + unit.assets_id + "&template=" + templateId)
+                    .append($("<b class='mr-2'>").text($("<div>").html(unit.assets_tag).text()), $("<span class='small text-muted mr-auto'>").text(detail), $("<i class='fas fa-chevron-right text-muted ml-2'>")));
+            });
+            $box.append($list);
+        });
+        if (total > units.length) $box.append($("<p class='small text-muted'>").text("And " + (total - units.length) + " more on the due list."));
+    }
+
+    function withPdf($button, use) {
+        $button.prop("disabled", true);
+        $.getJSON("{{ CONFIG.ROOTURL }}/inspections/record.php?id=" + recordId + "&json=1", function (data) { use(inspectionPdf(data), data); })
+            .always(function () { $button.prop("disabled", false); });
+    }
+    $("#pdfDownload").on("click", function () { withPdf($(this), function (pdf, data) { pdf.download(inspectionPdfName(data)); }); });
+    $("#pdfPrint").on("click", function () { withPdf($(this), function (pdf) { pdf.print(); }); });
     $("#attachShow").on("click", function () { $("#attachBox").toggleClass("d-none"); });
 
     function nextScanned(value, type, done) {

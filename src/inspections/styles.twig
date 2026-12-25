@@ -1,0 +1,14 @@
+{# The inspection pages' controls: one size, roomy enough for a finger. Wrap the page's content in .insp #}
+<style>
+    .insp .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; }
+    .insp .btn-sm { min-height: 2rem; }
+    .insp input.form-control, .insp select.form-control { min-height: 2.25rem; }
+    .insp .answer-buttons .btn { min-width: 4.5rem; min-height: 2.5rem; padding-left: 1rem; padding-right: 1rem; }
+    .insp .choice-option { display: inline-flex; align-items: center; min-height: 2.5rem; margin: 0 .5rem .5rem 0; padding: .25rem .9rem; border: 1px solid #ced4da; border-radius: .25rem; font-weight: normal; cursor: pointer; }
+    .insp .choice-option input { width: 1.1rem; height: 1.1rem; margin-right: .5rem; }
+    .dark-mode .insp .choice-option { border-color: #6c757d; }
+    .insp .choice-option.active { border-color: #007bff; box-shadow: inset 0 0 0 1px #007bff; font-weight: 600; }
+    @media (max-width: 767.98px) {
+        .insp .btn, .insp .btn-sm, .insp input.form-control, .insp select.form-control, .insp .choice-option, .insp .answer-buttons .btn { min-height: 2.75rem; }
+    }
+</style>

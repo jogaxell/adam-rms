@@ -259,7 +259,7 @@
 
             // Blocks and flags first - they decide whether the asset may be used at all
             var jobLink = function (job) {
-                if (!barcodeLookupPermissions.maintenance) return lookupText(job.title);
+                if (!barcodeLookupPermissions.maintenance || !job.maintenanceJobs_id) return lookupText(job.title);
                 return $("<a>").addClass("alert-link").attr("href", "{{ CONFIG.ROOTURL }}/maintenance/job.php?id=" + encodeURIComponent(job.maintenanceJobs_id)).text(job.title);
             };
             if (asset.blocks.length || asset.flags.length) body.append(lookupEl("div", "mt-2"));
