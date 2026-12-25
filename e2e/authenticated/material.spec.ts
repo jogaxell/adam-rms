@@ -244,15 +244,15 @@ test("the list in the browser: adding, typing, choosing and the filter", async (
   await expect(line.locator('[data-field="quantity"]')).toHaveValue("3");
   await expect(line.locator(".materialToggle")).toHaveText("1 of 3");
 
-  // Typing shows the Save bar; a wrong value isn't sent
+  // Fields save on their own; a wrong value isn't sent
   await line.locator('[data-field="discount"]').fill("150");
-  await page.locator("#materialSave").click();
+  await line.locator('[data-field="discount"]').press("Enter");
   await expect(line.locator('[data-field="discount"]')).toHaveClass(/is-invalid/);
+  await expect(line.locator('[data-field="discount"]')).toHaveValue("");
   await line.locator('[data-field="discount"]').fill("50");
   await line.locator('[data-field="comment"]').fill("<b>front</b>");
   await line.locator('[data-field="quantity"]').fill("4");
-  await page.locator("#materialSave").click();
-  await expect(page.locator("#materialSaveBar")).toHaveClass(/d-none/);
+  await line.locator('[data-field="quantity"]').press("Tab");
   await expect(page.locator(".materialLine .materialShort")).toHaveText("1 short");
   await expect(page.locator(".materialLine .materialDiscountPrice")).toContainText("60.00");
   await expect(page.locator('.materialLine [data-field="comment"]')).toHaveValue("<b>front</b>");

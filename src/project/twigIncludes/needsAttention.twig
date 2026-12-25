@@ -1,5 +1,6 @@
-{# What still has to be done for this job (v2), as one slim bar of counts. A chip filters the material list to the lines
-   it counts (static-assets/js/material.js), or opens a short list for what isn't on a line. See docs/job-page-warnings.md #}
+{# What still has to be done about this job's material (v2), as one slim line of counts above the list. A chip filters the
+   list to the lines it counts (static-assets/js/material.js), or opens a short list for what isn't on a line. What the
+   warehouse has to do is on Asset Dispatch too (dispatchAttention.twig). See docs/job-page-warnings.md #}
 {% set chips = [] %}
 {% set open = project.projects_archived != 1 %}
 {% set effect = project.projectsStatuses_stockEffect %}
@@ -26,11 +27,6 @@
 {% if missing|length > 0 %}
     {% set chips = chips|merge([{kind: 'missing', panel: true, colour: stillMissing ? 'danger' : 'secondary', icon: 'fa-search', text: stillMissing ? stillMissing ~ ' missing' : missing|length ~ ' written off', title: "Missing units of this job"}]) %}
 {% endif %}
-{# Due back on the date entered before, otherwise when the job ends #}
-{% set returns = MATERIAL.subHires()|filter(subHire => (subHire.projectsSubHires_return or project.projects_dates_deliver_end) and not subHire.projectsSubHires_returned and date(subHire.projectsSubHires_return ?: project.projects_dates_deliver_end) < date('+1 day')) %}
-{% if returns|length > 0 %}
-    {% set chips = chips|merge([{kind: 'returns', panel: true, colour: 'warning', icon: 'fa-truck-loading', text: returns|length ~ ' sub-hire' ~ (returns|length == 1 ? '' : 's') ~ ' due back', title: "To return to the supplier"}]) %}
-{% endif %}
 {% if module('maintenance') %}
     {% set blocked = units|filter(unit => unit.flagsblocks.COUNT.BLOCK > 0 or (unit.caseWarning and unit.caseWarning.blocked > 0))|length %}
     {% set flagged = units|filter(unit => not unit.flagsblocks.COUNT.BLOCK and (unit.flagsblocks.COUNT.FLAG > 0 or (unit.caseWarning and unit.caseWarning.flagged > 0)))|length %}
@@ -43,14 +39,11 @@
 {% endif %}
 {% set taken = units|filter(unit => unit.taken)|length %}
 {% if taken > 0 %}{% set chips = chips|merge([{kind: 'taken', colour: 'danger', icon: 'fa-clone', text: taken ~ ' double-booked', title: "Chosen on another job at the same time"}]) %}{% endif %}
-{% if module('finance') and quotes and project.projects_changed and (quotes|first).s3files_meta_uploaded|date('U') < project.projects_changed|date('U') %}
-    {% set chips = chips|merge([{kind: 'quote', tab: '#file-view', colour: 'warning', icon: 'fa-file-invoice', text: 'Quote out of date', title: "The material, dates or prices changed after the last quote was made"}]) %}
-{% endif %}
 {% if chips %}
 <div class="jobAttentionBar" id="needsAttention" role="group" aria-label="Needs attention">
     <span class="jobAttentionLabel"><i class="fas fa-exclamation-triangle mr-1"></i>Needs attention</span>
     {% for chip in chips %}
-        <button type="button" class="jobChip jobChip-{{ chip.colour }}" data-attention="{{ chip.kind }}"{% if chip.panel %} data-panel="1" aria-expanded="false" aria-controls="jobPanel-{{ chip.kind }}"{% elseif chip.tab %} data-tab-target="{{ chip.tab }}"{% else %} aria-pressed="false"{% endif %} title="{{ chip.title }}"><i class="fas {{ chip.icon }} mr-1"></i>{{ chip.text }}</button>
+        <button type="button" class="jobChip jobChip-{{ chip.colour }}" data-attention="{{ chip.kind }}"{% if chip.panel %} data-panel="1" aria-expanded="false" aria-controls="jobPanel-{{ chip.kind }}"{% else %} aria-pressed="false"{% endif %} title="{{ chip.title }}"><i class="fas {{ chip.icon }} mr-1"></i>{{ chip.text }}</button>
     {% endfor %}
 </div>
 {% if effect == 'release' %}
@@ -58,38 +51,7 @@
 {% elseif effect == 'hold' %}
     <div class="jobAttentionPanel d-none" id="jobPanel-reserved">Reserved only: with the status "{{ project.projectsStatuses_name }}" other jobs can still book this stock.</div>
 {% endif %}
-{% if returns|length > 0 %}
-    <div class="jobAttentionPanel d-none" id="jobPanel-returns">
-        <ul class="list-unstyled mb-0">
-            {% for subHire in returns %}<li><i class="fas fa-fw fa-truck-loading {{ date(subHire.projectsSubHires_return ?: project.projects_dates_deliver_end) < date() ? 'text-danger' : '' }} mr-1"></i>Sub-hire of <b>{{ subHire.projectsSubHires_quantity }}× {{ subHire.lineName }}</b> is due back {{ subHire.clients_name ? 'at ' ~ subHire.clients_name }} {{ (subHire.projectsSubHires_return ?: project.projects_dates_deliver_end)|date("d M H:i") }}{{ subHire.projectsSubHires_back < subHire.projectsSubHires_quantity ? ' (' ~ subHire.projectsSubHires_back ~ ' of ' ~ subHire.projectsSubHires_quantity ~ ' back here)' }}. <button type="button" class="btn btn-link btn-sm p-0 align-baseline jobTabLink" data-tab="#assets-board">Asset Dispatch</button></li>{% endfor %}
-        </ul>
-    </div>
-{% endif %}
 {% if missing|length > 0 %}
-    <div class="jobAttentionPanel d-none" id="jobPanel-missing">
-        <div class="table-responsive">
-        <table class="table table-sm mb-1">
-            <thead><tr><th>Missing</th><th>Since</th>{% if module('finance') %}<th class="text-right">Replacement</th>{% endif %}<th></th></tr></thead>
-            <tbody>
-            {% for unit in missing %}
-                <tr data-assignment="{{ unit.assetsAssignments_id }}">
-                    <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ unit.assetTypes_id }}&asset={{ unit.assets_id }}">{{ unit.assets_tag|aTag }}</a> {{ unit.assetTypes_name }}</td>
-                    <td>{{ unit.assetsAssignments_missing|date("d M Y") }}</td>
-                    {% if module('finance') %}<td class="text-right">{{ unit.replacementValue|money }}</td>{% endif %}
-                    <td class="text-right text-nowrap">
-                        {% if unit.writtenOff %}
-                            <span class="badge badge-secondary">Written off</span>
-                        {% else %}
-                            {% if "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"|instancePermissions %}<button type="button" class="btn btn-xs btn-outline-success needsAttentionFound">Found</button>{% endif %}
-                            {% if "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"|instancePermissions and "ASSETS:EDIT"|instancePermissions %}<button type="button" class="btn btn-xs btn-outline-danger needsAttentionWriteOff" data-value="{{ module('finance') ? unit.replacementValue|money }}" data-charge="{{ module('finance') and "PROJECTS:PROJECT_ASSETS:EDIT:FREE_LINES_AND_GROUPS"|instancePermissions ? 1 : 0 }}" data-name="{{ unit.assets_tag|aTag }} {{ unit.assetTypes_name }}">Write off</button>{% endif %}
-                        {% endif %}
-                    </td>
-                </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-        </div>
-        <p class="small text-muted mb-0">A missing unit can't be booked until it is found or written off. Writing it off retires it.</p>
-    </div>
+    <div class="jobAttentionPanel d-none" id="jobPanel-missing">{% include 'project/twigIncludes/missingUnits.twig' %}</div>
 {% endif %}
 {% endif %}

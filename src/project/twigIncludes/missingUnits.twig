@@ -1,0 +1,24 @@
+{# The job's missing and written-off units, with Found and Write off (static-assets/js/material.js) #}
+<div class="table-responsive">
+<table class="table table-sm mb-1">
+    <thead><tr><th>Missing</th><th>Since</th>{% if module('finance') %}<th class="text-right">Replacement</th>{% endif %}<th></th></tr></thead>
+    <tbody>
+    {% for unit in ATTENTION.missing %}
+        <tr data-assignment="{{ unit.assetsAssignments_id }}">
+            <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ unit.assetTypes_id }}&asset={{ unit.assets_id }}">{{ unit.assets_tag|aTag }}</a> {{ unit.assetTypes_name }}</td>
+            <td>{{ unit.assetsAssignments_missing|date("d M Y") }}</td>
+            {% if module('finance') %}<td class="text-right">{{ unit.replacementValue|money }}</td>{% endif %}
+            <td class="text-right text-nowrap">
+                {% if unit.writtenOff %}
+                    <span class="badge badge-secondary">Written off</span>
+                {% else %}
+                    {% if "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"|instancePermissions %}<button type="button" class="btn btn-xs btn-outline-success needsAttentionFound">Found</button>{% endif %}
+                    {% if "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"|instancePermissions and "ASSETS:EDIT"|instancePermissions %}<button type="button" class="btn btn-xs btn-outline-danger needsAttentionWriteOff" data-value="{{ module('finance') ? unit.replacementValue|money }}" data-charge="{{ module('finance') and "PROJECTS:PROJECT_ASSETS:EDIT:FREE_LINES_AND_GROUPS"|instancePermissions ? 1 : 0 }}" data-name="{{ unit.assets_tag|aTag }} {{ unit.assetTypes_name }}">Write off</button>{% endif %}
+                {% endif %}
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+<p class="small text-muted mb-0">A missing unit can't be booked until it is found or written off. Writing it off retires it.</p>

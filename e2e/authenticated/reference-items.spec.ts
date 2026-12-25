@@ -35,6 +35,42 @@ test("the old kinds of accessories become pre-ticked or not, and nothing else ch
     .map((row) => [row.kind, Number(row.ticked), Number(row.quantity)])).toEqual([["always", 1, 2], ["default", 1, 2], ["optional", 0, 2]]);
 });
 
+test("the dialog lists what comes with a type: older links, and what particular assets bring", async ({ page, asA, tenants: { a, password } }) => {
+  const rack = newType(a, "Came rack", 2), cable = newType(a, "Came cable", 9), inside = newType(a, "Came inside", 2), clamp = newType(a, "Came clamp", 9), deep = newType(a, "Came deep", 9);
+  // A link as the older versions stored it (a kind, no pre-ticked setting of its own)
+  dbQuery("INSERT INTO assetTypesLinkedTypes (instances_id, assetTypes_id, linkedAssetTypes_id, assetTypesLinkedTypes_quantity, assetTypesLinkedTypes_kind) VALUES (?, ?, ?, 2, 'always')", [a.instanceId, rack.id, cable.id]);
+  await link(asA, a, cable.id, deep.id, 3);
+  // One asset of the type has another inside, and an item of its own: what the asset page calls case contents
+  const tag = (asset: number) => dbQuery<{ tag: string }>("SELECT assets_tag tag FROM assets WHERE assets_id = ?", [asset])[0].tag;
+  dbQuery("UPDATE assets SET assets_linkedTo = ? WHERE assets_id = ?", [rack.assets[0], inside.assets[0]]);
+  dbQuery("INSERT INTO assetsLinkedTypes (instances_id, assets_id, assetTypes_id, assetsLinkedTypes_quantity) VALUES (?, ?, ?, 4)", [a.instanceId, rack.assets[0], clamp.id]);
+  const project = await newProject(asA, a, a.users.full.id, DATES);
+  const shown = (await pick(asA, a, project, { assetTypes_id: rack.id })).response;
+  expect(shown.references).toMatchObject([{ id: cable.id, preTicked: true, quantity: 2 }]);
+  expect(shown.withUnits).toEqual([{ tags: [tag(rack.assets[0])], items: [`${tag(inside.assets[0])} ${nameOf(inside.id)}`, `4× ${nameOf(clamp.id)}`], more: 0 }]);
+
+  // In a package too, with the reference items of the reference items
+  const made = dbQuery<{ id: number }>("SELECT packages_id id FROM packages WHERE instances_id = ? AND packages_deleted = 0 LIMIT 1", [a.instanceId])[0].id;
+  dbQuery("INSERT INTO packagesItems (packages_id, assetTypes_id, packagesItems_quantity) VALUES (?, ?, 1)", [made, rack.id]);
+  try {
+    const content = (await pick(asA, a, project, { packages_id: made })).response.contents.find((item: any) => item.id === rack.id);
+    expect(content.references).toEqual([{ name: nameOf(cable.id), quantity: 2 }, { name: nameOf(deep.id), quantity: 6 }]);
+    expect(content.withUnits).toHaveLength(1);
+  } finally {
+    dbQuery("DELETE FROM packagesItems WHERE packages_id = ? AND assetTypes_id = ?", [made, rack.id]);
+  }
+
+  await cacheCdn(page.context());
+  await login(page, a.users.full.email, password);
+  await page.goto(`/project/?id=${project}#assets-view`);
+  await page.locator('#nav-bar a[href="#assets-view"]').click();
+  await page.locator("#materialAddSearch").fill(nameOf(rack.id));
+  await page.locator("#materialAddResults .dropdown-item").first().click();
+  await expect(page.locator("#materialPickReferences")).toContainText(nameOf(cable.id));
+  await expect(page.locator("#materialPickWithUnits")).toContainText(tag(rack.assets[0]));
+  await expect(page.locator("#materialPickWithUnits")).toContainText(`4× ${nameOf(clamp.id)}`);
+});
+
 test("exactly the ticked reference items are booked, with their own below them", async ({ asA, tenants: { a } }) => {
   const head = newType(a, "Ref head", 6), rope = newType(a, "Ref rope", 10), bag = newType(a, "Ref bag", 3), hook = newType(a, "Ref hook", 20);
   expect((await link(asA, a, head.id, rope.id, 1)).result).toBe(true);
@@ -121,7 +157,9 @@ test("the dialog's numbers are those of the booking, and alternatives take what 
 });
 
 test("in the browser: pick, type a quantity, choose the reference items, split with an alternative; a scan adds at once", async ({ page, asA, tenants: { a, password } }) => {
-  const head = newType(a, "Ui head", 4), rope = newType(a, "Ui rope", 10), spare = newType(a, "Ui spare", 5);
+  const head = newType(a, "Ui head", 4), rope = newType(a, "Ui rope", 10), spare = newType(a, "Ui spare", 5), far = newType(a, "Ui far", 7);
+  // Not among the suggestions: another category
+  dbQuery("UPDATE assetTypes SET assetCategories_id = (SELECT assetCategories_id FROM assetCategories WHERE instances_id IS NULL AND assetCategories_id != assetTypes.assetCategories_id LIMIT 1) WHERE assetTypes_id = ?", [far.id]);
   await link(asA, a, head.id, rope.id, 2);
   await asA.api("/api/assets/linkAlternative.php", { instances_id: a.instanceId, assetTypes_id: head.id, alternativeAssetTypes_id: spare.id });
   const project = await newProject(asA, a, a.users.full.id, DATES);
@@ -154,10 +192,24 @@ test("in the browser: pick, type a quantity, choose the reference items, split w
   await page.locator("#materialPickQuantity").fill("5");
   await expect(page.locator("#materialPickStock")).toContainText("3 short");
   await expect(page.locator(".materialChartShort").first()).toBeVisible();
-  await page.getByRole("button", { name: new RegExp(`^Book 2 \\+ 3 of this: .*${nameOf(spare.id)}$`) }).click();
+  // The button only puts it in the selection, with what is short; "Add" books everything at once
+  await page.getByRole("button", { name: new RegExp(`^Add alternative: .*${nameOf(spare.id)}$`) }).click();
+  const chosen = page.locator(".materialPickChosenRow");
+  await expect(chosen.locator("input")).toHaveValue("3");
+  expect(lines(project), "choosing an alternative adds nothing yet").toHaveLength(1);
+  // Any other type can be found, also of another category, and taken out again
+  await page.locator("#materialPickFind").fill(nameOf(far.id));
+  await page.locator("#materialPickFind").press("Enter");
+  await expect(page.locator("#materialPickFound .materialPickRow")).toContainText("7 free");
+  await page.locator("#materialPickFound .materialPickAlternative").click();
+  await expect(chosen).toHaveCount(2);
+  await expect(chosen.nth(1).locator("input")).toHaveValue("1");
+  await chosen.nth(1).locator("input").fill("2");
+  await expect(page.locator("#materialPickSummary")).toContainText(new RegExp(`2× [^+]*${nameOf(far.id)}`));
+  await page.locator(".bootbox .btn-primary", { hasText: /^Add$/ }).click();
   await expect(page.locator(".bootbox")).toHaveCount(0);
   const all = lines(project);
-  expect(all.map((line) => [line.type, line.quantity])).toEqual([[head.id, 4], [rope.id, 4], [spare.id, 3]]);
+  expect(all.map((line) => [line.type, line.quantity])).toEqual([[head.id, 4], [rope.id, 4], [spare.id, 3], [far.id, 2]]);
 
   // A scanner types the tag and presses Enter: no dialog
   await page.locator("#materialAddSearch").fill(dbQuery<{ tag: string }>("SELECT assets_tag tag FROM assets WHERE assets_id = ?", [spare.assets[0]])[0].tag);

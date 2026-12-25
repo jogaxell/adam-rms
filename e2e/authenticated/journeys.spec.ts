@@ -23,7 +23,7 @@ test("creating a project from the New Project page", async ({ page, tenants: { a
 
   await page.waitForURL(/\/project\/\?id=\d+/);
   const id = Number(new URL(page.url()).searchParams.get("id"));
-  await expect(page.locator('.jobHeaderName')).toHaveText(name);
+  await expect(page.locator('#nav-bar a[href="#details-view"]')).toHaveText(name);
   expect(dbQuery("SELECT projects_name, projects_description, projects_manager, instances_id FROM projects WHERE projects_id = ?", [id])).toEqual([
     { projects_name: name, projects_description: "Made by clicking through", projects_manager: a.users.full.id, instances_id: a.instanceId },
   ]);
@@ -183,34 +183,34 @@ test("editing comments, prices and discounts in a project's material list and sa
   await page.locator('a.nav-link[href="#assets-view"]').click();
   await expect(field(first, "comment")).toBeVisible();
 
-  await expect(page.locator("#materialSaveBar")).toBeHidden();
+  const stored = () => linesOf(project).map((line) => [line.comment, line.price, line.discount]);
+  // Each field saves when it is left (or Enter), without a button
   await field(first, "comment").fill("Needs a new lamp");
   await field(first, "customPrice").fill("15.00");
+  await expect.poll(() => stored()[0][0]).toBe("Needs a new lamp");
+  await field(first, "customPrice").press("Enter");
   await field(second, "discount").fill("25");
-  await expect(page.locator("#materialSaveBar")).toBeVisible();
-  await expect(page.locator("#materialSaveCount")).toHaveText("2 lines changed");
+  await field(second, "discount").press("Tab");
+  await expect.poll(stored).toEqual([["Needs a new lamp", 1500, 0], [null, null, 25]]);
+  await expect(page.locator("#materialSaveBar")).toHaveCount(0);
 
-  // The toolbar fills in the field of the ticked lines, without saving
+  // The toolbar fills in the field of the ticked lines and saves it
   await page.locator(`#materialLine${second} .materialLineCheck`).check();
   await page.locator('.materialFill[data-field="comment"]').click();
   await page.locator(".bootbox-input").fill("Spare");
   await page.locator(".bootbox-accept").click();
-  await expect(field(second, "comment")).toHaveValue("Spare");
-  expect(linesOf(project).filter((line) => line.comment !== null)).toEqual([]);
-
-  await page.locator("#materialSave").click();
+  await expect.poll(stored).toEqual([["Needs a new lamp", 1500, 0], ["Spare", null, 25]]);
   // After saving, the list shows what was saved
-  await expect(page.locator("#materialSaveBar")).toBeHidden();
   await expect(field(first, "comment")).toHaveValue("Needs a new lamp");
   await expect(field(first, "customPrice")).toHaveValue("15.00");
   await expect(field(second, "discount")).toHaveValue("25");
   // 2 days x 10.00, less 25%
   await expect(page.locator(`#materialLine${second} .materialDiscountPrice`)).toContainText("15.00");
-  expect(linesOf(project).map((line) => [line.comment, line.price, line.discount])).toEqual([["Needs a new lamp", 1500, 0], ["Spare", null, 25]]);
 
-  // An invalid value is marked and nothing is sent
+  // An invalid value is marked, nothing is sent and the saved value is back
   await field(second, "discount").fill("150");
-  await page.locator("#materialSave").click();
+  await field(second, "discount").press("Enter");
   await expect(field(second, "discount")).toHaveClass(/is-invalid/);
+  await expect(field(second, "discount")).toHaveValue("25");
   expect(linesOf(project)[1].discount).toBe(25);
 });

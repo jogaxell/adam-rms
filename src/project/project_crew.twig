@@ -18,6 +18,17 @@
                     {% endif %}
                 </div>
             </div>
+            {# What is still to do about the crew (v2); the rows say which booking it is #}
+            {% set liveBookings = canViewResources ? (CREWBOOKINGS ?? [])|filter(b => b.projectsResources_status != 'cancelled') : [] %}
+            {% set stillOpen = liveBookings|reduce((sum, b) => sum + max(0, b.projectsResources_quantity - b.people|length), 0) %}
+            {% set clashes = liveBookings|reduce((sum, b) => sum + b.conflicts|filter(c => c.with == 'person')|length, 0) %}
+            {% if stillOpen > 0 or clashes > 0 %}
+                <div class="alert alert-warning jobNotice rounded-0 mb-0" id="crewAttention" role="status">
+                    <i class="fas fa-exclamation-triangle mr-1"></i>
+                    {% if stillOpen > 0 %}<b>{{ stillOpen }}</b> {{ stillOpen == 1 ? 'place' : 'places' }} still to assign.{% endif %}
+                    {% if clashes > 0 %}<b>{{ clashes }}</b> {{ clashes == 1 ? 'clash' : 'clashes' }} with another booking of the same person.{% endif %}
+                </div>
+            {% endif %}
             <div class="card-body p-0">
                 {% if not canViewResources %}
                     <p class="text-muted p-3 mb-0">Crew is booked as resources, which your role can't see.</p>

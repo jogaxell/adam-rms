@@ -1,0 +1,6 @@
+{# Shown on the Finance and documents tabs: the job changed after its newest quote was made. See docs/job-page-warnings.md #}
+{% if module('finance') and quotes and project.projects_changed and (quotes|first).s3files_meta_uploaded|date('U') < project.projects_changed|date('U') %}
+    <div class="alert alert-warning jobNotice quoteOutOfDate" role="status">
+        <i class="fas fa-file-invoice mr-1"></i><b>Quote out of date:</b> the material, dates or prices changed after the last quote was made.
+    </div>
+{% endif %}

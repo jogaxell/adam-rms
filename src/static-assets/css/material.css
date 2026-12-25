@@ -49,13 +49,17 @@
 .materialTable .input-group-text { background: transparent; border-color: transparent; color: var(--hb-text-muted); padding: 0 .25rem; }
 .materialTable .materialField.is-changed { border-color: #ffc107; box-shadow: 0 0 0 .15rem rgba(255, 193, 7, .35); }
 .materialTable .materialField.is-invalid { border-color: #dc3545; box-shadow: 0 0 0 .15rem rgba(220, 53, 69, .35); }
+/* Each field saves on its own: a tick on it when it did */
+.materialTable td.materialQuantity, .materialTable td.materialItem, .materialTable td.materialComment { position: relative; }
+.materialTick { position: absolute; z-index: 2; pointer-events: none; color: #1e7e34; background: var(--hb-surface-1); border-radius: 50%; font-weight: 700; font-size: .8rem; line-height: 1rem; width: 1rem; text-align: center; animation: materialTickFade 2.5s ease-in forwards; }
+.dark-mode .materialTick { color: #5dd879; }
+@keyframes materialTickFade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
 .materialSectionRow td { background: var(--hb-surface-3); border-top-width: 2px; }
 .materialCategoryRow td { background: var(--hb-surface-2); font-size: .75rem; font-weight: 600; color: var(--hb-text-muted); padding-top: .1rem; padding-bottom: .1rem; }
 .materialUnit td { background: var(--hb-surface-2); border-top-style: dashed; }
 .materialToggle i, .materialTotalsCategory .fa-chevron-right, .materialTotalsType .fa-chevron-right { transition: transform .15s ease-in-out; }
 [aria-expanded="true"] > .fa-chevron-right, .materialTotalsCategory[aria-expanded="true"] .fa-chevron-right, .materialTotalsType[aria-expanded="true"] .fa-chevron-right { transform: rotate(90deg); }
 .materialTable tfoot td { border-top: 2px solid var(--hb-border-strong); }
-#materialSaveBar { position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 1040; display: flex; align-items: center; padding: .6rem .8rem .6rem 1.1rem; border-radius: .5rem; background: var(--hb-surface-3); color: var(--hb-text); box-shadow: var(--hb-overlay-shadow); }
 .materialTiles { gap: .75rem; }
 .materialTile { border: 1px solid var(--hb-border-strong); border-radius: .5rem; padding: .6rem .9rem; min-width: 9rem; }
 .materialTileValue { font-size: 1.35rem; font-weight: 600; line-height: 1.2; white-space: nowrap; }
@@ -79,7 +83,6 @@
     .materialTools .btn-tool { padding-left: .35rem; padding-right: .35rem; }
     .materialActionLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 }
-@media (max-width: 575.98px) { #materialSaveBar { left: .75rem; right: .75rem; bottom: .75rem; justify-content: flex-end; } }
 /* Bootstrap's .small sets a normal weight, which the solid icons don't have */
 #material .fas.small { font-weight: 900; }
 /* Bootstrap darkens a .table-active row and then its cells again, too dark for the grey text on it */
@@ -99,8 +102,8 @@
 .materialChartShort { fill: #dc3545; }
 .materialChartWanted { stroke: currentColor; stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; opacity: .6; }
 
-/* The job's counts that need attention, in its header (also outside the material tab) */
-.jobAttentionBar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; padding: .3rem .75rem 0; }
+/* The counts that need attention, above the material list */
+.jobAttentionBar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; padding: .3rem .75rem; border-bottom: 1px solid var(--hb-border); }
 .jobAttentionLabel { font-size: .8rem; font-weight: 600; margin-right: .25rem; }
 .jobChip { border: 1px solid; border-radius: 1rem; padding: 0 .6rem; font-size: .8rem; font-weight: 600; line-height: 1.6; cursor: pointer; }
 .jobChip-danger { background: #c21f30; border-color: #c21f30; color: #fff; }

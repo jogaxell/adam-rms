@@ -215,3 +215,32 @@ test("with crew applications switched off, vacancies still show but nobody can a
   }
   expect((await asA.page(`/project/crew/vacancy.php?id=${vacancy.id}`)).body).toContain("already applied");
 });
+
+test("only the project manager decides the applications of a vacancy that is for the manager", async ({ asA, tenants: { a } }) => {
+  const vacancy = await newVacancy(asA, a, false);
+  expect((await apply(asA, a, vacancy.id)).json.result).toBe(true);
+  const decide = (action: "accept" | "reject") =>
+    asA.api(`/api/projects/crew/crewRoles/${action}.php`, { instances_id: a.instanceId, projectsVacantRolesApplications_id: application(vacancy.id).id });
+  const manager = (user: number) => dbQuery("UPDATE projects SET projects_manager = ? WHERE projects_id = ?", [user, vacancy.project]);
+  dbQuery("UPDATE projectsVacantRoles SET projectsVacantRoles_privateToPM = 1 WHERE projectsVacantRoles_id = ?", [vacancy.id]);
+
+  // Has the recruitment permission, but someone else manages the job
+  manager(a.users.limited.id);
+  for (const action of ["accept", "reject"] as const) {
+    expect((await decide(action)).json, action).toMatchObject({ result: false, error: { code: "AUTH-ERROR" } });
+  }
+  expect(application(vacancy.id).status).toBe(0);
+  expect(crewOn(vacancy.project)).toEqual([]);
+  expect(slotsFilled(vacancy.id)).toBe(0);
+
+  manager(a.users.full.id);
+  expect((await decide("accept")).json.result).toBe(true);
+  expect(application(vacancy.id).status).toBe(1);
+  expect(slotsFilled(vacancy.id)).toBe(1);
+  // And rejecting, for another application
+  const other = await newVacancy(asA, a, false);
+  dbQuery("UPDATE projectsVacantRoles SET projectsVacantRoles_privateToPM = 1 WHERE projectsVacantRoles_id = ?", [other.id]);
+  expect((await apply(asA, a, other.id)).json.result).toBe(true);
+  expect((await asA.api("/api/projects/crew/crewRoles/reject.php", { instances_id: a.instanceId, projectsVacantRolesApplications_id: application(other.id).id })).json.result).toBe(true);
+  expect(application(other.id).status).toBe(2);
+});

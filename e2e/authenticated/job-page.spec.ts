@@ -55,7 +55,7 @@ test("one line of counts above the list; a chip filters the lines or opens a pan
   // The counts follow a change to the list
   const quantity = page.locator(".materialLine", { hasText: "Scarce" }).locator('[data-field="quantity"]');
   await quantity.fill("1");
-  await page.locator("#materialSave").click();
+  await quantity.press("Enter");
   await expect(bar.locator('[data-attention="short"]')).toHaveCount(0);
 
   await asA.api("/api/projects/changeStatus.php", { instances_id: a.instanceId, projects_id: project, projectsStatuses_id: effectStatus(a, "release"), confirmed: 1 });
@@ -286,6 +286,101 @@ test("the list goes out as CSV and comes back in, after a preview", async ({ pag
   expect((await download).suggestedFilename()).toMatch(/^material-.*\.csv$/);
 });
 
+test("the tab bar holds only the tabs; status, dates, client and venue are on the overview", async ({ page, asA, tenants: { a, password } }) => {
+  const type = newType(a, "Header", 3);
+  const project = await newProject(asA, a, a.users.full.id, DATES);
+  await book(asA, a, project, type.id, 5);
+  const [{ name }] = dbQuery<{ name: string }>("SELECT projects_name name FROM projects WHERE projects_id = ?", [project]);
+  await cacheCdn(page.context());
+  await login(page, a.users.full.email, password);
+  await page.goto(`/project/?id=${project}`);
+  const tabs = page.locator("#nav-bar a");
+  await expect(tabs.first()).toHaveText(name);
+  await expect(tabs.nth(1)).toHaveText("Material");
+  await expect(tabs.nth(2)).toHaveText("Asset Dispatch");
+  await expect(page.locator(".jobHeader")).toHaveText(new RegExp(`^\\s*${name}\\s+Material\\s+Asset Dispatch\\s+[^]*Crew`));
+  await expect(page.locator(".jobHeader #needsAttention")).toHaveCount(0);
+  await expect(page.locator("#needsAttention")).toBeHidden();
+  for (const id of ["#editProjectStatus", "#datePickerInput", "#projectClientContainer", "#projectVenueContainer"]) await expect(page.locator(`#details-view ${id}`)).toBeVisible();
+  await tabs.nth(1).click();
+  await expect(page.locator("#assets-view #needsAttention")).toBeVisible();
+  await tabs.first().click();
+  await expect(page.locator("#details-view")).toBeVisible();
+});
+
+test("each page says what is its own to sort out", async ({ page, asA, tenants: { a, password } }) => {
+  const type = newType(a, "Elsewhere", 3);
+  const project = await newProject(asA, a, a.users.full.id, DATES);
+  await book(asA, a, project, type.id, 2);
+  await asA.api("/api/projects/changeStatus.php", { instances_id: a.instanceId, projects_id: project, projectsStatuses_id: effectStatus(a, "release"), confirmed: 1 });
+  // A quote made before the last change, and a crew place nobody has
+  dbQuery("UPDATE projects SET projects_changed = NOW() WHERE projects_id = ?", [project]);
+  dbQuery(`INSERT INTO s3files (instances_id, s3files_path, s3files_name, s3files_filename, s3files_extension, s3files_meta_size, s3files_meta_type, s3files_meta_uploaded, s3files_meta_subType, s3files_meta_public)
+    VALUES (?, 'e2e', 'Old quote', 'quote', 'pdf', 1, 21, '2024-01-01 00:00:00', ?, 0)`, [a.instanceId, project]);
+  dbQuery(`INSERT INTO projectsResources (instances_id, projects_id, resourceTypes_id, projectsResources_quantity, projectsResources_start, projectsResources_end, projectsResources_deleted)
+    SELECT instances_id, ?, resourceTypes_id, 2, ?, ?, 0 FROM resourceTypes WHERE instances_id = ? AND resourceTypes_kind = 'crew' LIMIT 1`, [project, DATES.start, DATES.end, a.instanceId]);
+  await cacheCdn(page.context());
+  await login(page, a.users.full.email, password);
+  await page.goto(`/project/?id=${project}`);
+  const tab = (href: string) => page.locator(`#nav-bar a[href="${href}"]`).click();
+  await tab("#assets-board");
+  await expect(page.locator("#dispatchAttention")).toContainText("doesn't hold any stock");
+  await tab("#payments-view");
+  await expect(page.locator("#payments-view .quoteOutOfDate")).toBeVisible();
+  await tab("#file-view");
+  await expect(page.locator("#file-view .quoteOutOfDate")).toBeVisible();
+  await tab("#crew-view");
+  await expect(page.locator("#crewAttention")).toContainText("2 places still to assign");
+  await tab("#assets-view");
+  await expect(page.locator('#needsAttention [data-attention="released"]')).toBeVisible();
+});
+
+test("a field saves on its own while the next one is typed in; a refused change is taken back", async ({ page, asA, tenants: { a, password } }) => {
+  const type = newType(a, "Autosave", 9);
+  const project = await newProject(asA, a, a.users.full.id, DATES);
+  await book(asA, a, project, type.id, 1);
+  await api(asA, a, "addText", project, { name: "Extra" });
+  await openMaterial(page, a, password, project);
+  const [booked, text] = linesOf(project).map((line) => page.locator(`#materialLine${line.id} [data-field="comment"]`));
+  const stored = () => linesOf(project).map((line) => line.comment);
+  // Text is also saved while the cursor stays in the field, and the typing goes on where it was
+  await booked.click();
+  await booked.pressSequentially("front");
+  await expect.poll(stored).toEqual(["front", null]);
+  await expect(page.locator(".materialTick")).toBeVisible();
+  await expect(booked).toBeFocused();
+  await booked.pressSequentially(" light");
+  // Clicked straight on to the next field: both are kept
+  await text.click();
+  await text.pressSequentially("spare");
+  await expect.poll(stored).toEqual(["front light", "spare"]);
+  await expect(text).toBeFocused();
+  await expect(text).toHaveValue("spare");
+  await expect(page.locator(".materialTick")).toHaveCount(0, { timeout: 8000 });
+
+  await page.route("**/material/edit.php", (route) => route.fulfill({ json: { result: false, error: { message: "No room" } } }));
+  const quantity = page.locator('.materialLine [data-field="quantity"]').first();
+  await quantity.fill("3");
+  await quantity.press("Enter");
+  await expect(page.locator(".swal2-toast")).toContainText("Not saved. No room");
+  await expect(quantity).toHaveValue("1");
+  await expect(quantity).toHaveClass(/is-invalid/);
+  await page.unroute("**/material/edit.php");
+});
+
+test("Enter in the free text dialog adds the line", async ({ page, asA, tenants: { a, password } }) => {
+  const project = await newProject(asA, a, a.users.full.id, DATES);
+  await api(asA, a, "addText", project, { name: "First" });
+  await openMaterial(page, a, password, project);
+  await page.locator("#materialAddText").click();
+  await page.locator("#materialTextName").fill("Rigging point");
+  await page.locator("#materialTextQuantity").fill("4");
+  await page.locator("#materialTextQuantity").press("Enter");
+  await expect(page.locator(".bootbox")).toHaveCount(0);
+  await expect(page.locator(".materialLine")).toHaveCount(2);
+  expect(linesOf(project).map((line) => line.quantity)).toEqual([1, 4]);
+});
+
 test("the job page is readable in light and dark mode", async ({ page, asA, tenants: { a, password } }) => {
   const scarce = newType(a, "Contrast", 1);
   const project = await newProject(asA, a, a.users.full.id, DATES);
@@ -308,6 +403,10 @@ test("the job page is readable in light and dark mode", async ({ page, asA, tena
       expect(summarise(await auditOpen(page, "job", "filtered", "body")), `dark=${dark}`).toEqual([]);
       await page.locator("#materialShortcuts").click();
       expect(summarise(await auditOpen(page, "job", "shortcuts", ".popover")), `dark=${dark}`).toEqual([]);
+      for (const tab of ["#details-view", "#assets-board", "#payments-view", "#crew-view"]) {
+        await page.locator(`#nav-bar a[href="${tab}"]`).click();
+        expect(summarise(await auditOpen(page, "job", tab, `.jobHeader, ${tab} .jobNotice, #dispatchAttention`)), `dark=${dark} ${tab}`).toEqual([]);
+      }
     }
   } finally {
     dbQuery("UPDATE users SET users_dark_mode = 0 WHERE users_userid = ?", [a.users.full.id]);

@@ -18,6 +18,44 @@ if (!$project or !$project['projects_dates_deliver_start'] or !$project['project
 $stock = fn(array $typeIds) => BookingAvailability::forPeriod($typeIds, $instanceId, $start, $end, (int) $project['projects_id']);
 $numbers = fn(array $stock) => array_intersect_key($stock, ["owned" => 0, "free" => 0, "held" => 0]);
 
+/** What particular assets of a type bring along when chosen: what is inside or linked to them, and items set on the one asset */
+function pickWithUnits(int $typeId, int $instanceId, string $end): array
+{
+    global $DBLIB;
+    $bring = [];
+    foreach ($DBLIB->rawQuery("SELECT unit.assets_tag AS unit, child.assets_tag AS tag, assetTypes.assetTypes_name AS name FROM assets AS child
+        INNER JOIN assets AS unit ON unit.assets_id = child.assets_linkedTo INNER JOIN assetTypes ON assetTypes.assetTypes_id = child.assetTypes_id
+        WHERE unit.assetTypes_id = ? AND unit.instances_id = ? AND unit.assets_deleted = 0 AND child.assets_deleted = 0 AND (unit.assets_endDate IS NULL OR unit.assets_endDate >= ?)
+        ORDER BY unit.assets_tag, child.assets_tag LIMIT 500", [$typeId, $instanceId, $end]) as $row) $bring[$row['unit']][] = $row['tag'] . " " . $row['name'];
+    foreach ($DBLIB->rawQuery("SELECT unit.assets_tag AS unit, assetsLinkedTypes_quantity AS quantity, assetTypes.assetTypes_name AS name FROM assetsLinkedTypes
+        INNER JOIN assets AS unit ON unit.assets_id = assetsLinkedTypes.assets_id INNER JOIN assetTypes ON assetTypes.assetTypes_id = assetsLinkedTypes.assetTypes_id
+        WHERE unit.assetTypes_id = ? AND unit.instances_id = ? AND assetsLinkedTypes.instances_id = ? AND assetsLinkedTypes_deleted = 0 AND unit.assets_deleted = 0 AND assetTypes_deleted = 0
+        AND (unit.assets_endDate IS NULL OR unit.assets_endDate >= ?) ORDER BY unit.assets_tag, assetTypes.assetTypes_name LIMIT 500", [$typeId, $instanceId, $instanceId, $end]) as $row) $bring[$row['unit']][] = $row['quantity'] . "× " . $row['name'];
+    $withUnits = [];
+    foreach ($bring as $tag => $items) {
+        // Assets that bring the same are said once
+        $key = implode("|", $items);
+        $withUnits[$key] ??= ["tags" => [], "items" => $items, "more" => 0];
+        if (count($withUnits[$key]['tags']) < 6) $withUnits[$key]['tags'][] = (string) $tag;
+        else $withUnits[$key]['more']++;
+    }
+
+    return array_slice(array_values($withUnits), 0, 10);
+}
+
+/** The pre-ticked reference items of a type, and theirs, as far as booking goes */
+function pickAlong(int $typeId, int $instanceId, int $times = 1, array $path = []): array
+{
+    $path[] = $typeId;
+    $along = [];
+    foreach (JobMaterialEditor::references($typeId, $instanceId) as $item) {
+        if (!$item['preTicked'] or in_array($item['id'], $path) or count($path) > 10 or count($along) >= 50) continue;
+        $quantity = $item['quantity'] * $times;
+        array_push($along, ["name" => $item['name'], "quantity" => $quantity], ...pickAlong($item['id'], $instanceId, $quantity, $path));
+    }
+    return $along;
+}
+
 if (is_numeric($_POST['packages_id'] ?? null)) {
     $package = JobMaterialEditor::package((int) $_POST['packages_id'], $instanceId, (int) $AUTH->data['users_userid']);
     if (!$package) materialFail("Package not found");
@@ -29,7 +67,8 @@ if (is_numeric($_POST['packages_id'] ?? null)) {
     }
     finish(true, null, ["package" => ["id" => (int) $package['packages_id'], "name" => $package['packages_name']], "contents" => array_map(fn($item) => [
         "id" => (int) $item['assetTypes_id'], "name" => $names[$item['assetTypes_id']] ?? "", "quantity" => (int) $item['packagesItems_quantity'],
-        "references" => array_values(array_filter(JobMaterialEditor::references((int) $item['assetTypes_id'], $instanceId), fn($reference) => $reference['preTicked'])),
+        "references" => pickAlong((int) $item['assetTypes_id'], $instanceId),
+        "withUnits" => pickWithUnits((int) $item['assetTypes_id'], $instanceId, $end),
     ] + $numbers($free[$item['assetTypes_id']]), $package['items'])]);
 }
 
@@ -97,5 +136,5 @@ $to = gmdate("Y-m-d", min(strtotime($end . " UTC") + DAYS_AROUND * 86400, strtot
 finish(true, null, [
     "type" => ["id" => $typeId, "name" => JobMaterial::typeName($type), "category" => $type['assetCategories_name']],
     "days" => BookingAvailability::perDay([$typeId], $instanceId, $from, $to, $start, $end, (int) $project['projects_id'])[$typeId],
-    "references" => $withStock($references), "alternatives" => array_slice($alternatives, 0, 8),
+    "references" => $withStock($references), "withUnits" => pickWithUnits($typeId, $instanceId, $end), "alternatives" => array_slice($alternatives, 0, 8),
 ] + $numbers($free[$typeId]));
