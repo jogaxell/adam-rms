@@ -305,10 +305,16 @@ window.CrewmailPdf = (function () {
         return out;
     }
 
+    // The business's accent colour on the page titles (the largest texts), darkened by the server when it is too light
+    function colourTitles(content, ink) {
+        if (ink) content.forEach(function (block) { if (block.fontSize >= 18) block.color = ink; });
+        return content;
+    }
+
     function docDefinition(data) {
         var t = data.settings.texts;
         var content = cover(data, t).concat(general(data, t), fieldPages(data, t));
-        content = content.concat(schedule(data, t));
+        content = colourTitles(content.concat(schedule(data, t)), data.settings.ink);
         return {
             pageSize: "A4",
             pageOrientation: "portrait",

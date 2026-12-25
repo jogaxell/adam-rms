@@ -10,11 +10,11 @@
 {% endfor %}
 {% set subHired = MATERIAL.lines|filter(l => l.subHired > 0) %}
 {% for part in [{"title": TEXTS.back, "rows": back}, {"title": TEXTS.missing, "rows": missing}, {"title": TEXTS.stillOut, "rows": out}] %}
-    { text: {{ (part.title ~ ' (' ~ part.rows|length ~ ')')|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 14, bold: true }, margin: [ 0, 10, 0, 0 ] },
+    { text: {{ (part.title ~ ' (' ~ part.rows|length ~ ')')|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 14, bold: true }{{ (DOCUMENT.accent ? ", color: '" ~ DOCUMENT.accent ~ "'" : '')|raw }}, margin: [ 0, 10, 0, 0 ] },
     {% if part.rows|length %}{% include 'project/pdf/unitTable.twig' with {"rows": part.rows, "showCase": true} %}{% else %}{ text: 'None.', margin: [ 0, 4, 0, 4 ] },{% endif %}
 {% endfor %}
 {% if subHired|length %}
-    { text: 'Sub-hired', style: { fontSize: 14, bold: true }, margin: [ 0, 10, 0, 4 ] },
+    { text: 'Sub-hired', style: { fontSize: 14, bold: true }{{ (DOCUMENT.accent ? ", color: '" ~ DOCUMENT.accent ~ "'" : '')|raw }}, margin: [ 0, 10, 0, 4 ] },
     {
         table: {
             headerRows: 1,

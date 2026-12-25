@@ -162,6 +162,6 @@ test("the Crewmail's look is the business's own and only settings editors can ch
     expect((await save(asA, { logo: 999999 })).json.result).toBe(false);
     expect((await save(asLimitedA, { texts: { title: "Nope" }, accent: "#000000" })).json.result).toBe(false);
   } finally {
-    dbQuery("UPDATE instances SET instances_crewmailSettings = NULL WHERE instances_id = ?", [a.instanceId]);
+    dbQuery("UPDATE instances SET instances_crewmailSettings = NULL, instances_documentSettings = NULL WHERE instances_id = ?", [a.instanceId]);
   }
 });
