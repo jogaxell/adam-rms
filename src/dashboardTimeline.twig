@@ -1,5 +1,6 @@
 {# The timeline (fork), like easyjob's resource view: the dashboard card and the business calendar's timeline view.
-   TIMELINE_RANGES adds a month range; TIMELINE_PARAMS go to api/dashboard/timeline.php with every move #}
+   TIMELINE_RANGES adds a month range; TIMELINE_PARAMS go to api/dashboard/timeline.php with every move. TIMELINE_ID tells
+   the ids apart where a page has more than one (the dashboard) #}
 <style>
     .tl { --tl-label: 15rem; position: relative; font-size: .82rem; }
     .tl-row { display: flex; border-top: 1px solid var(--hb-border, #dee2e6); min-height: 2.1rem; }
@@ -39,9 +40,9 @@
     }
 </style>
 
-<div class="card" id="timelineCard">
+<div class="card timelineCard" id="timelineCard{{ TIMELINE_ID }}">
     <div class="card-header">
-        <h3 class="card-title" id="timelineTitle">Next {{ TIMELINE.days }} days</h3>
+        <h3 class="card-title" id="timelineTitle{{ TIMELINE_ID }}">Next {{ TIMELINE.days }} days</h3>
         <div class="card-tools d-flex flex-wrap" style="gap: .4rem">
             {% if TIMELINE_RESOURCES %}
                 <div class="btn-group btn-group-sm btn-group-toggle" role="group" aria-label="Timeline view">
@@ -63,13 +64,15 @@
         </div>
     </div>
     <div class="card-body p-0">
-        <div class="tl" id="timeline" aria-label="Timeline"></div>
-        <div class="tl-days px-3 pb-3" id="timelineDays"></div>
+        <div class="tl" id="timeline{{ TIMELINE_ID }}" aria-label="Timeline"></div>
+        <div class="tl-days px-3 pb-3" id="timelineDays{{ TIMELINE_ID }}"></div>
     </div>
 </div>
 
 <script>
     (function () {
+        var suffix = {{ TIMELINE_ID|default("")|json_encode|raw }};
+        var $card = $("#timelineCard" + suffix);
         var data = {{ TIMELINE|json_encode|raw }};
         var mode = {{ (TIMELINE_MODE ?? "jobs")|json_encode|raw }};
         var scale = "days";
@@ -107,8 +110,8 @@
             for (var d = 0; d < data.days; d++) days.push(new Date(from.getFullYear(), from.getMonth(), from.getDate() + d));
             var last = days[days.length - 1];
             var month = scale === "month";
-            $("#timelineTitle").text(month ? from.toLocaleDateString("en-GB", {month: "long", year: "numeric"}) : ymd(from) === ymd(now) ? "Next " + data.days + " days" : shortDate(from) + " – " + shortDate(last));
-            $("#timeline").toggleClass("is-month", month);
+            $("#timelineTitle" + suffix).text(month ? from.toLocaleDateString("en-GB", {month: "long", year: "numeric"}) : ymd(from) === ymd(now) ? "Next " + data.days + " days" : shortDate(from) + " – " + shortDate(last));
+            $("#timeline" + suffix).toggleClass("is-month", month);
 
             // Where a time range sits on the track, in %, clipped to the window
             function place(start, end) {
@@ -185,7 +188,7 @@
                 });
             }
             if (!rows) html += '<div class="tl-empty">' + (mode === "jobs" ? "No jobs in these days." : "Nobody and nothing is booked in these days.") + '</div>';
-            $("#timeline").html(html);
+            $("#timeline" + suffix).html(html);
 
             // Phones: the same days as a list
             var list = "";
@@ -207,7 +210,7 @@
                     return '<a class="list-group-item list-group-item-action" href="' + i.url + '"><span class="tl-dot" style="background:' + esc(i.colour) + '"></span><span>' + esc(i.text) + '</span><span class="tl-time">' + i.time + '</span></a>';
                 }).join("") + '</div>' : '<div class="text-muted small">Nothing booked.</div>';
             });
-            $("#timelineDays").html('<div class="tl-dayList">' + list + '</div>');
+            $("#timelineDays" + suffix).html('<div class="tl-dayList">' + list + '</div>');
         }
 
         // 10 days from start, or the whole month start is in
@@ -222,21 +225,21 @@
 
         $(function () {
             render();
-            $(".timelineRange").on("click", function () {
-                $(".timelineRange").removeClass("active");
+            $card.find(".timelineRange").on("click", function () {
+                $card.find(".timelineRange").removeClass("active");
                 scale = $(this).addClass("active").data("range");
-                $(".timelineMove[data-move='-10']").attr("title", scale === "month" ? "Previous month" : "Previous " + step + " days");
-                $(".timelineMove[data-move='10']").attr("title", scale === "month" ? "Next month" : "Next " + step + " days");
+                $card.find(".timelineMove[data-move='-10']").attr("title", scale === "month" ? "Previous month" : "Previous " + step + " days");
+                $card.find(".timelineMove[data-move='10']").attr("title", scale === "month" ? "Next month" : "Next " + step + " days");
                 var from = parse(data.from), now = parse(data.now);
                 // Back to 10 days from today when the month shown is this one
                 load(scale === "days" && from.getMonth() === now.getMonth() && from.getFullYear() === now.getFullYear() ? now : from);
             });
-            $(".timelineMode").on("click", function () {
-                $(".timelineMode").removeClass("active");
+            $card.find(".timelineMode").on("click", function () {
+                $card.find(".timelineMode").removeClass("active");
                 mode = $(this).addClass("active").data("mode");
                 render();
             });
-            $(".timelineMove").on("click", function () {
+            $card.find(".timelineMove").on("click", function () {
                 var move = parseInt($(this).data("move"), 10);
                 var from = parse(data.from);
                 load(move === 0 ? new Date() : scale === "month" ? new Date(from.getFullYear(), from.getMonth() + Math.sign(move), 1) : new Date(from.getFullYear(), from.getMonth(), from.getDate() + Math.sign(move) * step));

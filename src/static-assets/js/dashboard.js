@@ -1,17 +1,25 @@
 /*
  * The dashboard's edit mode: move cards (drag, or the arrow buttons), resize, hide, add, set up and reset them.
- * state is the saved layout ([{id, size, hidden, settings}]), catalogue the cards this user can have.
+ * state is the saved layout ([{key, id, size, hidden, settings}]), catalogue the cards this user can have. A card's
+ * "key" tells apart cards of one kind (its "id"). "At a glance" lists its tiles in settings.tiles ([{id, settings}]).
  */
 function dashboardEditor(state, catalogue) {
     var $grid = $("#dashboard");
     var saving = false, waiting = null;
 
-    function entry(id) { return state.filter(function (card) { return card.id === id; })[0]; }
+    function entry(key) { return state.filter(function (card) { return card.key === key; })[0]; }
+    function entryOf(element) { return entry($(element).closest(".dashCard").data("key")); }
+    function ofKind(id) { return state.filter(function (card) { return card.id === id; }); }
+    function newKey(id) {
+        var key = id;
+        for (var n = 2; entry(key); n++) key = id + "-" + n;
+        return key;
+    }
     function esc(text) { return $("<div>").text(text).html(); }
 
     // The order on screen first, then the hidden cards
     function reorder() {
-        var shown = $grid.children(".dashCard").map(function () { return entry($(this).data("card")); }).get();
+        var shown = $grid.children(".dashCard").map(function () { return entry($(this).data("key")); }).get();
         state = shown.concat(state.filter(function (card) { return shown.indexOf(card) < 0; }));
     }
 
@@ -39,14 +47,21 @@ function dashboardEditor(state, catalogue) {
         });
     }
 
+    function menuItem(classes, info) {
+        return '<button type="button" class="dropdown-item ' + classes + '" data-add="' + info.id + '"><i class="' + info.icon + ' fa-fw mr-2"></i>' + esc(info.title) + '<span class="d-block small dashMuted text-wrap">' + esc(info.description) + '</span></button>';
+    }
+    // Every kind of card can be added, also one that is there already
     function addMenu() {
-        var hidden = state.filter(function (card) { return card.hidden; });
-        var html = hidden.map(function (card) {
-            var info = catalogue[card.id];
-            return '<button type="button" class="dropdown-item dashAddCard" data-card="' + card.id + '"><i class="' + info.icon + ' fa-fw mr-2"></i>' + esc(info.title) + '<span class="d-block small dashMuted text-wrap">' + esc(info.description) + '</span></button>';
-        }).join("");
-        $("#dashAddMenu").html(html || '<span class="dropdown-item-text small">Every card is on the dashboard.</span>');
+        $("#dashAddMenu").html($.map(catalogue, function (info) { return menuItem("dashAddCard", info); }).join(""));
         $("#dashEmpty").toggle($grid.children(".dashCard").length === 0);
+    }
+    // Each tile once per card
+    function tileMenus() {
+        $grid.find(".dashTileMenu").each(function () {
+            var chosen = entryOf(this).settings.tiles.map(function (tile) { return tile.id; });
+            var html = $.map(catalogue.glance.tiles, function (info) { return chosen.indexOf(info.id) < 0 ? menuItem("dashAddTile", info) : null; }).join("");
+            $(this).html(html || '<span class="dropdown-item-text small">Every tile is on this card.</span>');
+        });
     }
 
     function arrows() {
@@ -54,6 +69,12 @@ function dashboardEditor(state, catalogue) {
         $cards.find(".dashMove").prop("disabled", false);
         $cards.first().find(".dashMove[data-move='-1']").prop("disabled", true);
         $cards.last().find(".dashMove[data-move='1']").prop("disabled", true);
+        $grid.find(".dashTileMove").prop("disabled", false);
+        $grid.find(".dashTiles").each(function () {
+            var $tiles = $(this).children(".dashTile");
+            $tiles.first().find(".dashTileMove[data-move='-1']").prop("disabled", true);
+            $tiles.last().find(".dashTileMove[data-move='1']").prop("disabled", true);
+        });
     }
     // Calendars measure themselves again when the window changes
     function resized() { window.dispatchEvent(new Event("resize")); }
@@ -61,13 +82,15 @@ function dashboardEditor(state, catalogue) {
     function editing(on) {
         $("body").toggleClass("dashEditing", on);
         $grid.children(".dashCard").attr("draggable", on ? "true" : null);
+        $grid.find(".dashTile").attr("draggable", on ? "true" : null);
+        if (on) closeLists($grid);
         if (!on && location.hash === "#edit") history.replaceState(null, "", location.pathname + location.search);
         arrows();
         resized();
     }
 
-    function settingsForm(card) {
-        var info = catalogue[card.id];
+    // The dialog for a card's or a tile's settings; "info" is its catalogue entry
+    function settingsForm(card, info) {
         var $form = $('<form class="dashSettingsForm">');
         $.each(info.settings, function (name, setting) {
             var value = card.settings[name] !== undefined ? card.settings[name] : setting.default;
@@ -95,15 +118,81 @@ function dashboardEditor(state, catalogue) {
         });
         return $form;
     }
-    function settingsValues(card, $form) {
+    function settingsValues(info, $form) {
         var values = {};
-        $.each(catalogue[card.id].settings, function (name, setting) {
+        $.each(info.settings, function (name, setting) {
             if (setting.type === "check") values[name] = $form.find("[name='" + name + "']").is(":checked");
             else if (setting.type === "select") values[name] = $form.find("[name='" + name + "']").val();
             else values[name] = $form.find("[data-multi='" + name + "'] input:checked").map(function () { return this.value; }).get();
         });
         return values;
     }
+    function settingsDialog(card, info) {
+        var $form = settingsForm(card, info);
+        bootbox.dialog({
+            title: esc(info.title),
+            message: $form,
+            onEscape: true,
+            buttons: {
+                cancel: {label: "Cancel", className: "btn-default"},
+                confirm: {label: "Save", className: "btn-primary", callback: function () {
+                    // A card's tiles aren't in the dialog and stay as they are
+                    card.settings = $.extend({}, card.settings, settingsValues(info, $form));
+                    saveAndReload();
+                }}
+            }
+        });
+    }
+
+    // The jobs behind a tile, opened and closed below its card's tiles
+    function closeLists($within) {
+        $within.find(".riderList").hide();
+        $within.find("button.rider").removeClass("is-open").attr("aria-expanded", "false");
+    }
+    $grid.on("click", "button.rider", function () {
+        var $card = $(this).closest(".dashCard"), $list = $card.find(".riderList[data-list='" + $(this).data("rider") + "']");
+        var open = !$list.is(":visible");
+        closeLists($card);
+        if (open) { $list.show(); $(this).addClass("is-open").attr("aria-expanded", "true"); }
+    });
+    $grid.on("click", ".riderClose", function () { closeLists($(this).closest(".dashCard")); });
+    $grid.on("click", "a.rider", function (event) { if ($("body").hasClass("dashEditing")) event.preventDefault(); });
+
+    // The tiles on screen are the card's, in this order
+    function reorderTiles($card) {
+        var card = entryOf($card);
+        card.settings.tiles = $card.find(".dashTiles > .dashTile").map(function () {
+            var id = $(this).data("tile");
+            return card.settings.tiles.filter(function (tile) { return tile.id === id; })[0];
+        }).get();
+    }
+    $grid.on("click", ".dashTileMove", function () {
+        var $tile = $(this).closest(".dashTile"), up = $(this).data("move") < 0;
+        var $other = up ? $tile.prev(".dashTile") : $tile.next(".dashTile");
+        if (!$other.length) return;
+        if (up) $other.insertAfter($tile); else $other.insertBefore($tile);
+        reorderTiles($tile.closest(".dashCard"));
+        arrows();
+        save();
+    });
+    $grid.on("click", ".dashTileRemove", function () {
+        var $tile = $(this).closest(".dashTile"), $card = $tile.closest(".dashCard");
+        $card.find(".riderList[data-list='" + $tile.data("tile") + "']").remove();
+        $tile.remove();
+        reorderTiles($card);
+        tileMenus();
+        arrows();
+        save();
+    });
+    $grid.on("click", ".dashAddTile", function () {
+        entryOf(this).settings.tiles.push({id: $(this).data("add"), settings: {}});
+        saveAndReload();
+    });
+    $grid.on("click", ".dashTileSettings", function () {
+        var id = $(this).closest(".dashTile").data("tile");
+        var tile = entryOf(this).settings.tiles.filter(function (other) { return other.id === id; })[0];
+        settingsDialog(tile, catalogue.glance.tiles[id]);
+    });
 
     $("#dashEdit").on("click", function () { editing(true); });
     $("#dashDone").on("click", function () { editing(false); });
@@ -130,13 +219,15 @@ function dashboardEditor(state, catalogue) {
     $grid.on("change", ".dashSize", function () {
         var $card = $(this).closest(".dashCard");
         $card.removeClass("size-s size-m size-l").addClass("size-" + this.value);
-        entry($card.data("card")).size = this.value;
+        entryOf($card).size = this.value;
         resized();
         save();
     });
     $grid.on("click", ".dashHide", function () {
-        var $card = $(this).closest(".dashCard");
-        entry($card.data("card")).hidden = true;
+        var $card = $(this).closest(".dashCard"), card = entryOf($card);
+        // The last of its kind stays in the layout, hidden, so that adding it again brings its settings back
+        if (ofKind(card.id).filter(function (other) { return !other.hidden; }).length > 1) state.splice(state.indexOf(card), 1);
+        else card.hidden = true;
         $card.remove();
         reorder();
         addMenu();
@@ -144,40 +235,30 @@ function dashboardEditor(state, catalogue) {
         save();
     });
     $("#dashAddMenu").on("click", ".dashAddCard", function () {
-        var card = entry($(this).data("card"));
+        var id = $(this).data("add");
+        var card = ofKind(id).filter(function (other) { return other.hidden; })[0];
+        if (card) state.splice(state.indexOf(card), 1);
+        else card = {key: newKey(id), id: id, size: catalogue[id].size, settings: {}};
         card.hidden = false;
-        state = state.filter(function (other) { return other !== card; });
         var firstHidden = 0;
         while (firstHidden < state.length && !state[firstHidden].hidden) firstHidden++;
         state.splice(firstHidden, 0, card);
         saveAndReload();
     });
     $grid.on("click", ".dashSettings", function () {
-        var card = entry($(this).closest(".dashCard").data("card"));
-        var $form = settingsForm(card);
-        bootbox.dialog({
-            title: esc(catalogue[card.id].title),
-            message: $form,
-            onEscape: true,
-            buttons: {
-                cancel: {label: "Cancel", className: "btn-default"},
-                confirm: {label: "Save", className: "btn-primary", callback: function () {
-                    card.settings = settingsValues(card, $form);
-                    saveAndReload();
-                }}
-            }
-        });
+        var card = entryOf(this);
+        settingsDialog(card, catalogue[card.id]);
     });
 
     // Drag and drop (mouse; touch screens use the arrow buttons)
     var dragged = null, before = "";
-    function order() { return $grid.children(".dashCard").map(function () { return $(this).data("card"); }).get().join(); }
+    function order() { return $grid.children(".dashCard").map(function () { return $(this).data("key"); }).get().join(); }
     $grid.on("dragstart", ".dashCard", function (event) {
         if (!$("body").hasClass("dashEditing")) return;
         dragged = this;
         before = order();
         event.originalEvent.dataTransfer.effectAllowed = "move";
-        event.originalEvent.dataTransfer.setData("text/plain", $(this).data("card"));
+        event.originalEvent.dataTransfer.setData("text/plain", $(this).data("key"));
         $(this).addClass("dashDragging");
     });
     $grid.on("dragover", function (event) {
@@ -204,6 +285,40 @@ function dashboardEditor(state, catalogue) {
         save();
     });
 
+    // Tiles are dragged within their own card; the card itself doesn't come along
+    var draggedTile = null, tilesBefore = "";
+    function tileOrder(tile) { return $(tile).parent().children(".dashTile").map(function () { return $(this).data("tile"); }).get().join(); }
+    $grid.on("dragstart", ".dashTile", function (event) {
+        if (!$("body").hasClass("dashEditing")) return;
+        event.stopPropagation();
+        draggedTile = this;
+        tilesBefore = tileOrder(this);
+        event.originalEvent.dataTransfer.effectAllowed = "move";
+        event.originalEvent.dataTransfer.setData("text/plain", $(this).data("tile"));
+        $(this).addClass("dashDragging");
+    });
+    $grid.on("dragover", ".dashTiles", function (event) {
+        if (!draggedTile || this !== draggedTile.parentNode) return;
+        event.preventDefault();
+        var target = $(event.target).closest(".dashTile")[0];
+        if (!target || target === draggedTile) return;
+        var box = target.getBoundingClientRect();
+        var sameRow = Math.abs(draggedTile.getBoundingClientRect().top - box.top) < 20;
+        var after = sameRow ? event.originalEvent.clientX > box.left + box.width / 2 : event.originalEvent.clientY > box.top + box.height / 2;
+        if (after) { if (target.nextElementSibling !== draggedTile) $(draggedTile).insertAfter(target); }
+        else if (target.previousElementSibling !== draggedTile) $(draggedTile).insertBefore(target);
+    });
+    $grid.on("dragend", ".dashTile", function (event) {
+        event.stopPropagation();
+        $(this).removeClass("dashDragging");
+        draggedTile = null;
+        if (tileOrder(this) === tilesBefore) return;
+        reorderTiles($(this).closest(".dashCard"));
+        arrows();
+        save();
+    });
+
     addMenu();
+    if (catalogue.glance) tileMenus();
     if (location.hash === "#edit") editing(true);
 }

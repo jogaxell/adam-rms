@@ -1,7 +1,7 @@
 <div class="card">
     <div class="card-header"><h3 class="card-title"><i class="{{ card.icon }} mr-2 dashIcon"></i>{{ card.title }}</h3></div>
     <div class="card-body">
-        {% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "dashboardScanned", "scannerIdSuffix": "Dashboard", "scannerAutofocus": false} %}{% endembed %}
+        {% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "dashboardScanned", "scannerIdSuffix": "Dashboard" ~ (card.key != "scan" ? card.key|split("-")|last : ""), "scannerAutofocus": false} %}{% endembed %}
         <p class="small dashMuted mb-0 mt-2">Opens what you scan on the scanner page.</p>
     </div>
 </div>

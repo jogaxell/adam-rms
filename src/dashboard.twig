@@ -7,18 +7,18 @@
 {% block content %}
     <div class="dashToolbar">
         <div class="dashEditOnly dropdown" id="dashAdd">
-            <button type="button" class="btn btn-sm btn-primary dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-plus mr-1"></i>Add card</button>
+            <button type="button" class="btn btn-sm btn-primary dropdown-toggle" data-toggle="dropdown" data-flip="false" aria-haspopup="true" aria-expanded="false"><i class="fas fa-plus mr-1"></i>Add card</button>
             <div class="dropdown-menu dropdown-menu-right" id="dashAddMenu"></div>
         </div>
         <button type="button" class="btn btn-sm btn-default dashEditOnly" id="dashReset"><i class="fas fa-undo mr-1"></i>Reset to default</button>
         <button type="button" class="btn btn-sm btn-success dashEditOnly" id="dashDone"><i class="fas fa-check mr-1"></i>Done</button>
         <button type="button" class="btn btn-sm btn-default dashViewOnly" id="dashEdit"><i class="fas fa-pencil-alt mr-1"></i>Edit dashboard</button>
     </div>
-    <p class="dashEditOnly small mb-2" id="dashHint">Drag cards to move them, or use the arrow buttons. Changes are saved as you make them.</p>
+    <p class="dashEditOnly small mb-2" id="dashHint">Drag cards and tiles to move them, or use the arrow buttons. A card can be added more than once. Changes are saved as you make them.</p>
 
     <div class="dashGrid" id="dashboard">
         {% for card in CARDS %}
-            <div class="dashCard size-{{ card.size }}" data-card="{{ card.id }}">
+            <div class="dashCard size-{{ card.size }}" data-card="{{ card.id }}" data-key="{{ card.key }}">
                 <div class="dashControls dashEditOnly">
                     <span class="dashHandle" aria-hidden="true"><i class="fas fa-grip-vertical"></i></span>
                     <span class="dashControlsTitle">{{ card.title }}</span>
@@ -31,7 +31,7 @@
                             {% endfor %}
                         </select>
                         {% if CATALOGUE[card.id].settings %}<button type="button" class="btn btn-xs btn-default dashSettings" title="Settings" aria-label="Settings of {{ card.title }}"><i class="fas fa-cog"></i></button>{% endif %}
-                        <button type="button" class="btn btn-xs btn-default dashHide" title="Hide" aria-label="Hide {{ card.title }}"><i class="fas fa-eye-slash"></i></button>
+                        <button type="button" class="btn btn-xs btn-default dashHide" title="Remove" aria-label="Remove {{ card.title }}"><i class="fas fa-times"></i></button>
                     </div>
                 </div>
                 <div class="dashBody">

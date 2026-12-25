@@ -10,7 +10,7 @@ $dashboard = new Dashboard($AUTH);
 if (!empty($_POST['reset'])) finish($dashboard->reset());
 
 $json = $_POST['cards'] ?? null;
-$cards = (is_string($json) and strlen($json) <= 20000) ? json_decode($json, true) : null;
+$cards = (is_string($json) and strlen($json) <= 50000) ? json_decode($json, true) : null;
 if (!is_array($cards)) finish(false, ["code" => "PARAM-ERROR", "message" => "Please give the cards of the dashboard"]);
 finish($dashboard->save($cards));
 
@@ -21,7 +21,7 @@ finish($dashboard->save($cards));
  *     operationId="dashboardLayout",
  *     tags={"account"},
  *     @OA\Response(response="200", description="Success", @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/SimpleResponse"))),
- *     @OA\Parameter(name="cards", in="query", description="JSON array of {id, size (s, m or l), hidden, settings} in order", required="false", @OA\Schema(type="string")),
+ *     @OA\Parameter(name="cards", in="query", description="JSON array of {key, id, size (s, m or l), hidden, settings} in order; the settings of 'glance' hold its tiles", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="reset", in="query", description="1 to go back to the default instead", required="false", @OA\Schema(type="number")),
  * )
  */

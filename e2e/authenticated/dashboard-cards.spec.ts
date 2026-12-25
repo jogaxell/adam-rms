@@ -151,7 +151,7 @@ test("edit mode moves, drags, resizes, hides, adds, sets up and resets cards", a
   expect((await shown(page)).slice(0, 2)).toEqual(["glance", "timeline"]);
 
   await page.getByRole("combobox", { name: "Size of Timeline" }).selectOption("m");
-  await page.getByRole("button", { name: "Hide At a glance" }).click();
+  await page.getByRole("button", { name: "Remove At a glance" }).click();
   await saved(page);
   await page.reload();
   await expect(page.locator('[data-card="timeline"]')).toHaveClass(/size-m/);
@@ -159,7 +159,7 @@ test("edit mode moves, drags, resizes, hides, adds, sets up and resets cards", a
 
   await page.getByRole("button", { name: "Edit dashboard" }).click();
   await page.getByRole("button", { name: "Add card" }).click();
-  await page.locator('.dashAddCard[data-card="glance"]').click();
+  await page.locator('.dashAddCard[data-add="glance"]').click();
   await expect(page.locator('[data-card="glance"]')).toBeVisible();
   await expect(page.locator("body")).toHaveClass(/dashEditing/);
 
@@ -174,11 +174,140 @@ test("edit mode moves, drags, resizes, hides, adds, sets up and resets cards", a
   await expect(page.locator(".dashSettingsForm [name='mine']")).toBeChecked();
   await page.locator(".bootbox").getByRole("button", { name: "Cancel" }).click();
 
+  // Any card can be added again, each with its own settings
+  await page.getByRole("button", { name: "Add card" }).click();
+  await page.locator('.dashAddCard[data-add="timeline"]').click();
+  await expect(page.locator('[data-card="timeline"]')).toHaveCount(2);
+  await page.getByRole("button", { name: "Settings of Timeline 2" }).click();
+  await page.locator(".dashSettingsForm [name='days']").selectOption("7");
+  await page.locator(".bootbox").getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => stored(a.users.full.id, a)?.filter((card) => card.id === "timeline").map((card) => card.settings?.days)).toEqual(["21", "7"]);
+  const second = page.locator('[data-key="timeline-2"]');
+  await expect(second.locator(".card-title")).toHaveText("Next 7 days");
+  await expect(page.locator('[data-key="timeline"] .card-title')).toHaveText("Next 21 days");
+  await page.getByRole("button", { name: "Done" }).click();
+  await second.locator(".timelineMove[data-move='10']").click(); // Each timeline moves on its own
+  await expect(second.locator(".card-title")).not.toHaveText("Next 7 days");
+  await expect(page.locator('[data-key="timeline"] .card-title')).toHaveText("Next 21 days");
+  await page.getByRole("button", { name: "Edit dashboard" }).click();
+  await page.getByRole("button", { name: "Remove Timeline 2" }).click();
+  await expect.poll(() => stored(a.users.full.id, a)?.filter((card) => card.id === "timeline").length).toBe(1);
+
   await page.getByRole("button", { name: "Reset to default" }).click();
   await page.locator(".bootbox").getByRole("button", { name: "OK" }).click();
   await expect.poll(() => stored(a.users.full.id, a)).toBeNull();
   await expect.poll(() => shown(page).catch(() => [])).toEqual(start);
   expect(errors).toEqual([]);
+});
+
+type Tile = { id: string; settings?: Record<string, unknown> };
+const storedTiles = (user: number, t: Tenant, key = "glance") => (stored(user, t)?.find((card) => (card as Card & { key: string }).key === key)?.settings?.tiles as Tile[] | undefined)?.map((tile) => tile.id);
+const tilesShown = (page: Page, key = "glance") => page.locator(`[data-key="${key}"] .dashTile`).evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.tile));
+const OLD_GLANCE = ["ongoing", "upcoming", "overdue", "maintenance", "crew", "clashes"];
+const ALL_TILES = [...OLD_GLANCE, "week", "quotes", "out", "overdueReturns", "short", "inspections", "payments", "assets", "storage", "users"];
+
+test("a layout saved before tiles shows what At a glance showed", async ({ asA, tenants: { a } }) => {
+  dbQuery("INSERT INTO usersDashboards (users_userid, instances_id, usersDashboards_data) VALUES (?, ?, ?)", [a.users.full.id, a.instanceId, JSON.stringify({ cards: [{ id: "glance", size: "l", hidden: false, settings: [] }, { id: "links", size: "s", hidden: false, settings: [] }] })]);
+  expect(await cards(asA, a.instanceId)).toEqual(["glance:l", "links:s"]);
+  const html = (await asA.page("/")).body;
+  expect([...html.matchAll(/class="dashTile" data-tile="(\w+)"/g)].map((match) => match[1])).toEqual(OLD_GLANCE);
+});
+
+test("tiles are checked, kept while they can't be seen, and each card has its own", async ({ asA, asLimitedA, tenants: { a } }) => {
+  const tiles = ALL_TILES.map((id) => ({ id }));
+  expect(succeeded(await save(asA, a, [
+    { id: "glance", size: "l", settings: { tiles: [...tiles, { id: "ongoing" }, { id: "nonsense" }] } },
+    { id: "glance", size: "m", settings: { tiles: [{ id: "quotes", settings: { statuses: [String(a.projectStatusIds.first), "999999"] } }] } },
+  ]))).toBe(true);
+  expect(storedTiles(a.users.full.id, a)).toEqual(ALL_TILES);
+  expect(storedTiles(a.users.full.id, a, "glance-2")).toEqual(["quotes"]);
+  expect((stored(a.users.full.id, a)![1].settings!.tiles as Tile[])[0].settings).toEqual({ statuses: [String(a.projectStatusIds.first)] });
+  const html = (await asA.page("/")).body;
+  for (const id of ALL_TILES) expect(html).toContain(`data-rider="${id}"`);
+  expect(html).not.toContain("Fatal error");
+
+  // A module switched off hides its tiles; saving meanwhile doesn't lose them
+  try {
+    dbQuery("UPDATE instances SET instances_modules = ? WHERE instances_id = ?", [JSON.stringify({ finance: false, maintenance: false, inspections: false, crew: false }), a.instanceId]);
+    const without = (await asA.page("/")).body;
+    for (const id of ["payments", "maintenance", "inspections", "crew", "clashes"]) expect(without).not.toContain(`data-rider="${id}"`);
+    expect(succeeded(await save(asA, a, [{ id: "glance", size: "l", settings: { tiles: [{ id: "users" }, { id: "ongoing" }] } }]))).toBe(true);
+    expect(storedTiles(a.users.full.id, a)).toEqual(["users", "ongoing", "maintenance", "crew", "clashes", "inspections", "payments"]);
+  } finally {
+    dbQuery("UPDATE instances SET instances_modules = NULL WHERE instances_id = ?", [a.instanceId]);
+  }
+
+  // A role sees only the tiles its permissions allow
+  role(a, ["PROJECTS:VIEW"]);
+  expect(succeeded(await save(asLimitedA, a, [{ id: "glance", size: "l", settings: { tiles } }]))).toBe(true);
+  expect(storedTiles(a.users.limited.id, a)!.filter((id) => ["payments", "users", "assets", "storage", "inspections"].includes(id))).toEqual([]);
+  const limited = (await asLimitedA.page("/")).body;
+  for (const id of ["payments", "users", "assets"]) expect(limited).not.toContain(`data-rider="${id}"`);
+});
+
+test("edit mode moves, drags, removes and adds tiles, and At a glance can be added twice", async ({ page, tenants: { a, password } }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await open(page, a.users.full.email, password);
+  expect(await tilesShown(page)).toEqual(OLD_GLANCE);
+  const tile = (id: string) => page.locator(`[data-key="glance"] .dashTile[data-tile="${id}"]`);
+
+  await tile("ongoing").locator(".rider").click();
+  await expect(page.locator("#riderList-ongoing")).toBeVisible();
+  await page.locator("#riderList-ongoing .riderClose").click();
+  await expect(page.locator("#riderList-ongoing")).toBeHidden();
+
+  await page.getByRole("button", { name: "Edit dashboard" }).click();
+  await page.getByRole("button", { name: "Move tile Active jobs later" }).click();
+  await saved(page);
+  expect((await tilesShown(page)).slice(0, 2)).toEqual(["upcoming", "ongoing"]);
+  await tile("overdue").dragTo(tile("upcoming"), { targetPosition: { x: 10, y: 60 } });
+  await saved(page);
+  expect((await tilesShown(page)).slice(0, 3)).toEqual(["overdue", "upcoming", "ongoing"]);
+  await page.getByRole("button", { name: "Remove tile Resource clashes" }).click();
+  await saved(page);
+  await page.getByRole("button", { name: "Add tile" }).click();
+  await page.locator('.dashTileMenu [data-add="quotes"]').click();
+  await expect(tile("quotes")).toBeVisible();
+  await page.getByRole("button", { name: "Settings of tile Quotes awaiting confirmation" }).click();
+  await page.locator(".dashSettingsForm [data-multi='statuses'] label").first().click();
+  await page.locator(".bootbox").getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => (stored(a.users.full.id, a)?.find((card) => card.id === "glance")?.settings?.tiles as Tile[] | undefined)?.find((t) => t.id === "quotes")?.settings).toMatchObject({ statuses: [expect.any(String)] });
+  expect(storedTiles(a.users.full.id, a)).toEqual(["overdue", "upcoming", "ongoing", "maintenance", "crew", "quotes"]);
+
+  await page.getByRole("button", { name: "Add card" }).click();
+  await page.locator('.dashAddCard[data-add="glance"]').click();
+  await expect(page.locator('[data-key="glance-2"] .dashTile')).toHaveCount(OLD_GLANCE.length);
+  expect(await tilesShown(page)).toEqual(["overdue", "upcoming", "ongoing", "maintenance", "crew", "quotes"]);
+  expect(errors).toEqual([]);
+});
+
+test("the side menu stays as it was left, and on a phone starts closed", async ({ page, tenants: { a, password } }) => {
+  await open(page, a.users.full.email, password);
+  const body = page.locator("body");
+  const toggle = page.locator('[data-widget="pushmenu"]');
+  await expect(body).not.toHaveClass(/sidebar-collapse/);
+  await toggle.click();
+  await expect(body).toHaveClass(/sidebar-collapse/);
+  await page.goto("/assets.php");
+  await expect(body).toHaveClass(/sidebar-collapse/);
+  await toggle.click();
+  await expect(body).not.toHaveClass(/sidebar-collapse/);
+  await page.goto("/");
+  await expect(body).not.toHaveClass(/sidebar-collapse/);
+  await toggle.click(); // Left collapsed
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(body).not.toHaveClass(/sidebar-open/);
+  await toggle.click();
+  await expect(body).toHaveClass(/sidebar-open/);
+  await page.locator("#sidebar-overlay").click({ position: { x: 370, y: 400 } });
+  await expect(body).not.toHaveClass(/sidebar-open/);
+  await toggle.click(); // Opening it on a phone isn't the desktop's choice
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  await expect(body).toHaveClass(/sidebar-collapse/);
 });
 
 test("the calendar is Timeline or Classic as each user chooses, everywhere", async ({ page, asA, asLimitedA, tenants: { a, password } }) => {
