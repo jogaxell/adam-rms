@@ -57,7 +57,6 @@
                 <div class="materialAdd p-3">
                     {% if hasDates %}
                         <div class="d-flex flex-wrap align-items-center" style="gap: .5rem;">
-                            <input type="text" inputmode="numeric" class="form-control" id="materialAddQuantity" value="1" aria-label="Quantity" style="width: 5em;">
                             <div class="flex-grow-1 position-relative" style="min-width: 14rem;">
                                 <input type="search" class="form-control" id="materialAddSearch" placeholder="Add material: type a name{{ module('scanning') ? ', a tag or scan a barcode' : ' or a tag' }}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="materialAddResults" aria-label="Add material">
                                 <div class="dropdown-menu w-100" id="materialAddResults" role="listbox"></div>

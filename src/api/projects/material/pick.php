@@ -1,0 +1,101 @@
+<?php
+require_once __DIR__ . '/common.php';
+
+/**
+ * What the dialog for adding material shows about one asset type ("assetTypes_id") or package ("packages_id") for this
+ * job: how many are free (also day by day, for the chart), its reference items, and what could be booked instead
+ */
+materialRequire("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN");
+const DAYS_AROUND = 3;
+const MOST_DAYS = 92;
+$instanceId = (int) $AUTH->data['instance']['instances_id'];
+$DBLIB->where("projects_id", $_POST['projects_id']);
+$DBLIB->where("instances_id", $instanceId);
+$DBLIB->where("projects_deleted", 0);
+$project = $DBLIB->getOne("projects", ["projects_id", "projects_dates_deliver_start", "projects_dates_deliver_end"]);
+if (!$project or !$project['projects_dates_deliver_start'] or !$project['projects_dates_deliver_end']) materialFail("Please set the job's dates before adding material");
+[$start, $end] = [$project['projects_dates_deliver_start'], $project['projects_dates_deliver_end']];
+$stock = fn(array $typeIds) => BookingAvailability::forPeriod($typeIds, $instanceId, $start, $end, (int) $project['projects_id']);
+$numbers = fn(array $stock) => array_intersect_key($stock, ["owned" => 0, "free" => 0, "held" => 0]);
+
+if (is_numeric($_POST['packages_id'] ?? null)) {
+    $package = JobMaterialEditor::package((int) $_POST['packages_id'], $instanceId, (int) $AUTH->data['users_userid']);
+    if (!$package) materialFail("Package not found");
+    $free = $stock(array_column($package['items'], 'assetTypes_id'));
+    $names = [];
+    if ($package['items']) {
+        $DBLIB->where("assetTypes_id", array_column($package['items'], 'assetTypes_id'), "IN");
+        $names = array_column($DBLIB->get("assetTypes", null, ["assetTypes_id", "assetTypes_name"]), 'assetTypes_name', 'assetTypes_id');
+    }
+    finish(true, null, ["package" => ["id" => (int) $package['packages_id'], "name" => $package['packages_name']], "contents" => array_map(fn($item) => [
+        "id" => (int) $item['assetTypes_id'], "name" => $names[$item['assetTypes_id']] ?? "", "quantity" => (int) $item['packagesItems_quantity'],
+        "references" => array_values(array_filter(JobMaterialEditor::references((int) $item['assetTypes_id'], $instanceId), fn($reference) => $reference['preTicked'])),
+    ] + $numbers($free[$item['assetTypes_id']]), $package['items'])]);
+}
+
+/** A type the business can book: its own or a shared one */
+function pickType(int $typeId, int $instanceId): ?array
+{
+    global $DBLIB;
+    $DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", $instanceId), "LEFT");
+    $DBLIB->join("assetCategories", SharedLists::on("assetCategories", "assetTypes.assetCategories_id", $instanceId), "LEFT");
+    $DBLIB->where("assetTypes.assetTypes_id", $typeId);
+    $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?)", [$instanceId]);
+    $DBLIB->where("assetTypes.assetTypes_deleted", 0);
+    return $DBLIB->getOne("assetTypes", ["assetTypes.assetTypes_id", "assetTypes.assetTypes_name", "assetTypes.assetCategories_id AS category_id", "manufacturers.manufacturers_id", "manufacturers.manufacturers_name", "assetCategories.assetCategories_name"]);
+}
+$type = pickType((int) ($_POST['assetTypes_id'] ?? 0), $instanceId);
+if (!$type) materialFail("Asset type not found");
+$typeId = (int) $type['assetTypes_id'];
+
+// The reference items, with their own, as far as booking goes
+$ids = [];
+$tree = function (int $id, array $path) use (&$tree, &$ids, $instanceId): array {
+    $path[] = $id;
+    if (count($path) > 10) return [];
+    $items = [];
+    foreach (JobMaterialEditor::references($id, $instanceId) as $item) {
+        if (in_array($item['id'], $path) or count($ids) >= 100) continue;
+        $ids[] = $item['id'];
+        $items[] = $item + ["items" => $tree($item['id'], $path)];
+    }
+    return $items;
+};
+$references = $tree($typeId, []);
+
+// Alternatives: the ones named on the type, then others of its category
+$DBLIB->where("assetTypes_id", $typeId);
+$DBLIB->where("instances_id", $instanceId);
+$DBLIB->where("assetTypesAlternatives_deleted", 0);
+$marked = array_map('intval', array_column($DBLIB->get("assetTypesAlternatives", null, ["alternativeAssetTypes_id"]), 'alternativeAssetTypes_id'));
+$sameCategory = [];
+if ($type['category_id'] !== null) {
+    $categories = SharedLists::expand("assetCategories", $instanceId, [$type['category_id']]);
+    $DBLIB->where("assetCategories_id", $categories, "IN");
+    $DBLIB->where("assetTypes_id", $typeId, "!=");
+    $DBLIB->where("assetTypes_deleted", 0);
+    $DBLIB->where("EXISTS (SELECT 1 FROM assets WHERE assets.assetTypes_id = assetTypes.assetTypes_id AND assets_deleted = 0 AND assets.instances_id = " . $instanceId . ")");
+    $DBLIB->orderBy("assetTypes_name", "ASC");
+    $sameCategory = array_map('intval', array_column($DBLIB->get("assetTypes", 50, ["assetTypes_id"]), 'assetTypes_id'));
+}
+$candidates = array_values(array_unique(array_merge($marked, $sameCategory)));
+$free = $stock(array_values(array_unique(array_merge([$typeId], $ids, $candidates))));
+$alternatives = [];
+foreach ($candidates as $id) {
+    if ($id === $typeId or ($free[$id]['free'] ?? 0) < 1) continue;
+    $other = pickType($id, $instanceId);
+    if ($other) $alternatives[] = ["id" => $id, "name" => JobMaterial::typeName($other), "marked" => in_array($id, $marked)] + $numbers($free[$id]);
+}
+usort($alternatives, fn($a, $b) => [!$a['marked'], $a['name']] <=> [!$b['marked'], $b['name']]);
+
+$withStock = function (array $items) use (&$withStock, $free, $numbers): array {
+    return array_map(fn($item) => ["items" => $withStock($item['items'])] + $item + $numbers($free[$item['id']]), $items);
+};
+
+$from = gmdate("Y-m-d", strtotime($start . " UTC") - DAYS_AROUND * 86400);
+$to = gmdate("Y-m-d", min(strtotime($end . " UTC") + DAYS_AROUND * 86400, strtotime($from . " UTC") + (MOST_DAYS - 1) * 86400));
+finish(true, null, [
+    "type" => ["id" => $typeId, "name" => JobMaterial::typeName($type), "category" => $type['assetCategories_name']],
+    "days" => BookingAvailability::perDay([$typeId], $instanceId, $from, $to, $start, $end, (int) $project['projects_id'])[$typeId],
+    "references" => $withStock($references), "alternatives" => array_slice($alternatives, 0, 8),
+] + $numbers($free[$typeId]));

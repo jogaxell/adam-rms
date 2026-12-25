@@ -226,10 +226,15 @@ test("the list in the browser: adding, typing, choosing and the filter", async (
 
   // By name, with the number that is free
   await page.locator("#materialAddTo").selectOption({ label: "Stage" });
-  await page.locator("#materialAddQuantity").fill("2");
   await page.locator("#materialAddSearch").fill(`lamp ${run}`);
   await expect(page.locator("#materialAddResults .dropdown-item.active")).toContainText("3 of 3 free");
   await page.locator("#materialAddSearch").press("Enter");
+  // Picking it asks how many first, in the section chosen above
+  await expect(page.locator("#materialPickQuantity")).toBeFocused();
+  await expect(page.locator(".materialLine")).toHaveCount(0);
+  await expect(page.locator("#materialPickSection option:checked")).toHaveText("Stage");
+  await page.locator("#materialPickQuantity").fill("2");
+  await page.locator("#materialPickQuantity").press("Enter");
   const line = page.locator(".materialLine").first();
   await expect(line).toContainText(`Lamp ${run}`);
   await expect(line.locator('[data-field="quantity"]')).toHaveValue("2");

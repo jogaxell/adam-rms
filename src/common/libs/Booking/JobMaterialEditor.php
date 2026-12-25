@@ -145,30 +145,91 @@ class JobMaterialEditor
     }
 
     /**
-     * Adds a number of a type, together with what comes with it. More of something already on the job with the same price goes on its line
+     * Adds a number of a type, together with its reference items. More of something already on the job with the same
+     * price goes on its line
+     * @param int[] $extras Reference items that aren't pre-ticked, to add as well, by their type
+     * @param array|null $references Exactly the reference items to add instead of the pre-ticked ones:
+     *   [["id" => type, "quantity" => in all, "items" => the same for its own reference items], ...]
      * @return int The line
      */
-    /**
-     * @param int[] $extras Optional accessories of the type to add as well, by their type
-     */
-    public function addType(int $typeId, int $quantity, ?int $sectionId = null, ?int $stockInstance = null, array $extras = []): int
+    public function addType(int $typeId, int $quantity, ?int $sectionId = null, ?int $stockInstance = null, array $extras = [], ?array $references = null, ?string $comment = null): int
     {
-        global $DBLIB;
         $this->checkSection($sectionId);
         $stockInstance ??= (int) $this->project['instances_id'];
-        $lineId = $this->putType($typeId, $quantity, $stockInstance, $sectionId, null, null, []);
+        $lineId = $this->putType($typeId, $quantity, $stockInstance, $sectionId, null, null, [], $references === null, false, false, $comment);
+        if ($references !== null) {
+            $this->putChosen($references, $typeId, $stockInstance, $sectionId, $lineId, []);
+            return $lineId;
+        }
         $extras = array_values(array_unique(array_map('intval', $extras)));
         if ($extras) {
-            $DBLIB->where("assetTypes_id", $typeId);
-            $DBLIB->where("instances_id", $this->project['instances_id']);
-            $DBLIB->where("assetTypesLinkedTypes_deleted", 0);
-            $DBLIB->where("assetTypesLinkedTypes_kind", "optional");
-            $DBLIB->where("linkedAssetTypes_id", $extras, "IN");
-            $links = $DBLIB->get("assetTypesLinkedTypes");
+            $links = array_filter($this->referencesOf($typeId), fn($link) => !$link['preTicked'] and in_array($link['id'], $extras));
             if (count($links) !== count($extras)) throw new BookingException("That extra isn't offered with this type any more. Please reload the page.");
-            foreach ($links as $link) $this->putLinked((int) $link['linkedAssetTypes_id'], $quantity * $link['assetTypesLinkedTypes_quantity'], $stockInstance, $sectionId, $lineId, [$typeId], false);
+            foreach ($links as $link) $this->putLinked($link['id'], $quantity * $link['quantity'], $stockInstance, $sectionId, $lineId, [$typeId]);
         }
         return $lineId;
+    }
+
+    /** Books the reference items the user ticked under a line, each checked to be one of its parent type */
+    private function putChosen(array $chosen, int $typeId, int $stockInstance, ?int $sectionId, int $parent, array $path): void
+    {
+        if (!$chosen) return;
+        $path[] = $typeId;
+        $offered = array_column($this->referencesOf($typeId), null, 'id');
+        foreach ($chosen as $item) {
+            $id = is_array($item) ? (int) ($item['id'] ?? 0) : 0;
+            $quantity = is_array($item) ? filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT) : false;
+            if (!isset($offered[$id]) or in_array($id, $path) or count($path) > 10) throw new BookingException("The reference items of this type have changed. Please try again.");
+            if ($quantity === false) throw new BookingException("The quantity must be between 1 and " . self::MAX_QUANTITY);
+            $line = $this->putType($id, $quantity, $stockInstance, $sectionId, $parent, null, $path, false);
+            $this->putChosen((array) ($item['items'] ?? []), $id, $stockInstance, $sectionId, $line, $path);
+        }
+    }
+
+    /**
+     * What a person picked when adding a type: the type with the ticked reference items, and other types booked for what
+     * is short of it. Those are normal lines, with a note saying what they stand in for if wanted
+     * @param array $alternatives [["id" => type, "quantity"], ...]
+     * @return int[] The lines
+     */
+    public function addChoice(int $typeId, int $quantity, ?int $sectionId, array $references, array $alternatives, bool $note): array
+    {
+        global $DBLIB;
+        $lines = [];
+        if ($quantity > 0 or !$alternatives) $lines[] = $this->addType($typeId, $quantity, $sectionId, null, [], $references);
+        $comment = null;
+        if ($alternatives and $note) {
+            $DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $this->project['instances_id']), "LEFT");
+            $DBLIB->where("assetTypes_id", $typeId);
+            $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?)", [$this->project['instances_id']]);
+            $type = $DBLIB->getOne("assetTypes", ["assetTypes.assetTypes_name", "manufacturers.manufacturers_id", "manufacturers.manufacturers_name"]);
+            if (!$type) throw new BookingException("Asset type not found");
+            require_once __DIR__ . '/JobMaterial.php';
+            $comment = mb_substr("Alternative for " . JobMaterial::typeName($type), 0, 500);
+        }
+        foreach ($alternatives as $item) {
+            $id = is_array($item) ? (int) ($item['id'] ?? 0) : 0;
+            $amount = is_array($item) ? filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT) : false;
+            if ($id < 1 or $id === $typeId or $amount === false) throw new BookingException("Invalid alternative");
+            $lines[] = $this->addType($id, $amount, $sectionId, null, [], null, $comment);
+        }
+        return $lines;
+    }
+
+    /** @return array<int, array{id: int, name: string, quantity: int, preTicked: bool}> The reference items of a type, in this business */
+    public static function references(int $typeId, int $instanceId): array
+    {
+        global $DBLIB;
+        return array_map(fn($row) => ["id" => (int) $row['id'], "name" => $row['name'], "quantity" => (int) $row['quantity'], "preTicked" => (bool) $row['preTicked']],
+            $DBLIB->rawQuery("SELECT assetTypes.assetTypes_id AS id, assetTypes.assetTypes_name AS name, assetTypesLinkedTypes_quantity AS quantity, assetTypesLinkedTypes_preTicked AS preTicked
+                FROM assetTypesLinkedTypes INNER JOIN assetTypes ON assetTypes.assetTypes_id = assetTypesLinkedTypes.linkedAssetTypes_id
+                WHERE assetTypesLinkedTypes.assetTypes_id = ? AND assetTypesLinkedTypes.instances_id = ? AND assetTypesLinkedTypes_deleted = 0 AND assetTypes_deleted = 0
+                AND (assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?) ORDER BY assetTypes.assetTypes_name", [$typeId, $instanceId, $instanceId]));
+    }
+
+    private function referencesOf(int $typeId): array
+    {
+        return self::references($typeId, (int) $this->project['instances_id']);
     }
 
     /**
@@ -208,17 +269,14 @@ class JobMaterialEditor
         return $package;
     }
 
-    /** The optional accessories offered with these types, by type */
+    /** The reference items that aren't pre-ticked of these types, by type */
     public static function extras(array $typeIds, int $instanceId): array
     {
-        global $DBLIB;
-        if (!$typeIds) return [];
         $extras = [];
-        foreach ($DBLIB->rawQuery("SELECT assetTypesLinkedTypes.assetTypes_id, assetTypes.assetTypes_id AS id, assetTypes.assetTypes_name AS name, assetTypesLinkedTypes_quantity AS quantity
-            FROM assetTypesLinkedTypes INNER JOIN assetTypes ON assetTypes.assetTypes_id = assetTypesLinkedTypes.linkedAssetTypes_id
-            WHERE assetTypesLinkedTypes.assetTypes_id IN (" . implode(",", array_map('intval', $typeIds)) . ") AND assetTypesLinkedTypes.instances_id = ? AND assetTypesLinkedTypes_deleted = 0
-            AND assetTypesLinkedTypes_kind = 'optional' AND assetTypes_deleted = 0 ORDER BY assetTypes.assetTypes_name", [$instanceId]) as $extra) {
-            $extras[$extra['assetTypes_id']][] = ["id" => (int) $extra['id'], "name" => $extra['name'], "quantity" => (int) $extra['quantity']];
+        foreach ($typeIds as $typeId) {
+            foreach (self::references((int) $typeId, $instanceId) as $item) {
+                if (!$item['preTicked']) $extras[$typeId][] = ["id" => $item['id'], "name" => $item['name'], "quantity" => $item['quantity']];
+            }
         }
         return $extras;
     }
@@ -227,8 +285,8 @@ class JobMaterialEditor
      * @param array|null $rates A unit's own day and week rate, null for the type's
      * @param int[] $path Types being added, so types that come with each other don't go on forever
      */
-    /** @param bool $content A package's content, priced like anything booked on its own rather than as an accessory */
-    private function putType(int $typeId, int $quantity, int $stockInstance, ?int $sectionId, ?int $parent, ?array $rates, array $path, bool $withLinks = true, bool $included = false, bool $content = false): int
+    /** @param bool $content A package's content, priced like anything booked on its own rather than as a reference item */
+    private function putType(int $typeId, int $quantity, int $stockInstance, ?int $sectionId, ?int $parent, ?array $rates, array $path, bool $withLinks = true, bool $included = false, bool $content = false, ?string $comment = null): int
     {
         global $DBLIB;
         self::checkQuantity($quantity, true);
@@ -239,11 +297,11 @@ class JobMaterialEditor
         $type = $DBLIB->setQueryOption("FOR UPDATE")->getOne("assetTypes", ["assetTypes_id", "assetTypes_name", "assetTypes_dayRate", "assetTypes_weekRate"]);
         if (!$type) throw new BookingException("Asset type not found");
         $values = [
-            "projects_id" => $this->id, "projectsLines_kind" => "type", "assetTypes_id" => $typeId, "projectsLines_stockInstance" => $stockInstance, "projectsLines_parent" => $parent, "projectsLines_included" => (int) $included, "projectsSections_id" => $sectionId,
+            "projects_id" => $this->id, "projectsLines_kind" => "type", "assetTypes_id" => $typeId, "projectsLines_stockInstance" => $stockInstance, "projectsLines_parent" => $parent, "projectsLines_included" => (int) $included, "projectsSections_id" => $sectionId, "projectsLines_comment" => $comment,
             "projectsLines_dayRate" => $rates[0] ?? $type['assetTypes_dayRate'], "projectsLines_weekRate" => $rates[1] ?? $type['assetTypes_weekRate'],
             "projectsLines_discount" => (float) ($parent === null || $content ? $this->project['projects_defaultDiscount'] : $this->instance['instances_config_linkedDefaultDiscount']),
         ];
-        $same = $DBLIB->rawQueryOne("SELECT projectsLines_id, projectsLines_quantity FROM projectsLines WHERE projectsLines_deleted = 0 AND projectsLines_customPrice IS NULL AND projectsLines_comment IS NULL AND projectsLines_bufferHours IS NULL AND "
+        $same = $DBLIB->rawQueryOne("SELECT projectsLines_id, projectsLines_quantity FROM projectsLines WHERE projectsLines_deleted = 0 AND projectsLines_customPrice IS NULL AND projectsLines_bufferHours IS NULL AND "
             . implode(" AND ", array_map(fn($column) => "$column <=> ?", array_keys($values))) . " ORDER BY projectsLines_id LIMIT 1", array_values($values));
         if ($same) {
             $lineId = (int) $same['projectsLines_id'];
@@ -257,22 +315,17 @@ class JobMaterialEditor
         $this->grown[$lineId] = true;
         $this->log("ADD-LINE", $quantity . "x " . $type['assetTypes_name'], $lineId);
         if ($withLinks) {
-            $DBLIB->where("assetTypes_id", $typeId);
-            $DBLIB->where("instances_id", $this->project['instances_id']);
-            $DBLIB->where("assetTypesLinkedTypes_deleted", 0);
-            $DBLIB->where("assetTypesLinkedTypes_kind", "optional", "!=");
-            foreach ($DBLIB->get("assetTypesLinkedTypes") as $link) {
-                $this->putLinked((int) $link['linkedAssetTypes_id'], $quantity * $link['assetTypesLinkedTypes_quantity'], $stockInstance, $sectionId, $lineId, [...$path, $typeId], $link['assetTypesLinkedTypes_kind'] === 'always');
+            foreach ($this->referencesOf($typeId) as $link) {
+                if ($link['preTicked']) $this->putLinked($link['id'], $quantity * $link['quantity'], $stockInstance, $sectionId, $lineId, [...$path, $typeId]);
             }
         }
         return $lineId;
     }
 
-    /** @param bool $included Always included with its parent, so it can't be removed on its own */
-    private function putLinked(int $typeId, int $quantity, int $stockInstance, ?int $sectionId, int $parent, array $path, bool $included = false): void
+    private function putLinked(int $typeId, int $quantity, int $stockInstance, ?int $sectionId, int $parent, array $path): void
     {
         if (in_array($typeId, $path) or count($path) > 10) return;
-        $this->putType($typeId, $quantity, $stockInstance, $sectionId, $parent, null, $path, true, $included);
+        $this->putType($typeId, $quantity, $stockInstance, $sectionId, $parent, null, $path);
     }
 
     private function requireDates(): void
@@ -573,15 +626,7 @@ class JobMaterialEditor
     public function removeLines(array $lineIds): void
     {
         global $DBLIB;
-        $lines = array_map(fn($id) => $this->line($id), $lineIds);
-        $all = $this->withChildren(array_map(fn($line) => (int) $line['projectsLines_id'], $lines));
-        foreach ($lines as $line) {
-            // Something always included goes with its line, not on its own
-            if ($line['projectsLines_included'] and $line['projectsLines_parent'] !== null and !in_array((int) $line['projectsLines_parent'], $all)) {
-                $parent = $this->line((int) $line['projectsLines_parent']);
-                throw new BookingException($this->lineName($line) . " is always included with " . $this->lineName($parent) . ". Remove that line instead.");
-            }
-        }
+        $all = $this->withChildren(array_map(fn($id) => (int) $this->line($id)['projectsLines_id'], $lineIds));
         $units = $this->unitsOf($all);
         $this->releaseUnits(array_column($units, 'assetsAssignments_id'));
         $DBLIB->where("projectsLines_id", $all, "IN");

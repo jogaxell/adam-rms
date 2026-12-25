@@ -1,7 +1,7 @@
 import { assign, book, newProject, newType, type Dates } from "../projects";
 import { dbQuery, expect, newSession, test, type Session, type Tenant } from "../tenants";
 
-/** v2 step 4: accessories of a type, packages of types, and cases holding units */
+/** v2 step 4: reference items of a type, packages of types, and cases holding units */
 
 const DATES: Dates = { start: "2036-07-04 09:00:00", end: "2036-07-06 18:00:00" };
 const run = Date.now().toString(36).toUpperCase();
@@ -23,7 +23,7 @@ function steps(t: Tenant) {
   return ids as { out: number; back: number };
 }
 
-test("accessories follow their line: always included, included but removable, and optional extras on request", async ({ asA, tenants: { a } }) => {
+test("reference items are booked with their type when pre-ticked, on request otherwise, and each line can be removed", async ({ asA, tenants: { a } }) => {
   const light = newType(a, "Acc mover", 4);
   const clamp = newType(a, "Acc clamp", 10);
   const safety = newType(a, "Acc safety", 10);
@@ -40,9 +40,10 @@ test("accessories follow their line: always included, included but removable, an
   expect((await book(asA, a, project, light.id, 2)).json.result).toBe(true);
   let all = lines(project);
   const main = all.find((line) => line.type === light.id);
-  expect(all.filter((line) => line.parent === main.id).map((line) => [line.type, line.quantity, line.included])).toEqual([[clamp.id, 4, 1], [safety.id, 2, 0]]);
-  // An always included one only goes with its line; one that can be left out can be
-  expect((await remove(asA, a, project, all.find((line) => line.type === clamp.id).id)).json.result).toBe(false);
+  expect(all.filter((line) => line.parent === main.id).map((line) => [line.type, line.quantity, line.included])).toEqual([[clamp.id, 4, 0], [safety.id, 2, 0]]);
+  // Each one can be removed on its own, also a line booked as "always included" before
+  dbQuery("UPDATE projectsLines SET projectsLines_included = 1 WHERE projectsLines_id = ?", [all.find((line) => line.type === clamp.id).id]);
+  expect((await remove(asA, a, project, all.find((line) => line.type === clamp.id).id)).json.result).toBe(true);
   expect((await remove(asA, a, project, all.find((line) => line.type === safety.id).id)).json.result).toBe(true);
 
   expect((await book(asA, a, project, light.id, 1, { "extras[]": bag.id })).json.result).toBe(true);
@@ -51,7 +52,7 @@ test("accessories follow their line: always included, included but removable, an
   // An extra the type doesn't offer is refused
   expect((await book(asA, a, project, light.id, 1, { "extras[]": clamp.id })).json.result).toBe(false);
   expect((await remove(asA, a, project, main.id)).json.result).toBe(true);
-  expect(lines(project).filter((line) => [light.id, clamp.id].includes(line.type)).length).toBe(lines(project).filter((line) => line.type === light.id).length * 2);
+  expect(lines(project)).toEqual([]);
 });
 
 test("a package books its contents below one line, charged by contents or by its own price", async ({ asA, tenants: { a } }) => {

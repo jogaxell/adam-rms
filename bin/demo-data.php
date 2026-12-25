@@ -248,9 +248,9 @@ try {
     change("assets", "assets_id", $assets['case'][0], ["assets_isCase" => 1]);
     foreach (array_slice($assets['receiver'], 0, 2) as $receiver) change("assets", "assets_id", $receiver, ["assets_linkedTo" => $assets['case'][0], "assets_caseFixed" => 1]);
 
-    foreach ([["safety", 1, "always"], ["clamp", 2, "default"], ["dmx", 1, "optional"]] as [$key, $quantity, $kind]) {
+    foreach ([["safety", 1, 1], ["clamp", 2, 1], ["dmx", 1, 0]] as [$key, $quantity, $preTicked]) {
         add("assetTypesLinkedTypes", ["instances_id" => $instanceId, "assetTypes_id" => $types['head'], "linkedAssetTypes_id" => $types[$key],
-            "assetTypesLinkedTypes_quantity" => $quantity, "assetTypesLinkedTypes_kind" => $kind]);
+            "assetTypesLinkedTypes_quantity" => $quantity, "assetTypesLinkedTypes_preTicked" => $preTicked]);
     }
     $package = add("packages", ["instances_id" => $instanceId, "packages_name" => "Kleine PA", "packages_description" => "2 Lautsprecher, Mischpult, Kabel",
         "packages_barcode" => "DEMO-PA-" . $instanceId]);
@@ -458,7 +458,7 @@ try {
 echo "Created the business \"" . DEMO_BUSINESS . "\" with:\n";
 foreach ([
     "4 clients (one supplier), 4 locations with barcodes (warehouse with a shelf, hall with a stage)",
-    "12 asset types, " . array_sum(array_map('count', $assets)) . " assets with barcodes, accessories on the moving head, a case with 2 fixed receivers",
+    "12 asset types, " . array_sum(array_map('count', $assets)) . " assets with barcodes, reference items on the moving head, a case with 2 fixed receivers",
     "the package \"Kleine PA\", the sample DGUV V3 inspection with 4 records, 1 maintenance job (blocks PAR-12)",
     "jobs: DV-001 finished and paid, DV-002 running and checked out, DV-003 confirmed (short of speakers, moving heads sub-hired),",
     "      DV-004 quote with the sub-job DV-004-F",

@@ -218,6 +218,28 @@ class BookingAvailability
     }
 
     /**
+     * How many of some types are free on each day of a period, for the chart when adding material. A day the job runs
+     * on only counts the job's own hours of it, so the lowest of those days is forPeriod()'s free
+     * @return array<int, array<int, array{date: string, free: int, job: bool}>> by assetTypes_id
+     */
+    public static function perDay(array $typeIds, int $stockInstance, string $from, string $to, string $jobStart, string $jobEnd, int $projectId): array
+    {
+        $start = self::time($jobStart);
+        $end = self::time($jobEnd);
+        $first = self::time(substr($from, 0, 10) . " 00:00:00");
+        $last = self::time(substr($to, 0, 10) . " 00:00:00");
+        $result = [];
+        foreach (self::load($typeIds, $stockInstance, gmdate("Y-m-d H:i:s", $first), gmdate("Y-m-d H:i:s", $last + 86399)) as $typeId => $type) {
+            for ($day = $first; $day <= $last; $day += 86400) {
+                $job = ($day <= $end and $day + 86399 >= $start);
+                $free = self::spare($type['units'], $type['lines'], $job ? max($day, $start) : $day, $job ? min($day + 86399, $end) : $day + 86399, $projectId);
+                $result[$typeId][] = ["date" => gmdate("Y-m-d", $day), "free" => max(0, $free), "job" => $job];
+            }
+        }
+        return $result;
+    }
+
+    /**
      * How a job's lines are covered
      * @return array<int, array{short: int, others: int, tight: array|null, taken: array}> by projectsLines_id. others = how many units of the
      *   type jobs booked later are short of because of this job, which was booked first. taken = chosen units another job

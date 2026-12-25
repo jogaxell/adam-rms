@@ -11,7 +11,7 @@
         {% else %}{{ quantityText }}{% endif %}
     </td>
     <td class="materialItem" style="padding-left: {{ 0.75 + depth * 1.5 }}rem;">
-        {% if depth > 0 %}<i class="fas {{ line.projectsLines_included ? 'fa-link' : 'fa-level-up-alt fa-rotate-90' }} small text-muted mr-1" title="{{ line.projectsLines_included ? 'Always included with the item above' : 'Comes with the item above' }}"></i>{% endif %}
+        {% if depth > 0 %}<i class="fas fa-level-up-alt fa-rotate-90 small text-muted mr-1" title="Comes with the item above"></i>{% endif %}
         {% if isText %}
             {% if can.text %}
                 <input type="text" class="form-control form-control-sm font-weight-bold materialField" data-field="name" maxlength="200" aria-label="Text" value="{{ line.name }}" data-original="{{ line.name }}">
