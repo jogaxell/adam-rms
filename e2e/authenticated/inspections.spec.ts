@@ -364,7 +364,7 @@ test("in the browser: a dropdown is set up with one option per line, and judged 
   const added = page.locator("#tChecks .check").nth(1);
   await added.locator(".label").fill("Tester");
   await added.locator(".optionLines").fill("SN 111\nSN 222\n");
-  await page.locator("#saveTemplate").click();
+  await Promise.all([page.waitForEvent("load"), page.locator("#saveTemplate").click()]); // The page reloads with the saved template
   await expect.poll(() => dbQuery<any>("SELECT COUNT(*) n FROM inspectionChecks WHERE inspectionTemplates_id = ? AND inspectionChecks_deleted = 0", [t.id])[0].n).toBe(2);
 
   await page.goto(`/inspections/inspect.php?asset=${type.assets[0]}&template=${t.id}`);
