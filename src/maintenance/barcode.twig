@@ -135,7 +135,7 @@
                     {% if checkOut.jobs and checkOut.statuses %}
                         {% import 'common/macros/pickers.twig' as picker %}
                         {% set jobItems = [] %}
-                        {% for job in checkOut.jobs %}{% set jobItems = jobItems|merge([{id: job.projects_id, text: '#' ~ (job|jobNumber) ~ ' ' ~ job.projects_name ~ (job.clients_name ? ' · ' ~ job.clients_name : '') ~ (job.projects_dates_deliver_start ? ' · ' ~ job.projects_dates_deliver_start|date("d M") ~ (job.projects_dates_deliver_end ? ' – ' ~ job.projects_dates_deliver_end|date("d M") : '') : '')}]) %}{% endfor %}
+                        {% for job in checkOut.jobs %}{% set jobItems = jobItems|merge([{id: job.projects_id, text: '#' ~ (job|jobNumber) ~ ' ' ~ job.projects_name ~ (job.clients_name ? ' · ' ~ job.clients_name : '') ~ (job.projects_dates_deliver_start ? ' · ' ~ job.projects_dates_deliver_start|userDayMonth ~ (job.projects_dates_deliver_end ? ' – ' ~ job.projects_dates_deliver_end|userDayMonth : '') : '')}]) %}{% endfor %}
                         {{ picker.list('project', jobItems, null, {id: 'checkOutJob', class: 'form-control-sm mb-1', label: 'Job'}) }}
                         <div class="alert alert-info py-1 px-2 mb-1 small align-items-center d-none" id="checkOutPacking">
                             <i class="fas fa-box mr-2"></i><span class="flex-grow-1">Packing into <b class="checkOutPackingName"></b>: what you scan next goes inside.</span>
@@ -233,13 +233,8 @@
             if (!timestamp) return "";
             var date = new Date(String(timestamp).replace(" ", "T"));
             if (isNaN(date.getTime())) return timestamp;
-            var options = {day: "2-digit", month: "short"};
-            if (date.getFullYear() !== new Date().getFullYear()) options.year = "numeric";
-            if (withTime) {
-                options.hour = "2-digit";
-                options.minute = "2-digit";
-            }
-            return date.toLocaleString("en-GB", options);
+            var writer = date.getFullYear() !== new Date().getFullYear() ? (withTime ? Dates.dateTime : Dates.date) : (withTime ? Dates.dayMonthTime : Dates.dayMonth);
+            return writer(date);
         }
 
         // --- Rendering ---

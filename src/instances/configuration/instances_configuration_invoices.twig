@@ -39,30 +39,15 @@
             <div class="tab-pane active" id="business" role="tabpanel">
                 <div class="card">
                     <div class="card-body">
-                        <p class="text-muted small">What your documents say about you. Name, address and contact are the same as in the business's general settings.</p>
+                        <p class="text-muted small">What your documents say about you. Name, address and contact are the business's basics, used beyond documents.</p>
                         <h6>Address and contact</h6>
-                        <div class="form-row">
-                            <div class="form-group col-12">
-                                <label for="business-name">Business name</label>
-                                <input type="text" class="form-control" id="business-name" data-business="name" maxlength="200" value="{{ instance.instances_name }}"{{ off }}>
-                            </div>
-                            <div class="form-group col-12">
-                                <label for="business-address">Address</label>
-                                <textarea class="form-control" rows="3" id="business-address" data-business="address" maxlength="1000"{{ off }}>{{ instance.instances_address }}</textarea>
-                            </div>
-                            <div class="form-group col-sm-6">
-                                <label for="business-phone">Phone</label>
-                                <input type="text" class="form-control" id="business-phone" data-business="phone" maxlength="100" value="{{ instance.instances_phone }}"{{ off }}>
-                            </div>
-                            <div class="form-group col-sm-6">
-                                <label for="business-email">Email</label>
-                                <input type="email" class="form-control" id="business-email" data-business="email" maxlength="200" value="{{ instance.instances_email }}"{{ off }}>
-                            </div>
-                            <div class="form-group col-12">
-                                <label for="business-website">Website</label>
-                                <input type="text" class="form-control" id="business-website" data-business="website" maxlength="200" value="{{ instance.instances_website }}"{{ off }}>
-                            </div>
-                        </div>
+                        <dl class="row small mb-2" id="businessBasics">
+                            {% for label, value in {"Business name": instance.instances_name, "Address": instance.instances_address, "Phone": instance.instances_phone, "Email": instance.instances_email, "Website": instance.instances_website} %}
+                                <dt class="col-sm-4">{{ label }}</dt>
+                                <dd class="col-sm-8 mb-1" style="white-space: pre-line;">{{ value ?: '–' }}</dd>
+                            {% endfor %}
+                        </dl>
+                        <p><a href="{{ CONFIG.ROOTURL }}/instances/settings.php">Edit in General settings</a></p>
                         <p class="text-muted small mb-0">The details below print at the foot of every page of {{ finance ? 'quotes, invoices and ' }}delivery notes, once any of them is filled in. All are optional.</p>
                         <h6>Tax and register</h6>
                         <div class="form-row">
@@ -103,13 +88,8 @@
                         <div class="mb-2">
                             {% if logo %}<img src="{{ logo }}" alt="Business logo" class="p-1 rounded border" style="max-height: 70px; max-width: 100%; background: #fff;">{% else %}<span class="text-muted">No logo set.</span>{% endif %}
                         </div>
-                        {% if canUpload %}
-                            <p class="small text-muted mb-1">Upload a PNG or JPEG to replace it. The logo is publicly accessible.</p>
-                            {% embed 'assets/templates/uppy.twig' with {'publicBool': true, 'type': 'INSTANCE-THUMBNAIL', 'paste': false, 'typeId': 5, 'subTypeId': instance.instances_id, 'fileLimit': 1, 'imagesOnly': true } %}
-                                {% block success %}
-                                    documentsSaveLogo(responseJson.id);
-                                {% endblock %}
-                            {% endembed %}
+                        {% if CONFIG.FILES_ENABLED == "Enabled" and instance.instances_storageEnabled == 1 %}
+                            <p><a href="{{ CONFIG.ROOTURL }}/instances/configuration/logo.php">Change on the Logo &amp; email header page</a></p>
                         {% endif %}
                         <div class="mt-2">
                             <span class="mr-2">Print the logo on</span>
@@ -313,9 +293,8 @@
 
         // Everything in the form, as instances/documentSettings.php and documentPreview.php take it
         function form() {
-            var data = {business: {}, details: {}, terms: {}};
+            var data = {details: {}, terms: {}};
             var texts = {}, ticks = {};
-            $("[data-business]").each(function () { data.business[$(this).data("business")] = $(this).val(); });
             $("[data-detail]").each(function () { data.details[$(this).data("detail")] = this.type === "checkbox" ? (this.checked ? "1" : "0") : $(this).val(); });
             data.details.accent = $("#accentOn").prop("checked") ? $("#accent").val() : "";
             $("[data-terms]").each(function () { data.terms[$(this).data("terms")] = $(this).val(); });
@@ -340,12 +319,7 @@
             ajaxcall("instances/documentSettings.php", form(), function () { dirty = false; done(); }, false);
         }
         $("#documentSave").on("click", function () { save(function () { location.reload(); }); });
-        // A new logo reloads the page, so what was typed is saved first
-        window.documentsSaveLogo = function (id) {
-            save(function () {
-                ajaxcall("instances/editInstance.php", {formData: [{name: "instances_logo", value: id}]}, function () { location.reload(); });
-            });
-        };
+        // A new Crewmail logo reloads the page, so what was typed is saved first
         window.documentsSaveCrewmailLogo = function (id) {
             crewmailLogo = id;
             save(function () { location.reload(); });

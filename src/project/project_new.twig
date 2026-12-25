@@ -130,8 +130,8 @@
             });
             {% endif %}
             Pickers.dateTime('#datePickerInput', {onApply: function (picker) {
-                startDate = picker.startDate.format(picker.locale.format);
-                endDate = picker.endDate.format(picker.locale.format);
+                startDate = picker.startDate.format(Dates.SERVER);
+                endDate = picker.endDate.format(Dates.SERVER);
             }});
 
             {% if USERDATA.instance.instances_jobNumberFormat %}

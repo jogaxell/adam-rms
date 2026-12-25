@@ -130,6 +130,7 @@ const refusedPages: { file: string; url: string | ((a: Tenant) => string); permi
   { file: "ledger.php", url: "/ledger.php", permission: "FINANCE:PAYMENTS_LEDGER:VIEW" },
   { file: "instances/users.php", url: "/instances/users.php", permission: "BUSINESS:USERS:VIEW:LIST" },
   { file: "instances/settings.php", url: "/instances/settings.php", permission: "BUSINESS:BUSINESS_SETTINGS:VIEW" },
+  { file: "instances/jobSettings.php", url: "/instances/jobSettings.php", permission: "BUSINESS:BUSINESS_SETTINGS:VIEW" },
   { file: "instances/permissions.php", url: "/instances/permissions.php", permission: "BUSINESS:ROLES_AND_PERMISSIONS:VIEW" },
   { file: "instances/importAssets.php", url: "/instances/importAssets.php", permission: "ASSETS:IMPORT" },
   { file: "maintenance/barcode.php", url: "/maintenance/barcode.php", permission: "ASSETS:ASSET_BARCODES:VIEW" },

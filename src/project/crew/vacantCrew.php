@@ -63,7 +63,7 @@ foreach ($PAGEDATA['bookings'] as $booking) {
     $job = Vacancies::describe(["projects_id" => $PAGEDATA['project']['projects_id'], "projectsResources_id" => $booking['projectsResources_id'], "projectsPeriods_id" => null,
         "projectsVacantRoles_slots" => $booking['projectsResources_quantity'], "projectsVacantRoles_slotsFilled" => $booking['people'], "projectsVacantRoles_deadline" => null, "projectsVacantRoles_open" => 1]);
     $lines = [$name . " for " . $PAGEDATA['project']['projects_name']];
-    $lines[] = ($job['period'] ? $job['period'] . ": " : "") . date("D d M Y H:i", strtotime($job['start'])) . " - " . date("D d M Y H:i", strtotime($job['end']));
+    $lines[] = ($job['period'] ? $job['period'] . ": " : "") . DateFormat::dateTime($job['start'], true, false, true) . " - " . DateFormat::dateTime($job['end'], true, false, true);
     if ($job['venue']) $lines[] = "Where: " . $job['venue'] . ($job['address'] ? ", " . preg_replace('/\s*\R\s*/', ", ", $job['address']) : "");
     $PAGEDATA['findCrew'] = ["booking" => $booking['projectsResources_id'], "name" => $name, "description" => implode("\n", $lines), "slots" => max(1, $booking['projectsResources_quantity'] - $booking['people'])];
 }

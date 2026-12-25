@@ -202,7 +202,7 @@ $PAGEDATA['searchResults'] = [
     "PAGINATION" => ["PAGE" => $page, "TOTAL-PAGES" => $totalPages, "COUNT" => $totalCount, "OFFSET" => $limit * ($page - 1)],
     "PROJECT" => $project ? ["ID" => $projectId, "NAME" => $project['projects_name'], "HAS_DATES" => $from and $to] : null,
     "BOOKABLE" => $project and $from and $to,
-    "DATES" => !$project and $from ? ["START" => date('d M Y h:i A', strtotime($from)), "END" => date('d M Y h:i A', strtotime($to))] : null,
+    "DATES" => !$project and $from ? ["START" => DateFormat::dateTime($from), "END" => DateFormat::dateTime($to)] : null,
     "STOCK_INSTANCE" => $instanceId,
     "INSTANCE" => $instance,
     "SPEED" => microtime(true) - $started,

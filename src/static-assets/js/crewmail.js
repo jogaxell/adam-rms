@@ -12,11 +12,11 @@ window.CrewmailPdf = (function () {
 
     function pad(n) { return (n < 10 ? "0" : "") + n; }
 
-    // "2026-09-20 12:00:00" as "20.9.26 12:00 Uhr", or "20.9.2026 12:00 Uhr" when long
+    // "2026-09-20 12:00:00" as "20.09.26 12:00 Uhr", or "20.09.2026 12:00 Uhr" when long
     function date(text, long, clock) {
         var m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(text || "");
         if (!m) return "";
-        return parseInt(m[3], 10) + "." + parseInt(m[2], 10) + "." + (long ? m[1] : m[1].slice(2)) + " " + m[4] + ":" + m[5] + " " + clock;
+        return m[3] + "." + m[2] + "." + (long ? m[1] : m[1].slice(2)) + " " + m[4] + ":" + m[5] + " " + clock;
     }
 
     // Black or white text, whichever reads better on the accent colour
@@ -121,7 +121,7 @@ window.CrewmailPdf = (function () {
         return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : null;
     }
     function hm(d) { return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
-    function dm(d) { return d.getDate() + "." + (d.getMonth() + 1) + "."; }
+    function dm(d) { return pad(d.getDate()) + "." + pad(d.getMonth() + 1) + "."; }
     function sameDay(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
     function times(start, end) {
         var s = parse(start), e = parse(end);

@@ -22,13 +22,12 @@ finish(true);
 /** @OA\Post(
  *     path="/instances/documentSettings.php",
  *     summary="Save Document Settings",
- *     description="Business details on documents, look, footers, texts, what is printed by default and the Crewmail. Only what is sent changes.
+ *     description="Company details on documents, look, footers, texts, what is printed by default and the Crewmail. Only what is sent changes.
 Requires Instance Permission BUSINESS:BUSINESS_SETTINGS:EDIT
 ",
  *     operationId="saveDocumentSettings",
  *     tags={"instances"},
  *     @OA\Response(response="200", description="Success"),
- *     @OA\Parameter(name="business", in="query", description="name, address, email, phone, website", required="false", @OA\Schema(type="object")),
  *     @OA\Parameter(name="details", in="query", description="vatId, taxNumber, managingDirector, register, bankHolder, bankName, iban, bic, taxNote, accent, paymentDays, quoteDays, invoiceNumber", required="false", @OA\Schema(type="object")),
  *     @OA\Parameter(name="terms", in="query", description="invoice, quote", required="false", @OA\Schema(type="object")),
  *     @OA\Parameter(name="texts", in="query", description="JSON {documentType: {field: text}}", required="false", @OA\Schema(type="string")),

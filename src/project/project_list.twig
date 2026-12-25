@@ -31,7 +31,7 @@
         </div>
         {% set anyClient = PROJECTSLIST|filter(p => p.clients_id or (p.subProjects ?: [])|filter(sp => sp.clients_id)|length > 0)|length > 0 %}
         <div class="card-body p-0">
-            <table class="table table-striped projects projectListTable">
+            <table class="table table-striped table-sm projects projectListTable">
                 <thead>
                 <tr>
                     <th style="width: 1%">
@@ -40,11 +40,11 @@
                     <th>
                         Title
                     </th>
-                    <th style="width: 10%">
+                    <th style="width: 1%">
                         Type
                     </th>
                     {% if anyClient %}
-                    <th style="width: 24%">
+                    <th style="width: 20%">
                         Client
                     </th>
                     {% endif %}
@@ -52,19 +52,19 @@
                         Manager
                     </th>
 {% if module('finance') %}
-                    <th style="width: 8rem;">
+                    <th>
                         Outstanding
                     </th>
-                    <th style="width: 11rem;">
-                        Payments Received
+                    <th>
+                        Received
                     </th>
 {% endif %}
-                    <th style="width: 15%">
+                    <th>
                         Status
                     </th>
                 </tr>
                 </thead>
-                <tr>
+                <tbody>
                 {% set archive = false %}
                 {% for project in PROJECTSLIST %}
                     {% if archive == false and project.projects_archived == 1 %}
@@ -83,7 +83,7 @@
                             <a href="{{ CONFIG.ROOTURL }}/project/?id={{ project.projects_id }}">
                                 {{ project.projects_name }}
                             </a>
-                            <div class="projectListDates">{% if project.projects_dates_use_start %}<i class="far fa-calendar-alt mr-1"></i>{{ project.projects_dates_use_start|date("D j M Y, H:i") }} &ndash; {{ project.projects_dates_use_end|date("D j M Y, H:i") }}{% else %}<span class="text-muted">No dates yet</span>{% endif %}</div>
+                            <div class="projectListDates">{% if project.projects_dates_use_start %}<i class="far fa-calendar-alt mr-1"></i>{{ project.projects_dates_use_start|userDateTime(true) }} &ndash; {{ project.projects_dates_use_end|userDateTime(true) }}{% else %}<span class="text-muted">No dates yet</span>{% endif %}</div>
                         </td>
                         <td>
                             {{ project.projectsTypes_name }}
@@ -116,15 +116,11 @@
                             {% endif %}
                         </td>
 {% endif %}
-                        <td class="project_progress">
-                            {{ project.projectsStatuses_name }}<br/>
-                            <small>
-                                {{ project.projectsStatuses_description }}
-                            </small>
+                        <td class="project_progress" title="{{ project.projectsStatuses_description }}">
+                            {{ project.projectsStatuses_name }}
                         </td>
                     </tr>
                     {% if project.subProjects %}
-                        <tr>
                         {% for subProject in project.subProjects  %}
                             <tr class="projectListRow" data-href="{{ CONFIG.ROOTURL }}/project/?id={{ subProject.projects_id }}">
                                 <td>
@@ -134,12 +130,11 @@
                                     <a href="{{ CONFIG.ROOTURL }}/project/?id={{ subProject.projects_id }}">
                                         {{ subProject.projects_name }}
                                     </a>
-                                    <div class="projectListDates">{% if subProject.projects_dates_use_start %}<i class="far fa-calendar-alt mr-1"></i>{{ subProject.projects_dates_use_start|date("D j M Y, H:i") }} &ndash; {{ subProject.projects_dates_use_end|date("D j M Y, H:i") }}{% else %}<span class="text-muted">No dates yet</span>{% endif %}</div>
+                                    <div class="projectListDates">{% if subProject.projects_dates_use_start %}<i class="far fa-calendar-alt mr-1"></i>{{ subProject.projects_dates_use_start|userDateTime(true) }} &ndash; {{ subProject.projects_dates_use_end|userDateTime(true) }}{% else %}<span class="text-muted">No dates yet</span>{% endif %}</div>
                                 </td>
                                 <td>
                                     {{ subProject.projectsTypes_name }}
-                                    <br>
-                                    (Subproject)
+                                    <span class="d-block small text-muted">Sub-project</span>
                                 </td>
                                 {% if anyClient %}<td>
                                     {% if subProject.projectsTypes_config_client == 1 %}
@@ -169,15 +164,11 @@
                                     {% endif %}
                                 </td>
 {% endif %}
-                                <td class="project_progress">
-                                    {{ subProject.projectsStatuses_name }}<br/>
-                                    <small>
-                                        {{ subProject.projectsStatuses_description }}
-                                    </small>
+                                <td class="project_progress" title="{{ subProject.projectsStatuses_description }}">
+                                    {{ subProject.projectsStatuses_name }}
                                 </td>
                             </tr>
                         {% endfor %}
-                        </tr>
                     {% endif %}
                 {% else %}
                     <tr><td colspan="99" class="text-center text-muted py-4">
@@ -214,7 +205,15 @@
     </div>
     <style>
         .projectListRow { cursor: pointer; }
-        .projectListDates { font-size: .85rem; color: var(--hb-text-muted); margin-top: .15rem; white-space: nowrap; }
+        /* Compact rows: name and dates, everything else on one line beside them */
+        .projectListTable.table-sm td { padding: .3rem .5rem; vertical-align: middle; line-height: 1.25; }
+        .projectListTable.table-sm th { padding: .45rem .5rem; }
+        .projectListTable.table-sm td:first-child, .projectListTable.table-sm th:first-child { padding-left: 1.25rem; }
+        .projectListTable .list-inline { margin: 0; }
+        .projectListTable td:nth-child(3), .projectListTable .project_progress { white-space: nowrap; }
+        .projectListTable img.table-avatar { width: 1.75rem; height: 1.75rem; }
+        .projectListDates { font-size: .8rem; color: var(--hb-text-muted); white-space: nowrap; }
+        @media (max-width: 575.98px) { .projectListDates { white-space: normal; min-width: 11rem; } }
     </style>
     <script>
         // The whole row opens the project; links inside it (client, manager) keep their own target

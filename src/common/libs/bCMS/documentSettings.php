@@ -97,18 +97,6 @@ class DocumentSettings
     {
         global $bCMS;
         $changes = [];
-        if (isset($post['business']) and is_array($post['business'])) {
-            foreach (["name" => 200, "address" => 1000, "email" => 200, "phone" => 100, "website" => 200] as $key => $length) {
-                if (!array_key_exists($key, $post['business'])) continue;
-                $column = "instances_" . $key;
-                $value = bCMS::cleanDocumentText(self::string($post['business'][$key]), $key === "address", 2000);
-                if ($value === trim(str_replace("\r", "", (string) $instance[$column]))) continue; // Unchanged, so not checked either
-                if (mb_strlen($value) > $length) throw new InvalidArgumentException("The business " . $key . " is too long");
-                if ($key === "name" and $value === '') throw new InvalidArgumentException("The business needs a name");
-                if ($key === "email" and $value !== '' and !filter_var($value, FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException("That is not an email address");
-                $changes[$column] = $value === '' ? null : $value;
-            }
-        }
         if (isset($post['details']) and is_array($post['details'])) $changes['instances_documentSettings'] = self::encode($instance, $post['details']);
         foreach (["invoice" => "instances_termsAndPayment", "quote" => "instances_quoteTerms"] as $type => $column) {
             if (!isset($post['terms'][$type])) continue;

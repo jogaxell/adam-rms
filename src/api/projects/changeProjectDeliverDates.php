@@ -17,7 +17,7 @@ if (!$project) finish(false);
 $result = JobPlan::change([(int) $project['projects_id'] => ["projects_dates_deliver_start" => date("Y-m-d H:i:s", $start), "projects_dates_deliver_end" => date("Y-m-d H:i:s", $end)]], ($_POST['confirmed'] ?? 0) == 1);
 // Periods still without times take them from the job's dates (v2)
 if ($result['changed']) Crewmail::prefillPeriods((int) $project['projects_id']);
-if ($result['changed']) $bCMS->auditLog("CHANGE-DATE", "projects", "Set the deliver start date to ". date ("D jS M Y h:i:sa", strtotime($_POST['projects_dates_deliver_start'])) . "\nSet the deliver end date to ". date ("D jS M Y h:i:sa", strtotime($_POST['projects_dates_deliver_end'])), $AUTH->data['users_userid'],null, $_POST['projects_id']);
+if ($result['changed']) $bCMS->auditLog("CHANGE-DATE", "projects", "Set the deliver start date to ". DateFormat::dateTime($_POST['projects_dates_deliver_start'], true, false, true) . "\nSet the deliver end date to ". DateFormat::dateTime($_POST['projects_dates_deliver_end'], true, false, true), $AUTH->data['users_userid'],null, $_POST['projects_id']);
 finish(true, null, $result);
 
 /** @OA\Post(

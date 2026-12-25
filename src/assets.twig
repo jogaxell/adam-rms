@@ -368,7 +368,7 @@ $(document).ready(function () {
             }
             var val = el.value;
             if (val === '' || val == null) return;
-            params.append(name, val);
+            params.append(name, name === 'dates' ? Dates.rangeToServer(val) : val);
         });
         if (overridePage != null) {
             params.delete('page');

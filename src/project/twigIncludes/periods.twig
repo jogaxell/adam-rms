@@ -4,7 +4,7 @@
 <style>
     #periodsTable td { vertical-align: middle; }
     #periodsTable .periodName-input { min-width: 7rem; }
-    #periodsTable input[type="datetime-local"] { min-width: 12.5rem; }
+    #periodsTable input.datesShown { min-width: 10rem; }
     /* Narrow screens: each period as a block */
     @media (max-width: 767.98px), (min-width: 992px) and (max-width: 1399.98px) {
         #periodsTable thead { display: none; }
@@ -70,7 +70,7 @@
         }
         function values() {
             return $periods.children().map(function () {
-                var $i = $(this).find("input");
+                var $i = $(this).find("input:not(.datesShown)"); // Not the boxes dates.js puts in front of the date inputs
                 return {id: $(this).attr("data-id"), name: $.trim($i.eq(0).val()), start: $i.eq(1).val().replace("T", " "), end: $i.eq(2).val().replace("T", " ")};
             }).get();
         }

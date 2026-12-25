@@ -103,7 +103,7 @@
                         var lastDate;
                         var formData = {};
                         // Link the date and the string
-                        $('#weekLabels *').filter(':input[type=text],:input[type=date]').each(function(){
+                        $('#weekLabels *').filter(':input[type=text]:not(.datesShown),:input[type=date]').each(function(){
                             if ($(this).is(':input[type=text]')) {
                                 if (lastDate != "" && $(this).val()) {
                                     formData[lastDate] = $(this).val();

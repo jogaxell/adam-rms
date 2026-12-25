@@ -71,16 +71,16 @@
                                         {% for row in DOCUMENT.rows %}[{{ row.0|json_encode(constant('JSON_HEX_TAG'))|raw }}, {{ row.1|json_encode(constant('JSON_HEX_TAG'))|raw }}],{% endfor %}
                                         [{{ TEXTS.reference|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ (project|jobNumber)|escape("js") }}"],
                                         {% if project.projects_dates_deliver_start %}
-                                            [{{ TEXTS.deliver|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ project.projects_dates_deliver_start|date("j M Y h:ia")|escape("js")}}"],
+                                            [{{ TEXTS.deliver|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ project.projects_dates_deliver_start|documentDateTime|escape("js")}}"],
                                         {% endif %}
                                         {% if project.projects_dates_use_start %}
-                                            [{{ TEXTS.start|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ project.projects_dates_use_start|date("j M Y h:ia")|escape("js")}}"],
+                                            [{{ TEXTS.start|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ project.projects_dates_use_start|documentDateTime|escape("js")}}"],
                                         {% endif %}
                                         {% if project.projects_dates_use_end %}
-                                            [{{ TEXTS.finish|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ project.projects_dates_use_end|date("j M Y h:ia")|escape("js") }}"],
+                                            [{{ TEXTS.finish|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ project.projects_dates_use_end|documentDateTime|escape("js") }}"],
                                         {% endif %}
                                         {% if project.projects_dates_deliver_end %}
-                                            [{{ TEXTS.collect|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ project.projects_dates_deliver_end|date("j M Y h:ia")|escape("js") }}"],
+                                            [{{ TEXTS.collect|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ project.projects_dates_deliver_end|documentDateTime|escape("js") }}"],
                                         {% endif %}
                                         {% if GET['finance'] and "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 and FINANCIALS.priceMaths.dayRateMultiplier is defined %}
                                             {% set hireLength %}{{ FINANCIALS.priceMaths.durationDays }} day{{ FINANCIALS.priceMaths.durationDays != 1 ? 's' }}, charged as {{ FINANCIALS.priceMaths.dayRateMultiplier }} day rate{{ FINANCIALS.priceMaths.dayRateMultiplier != 1 ? 's' }}{% endset %}
@@ -307,7 +307,7 @@
                                 {% for booking in FINANCIALS.crew|filter(b => b.projectsResources_status != 'cancelled') %}
                                 [
                                     "{{ booking.projectsResources_quantity }}x",
-                                    "{{ (booking.crewRoles_name ~ ', ' ~ booking.days ~ (booking.days == 1 ? ' day' : ' days') ~ ' (' ~ booking.projectsResources_start|date('d M') ~ (booking.days > 1 ? ' - ' ~ booking.projectsResources_end|date('d M') : '') ~ ')')|escape("js") }}",
+                                    "{{ (booking.crewRoles_name ~ ', ' ~ booking.days ~ (booking.days == 1 ? ' day' : ' days') ~ ' (' ~ booking.projectsResources_start|documentDayMonth ~ (booking.days > 1 ? ' - ' ~ booking.projectsResources_end|documentDayMonth : '') ~ ')')|escape("js") }}",
                                     {% if GET['prices'] %}
                                         {
                                             text: "{{ (booking.dayRate|money ~ ' / day')|escape("js") }}",
@@ -382,7 +382,7 @@
                                 {% for job in FINANCIALS.payments.subJobs.ledger %}
                                 [
                                     { text: "{{ ('#' ~ job|jobNumber ~ ' ' ~ job.projects_name)|escape("js") }}", bold: true },
-                                    "{{ (job.projects_dates_deliver_start ? job.projects_dates_deliver_start|date('d M Y') ~ (job.projects_dates_deliver_end and job.projects_dates_deliver_end|date('Y-m-d') != job.projects_dates_deliver_start|date('Y-m-d') ? ' - ' ~ job.projects_dates_deliver_end|date('d M Y') : '') : '')|escape("js") }}",
+                                    "{{ (job.projects_dates_deliver_start ? job.projects_dates_deliver_start|documentDate ~ (job.projects_dates_deliver_end and job.projects_dates_deliver_end|date('Y-m-d') != job.projects_dates_deliver_start|date('Y-m-d') ? ' - ' ~ job.projects_dates_deliver_end|documentDate : '') : '')|escape("js") }}",
                                     {% if GET['prices'] %}{ text: "{{ job.total|money|escape("js") }}", style: { alignment: 'right' } },{% endif %}
                                 ],
                                 {% endfor %}
@@ -461,7 +461,7 @@
             footer: function(currentPage, pageCount) { 
                 var page = currentPage === 1 ? null : {
                     columns: [
-                        {text: "{{ "now"|date("j M Y h:i:sa")|escape("js") }}", width: "40%"},
+                        {text: "{{ "now"|documentDateTime|escape("js") }}", width: "40%"},
                         {text: currentPage.toString() + '/' + pageCount, alignment: 'center', width: "20%"},
                         {text: {{ TEXTS.pageFooter|json_encode(constant('JSON_HEX_TAG'))|raw }}.replace(/\{page\}/g, currentPage).replace(/\{pages\}/g, pageCount), alignment: 'right', width: "40%" }]
                     , margin: [40, {{ DOCUMENT.company ? 4 : 20 }}, 40, {{ DOCUMENT.company ? 0 : 20 }}]

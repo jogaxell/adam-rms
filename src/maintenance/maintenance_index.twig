@@ -84,10 +84,10 @@
                                 <i class="far fa-calendar-alt mr-1"></i>
                                 {% if booking.out %}Out on{% else %}Needed{% if booking.days == 0 %} today{% elseif booking.days == 1 %} tomorrow{% else %} in {{ booking.days }} days{% endif %} for{% endif %}
                                 {{ booking.projects_name ?: 'a project' }}
-                                <span class="text-muted">({{ booking.asset.assets_tag|aTag }}, from {{ booking.start|date("D j M") }})</span>
+                                <span class="text-muted">({{ booking.asset.assets_tag|aTag }}, from {{ booking.start|userDayMonth(true) }})</span>
                             </div>
                         {% endif %}
-                        Reported {{ job.maintenanceJobs_timestamp_added|date("j M Y") }}{% if job.userCreatorUserName1 %} by {{ job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}{% endif %}
+                        Reported {{ job.maintenanceJobs_timestamp_added|userDate }}{% if job.userCreatorUserName1 %} by {{ job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}{% endif %}
                     </div>
                 </td>
                 <td><span class="badge badge-light jobStatusBadge">{{ job.maintenanceJobsStatuses_name ?: 'Awaiting sorting' }}</span>{% if not job.isOpen and job.maintenanceJobs_outcome %}<div class="small text-muted mt-1" title="How the job ended"><i class="fas fa-flag-checkered mr-1"></i>{{ job.maintenanceJobs_outcome }}</div>{% endif %}</td>
@@ -102,13 +102,13 @@
                 </td>
                 <td class="text-nowrap">
                     {% if job.maintenanceJobs_timestamp_due %}
-                        <span class="{{ job.overdue ? 'text-danger font-weight-bold' }}" title="{{ job.maintenanceJobs_timestamp_due|date("D j M Y, H:i") }}">{% if job.overdue %}<i class="fas fa-exclamation-circle mr-1"></i>{% endif %}{{ job.maintenanceJobs_timestamp_due|date("D j M Y") }}</span>
+                        <span class="{{ job.overdue ? 'text-danger font-weight-bold' }}" title="{{ job.maintenanceJobs_timestamp_due|userDateTime(true) }}">{% if job.overdue %}<i class="fas fa-exclamation-circle mr-1"></i>{% endif %}{{ job.maintenanceJobs_timestamp_due|userDate(true) }}</span>
                     {% else %}
                         <span class="text-muted">&ndash;</span>
                     {% endif %}
                 </td>
                 <td class="text-right text-nowrap jobIndicators">
-                    {% if job.reinspect %}<span class="badge badge-danger" title="Failed an inspection: blocked until it passes again"><i class="fas fa-clipboard-check mr-1"></i>Re-inspect</span>{% endif %}
+                    {% if job.reinspect %}<span class="badge {{ job.reinspect == 'block' ? 'badge-danger' : 'badge-warning' }}" title="Failed an inspection: {{ job.reinspect == 'block' ? 'blocked until it passes again' : 'warning only, can still be booked' }}"><i class="fas fa-clipboard-check mr-1"></i>Re-inspect</span>{% endif %}
                     {% if job.maintenanceJobs_blockAssets == 1 %}<span class="badge badge-danger" title="Assets are blocked from being added to projects"><i class="fas fa-ban mr-1"></i>Blocked</span>{% endif %}
                     {% if job.maintenanceJobs_flagAssets == 1 %}<span class="badge badge-warning" title="Assets are flagged"><i class="fas fa-flag mr-1"></i>Flagged</span>{% endif %}
                     {% if job.messageCount > 0 %}<span class="text-muted ml-1" title="{{ job.messageCount }} message{{ job.messageCount != 1 ? 's' }}"><i class="far fa-comment"></i> {{ job.messageCount }}</span>{% endif %}

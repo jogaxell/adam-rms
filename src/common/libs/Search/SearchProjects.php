@@ -37,15 +37,16 @@ class SearchProjects extends BaseSearch
             foreach ($dates as $date) {
                 array_push($readable_dates, date("l jS \of F Y h:i:s A", $date));
                 array_push($readable_dates, date("Y-m-d H:i:s", $date));
+                array_push($readable_dates, DateFormat::dateTime($date));
             }
 
             // Generate the except for the project
             $except = "The project is called '" . $project['projects_name'] . "', and is being project managed by " . $project['projects_manager'] . ".";
             if ($project['projects_dates_deliver_start'] and $project['projects_dates_deliver_end']) {
-                $except .= " The project runs from " . date("Y-m-d H:i:s", strtotime($project['projects_dates_deliver_start'])) . " to " . date("Y-m-d H:i:s", strtotime($project['projects_dates_deliver_end'])) . ".";
+                $except .= " The project runs from " . DateFormat::dateTime($project['projects_dates_deliver_start']) . " to " . DateFormat::dateTime($project['projects_dates_deliver_end']) . ".";
             }
             if ($project['projects_dates_use_start'] and $project['projects_dates_use_end']) {
-                $except .= " The assets are in use from " . date("Y-m-d H:i:s", strtotime($project['projects_dates_use_start'])) . " to " . date("Y-m-d H:i:s", strtotime($project['projects_dates_use_end'])) . ".";
+                $except .= " The assets are in use from " . DateFormat::dateTime($project['projects_dates_use_start']) . " to " . DateFormat::dateTime($project['projects_dates_use_end']) . ".";
             }
 
             // Return the data

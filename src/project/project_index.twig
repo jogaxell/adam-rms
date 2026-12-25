@@ -270,7 +270,7 @@
                                                                 <input type="text" class="form-control float-right" id="datePickerInput">
                                                             </div>
                                                             {% else %}
-                                                            <b class="d-block">{{project.projects_dates_use_start ? project.projects_dates_use_start|date("Y-m-d h:i:sa")  ~ ' - ' ~  project.projects_dates_use_end|date("Y-m-d h:i:sa") }}</b>
+                                                            <b class="d-block">{{project.projects_dates_use_start ? project.projects_dates_use_start|userDateTime ~ ' - ' ~ project.projects_dates_use_end|userDateTime }}</b>
                                                             {% endif %}
                                                         </div>
                                                         {% if project.projectsTypes_config_assets == 1 %}
@@ -289,7 +289,7 @@
                                                                     <input type="text" class="form-control float-right" id="datePickerInputDeliver">
                                                                 </div>
                                                             {% else %}
-                                                                <b class="d-block">{{project.projects_dates_deliver_start ? project.projects_dates_deliver_start|date("Y-m-d h:i:sa") ~ ' - ' ~ project.projects_dates_deliver_end|date("Y-m-d h:i:sa") }}</b>
+                                                                <b class="d-block">{{project.projects_dates_deliver_start ? project.projects_dates_deliver_start|userDateTime ~ ' - ' ~ project.projects_dates_deliver_end|userDateTime }}</b>
                                                             {% endif %}
                                                         </div>
 {% if module('finance') %}
@@ -362,7 +362,7 @@
                                                     {% if glanceStart %}
                                                         {% set daysToStart = ((glanceStart|date('U') - "now"|date('U')) / 86400)|round(0, 'ceil') %}
                                                         <div class="projectGlanceValue">{% if glanceEnd and glanceEnd|date('U') < "now"|date('U') %}Finished{% elseif daysToStart <= 0 %}Out now{% elseif daysToStart == 1 %}Tomorrow{% else %}In {{ daysToStart }} days{% endif %}</div>
-                                                        <div class="small text-muted">{{ glanceStart|date('D j M') }}{{ glanceEnd ? ' – ' ~ glanceEnd|date('D j M Y') }}</div>
+                                                        <div class="small text-muted">{{ glanceStart|userDayMonth(true) }}{{ glanceEnd ? ' – ' ~ glanceEnd|userDate(true) }}</div>
                                                     {% else %}
                                                         <div class="projectGlanceValue text-muted">No dates yet</div>
                                                     {% endif %}
@@ -448,7 +448,7 @@
                                                         {% for event in commentEvents %}
                                                             {% if event.auditLog_timestamp|date("Y-m-d") != currentDate %}
                                                                 <div class="time-label">
-                                                                    <span class="bg-red">{{ event.auditLog_timestamp|date("D jS M Y") }}</span>
+                                                                    <span class="bg-red">{{ event.auditLog_timestamp|userDate(true) }}</span>
                                                                 </div>
                                                                 {% set currentDate = event.auditLog_timestamp|date("Y-m-d") %}
                                                             {% endif %}
@@ -456,7 +456,7 @@
                                                             <div data-comment-id="{{ event.auditLog_id }}" data-comment-kind="project" data-comment-rich>
                                                                 <i class="far fa-comment bg-blue"></i>
                                                                 <div class="timeline-item">
-                                                                    <span class="time"><i class="fas fa-clock"></i> {{ event.auditLog_timestamp|date("h:i:sa") }}</span>
+                                                                    <span class="time"><i class="fas fa-clock"></i> {{ event.auditLog_timestamp|userTime(true) }}</span>
                                                                     <span class="time px-0">{{ comments.actions(own, own or canDeleteComments) }}</span>
                                                                     <h3 class="timeline-header"><a href="mailto:{{ event.users_email }}">{{ event.users_name1 ~ " " ~ event.users_name2}} </a> commented
                                                                         {{ comments.edited(commentsEdited[event.auditLog_id] ?? null) }}
@@ -543,7 +543,7 @@
                     <div class="form-group">
                         <label for="duplicateProjectStart">New start</label>
                         <input type="datetime-local" class="form-control" id="duplicateProjectStart" value="{{ duplicateFrom|date('Y-m-d\\TH:i') }}">
-                        <small class="form-text text-muted">Every date (delivery and event) moves by the same amount. Starts on {{ duplicateFrom|date('D j M Y H:i') }} now.</small>
+                        <small class="form-text text-muted">Every date (delivery and event) moves by the same amount. Starts on {{ duplicateFrom|userDateTime(true) }} now.</small>
                     </div>
                     {% endif %}
                     <label class="mb-1">Copy</label>
@@ -1273,12 +1273,12 @@
                 fill: false, // The page reloads with the new dates
                 {% if project.projects_dates_use_start %}
                 autoUpdateInput: true,
-                startDate: "{{ project.projects_dates_use_start|date("j M Y h:i:sa") }}",
-                endDate: "{{ project.projects_dates_use_end|date("j M Y h:i:sa") }}"
+                startDate: moment("{{ project.projects_dates_use_start|date("Y-m-d\\TH:i:s") }}"),
+                endDate: moment("{{ project.projects_dates_use_end|date("Y-m-d\\TH:i:s") }}")
                 {% endif %}
             });
             $('#datePickerInput').on('apply.daterangepicker', function(ev, picker) {
-                ajaxcall("projects/changeProjectDates.php", {"projects_id": "{{ project.projects_id }}","projects_dates_use_start":picker.startDate.format('DD MMM YYYY hh:mm A'),"projects_dates_use_end":picker.endDate.format('DD MMM YYYY hh:mm A')}, function (data) {
+                ajaxcall("projects/changeProjectDates.php", {"projects_id": "{{ project.projects_id }}","projects_dates_use_start":picker.startDate.format(Dates.SERVER),"projects_dates_use_end":picker.endDate.format(Dates.SERVER)}, function (data) {
                     location.reload();
                 });
             });
@@ -1286,18 +1286,18 @@
                 fill: false, // The page reloads with the new dates
                 {% if project.projects_dates_deliver_start %}
                 autoUpdateInput: true,
-                startDate: "{{ project.projects_dates_deliver_start|date("j M Y h:i:sa") }}",
-                endDate: "{{ project.projects_dates_deliver_end|date("j M Y h:i:sa") }}"
+                startDate: moment("{{ project.projects_dates_deliver_start|date("Y-m-d\\TH:i:s") }}"),
+                endDate: moment("{{ project.projects_dates_deliver_end|date("Y-m-d\\TH:i:s") }}")
                 {% endif %}
             });
             function changeProjectDeliverDates(start, end) {
                 changeJob("projects/changeProjectDeliverDates.php", {"projects_id": "{{ project.projects_id }}", "projects_dates_deliver_start": start, "projects_dates_deliver_end": end});
             }
             $('#datePickerInputDeliver').on('apply.daterangepicker', function(ev, picker) {
-                changeProjectDeliverDates(picker.startDate.format('DD MMM YYYY hh:mm A'),picker.endDate.format('DD MMM YYYY hh:mm A'));
+                changeProjectDeliverDates(picker.startDate.format(Dates.SERVER),picker.endDate.format(Dates.SERVER));
             });
             $("#copyProjectDatesToDeliverDates").click(function () {
-                changeProjectDeliverDates($("#datePickerInput").data('daterangepicker').startDate.format('DD MMM YYYY hh:mm A'),$("#datePickerInput").data('daterangepicker').endDate.format('DD MMM YYYY hh:mm A'));
+                changeProjectDeliverDates($("#datePickerInput").data('daterangepicker').startDate.format(Dates.SERVER),$("#datePickerInput").data('daterangepicker').endDate.format(Dates.SERVER));
             });
 
             function setFinanceDurationMathsWeeks(weeks, days) {
@@ -1419,12 +1419,14 @@
             $('#newPaymentModal-form-date').daterangepicker({
                 timePicker: true,
                 timePickerIncrement: 1,
+                timePicker24Hour: !Dates.hour12,
                 singleDatePicker: true,
                 locale: {
-                    format: 'DD MMM YYYY hh:mm A'
+                    format: Dates.dateTimeFormat,
+                    firstDay: 1
                 },
-                startDate: "{{ "now"|date("j M Y h:i:sa") }}",
-                maxDate:"{{ "now"|date("j M Y h:i:sa") }}",
+                startDate: moment("{{ "now"|date("Y-m-d\\TH:i:s") }}"),
+                maxDate: moment("{{ "now"|date("Y-m-d\\TH:i:s") }}"),
             });
             $(".newPayment").click(function () {
                 var type = $(this).data("type");
@@ -1496,6 +1498,7 @@
             });
             $("#newPaymentModal-button").click(function () {
                 var formData = $("#newPaymentModal-form").serializeArray();
+                formData.forEach(function (field) { if (field.name === "payments_date") field.value = Dates.toServer(field.value); });
                 var endpoint = "projects/editPayment.php";
                 if ($("#newPaymentModal-form-id").val() === "") {
                     //newPayment.php inserts every field it is sent, so leave the empty id out

@@ -4,7 +4,8 @@
     <div class="d-flex flex-wrap align-items-baseline" style="gap: .35rem;">
         <span class="font-weight-bold mr-auto"><span class="text-muted">#{{ job.maintenanceJobs_id }}</span> {{ job.maintenanceJobs_title }}</span>
         {% if job.maintenanceJobs_blockAssets == 1 and not job.resolvedHere %}<span class="badge badge-danger"><i class="fas fa-ban mr-1"></i>Blocked</span>{% endif %}
-        {% if not job.resolvedHere and job.maintenanceJobs_id in thisAsset.inspectionFailures|default([])|column('job') %}<span class="badge badge-danger"><i class="fas fa-clipboard-check mr-1"></i>Re-inspection needed</span>{% endif %}
+        {% set owed = thisAsset.inspectionFailures|default([])|filter(f => f.job == job.maintenanceJobs_id) %}
+        {% if not job.resolvedHere and owed %}<span class="badge {{ 'block' in owed|column('effect') ? 'badge-danger' : 'badge-warning' }}"><i class="fas fa-clipboard-check mr-1"></i>Re-inspection needed</span>{% endif %}
         {% if job.maintenanceJobs_flagAssets == 1 and not job.resolvedHere %}<span class="badge badge-warning"><i class="fas fa-flag mr-1"></i>Flagged</span>{% endif %}
         {% if job.resolvedHere %}<span class="badge badge-success" title="Marked fixed on this asset; the job is still {{ job.maintenanceJobsStatuses_name ?: 'open' }} for others"><i class="fas fa-check mr-1"></i>Fixed on this asset</span>{% endif %}
         <span class="badge assetJobStatus">{{ job.maintenanceJobsStatuses_name ?: 'Awaiting sorting' }}</span>
@@ -14,9 +15,9 @@
         <div class="assetJobFault">{{ job.maintenanceJobs_faultDescription|length > 160 ? job.maintenanceJobs_faultDescription|slice(0, 160) ~ '…' : job.maintenanceJobs_faultDescription }}</div>
     {% endif %}
     <div class="assetJobMeta">
-        Reported {{ job.maintenanceJobs_timestamp_added|date("j M Y") }}{% if job.userCreatorUserName1 %} by {{ job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}{% endif %}
+        Reported {{ job.maintenanceJobs_timestamp_added|userDate }}{% if job.userCreatorUserName1 %} by {{ job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}{% endif %}
         &middot; {% if job.userAssignedUserID %}<i class="fas fa-user mr-1"></i>{{ job.userAssignedUserName1 ~ " " ~ job.userAssignedUserName2 }}{% else %}Nobody assigned{% endif %}
-        {% if job.maintenanceJobs_timestamp_due %}&middot; <span class="{{ job.overdue ? 'text-danger font-weight-bold' }}">{% if job.overdue %}<i class="fas fa-exclamation-circle mr-1"></i>Overdue, was due{% else %}Due{% endif %} {{ job.maintenanceJobs_timestamp_due|date("D j M Y") }}</span>{% endif %}
+        {% if job.maintenanceJobs_timestamp_due %}&middot; <span class="{{ job.overdue ? 'text-danger font-weight-bold' }}">{% if job.overdue %}<i class="fas fa-exclamation-circle mr-1"></i>Overdue, was due{% else %}Due{% endif %} {{ job.maintenanceJobs_timestamp_due|userDate(true) }}</span>{% endif %}
         {% if job.messageCount > 0 %}&middot; <i class="far fa-comment"></i> {{ job.messageCount }}{% endif %}
     </div>
 </a>

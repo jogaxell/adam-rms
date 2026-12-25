@@ -48,6 +48,7 @@ export const businessPages: PageCase[] = [
   { url: () => "/instances/projectTypes.php" },
   { url: () => "/instances/public.php" },
   { url: () => "/instances/settings.php" },
+  { url: () => "/instances/jobSettings.php" },
   { url: () => "/instances/signupCodes.php" },
   { url: () => "/instances/stats.php" },
   { url: () => "/instances/trustedDomains.php" },

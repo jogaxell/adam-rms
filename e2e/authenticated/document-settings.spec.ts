@@ -5,7 +5,7 @@ import { dbQuery, expect, test, type Session, type Tenant } from "../tenants";
 import type { Page } from "@playwright/test";
 
 /**
- * The document settings page (fork): the business's details, look and texts per document in one form, with a live
+ * The document settings page (fork): the company details, look and texts per document in one form, with a live
  * preview of every document made by the same templates as the real ones.
  */
 
@@ -26,6 +26,9 @@ test.afterEach(({ tenants: { a } }) => {
 });
 
 test("details, footers and numbering are saved and printed", async ({ asA, tenants: { a } }) => {
+  // Saving here leaves the business's basics alone
+  expect((await save(asA, a, { business: { name: "Elsewhere" } })).json.result).toBe(true);
+  expect(row(a).instances_name).toBe(before.instances_name);
   const plain = await document_(asA, a, "invoice");
   expect(plain).toContain('"Date:"');
   expect(plain).not.toContain("Due date:");
@@ -40,7 +43,7 @@ test("details, footers and numbering are saved and printed", async ({ asA, tenan
 
   const invoice = await document_(asA, a, "invoice");
   for (const text of ["Invoice number:", "Due date:", "DE123456789", "BYLADEM1001", "No VAT here", "VAT ID:"]) expect(invoice, text).toContain(text);
-  expect(invoice).toMatch(/Pay by \d{1,2} \w{3} \d{4} \\u0026 quote|Pay by \d{1,2} \w{3} \d{4} & quote/);
+  expect(invoice).toMatch(/Pay by \d\d\.\d\d\.\d{4} (\\u0026|&) quote/);
   expect(invoice).not.toContain("{due_date}");
   expect(invoice).toContain("pageMargins: [ 40, 40, 40, 105 ]");
   expect(invoice).toMatch(/color: '#[0-9A-F]{6}'/);
@@ -65,7 +68,7 @@ test("details, footers and numbering are saved and printed", async ({ asA, tenan
 
 test("bad input and people without the permission are refused", async ({ asA, asLimitedA, tenants: { a, b } }) => {
   for (const values of [{ details: { paymentDays: "-1" } }, { details: { paymentDays: "400" } }, { details: { accent: "red" } }, { details: { bic: "x".repeat(12) } },
-    { business: { name: "" } }, { business: { email: "not an address" } }, { texts: "nonsense" }, { defaults: "nonsense" }]) {
+    { texts: "nonsense" }, { defaults: "nonsense" }]) {
     expect((await save(asA, a, values)).json.result, JSON.stringify(values)).toBe(false);
   }
   expect((await save(asLimitedA, a, { details: { vatId: "X" } })).json.result).toBe(false);
@@ -75,7 +78,7 @@ test("bad input and people without the permission are refused", async ({ asA, as
   const foreign = await asA.api("/api/instances/documentPreview.php", { instances_id: a.instanceId, type: "invoice", job: b.projectId } as any);
   expect(foreign.body).not.toContain(b.marker);
   // A preview stores nothing
-  const preview = await asA.api("/api/instances/documentPreview.php", { instances_id: a.instanceId, type: "invoice", business: { name: "Unsaved" } } as any);
+  const preview = await asA.api("/api/instances/documentPreview.php", { instances_id: a.instanceId, type: "invoice", details: { vatId: "Unsaved" } } as any);
   expect(preview.json.response.definition).toContain("Unsaved");
   expect(row(a)).toEqual(before);
 });
@@ -115,12 +118,13 @@ test("the live preview renders every document and follows the form", async ({ pa
     await rendered(page, type);
     await expect(page.locator("#previewState")).not.toHaveClass(/text-danger/);
   }
-  // Unsaved changes show at once
+  // Unsaved changes show at once. Name and address are edited in General, only shown here
   await page.click('#documentTabs a[href="#business"]');
-  await page.fill("#business-name", "Preview Events GmbH");
+  await expect(page.locator("#businessBasics")).toContainText(`${a.marker} Ltd`);
+  await expect(page.locator('#documentSettings a[href$="/instances/settings.php"]')).toHaveText("Edit in General settings");
   await page.fill("#details-vatId", "DE999999999");
   await expect.poll(async () => page.evaluate(() => JSON.stringify((window as any).documentPreviewDefinition, (_k, v) => (typeof v === "function" ? String(v) : v))), { timeout: 30_000 }).toContain("DE999999999");
-  expect(await rendered(page, "invoice")).toContain("Preview Events GmbH");
+  await rendered(page, "invoice");
   // The latest job, through the same templates
   const latest = await page.locator("#previewJob option").nth(1).getAttribute("value");
   await page.selectOption("#previewJob", latest!);
@@ -137,7 +141,7 @@ test("the live preview renders every document and follows the form", async ({ pa
   await page.uncheck("#tick-quote-venue");
   await page.click("#documentSave");
   await expect.poll(() => row(a).instances_quoteTerms).toBe("Valid as long as stocks last");
-  expect(row(a).instances_name).toBe("Preview Events GmbH");
+  expect(row(a).instances_name).toBe(before.instances_name);
   expect(JSON.parse(row(a).instances_documentTexts!).quote).toEqual({ title: "Angebot" });
   expect(JSON.parse(row(a).instances_documentDefaults!).quote.venue).toBe(false);
   await expect(page.locator("#tick-quote-venue")).not.toBeChecked();

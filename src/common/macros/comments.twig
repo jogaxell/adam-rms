@@ -11,7 +11,7 @@
 {% endmacro %}
 
 {% macro edited(info) %}
-<span class="commentEdited small font-italic"{% if info %} title="Edited {{ info.at|date("D j M Y, H:i") }} by {{ info.by }}"{% else %} hidden{% endif %}>edited</span>
+<span class="commentEdited small font-italic"{% if info %} title="Edited {{ info.at|userDateTime(true) }} by {{ info.by }}"{% else %} hidden{% endif %}>edited</span>
 {% endmacro %}
 
 {% macro assets(rootUrl) %}

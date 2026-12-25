@@ -162,10 +162,36 @@
                                 </form>
                                 {% if user.users_userid == USERDATA.users_userid %}
                                     <hr/>
+                                    {# How dates and times are shown and picked (fork) #}
+                                    <div class="form-row">
+                                        <div class="form-group col-sm-6">
+                                            <label for="users_dateFormat">Date format:</label>
+                                            <select class="custom-select" id="users_dateFormat">
+                                                {% for format in ["DD.MM.YYYY", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"] %}
+                                                    <option value="{{ format }}"{{ datePreferences().date == format ? " selected" }}>{{ format }} - {{ "2026-12-31"|date({"DD.MM.YYYY": "d.m.Y", "DD/MM/YYYY": "d/m/Y", "MM/DD/YYYY": "m/d/Y", "YYYY-MM-DD": "Y-m-d"}[format]) }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                        <div class="form-group col-sm-6">
+                                            <label for="users_timeFormat">Time format:</label>
+                                            <select class="custom-select" id="users_timeFormat">
+                                                <option value="24"{{ datePreferences().time == "24" ? " selected" }}>24 hours - 15:00</option>
+                                                <option value="12"{{ datePreferences().time == "12" ? " selected" }}>12 hours - 3:00 pm</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <small class="form-text mt-n2 mb-3">For what you see and pick. Quotes, invoices and other documents always use DD.MM.YYYY and 24 hours. Saved as soon as you choose.</small>
+                                    <script>
+                                        $(function () {
+                                            $("#users_dateFormat, #users_timeFormat").on("change", function () {
+                                                ajaxcall("account/dateFormat.php", {date: $("#users_dateFormat").val(), time: $("#users_timeFormat").val()}, function () { location.reload(); });
+                                            });
+                                        });
+                                    </script>
                                     <div class="form-group mb-0">
-                                        <label for="users_calendarStyle">Calendar style:</label>
+                                        <label for="users_calendarStyle">Look of calendars:</label>
                                         <select class="custom-select" id="users_calendarStyle">
-                                            <option value="timeline"{{ user.users_calendarStyle != "classic" ? " selected" }}>Timeline - in the style of the dashboard timeline</option>
+                                            <option value="timeline"{{ user.users_calendarStyle != "classic" ? " selected" }}>Modern - in the style of the dashboard timeline</option>
                                             <option value="classic"{{ user.users_calendarStyle == "classic" ? " selected" }}>Classic</option>
                                         </select>
                                         <small class="form-text">For the business calendar and the calendars on your dashboard and profile. Saved as soon as you choose.</small>

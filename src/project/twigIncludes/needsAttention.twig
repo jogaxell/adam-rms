@@ -61,7 +61,7 @@
 {% if returns|length > 0 %}
     <div class="jobAttentionPanel d-none" id="jobPanel-returns">
         <ul class="list-unstyled mb-0">
-            {% for subHire in returns %}<li><i class="fas fa-fw fa-truck-loading {{ date(subHire.projectsSubHires_return ?: project.projects_dates_deliver_end) < date() ? 'text-danger' : '' }} mr-1"></i>Sub-hire of <b>{{ subHire.projectsSubHires_quantity }}× {{ subHire.lineName }}</b> is due back {{ subHire.clients_name ? 'at ' ~ subHire.clients_name }} {{ (subHire.projectsSubHires_return ?: project.projects_dates_deliver_end)|date("d M H:i") }}{{ subHire.projectsSubHires_back < subHire.projectsSubHires_quantity ? ' (' ~ subHire.projectsSubHires_back ~ ' of ' ~ subHire.projectsSubHires_quantity ~ ' back here)' }}. <button type="button" class="btn btn-link btn-sm p-0 align-baseline jobTabLink" data-tab="#assets-board">Asset Dispatch</button></li>{% endfor %}
+            {% for subHire in returns %}<li><i class="fas fa-fw fa-truck-loading {{ date(subHire.projectsSubHires_return ?: project.projects_dates_deliver_end) < date() ? 'text-danger' : '' }} mr-1"></i>Sub-hire of <b>{{ subHire.projectsSubHires_quantity }}× {{ subHire.lineName }}</b> is due back {{ subHire.clients_name ? 'at ' ~ subHire.clients_name }} {{ (subHire.projectsSubHires_return ?: project.projects_dates_deliver_end)|userDayMonthTime }}{{ subHire.projectsSubHires_back < subHire.projectsSubHires_quantity ? ' (' ~ subHire.projectsSubHires_back ~ ' of ' ~ subHire.projectsSubHires_quantity ~ ' back here)' }}. <button type="button" class="btn btn-link btn-sm p-0 align-baseline jobTabLink" data-tab="#assets-board">Asset Dispatch</button></li>{% endfor %}
         </ul>
     </div>
 {% endif %}
@@ -74,7 +74,7 @@
             {% for unit in missing %}
                 <tr data-assignment="{{ unit.assetsAssignments_id }}">
                     <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ unit.assetTypes_id }}&asset={{ unit.assets_id }}">{{ unit.assets_tag|aTag }}</a> {{ unit.assetTypes_name }}</td>
-                    <td>{{ unit.assetsAssignments_missing|date("d M Y") }}</td>
+                    <td>{{ unit.assetsAssignments_missing|userDate }}</td>
                     {% if module('finance') %}<td class="text-right">{{ unit.replacementValue|money }}</td>{% endif %}
                     <td class="text-right text-nowrap">
                         {% if unit.writtenOff %}

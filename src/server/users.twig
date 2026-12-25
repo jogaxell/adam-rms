@@ -95,14 +95,7 @@
                 if (!dateStr) return '';
                 var d = parseServerDate(dateStr);
                 if (!d || isNaN(d.getTime())) return '';
-                var day = ('0' + d.getDate()).slice(-2);
-                var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-                var month = months[d.getMonth()];
-                var year = d.getFullYear();
-                var hours = d.getHours();
-                var minutes = ('0' + d.getMinutes()).slice(-2);
-                var seconds = ('0' + d.getSeconds()).slice(-2);
-                return day + '/' + month + '/' + year + ' ' + hours + ':' + minutes + ':' + seconds;
+                return Dates.dateTime(d);
             }
 
             $(document).ready(function () {

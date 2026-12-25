@@ -27,7 +27,7 @@ const record = (session: Session, t: Tenant, asset: number, templateId: number, 
 
 test("a passed inspection sets the next due date; a failed one blocks the unit with a maintenance job", async ({ asA, tenants: { a } }) => {
   const type = newType(a, "Inspected", 2);
-  const t = await template(asA, a, [type.id], { intervalMonths: "12" });
+  const t = await template(asA, a, [type.id], { dueEffect: "block", intervalMonths: "12" });
   // Every check needs an answer
   expect((await record(asA, a, type.assets[0], t.id, JSON.stringify({ [t.checks[0]]: "yes" }))).json.result).toBe(false);
 
@@ -43,7 +43,9 @@ test("a passed inspection sets the next due date; a failed one blocks the unit w
   expect(failed.passed).toBe(false);
   const job = dbQuery<any>("SELECT maintenanceJobs_assets assets, maintenanceJobs_blockAssets block FROM maintenanceJobs WHERE maintenanceJobs_id = ?", [failed.maintenanceJobs_id])[0];
   expect(job).toEqual({ assets: String(type.assets[1]), block: 0 }); // The failed record blocks, not the job
-  const project = await newProject(asA, a, a.users.full.id, DATES);
+  // A job within the interval: a blocking template also refuses a unit that is due again before the job ends
+  const day = (ahead: number) => new Date(Date.now() + ahead * 86400000).toISOString().slice(0, 10);
+  const project = await newProject(asA, a, a.users.full.id, { start: `${day(20)} 09:00:00`, end: `${day(22)} 18:00:00` });
   expect((await assign(asA, a, project, type.assets[1])).json.result).toBe(false);
 
   // A correction is a new record that refers to the old one; the old one stays as it was
@@ -132,7 +134,7 @@ const jobRow = (id: number) => dbQuery<any>("SELECT maintenanceJobs_assets asset
 
 test("only the newest record blocks: one warning on the asset however often it failed, none once it passes", async ({ asA, tenants: { a } }) => {
   const type = newType(a, "Newest", 1);
-  const t = await template(asA, a, [type.id]);
+  const t = await template(asA, a, [type.id], { dueEffect: "block" });
   const asset = type.assets[0];
   const page = async () => (await asA.page(`/asset.php?id=${type.id}&asset=${asset}`)).body;
   const warnings = (body: string) => (body.match(/class="alert [^"]*assetMark/g) ?? []).length;
@@ -259,6 +261,7 @@ test("the form says while typing whether it will pass, and after saving the next
   // Failing the next unit asks which maintenance job
   const open = openJob(a, type.assets[0], `Screen repair ${Date.now()}`);
   await page.locator("#sameType a").click();
+  await expect(page.locator("#summary")).toContainText("2 checks open"); // The page's script is ready
   await page.getByRole("button", { name: "No", exact: true }).click();
   await page.getByRole("textbox", { name: "Resistance" }).fill("0.1");
   await page.getByRole("button", { name: "Complete inspection" }).click();
@@ -286,4 +289,93 @@ test("a reading above its maximum fails, as one below its minimum does", async (
   expect(await passes("0.2", "6")).toBe(false);
   expect(await passes("0.2", "0.5")).toBe(false);
   expect(await passes("0,3", "5")).toBe(true);
+});
+
+test("a warn only template never blocks: the unit can be booked and scanned with a warning, and the job's texts say so", async ({ asA, tenants: { a } }) => {
+  const type = newType(a, "Warn only", 2);
+  const t = await template(asA, a, [type.id], { dueEffect: "warn" });
+  const [asset, scanned] = type.assets;
+  const project = await newProject(asA, a, a.users.full.id, DATES);
+  // Booked before it failed: going out warns
+  expect((await assign(asA, a, project, scanned)).json.result).toBe(true);
+  await record(asA, a, scanned, t.id, answers(t.checks, "5", "no"), { job: "new" });
+  dbQuery("INSERT INTO assetsAssignmentsStatus (instances_id, assetsAssignmentsStatus_name, assetsAssignmentsStatus_step, assetsAssignmentsStatus_order) VALUES (?, 'Out warn', 'out', 71)", [a.instanceId]);
+  const out = dbQuery<{ id: number }>("SELECT MAX(assetsAssignmentsStatus_id) id FROM assetsAssignmentsStatus WHERE instances_id = ?", [a.instanceId])[0].id;
+  const tag = dbQuery<{ tag: string }>("SELECT assets_tag tag FROM assets WHERE assets_id = ?", [scanned])[0].tag;
+  const scan = (await asA.api("/api/projects/assets/setStatusByTag.php", { instances_id: a.instanceId, projects_id: project, text: tag, assetsAssignments_status: out })).json;
+  expect(scan.result).toBe(true);
+  expect(scan.response.inspection).toContain("failed its");
+
+  const job = (await record(asA, a, asset, t.id, answers(t.checks, "5", "no"), { job: "new" })).json.response.maintenanceJobs_id;
+  expect((await assign(asA, a, project, asset)).json.result).toBe(true);
+  const assetPage = (await asA.page(`/asset.php?id=${type.id}&asset=${asset}`)).body;
+  expect(assetPage).toContain("Inspection failed (warning):");
+  expect(assetPage).not.toContain("<b>Blocked:</b>");
+  const jobPage = (await asA.page(`/maintenance/job.php?id=${job}`)).body;
+  expect(jobPage).toContain("Re-inspection needed: Check ");
+  expect(jobPage).not.toContain('id="reinspectionNeeded"');
+  expect(jobPage).not.toContain("Blocked until");
+  expect(jobPage).not.toContain("Blocked · re-inspection");
+  expect(jobPage).not.toContain("lifts its block");
+  expect(jobPage).toContain('id="closeNeedsNote"');
+  // It still takes a passed re-inspection to close the job
+  expect((await asA.api("/api/maintenance/job/changeJobStatus.php", { instances_id: a.instanceId, maintenanceJobs_id: job, maintenanceJobsStatuses_id: 2 } as any)).json.error.code).toBe("REINSPECT");
+
+  // The setting counts as it is now: switched to block, the same record blocks
+  dbQuery("UPDATE inspectionTemplates SET inspectionTemplates_dueEffect = 'block' WHERE inspectionTemplates_id = ?", [t.id]);
+  const other = await newProject(asA, a, a.users.full.id, { start: "2037-09-04 09:00:00", end: "2037-09-06 18:00:00" });
+  expect((await assign(asA, a, other, asset)).json.error.message).toContain("failed its inspection");
+  expect((await asA.page(`/maintenance/job.php?id=${job}`)).body).toContain("Blocked · re-inspection needed: Check ");
+});
+
+test("dropdown checks: options that pass or fail, or a value that is only recorded", async ({ asA, tenants: { a } }) => {
+  const type = newType(a, "Dropdown", 1);
+  const checks = JSON.stringify([
+    { label: "Tester", kind: "dropdown", choices: [{ label: "Fluke 123", pass: true }] },
+    { label: "Lamp", kind: "dropdown", choices: [{ label: "Bright", pass: true }, { label: "Dim", pass: false }] },
+  ]);
+  const t = await template(asA, a, [type.id], { checks });
+  const run = (tester: string, lamp: string) => record(asA, a, type.assets[0], t.id, JSON.stringify({ [t.checks[0]]: tester, [t.checks[1]]: lamp }), { job: "new" });
+  expect((await run("", "0")).json.result).toBe(false); // Has to be chosen
+  expect((await run("7", "0")).json.result).toBe(false);
+  expect((await run("0", "1")).json.response.passed).toBe(false);
+  const ok = (await run("0", "0")).json.response;
+  expect(ok.passed).toBe(true);
+  const data = JSON.parse((await asA.page(`/inspections/record.php?id=${ok.inspectionRecords_id}&json=1`)).body);
+  expect(data.answers[0]).toMatchObject({ answer: "Fluke 123", passed: true, record: true });
+  expect(data.answers[1]).toMatchObject({ answer: "Bright", record: false });
+  expect((await asA.page(`/inspections/record.php?id=${ok.inspectionRecords_id}`)).body).toContain("Recorded");
+  const empty = (await asA.api("/api/inspections/saveTemplate.php", { instances_id: a.instanceId, name: "Empty", types: "[]", checks: JSON.stringify([{ label: "x", kind: "dropdown", choices: [] }]) } as any)).json;
+  expect(empty.result).toBe(false);
+});
+
+test("in the browser: a dropdown is set up with one option per line, and judged while inspecting", async ({ browser, asA, seeded }) => {
+  const a = seeded.a;
+  const type = newType(a, "Dropdown screen", 1);
+  const t = await template(asA, a, [type.id], { name: `Dropdown screen ${Date.now()}`, checks: JSON.stringify([{ label: "Lamp", kind: "dropdown", choices: [{ label: "Bright", pass: true }, { label: "Dim", pass: false }] }]) });
+  const context = await browser.newContext();
+  await cacheCdn(context);
+  const page = await context.newPage();
+  await login(page, a.users.full.email, seeded.password);
+
+  await page.goto("/inspections/templates.php");
+  await page.locator(`.editTemplate[data-id="${t.id}"]`).click();
+  await page.locator('.addCheck[data-kind="dropdown"]').click();
+  const added = page.locator("#tChecks .check").nth(1);
+  await added.locator(".label").fill("Tester");
+  await added.locator(".optionLines").fill("SN 111\nSN 222\n");
+  await Promise.all([page.waitForEvent("load"), page.locator("#saveTemplate").click()]); // The page reloads with the saved template
+  await expect.poll(() => dbQuery<any>("SELECT COUNT(*) n FROM inspectionChecks WHERE inspectionTemplates_id = ? AND inspectionChecks_deleted = 0", [t.id])[0].n).toBe(2);
+
+  await page.goto(`/inspections/inspect.php?asset=${type.assets[0]}&template=${t.id}`);
+  const selects = page.locator("#inspectForm select");
+  await selects.nth(0).selectOption({ label: "Dim" });
+  await selects.nth(1).selectOption({ label: "SN 222" });
+  await expect(page.locator("#summary")).toContainText("Will not pass");
+  await expect(page.locator(".dropdown-verdict")).toContainText("Fails");
+  await selects.nth(0).selectOption({ label: "Bright" });
+  await expect(page.locator("#summary")).toContainText("Will pass");
+  await page.locator("#save").click();
+  await expect(page.locator("#resultAlert")).toContainText("Passed");
+  await context.close();
 });

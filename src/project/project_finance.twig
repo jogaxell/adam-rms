@@ -335,7 +335,7 @@
 									<td style="width: 10px;">{{ booking.projectsResources_quantity }}x</td>
 									<td>{{ booking.crewRoles_name|nbsp }}</td>
 									<td>
-										{{ booking.days }} day{{ booking.days == 1 ? '' : 's' }}, {{ booking.projectsResources_start|date("d M") }}{% if booking.days > 1 %}&ndash;{{ booking.projectsResources_end|date("d M") }}{% endif %}{% if booking.projectsResources_title %} &middot; {{ booking.projectsResources_title }}{% endif %}
+										{{ booking.days }} day{{ booking.days == 1 ? '' : 's' }}, {{ booking.projectsResources_start|userDayMonth }}{% if booking.days > 1 %}&ndash;{{ booking.projectsResources_end|userDayMonth }}{% endif %}{% if booking.projectsResources_title %} &middot; {{ booking.projectsResources_title }}{% endif %}
 										{% if booking.projectsResources_status == 'cancelled' %}<span class="badge badge-secondary">Cancelled</span>{% endif %}
 										<div class="small text-muted">{% for person in booking.people %}{{ person.users_name1 }} {{ person.users_name2 }}{{ loop.last ? '' : ', ' }}{% else %}Nobody assigned yet{% endfor %}{% if booking.people|length > 0 and booking.people|length < booking.projectsResources_quantity %} ({{ booking.people|length }} of {{ booking.projectsResources_quantity }}){% endif %}</div>
 									</td>
@@ -397,7 +397,7 @@
 							{% for job in FINANCIALS.payments.subJobs.ledger %}
 								<tr class="subJobRow" data-projectid="{{ job.projects_id }}">
 									<td><a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}">#{{ job|jobNumber }} {{ job.projects_name }}</a></td>
-									<td class="text-nowrap">{% if job.projects_dates_deliver_start %}{{ job.projects_dates_deliver_start|date("d M") }}{% if job.projects_dates_deliver_end and job.projects_dates_deliver_end|date("Y-m-d") != job.projects_dates_deliver_start|date("Y-m-d") %}&ndash;{{ job.projects_dates_deliver_end|date("d M Y") }}{% else %} {{ job.projects_dates_deliver_start|date("Y") }}{% endif %}{% endif %}</td>
+									<td class="text-nowrap">{% if job.projects_dates_deliver_start %}{% if job.projects_dates_deliver_end and job.projects_dates_deliver_end|date("Y-m-d") != job.projects_dates_deliver_start|date("Y-m-d") %}{{ job.projects_dates_deliver_start|userDayMonth }}{% else %}{{ job.projects_dates_deliver_start|userDate }}{% endif %}{% if job.projects_dates_deliver_end and job.projects_dates_deliver_end|date("Y-m-d") != job.projects_dates_deliver_start|date("Y-m-d") %}&ndash;{{ job.projects_dates_deliver_end|userDate }}{% endif %}{% endif %}</td>
 									<td>{{ job.projectsStatuses_name }}</td>
 									<td style="width:100px;text-align: right;" class="text-nowrap">{{ job.total|money }}</td>
 								</tr>
@@ -584,7 +584,7 @@
 							{% for payment in FINANCIALS.payments.received.ledger %}
 								<tr>
 									<td>{{ payment.payments_reference }}</td>
-									<td>{{ payment.payments_date|date("d/M/Y G:i:s") }}</td>
+									<td>{{ payment.payments_date|userDateTime(false, true) }}</td>
 									<td>{{ payment.payments_method }}</td>
 									<td>{{ payment.payments_comment|nl2br }}</td>
 									<td>{{ payment.payments_amount|money }}</td>

@@ -1,10 +1,12 @@
 {% extends "assets/template.twig" %}
 {% block content %}
 	{% if storageError %}
-		<div class="alert alert-danger"><i class="icon fas fa-exclamation-triangle mr-1"></i>The file storage can't be read, so backups can't be listed or made. Check the <a href="{{ CONFIG.ROOTURL }}/server/config.php#files">file storage settings</a>.<br><small>{{ storageError }}</small></div>
+		<div class="alert alert-danger"><i class="icon fas fa-exclamation-triangle mr-1"></i>The file storage can't be read, so backups can't be listed or made. Check the <a href="{{ CONFIG.ROOTURL }}/server/config.php?section=files">file storage settings</a>.<br><small>{{ storageError }}</small></div>
 	{% elseif overdue %}
 		<div class="alert alert-warning"><i class="icon fas fa-exclamation-triangle mr-1"></i>{{ backups ? 'The newest backup is overdue.' : 'There is no backup yet.' }} Back up now, and check that scheduled backups are running on the server.</div>
 	{% endif %}
+	{% include 'server/settingsForm.twig' %}
+
 	<div class="card">
 		<div class="card-body d-flex flex-wrap align-items-center justify-content-between" style="gap: .75rem;">
 			<div>
@@ -18,7 +20,6 @@
 				</div>
 				<div class="small text-muted">
 					Stored in the {{ storage == 'Local' ? 'local storage folder' : 'S3 bucket' }}, under backups/.
-					<a href="{{ CONFIG.ROOTURL }}/server/config.php#backups">Change settings</a>
 				</div>
 			</div>
 			<button type="button" class="btn btn-primary" id="backupNow"{{ storageError ? ' disabled' : '' }}><i class="fas fa-fw fa-database mr-1"></i>Back up now</button>
@@ -35,7 +36,7 @@
 				<tbody>
 					{% for backup in backups %}
 						<tr>
-							<td data-made="{{ backup.made }}">{{ backup.made|date('j M Y H:i', 'UTC') }} UTC</td>
+							<td data-made="{{ backup.made }}">{{ backup.made|date('Y-m-d H:i', 'UTC') }} UTC</td>
 							<td>{{ backup.version }}</td>
 							<td>{{ reasons[backup.reason]|default(backup.reason) }}</td>
 							<td class="text-right text-nowrap">{{ (backup.size / 1048576)|number_format(2) }} MB</td>
@@ -67,7 +68,7 @@
 		$(function () {
 			$("td[data-made]").each(function () {
 				var made = moment.unix($(this).data("made"));
-				$(this).empty().append($("<div>").text(made.format("D MMM YYYY HH:mm")), $("<small class='text-muted'>").text(made.fromNow()));
+				$(this).empty().append($("<div>").text(Dates.dateTime(made)), $("<small class='text-muted'>").text(made.fromNow()));
 			});
 			$("#backupNow").on("click", function () {
 				var button = $(this).prop("disabled", true);

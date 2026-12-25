@@ -8,8 +8,8 @@ Crewmail), and what was decided for each. Page: *Settings → Documents & invoic
 
 | Setting | Stored in | Used by |
 |---|---|---|
-| Name, address, phone, email, website | `instances_*` | Head of quote, invoice, delivery note, picking list, return note; company footer. Name also in page headers and the Crewmail file name. Also editable under General |
-| Logo | `instances_logo` | All documents (per document on/off), Crewmail unless it has its own, location labels. Can now be uploaded on this page |
+| Name, address, phone, email, website | `instances_*` | Head of quote, invoice, delivery note, picking list, return note; company footer. Name also in page headers and the Crewmail file name. Edited under General; shown read-only here |
+| Logo | `instances_logo` | All documents (per document on/off), Crewmail unless it has its own, location labels. Uploaded on *Logo & email header*; shown here with a link |
 | Crewmail logo | `instances_crewmailSettings.logo` | Crewmail only. Optional override |
 | Invoice footer, quote footer | `instances_termsAndPayment`, `instances_quoteTerms` | Grey box at the end. Now takes placeholders and `{due_date}` |
 | Title, text before the details, page footer | `instances_documentTexts` | All five |
@@ -60,7 +60,7 @@ New settings are in `instances.instances_documentSettings` (JSON).
 - **VAT calculation.** Documents don't add or show VAT. A business that charges VAT needs net, rate, VAT and gross on
   its invoices; that touches totals and payments, so it needs its own step.
 - **A separate, sequential invoice number series.** The number offered here is unique (job number and version), not
-  consecutive across jobs. Without file storage nothing is stored, so the version stays 1.
+  consecutive across jobs. Kept like this for now. Without file storage nothing is stored, so the version stays 1.
 
 ## Preview
 

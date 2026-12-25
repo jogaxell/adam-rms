@@ -61,7 +61,7 @@ function prepareProjectDocument(string $documentType, int $fileNumber): void
         "project" => $PAGEDATA['project']['projects_name'],
         "client" => $PAGEDATA['project']['clients_name'] ?? '',
         "business" => $AUTH->data['instance']['instances_name'],
-        "date" => date("j M Y"),
+        "date" => DateFormat::date("now", false, true),
         "document" => $texts['title'],
     ];
     foreach ($texts as $field => $text) $texts[$field] = bCMS::fillDocumentText($text, $placeholderValues);
@@ -76,11 +76,11 @@ function prepareProjectDocument(string $documentType, int $fileNumber): void
     $isClient = in_array($documentType, ["invoice", "quote", "deliveryNote"]); // The documents a client gets
     $number = (string) ($PAGEDATA['project']['projects_number'] ?: $PAGEDATA['project']['projects_id']);
     $rows = [];
-    if ($isClient) $rows[] = [$texts['date'], date("j M Y")];
+    if ($isClient) $rows[] = [$texts['date'], DateFormat::date("now", false, true)];
     if ($documentType == "invoice" and $settings['invoiceNumber']) $rows[] = [$texts['invoiceNumber'], $number . "-" . $fileNumber];
-    $due = ($documentType == "invoice" and $settings['paymentDays'] !== null) ? date("j M Y", strtotime("+" . $settings['paymentDays'] . " days")) : "";
+    $due = ($documentType == "invoice" and $settings['paymentDays'] !== null) ? DateFormat::date(strtotime("+" . $settings['paymentDays'] . " days"), false, true) : "";
     if ($due !== "") $rows[] = [$texts['dueDate'], $due];
-    if ($documentType == "quote" and $settings['quoteDays'] !== null) $rows[] = [$texts['validUntil'], date("j M Y", strtotime("+" . $settings['quoteDays'] . " days"))];
+    if ($documentType == "quote" and $settings['quoteDays'] !== null) $rows[] = [$texts['validUntil'], DateFormat::date(strtotime("+" . $settings['quoteDays'] . " days"), false, true)];
 
     // The footer of an invoice or quote (terms and payment), with the same placeholders as the texts and {due_date}
     $terms = "";
