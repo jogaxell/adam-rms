@@ -223,6 +223,7 @@ if ($single) {
             FROM inspectionRecords INNER JOIN inspectionTemplates ON inspectionTemplates.inspectionTemplates_id = inspectionRecords.inspectionTemplates_id
             LEFT JOIN users ON users.users_userid = inspectionRecords.users_userid
             WHERE inspectionRecords.assets_id = ? AND inspectionRecords.instances_id = ? ORDER BY inspectionRecords_timestamp DESC, inspectionRecords_id DESC LIMIT 20", [$thisAssetId, $instanceId]) : [];
+        $thisAsset['inspectionFailures'] = Inspections::failures([$thisAssetId])[$thisAssetId] ?? [];
         $thisAsset['inspectionIntervals'] = array_column($DBLIB->rawQuery("SELECT inspectionTemplates_id, inspectionIntervals_months FROM inspectionIntervals WHERE assets_id = ?", [$thisAssetId]), 'inspectionIntervals_months', 'inspectionTemplates_id');
     }
 

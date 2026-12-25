@@ -22,12 +22,19 @@ if ($corrects) {
     foreach ($template['checks'] as $check) {
         $answer = $old[$check['inspectionChecks_id']]['answer'] ?? null;
         if ($answer === null) continue;
-        if ($check['inspectionChecks_kind'] === 'yesno') $answer = strtolower($answer);
+        if ($check['inspectionChecks_kind'] === 'yesno') $answer = $answer === "N/A" ? "na" : strtolower($answer);
         elseif ($check['inspectionChecks_kind'] === 'choice') $answer = (string) array_search($answer, array_column($check['choices'], 'label'), true);
         elseif ($check['inspectionChecks_kind'] === 'reading' and $check['inspectionChecks_unit'] and str_ends_with($answer, " " . $check['inspectionChecks_unit'])) $answer = substr($answer, 0, -strlen($check['inspectionChecks_unit']) - 1);
         if ($answer !== false and $answer !== "") $prefill[$check['inspectionChecks_id']] = $answer;
     }
 }
+// Opened from a maintenance job's "Inspect now": passing completes the unit there, failing stays on that job
+$jobId = (int) ($_GET['job'] ?? 0);
+$job = $jobId && $AUTH->instancePermissionCheck("MAINTENANCE_JOBS:VIEW") ? $DBLIB->rawQueryOne("SELECT maintenanceJobs.maintenanceJobs_id FROM maintenanceJobs
+    LEFT JOIN maintenanceJobsStatuses ON maintenanceJobsStatuses.maintenanceJobsStatuses_id = maintenanceJobs.maintenanceJobsStatuses_id
+    WHERE maintenanceJobs_id = ? AND maintenanceJobs.instances_id = ? AND maintenanceJobs_deleted = 0 AND FIND_IN_SET(?, maintenanceJobs_assets) > 0
+    AND (maintenanceJobs.maintenanceJobsStatuses_id IS NULL OR maintenanceJobsStatuses_showJobInMainList = 1)", [$jobId, $instanceId, $assetId]) : null;
+
 foreach ($template['checks'] as &$check) {
     foreach (["min", "max"] as $limit) $check[$limit . "Text"] = $check["inspectionChecks_" . $limit] === null ? null : rtrim(rtrim($check["inspectionChecks_" . $limit], '0'), '.');
 }
@@ -37,6 +44,7 @@ $PAGEDATA['asset'] = $asset;
 $PAGEDATA['template'] = $template;
 $PAGEDATA['state'] = $state;
 $PAGEDATA['corrects'] = $corrects;
+$PAGEDATA['job'] = $job;
 $PAGEDATA['prefillJson'] = json_encode((object) $prefill, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 $PAGEDATA['filesOn'] = ($CONFIG['FILES_ENABLED'] == "Enabled" and $AUTH->data['instance']['instances_storageEnabled'] == 1);
 echo $TWIG->render('inspections/inspect.twig', $PAGEDATA);

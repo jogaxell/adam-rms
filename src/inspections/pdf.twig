@@ -1,11 +1,11 @@
-{# The PDF of an inspection record, made in the browser. data is what record.php?json gives #}
+{# The PDF of an inspection record, made in the browser whenever it is wanted. data is what record.php?json gives #}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/pdfmake.min.js" integrity="sha512-7BzHjLXs8xehClrkJEtJtAwXxcbLast87k+XekuItHxrMr/v6POWkoKS2/8CU6DHdIjY+A4NwvsBQ8PxoRH7xQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/vfs_fonts.min.js" integrity="sha512-P0bOMePRS378NwmPDVPU455C/TuxDS+8QwJozdc7PGgN8kLqR4ems0U/3DeJkmiE31749vYWHvBOtR+37qDCZQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script>
     function inspectionPdf(data) {
         var rows = [[{text: "Check", bold: true}, {text: "Answer", bold: true}, {text: "Result", bold: true}]];
         data.answers.forEach(function (answer) {
-            rows.push([answer.label, answer.answer || "-", {text: answer.passed ? "Passed" : "Failed", color: answer.passed ? "#1e7e34" : "#c82333", bold: !answer.passed}]);
+            rows.push([answer.label, answer.answer || "-", answer.na ? {text: "N/A", color: "#666666"} : {text: answer.passed ? "Passed" : "Failed", color: answer.passed ? "#1e7e34" : "#c82333", bold: !answer.passed}]);
         });
         var details = [["Unit", data.tag + " (" + data.type + ")"], ["Inspection", data.template], ["Date", data.date], ["Tester", data.tester || "-"]];
         if (data.nextDue) details.push(["Next due", data.nextDue]);

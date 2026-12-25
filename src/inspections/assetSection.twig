@@ -1,0 +1,64 @@
+{# A unit's inspections on its asset page: where it stands with each, and its records. Pass: unit #}
+<div class="mb-4" id="inspectionsCard">
+    <div class="d-flex align-items-center mb-2">
+        <h5 class="mb-0 mr-auto"><i class="fas fa-clipboard-check mr-1"></i>Inspections</h5>
+        <a class="btn btn-default btn-sm" href="{{ CONFIG.ROOTURL }}/inspections/">Due list</a>
+    </div>
+    <ul class="list-group">
+        {% for inspection in unit.inspections %}
+            {% set failure = unit.inspectionFailures[inspection.inspectionTemplates_id] ?? null %}
+            <li class="list-group-item py-2 px-3 d-flex flex-wrap align-items-center inspectionRow" style="gap: .5rem;">
+                <div class="mr-auto" style="min-width: 0;">
+                    <b>{{ inspection.name }}</b>
+                    {% if inspection.failed %}<span class="badge badge-danger ml-1">Failed {{ inspection.last.inspectionRecords_timestamp|date("d M Y") }}</span>
+                    {% elseif inspection.overdue %}<span class="badge {{ inspection.dueEffect == 'block' ? 'badge-danger' : 'badge-warning' }} ml-1">{{ inspection.last ? 'Overdue since ' ~ inspection.nextDue|date("d M Y") : 'Never inspected, due now' }}</span>
+                    {% elseif inspection.last %}<span class="badge badge-success ml-1"><i class="fas fa-check mr-1"></i>Passed{{ inspection.nextDue ? ' · next due ' ~ inspection.nextDue|date("d M Y") }}</span>
+                    {% else %}<span class="badge badge-secondary ml-1">Not inspected yet</span>{% endif %}
+                    {% if failure %}
+                        <div class="small">Failed checks: {{ failure.failed|join(', ') }}
+                            &middot; <a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ failure.records_id }}">Record</a>
+                            {% if failure.job and "MAINTENANCE_JOBS:VIEW"|instancePermissions %}&middot; <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ failure.job }}">Maintenance job #{{ failure.job }}</a>{% endif %}
+                        </div>
+                    {% endif %}
+                    <div class="small text-muted">
+                        {{ inspection.last ? 'Last ' ~ inspection.last.inspectionRecords_timestamp|date("d M Y") : 'No record' }}
+                        &middot; {{ inspection.interval ? 'every ' ~ inspection.interval ~ ' months' : 'no interval set' }}{% if unit.inspectionIntervals[inspection.inspectionTemplates_id] is defined %} (own interval){% endif %}
+                    </div>
+                </div>
+                <div class="text-nowrap">
+                    {% if "INSPECTIONS:TEMPLATES:EDIT"|instancePermissions %}<button type="button" class="btn btn-sm btn-default inspectionInterval" data-template="{{ inspection.inspectionTemplates_id }}" data-months="{{ unit.inspectionIntervals[inspection.inspectionTemplates_id] ?? '' }}" title="An interval for this unit only"><i class="far fa-clock"></i></button>{% endif %}
+                    {% if "INSPECTIONS:INSPECT"|instancePermissions %}<a class="btn btn-sm btn-primary" href="{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset={{ unit.assets_id }}&template={{ inspection.inspectionTemplates_id }}">Inspect</a>{% endif %}
+                </div>
+            </li>
+        {% endfor %}
+    </ul>
+    {% if unit.inspectionRecords|length > 0 %}
+        <a href="#inspectionRecords" data-toggle="collapse" class="d-inline-block mt-2 small text-uppercase text-muted font-weight-bold" aria-expanded="false">Records &middot; {{ unit.inspectionRecords|length }} <i class="fas fa-chevron-down ml-1"></i></a>
+        <div class="collapse" id="inspectionRecords">
+            <ul class="list-unstyled mb-0 mt-1 small">
+                {% for record in unit.inspectionRecords %}
+                    <li class="py-1"><a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ record.inspectionRecords_id }}">{{ record.inspectionRecords_timestamp|date("d M Y H:i") }}</a>
+                        {{ record.inspectionTemplates_name }} &middot; <span class="{{ record.inspectionRecords_passed ? 'text-success' : 'text-danger' }}">{{ record.inspectionRecords_passed ? 'passed' : 'failed' }}</span>
+                        &middot; {{ record.users_name1 }} {{ record.users_name2 }}{% if record.inspectionRecords_corrects %} &middot; correction{% endif %}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+</div>
+{% if "INSPECTIONS:TEMPLATES:EDIT"|instancePermissions %}
+<script>
+    $(function () {
+        $(".inspectionInterval").on("click", function () {
+            var button = $(this);
+            bootbox.prompt({
+                title: "Interval for this unit, in months (empty: the template's)",
+                inputType: "number", min: 1, max: 240, value: button.data("months"),
+                callback: function (months) {
+                    if (months === null) return;
+                    ajaxcall("inspections/interval.php", {assets_id: "{{ unit.assets_id }}", inspectionTemplates_id: button.data("template"), months: months}, function () { location.reload(); });
+                }
+            });
+        });
+    });
+</script>
+{% endif %}

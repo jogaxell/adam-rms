@@ -1,7 +1,8 @@
 {% extends "assets/template.twig" %}
+{% block htmlIncludes %}{% include 'inspections/styles.twig' %}{% endblock %}
 {% block content %}
 {% set canEdit = "INSPECTIONS:TEMPLATES:EDIT"|instancePermissions %}
-<div class="card">
+<div class="card insp">
     <div class="card-header">
         <h3 class="card-title">Inspection templates</h3>
         <div class="card-tools">
@@ -9,7 +10,7 @@
             {% if canEdit %}<button type="button" class="btn btn-primary btn-sm" id="newTemplate"><i class="fas fa-plus mr-1"></i>New template</button>{% endif %}
         </div>
     </div>
-    <div class="card-body p-0">
+    <div class="card-body p-0 table-responsive">
         <table class="table table-sm mb-0">
             <thead><tr><th>Template</th><th>Interval</th><th>When overdue</th><th>Checks</th><th>Asset types</th>{% if canEdit %}<th></th>{% endif %}</tr></thead>
             <tbody>
@@ -19,7 +20,13 @@
                     <td>{% if template.inspectionTemplates_intervalMonths %}{{ template.inspectionTemplates_intervalMonths }} {{ template.inspectionTemplates_intervalMonths == 1 ? "month" : "months" }}{% else %}<span class="text-muted">None</span>{% endif %}</td>
                     <td>{{ template.inspectionTemplates_dueEffect == "block" ? "Block" : "Warn" }}</td>
                     <td>{{ template.checks|length }}</td>
-                    <td>{% for type in template.types|slice(0, 5) %}{{ type.assetTypes_name }}{{ loop.last ? "" : ", " }}{% else %}<span class="text-muted">None</span>{% endfor %}{% if template.types|length > 5 %} <span class="text-muted">+{{ template.types|length - 5 }} more</span>{% endif %}</td>
+                    <td class="text-nowrap">
+                        {% if template.types %}
+                            {# Only the number; the names open on a tap, so many types don't crowd the list #}
+                            {% set names = template.types|slice(0, 30)|map(type => type.assetTypes_name)|join(', ') ~ (template.types|length > 30 ? ' and ' ~ (template.types|length - 30) ~ ' more') %}
+                            <button type="button" class="btn btn-sm btn-link px-0 typeCount" data-toggle="popover" data-trigger="focus" data-placement="top" data-content="{{ names }}">{{ template.types|length }} asset type{{ template.types|length != 1 ? 's' }}</button>
+                        {% else %}<span class="text-muted">None</span>{% endif %}
+                    </td>
                     {% if canEdit %}<td class="text-right text-nowrap">
                         <button type="button" class="btn btn-sm btn-default editTemplate" data-id="{{ template.inspectionTemplates_id }}">Edit</button>
                         <button type="button" class="btn btn-sm btn-outline-danger deleteTemplate" data-id="{{ template.inspectionTemplates_id }}" data-name="{{ template.inspectionTemplates_name }}">Delete</button>
@@ -34,7 +41,7 @@
 </div>
 
 {% if canEdit %}
-<div class="modal fade" id="templateModal" tabindex="-1" role="dialog" aria-labelledby="templateModalTitle">
+<div class="modal fade insp" id="templateModal" tabindex="-1" role="dialog" aria-labelledby="templateModalTitle">
     <div class="modal-dialog modal-lg" role="document">
         <div class="modal-content">
             <div class="modal-header"><h5 class="modal-title" id="templateModalTitle">Template</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button></div>
@@ -55,7 +62,13 @@
                 <p class="small text-muted">Leave the interval empty for no due date. The sample DGUV V3 template comes without an interval and limits: your electrician sets them for each kind of equipment.</p>
                 <h6>Checks</h6>
                 <div id="tChecks"></div>
-                <button type="button" class="btn btn-sm btn-default mb-3" id="addCheck"><i class="fas fa-plus mr-1"></i>Add check</button>
+                <div class="d-flex flex-wrap align-items-center mb-3" style="gap: .5rem;">
+                    <span class="text-muted small">Add a check:</span>
+                    <button type="button" class="btn btn-sm btn-default addCheck" data-kind="yesno"><i class="fas fa-plus mr-1"></i>Yes / no</button>
+                    <button type="button" class="btn btn-sm btn-default addCheck" data-kind="choice"><i class="fas fa-plus mr-1"></i>Single choice</button>
+                    <button type="button" class="btn btn-sm btn-default addCheck" data-kind="reading"><i class="fas fa-plus mr-1"></i>Reading</button>
+                    <button type="button" class="btn btn-sm btn-default addCheck" data-kind="text"><i class="fas fa-plus mr-1"></i>Text</button>
+                </div>
                 <div class="form-group"><label for="tTypes">Asset types</label><select id="tTypes" multiple class="form-control" data-picker="search" data-source="assetType" data-picker-manual data-minimum="1" data-placeholder="Search asset types"></select></div>
             </div>
             <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" id="saveTemplate">Save</button></div>
@@ -65,13 +78,13 @@
 {% include 'inspections/js.twig' %}
 <script>
     var templates = {{ editJson|raw }};
-    var KINDS = {yesno: "Yes / no", choice: "Choice", text: "Text", reading: "Reading"};
+    var KINDS = {yesno: "Yes / no", choice: "Single choice", text: "Text", reading: "Reading"};
     var current = null;
 
     function readChecks() {
         return $("#tChecks .check").map(function () {
             var $row = $(this), kind = $row.find(".kind").val();
-            return {label: $row.find(".label").val(), kind: kind, unit: $row.find(".unit").val(), min: $row.find(".min").val(), max: $row.find(".max").val(),
+            return {label: $row.find(".label").val(), kind: kind, allowNa: $row.find(".allowNa").prop("checked") === true, unit: $row.find(".unit").val(), min: $row.find(".min").val(), max: $row.find(".max").val(),
                 choices: $row.find(".choice").map(function () { return {label: $(this).find(".choiceLabel").val(), pass: $(this).find(".choicePass").prop("checked")}; }).get()};
         }).get();
     }
@@ -83,11 +96,15 @@
             var $kind = $("<select class='kind form-control form-control-sm' aria-label='Kind'>");
             $.each(KINDS, function (value, label) { $kind.append($("<option>").val(value).text(label)); });
             $kind.val(check.kind);
-            var $head = $("<div class='d-flex'>").append(
-                $("<input type='text' class='label form-control form-control-sm mr-2' maxlength='300' placeholder='What to check' aria-label='Check'>").val(check.label),
-                $kind.css("width", "9rem").addClass("mr-2"),
+            // On a phone the text has a line of its own
+            var $head = $("<div class='d-flex flex-wrap' style='gap: .35rem;'>").append(
+                $("<input type='text' class='label form-control form-control-sm' style='flex: 1 1 14rem; width: auto;' maxlength='300' placeholder='What to check' aria-label='Check'>").val(check.label),
+                $kind.css("width", "9rem").addClass("mr-auto"),
                 $("<div class='btn-group'>").append(button("fa-arrow-up", "Move up", "up").prop("disabled", index === 0), button("fa-arrow-down", "Move down", "down").prop("disabled", index === current.checks.length - 1), button("fa-trash", "Remove", "remove text-danger")));
             $row.append($head);
+            if (check.kind === "yesno") {
+                $row.append($("<label class='mb-0 mt-2 small font-weight-normal'>").append($("<input type='checkbox' class='allowNa mr-1'>").prop("checked", !!check.allowNa), "Allow not applicable (a third button, N/A, that doesn't count)"));
+            }
             if (check.kind === "reading") {
                 $row.append($("<div class='form-row mt-1'>").append(
                     $("<div class='col-4'>").append($("<input type='text' class='unit form-control form-control-sm' maxlength='20' placeholder='Unit' aria-label='Unit'>").val(check.unit || "")),
@@ -95,7 +112,7 @@
                     $("<div class='col-4'>").append($("<input type='text' inputmode='decimal' class='max form-control form-control-sm' placeholder='Max' aria-label='Maximum'>").val(check.max))));
             }
             if (check.kind === "choice") {
-                var $choices = $("<div class='mt-1'>");
+                var $choices = $("<div class='mt-1'>").append($("<div class='small text-muted mb-1'>").text("Exactly one option is picked. Tick the ones that pass."));
                 (check.choices.length ? check.choices : [{label: "", pass: true}, {label: "", pass: false}]).forEach(function (choice) {
                     $choices.append($("<div class='choice d-flex align-items-center mb-1'>").append(
                         $("<input type='text' class='choiceLabel form-control form-control-sm mr-2' maxlength='100' placeholder='Option' aria-label='Option'>").val(choice.label),
@@ -133,7 +150,12 @@
         var index = $(this).closest(".check").index(), choice = $(this).closest(".choice").index();
         structural(function () { current.checks[index].choices.splice(choice, 1); });
     });
-    $("#addCheck").on("click", function () { structural(function () { current.checks.push({label: "", kind: "yesno", choices: [], unit: "", min: "", max: ""}); }); });
+    $(".addCheck").on("click", function () {
+        var kind = $(this).data("kind");
+        structural(function () { current.checks.push({label: "", kind: kind, choices: [], unit: "", min: "", max: "", allowNa: false}); });
+        $("#tChecks .check:last .label").focus();
+    });
+    $(".typeCount").popover();
 
     function openEditor(template) {
         current = $.extend(true, {id: null, name: "", description: "", interval: "", effect: "warn", checks: [], types: []}, template || {});

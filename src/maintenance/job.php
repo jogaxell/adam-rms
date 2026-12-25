@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../common/headSecure.php';
 require_once __DIR__ . '/maintenanceAssets.php';
+require_once __DIR__ . '/../common/libs/Booking/Inspections.php';
 require_once __DIR__ . '/../common/libs/bCMS/comments.php';
 
 if (!$AUTH->instancePermissionCheck("MAINTENANCE_JOBS:VIEW")) die($TWIG->render('404.twig', $PAGEDATA));
@@ -103,6 +104,15 @@ foreach ($PAGEDATA['job']['assets'] as &$asset) {
     $asset['resolved'] = in_array(intval($asset['assets_id']), $resolvedIds);
     $asset['nextBooking'] = $bookings[$asset['assets_id']] ?? null;
     if (!$asset['resolved']) $unresolvedIds[] = $asset['assets_id'];
+}
+unset($asset);
+// Inspections these units failed on this job: whether each has been passed again since
+$reinspections = Inspections::jobReinspections((int) $PAGEDATA['job']['maintenanceJobs_id'], array_column($PAGEDATA['job']['assets'], 'assets_id'), (int) $AUTH->data['instance']['instances_id']);
+$PAGEDATA['job']['needs'] = []; // Units still to re-inspect, which keep the job from being closed
+foreach ($PAGEDATA['job']['assets'] as &$asset) {
+    $asset['inspections'] = array_values($reinspections[(int) $asset['assets_id']] ?? []);
+    $asset['needs'] = $asset['resolved'] ? [] : array_values(array_filter($asset['inspections'], fn($template) => $template['required']));
+    if ($asset['needs']) $PAGEDATA['job']['needs'][] = $asset;
 }
 unset($asset);
 usort($PAGEDATA['job']['assets'], fn($a, $b) => $a['resolved'] <=> $b['resolved']); // Still to fix first, keeping their order

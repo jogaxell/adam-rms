@@ -32,6 +32,30 @@ class AssetInfo
                 }
             }
         }
+        // A failed inspection blocks too, until a later one passes. It stands for the job it went on, so it's one block
+        require_once __DIR__ . '/Inspections.php';
+        $failures = Inspections::failures(array_keys($marks));
+        $jobIds = [];
+        foreach ($failures as $templates) foreach ($templates as $failure) if ($failure['job'] !== null) $jobIds[] = $failure['job'];
+        $jobs = [];
+        if ($jobIds) {
+            $DBLIB->where("maintenanceJobs.maintenanceJobs_id", $jobIds, "IN");
+            $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
+            $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
+            $jobs = array_column($DBLIB->get("maintenanceJobs", null, self::JOB_FIELDS), null, 'maintenanceJobs_id');
+        }
+        foreach ($failures as $assetId => $templates) {
+            if (!isset($marks[$assetId])) continue;
+            $own = array_column($templates, 'job');
+            $marks[$assetId]['BLOCK'] = array_values(array_filter($marks[$assetId]['BLOCK'], fn($job) => !in_array((int) $job['maintenanceJobs_id'], $own, true)));
+            foreach (array_reverse($templates) as $failure) {
+                $job = $failure['job'] !== null ? ($jobs[$failure['job']] ?? null) : null;
+                array_unshift($marks[$assetId]['BLOCK'], ["maintenanceJobs_id" => $job ? $failure['job'] : null, "maintenanceJobs_title" => "Failed inspection: " . $failure['name'],
+                    "maintenanceJobs_faultDescription" => "", "maintenanceJobs_flagAssets" => 0, "maintenanceJobs_blockAssets" => 1,
+                    "maintenanceJobsStatuses_name" => $job['maintenanceJobsStatuses_name'] ?? null, "inspection" => $failure]);
+            }
+            $marks[$assetId]['COUNT']['BLOCK'] = count($marks[$assetId]['BLOCK']);
+        }
         return $marks;
     }
 

@@ -108,6 +108,7 @@
                     {% endif %}
                 </td>
                 <td class="text-right text-nowrap jobIndicators">
+                    {% if job.reinspect %}<span class="badge badge-danger" title="Failed an inspection: blocked until it passes again"><i class="fas fa-clipboard-check mr-1"></i>Re-inspect</span>{% endif %}
                     {% if job.maintenanceJobs_blockAssets == 1 %}<span class="badge badge-danger" title="Assets are blocked from being added to projects"><i class="fas fa-ban mr-1"></i>Blocked</span>{% endif %}
                     {% if job.maintenanceJobs_flagAssets == 1 %}<span class="badge badge-warning" title="Assets are flagged"><i class="fas fa-flag mr-1"></i>Flagged</span>{% endif %}
                     {% if job.messageCount > 0 %}<span class="text-muted ml-1" title="{{ job.messageCount }} message{{ job.messageCount != 1 ? 's' }}"><i class="far fa-comment"></i> {{ job.messageCount }}</span>{% endif %}

@@ -13,7 +13,7 @@ if (isset($_GET['json'])) {
 }
 
 $PAGEDATA['record'] = $record;
-$PAGEDATA['tester'] = trim($record['users_name1'] . " " . $record['users_name2']);
+$PAGEDATA['tester'] = $record['tester'];
 $PAGEDATA['filesOn'] = ($CONFIG['FILES_ENABLED'] == "Enabled" and $AUTH->data['instance']['instances_storageEnabled'] == 1);
 $PAGEDATA['files'] = $PAGEDATA['filesOn'] ? array_merge($bCMS->s3List(26, $record['inspectionRecords_id']), $bCMS->s3List(25, $record['inspectionRecords_id'])) : [];
 echo $TWIG->render('inspections/record.twig', $PAGEDATA);

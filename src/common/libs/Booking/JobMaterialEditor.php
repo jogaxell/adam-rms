@@ -327,7 +327,8 @@ class JobMaterialEditor
         global $DBLIB;
         if (!$assetIds) return [];
         $reasons = [];
-        foreach (AssetInfo::marks($assetIds) as $id => $marks) if ($marks['COUNT']['BLOCK']) $reasons[$id] = "blocked by maintenance (" . $marks['BLOCK'][0]['maintenanceJobs_title'] . ")";
+        foreach (AssetInfo::marks($assetIds) as $id => $marks) if ($marks['COUNT']['BLOCK']) $reasons[$id] = isset($marks['BLOCK'][0]['inspection']) ? "blocked, it failed its inspection (" . $marks['BLOCK'][0]['inspection']['name'] . ")"
+            : "blocked by maintenance (" . $marks['BLOCK'][0]['maintenanceJobs_title'] . ")";
         $in = implode(",", array_map('intval', $assetIds));
         foreach ($DBLIB->rawQuery("SELECT assets_id FROM assets WHERE assets_id IN ($in) AND assets_endDate IS NOT NULL AND assets_endDate < ?", [$project['projects_dates_deliver_end']]) as $asset) $reasons[$asset['assets_id']] ??= "retired before the job ends";
         foreach ($DBLIB->rawQuery("SELECT assetsAssignments.assets_id, projects.projects_id, projects.projects_name, assetsAssignments_missing FROM assetsAssignments

@@ -21,7 +21,8 @@ foreach ($checks as $check) {
     $kind = $check['kind'] ?? '';
     if ($label === '' or mb_strlen($label) > 300) inspectionFail("Each check needs a text of up to 300 characters");
     if (!in_array($kind, Inspections::KINDS, true)) inspectionFail("Unknown kind of check: " . $label);
-    $row = ["inspectionChecks_label" => $label, "inspectionChecks_kind" => $kind, "inspectionChecks_unit" => null, "inspectionChecks_min" => null, "inspectionChecks_max" => null, "inspectionChecks_choices" => null];
+    $row = ["inspectionChecks_label" => $label, "inspectionChecks_kind" => $kind, "inspectionChecks_unit" => null, "inspectionChecks_min" => null, "inspectionChecks_max" => null, "inspectionChecks_choices" => null,
+        "inspectionChecks_allowNa" => (int) ($kind === 'yesno' and filter_var($check['allowNa'] ?? false, FILTER_VALIDATE_BOOLEAN))];
     if ($kind === 'reading') {
         $row["inspectionChecks_unit"] = mb_substr(trim((string) ($check['unit'] ?? '')), 0, 20) ?: null;
         foreach (["min", "max"] as $limit) {
@@ -40,6 +41,7 @@ foreach ($checks as $check) {
             $choices[] = ["label" => mb_substr($text, 0, 100), "pass" => (bool) ($choice['pass'] ?? true)];
         }
         if (count($choices) < 2) inspectionFail("A choice needs at least two options: " . $label);
+        if (!array_filter(array_column($choices, 'pass'))) inspectionFail("At least one option has to pass: " . $label);
         $row["inspectionChecks_choices"] = json_encode($choices, JSON_UNESCAPED_UNICODE);
     }
     $cleanChecks[] = $row;

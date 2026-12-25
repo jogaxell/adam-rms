@@ -30,7 +30,7 @@
                                 </td>
                                 <td>{{ thisAsset.name }}</td>
                                 <td>
-                                    {% if ownAsset and "MAINTENANCE_JOBS:VIEW"|instancePermissions %}
+                                    {% if ownAsset and "MAINTENANCE_JOBS:VIEW"|instancePermissions and job.maintenanceJobs_id %}
                                         <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}">{{ job.maintenanceJobs_title }}</a>
                                     {% else %}
                                         {{ job.maintenanceJobs_title }}
