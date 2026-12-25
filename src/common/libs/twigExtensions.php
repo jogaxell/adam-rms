@@ -296,6 +296,13 @@ $TWIG->addFunction(new \Twig\TwigFunction('module', function (string $key) {
     if (!$AUTH->login or !$AUTH->data['instance']) return true;
     return (Modules::enabled($AUTH->data['instance'])[$key] ?? true) === true;
 }));
+// The server settings sidebar (v2), see ServerSettings
+$TWIG->addFunction(new \Twig\TwigFunction('serverSettingsMenu', function () {
+    global $AUTH, $CONFIG;
+    if (!$AUTH->login) return ["open" => false, "url" => null, "groups" => []];
+    require_once __DIR__ . '/ServerSettings.php';
+    return ServerSettings::menu($AUTH, $CONFIG, $_SERVER['REQUEST_URI'] ?? '');
+}));
 // The business settings sidebar (v2), see SettingsMenu
 $TWIG->addFunction(new \Twig\TwigFunction('settingsMenu', function () {
     global $AUTH, $CONFIG;

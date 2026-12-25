@@ -186,7 +186,7 @@ class Crewmail
                 projectsResources_quantity, resourceTypes.resourceTypes_kind, resourceTypes.resourceTypes_name, resourceTypes.resourceTypes_colour, crewRoles.crewRoles_name, vehicles.vehicles_id, vehicles.vehicles_name, vehicles.vehicles_licensePlate
             FROM projectsResources INNER JOIN resourceTypes ON resourceTypes.resourceTypes_id = projectsResources.resourceTypes_id
             LEFT JOIN crewRoles ON crewRoles.crewRoles_id = projectsResources.crewRoles_id LEFT JOIN vehicles ON vehicles.vehicles_id = projectsResources.vehicles_id
-            WHERE projectsResources.projects_id = ? AND projectsResources_deleted = 0 AND projectsResources_status != 'cancelled' AND resourceTypes.resourceTypes_kind IN ('crew', 'vehicle')
+            WHERE projectsResources.projects_id = ? AND projectsResources_deleted = 0 AND projectsResources_status != 'cancelled' AND resourceTypes.resourceTypes_kind IN (" . (Modules::enabled($instance)['vehicles'] ? "'crew', 'vehicle'" : "'crew'") . ")
             ORDER BY projectsResources_start, projectsResources_id", [$projectId]);
         $people = [];
         if ($resources) {

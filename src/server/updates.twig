@@ -12,6 +12,7 @@
 		</div>
 	</div>
 	<div id="releases"></div>
+	{% include 'server/settingsForm.twig' %}
 
 	<script>
 		$(function () {
@@ -69,7 +70,7 @@
 					var backup = data.lastBackup ? "Last backup " + escape(moment.unix(data.lastBackup.made).fromNow()) + "." : "There is no backup yet.";
 					var action = '<p class="small text-muted">' + backup + " A backup is made automatically before the database changes.</p>";
 					if (data.canUpdate) action += '<button type="button" class="btn btn-primary" id="updateNow"><i class="fas fa-download mr-1"></i>Update now</button>';
-					else action += '<p class="mb-0">To update from this page, set the Watchtower address and token in <a href="{{ CONFIG.ROOTURL }}/server/config.php#backups">Backups &amp; updates</a> ' +
+					else action += '<p class="mb-0">To update from this page, set the Watchtower address and token in the <a href="#configForm">Update settings below</a> ' +
 						"(see docker-compose.example.yml). Otherwise run <code>docker compose pull</code> and <code>docker compose up -d</code> on the server.</p>";
 					html += card("Version " + escape(available.version) + " is available", markdown(available.notes) + "<hr>" + action);
 				}

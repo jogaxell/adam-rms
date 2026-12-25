@@ -80,7 +80,7 @@ test("in the server config, a logo image is dropped or chosen instead of typing 
   page.on("pageerror", (e) => errors.push(e.message));
   await cacheCdn(page.context());
   await login(page); // The seeded super admin
-  await page.goto("/server/config.php");
+  await page.goto("/server/config.php?section=branding");
   await expect(page.locator("#brandingLogoDrop")).toBeVisible();
   await expect(page.locator("#BRANDING_LOGO")).toBeHidden();
   // A 1200 x 600 PNG, made in the page, dropped anywhere on it: scaled down to fit the field
@@ -99,11 +99,11 @@ test("in the server config, a logo image is dropped or chosen instead of typing 
   const value = await page.locator("#BRANDING_LOGO").inputValue();
   expect(value.length).toBeLessThanOrEqual(60000);
   await expect(page.locator("#brandingLogoPreview")).toBeVisible();
-  await Promise.all([page.waitForEvent("domcontentloaded"), page.getByRole("button", { name: "Save all settings" }).click()]);
+  await Promise.all([page.waitForEvent("domcontentloaded"), page.getByRole("button", { name: "Save", exact: false }).click()]);
   await expect.poll(() => dbQuery<{ v: string }>("SELECT config_value v FROM config WHERE config_key = 'BRANDING_LOGO'")[0]?.v ?? "").toBe(value);
 
   // Choosing an SVG keeps it an SVG; Remove clears it
-  await page.goto("/server/config.php");
+  await page.goto("/server/config.php?section=branding");
   await page.locator("#brandingLogoFile").setInputFiles({ name: "logo.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#f998b1"/></svg>') });
   await expect.poll(() => page.locator("#BRANDING_LOGO").inputValue()).toMatch(/^data:image\/svg\+xml;base64,/);
   await page.locator("#brandingLogoRemove").click();

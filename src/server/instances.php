@@ -1,9 +1,14 @@
 <?php
 require_once __DIR__ . '/../common/headSecure.php';
+require_once __DIR__ . '/../common/libs/ServerSettings.php';
 
 $PAGEDATA['pageConfig'] = ["TITLE" => "Businesses", "BREADCRUMB" => false];
 
-if (!$AUTH->serverPermissionCheck("INSTANCES:VIEW")) die($TWIG->render('404.twig', $PAGEDATA));
+if (!$AUTH->serverPermissionCheck("INSTANCES:VIEW") and !$AUTH->serverPermissionCheck("CONFIG:SET")) die($TWIG->render('404.twig', $PAGEDATA));
+
+// The settings for new businesses (v2) are on this page, for whoever may change the server's settings
+if ($AUTH->serverPermissionCheck("CONFIG:SET")) $PAGEDATA['SETTINGSFORM'] = ServerSettings::form($CONFIGCLASS, "businesses", $CONFIG['ROOTURL'], "server/instances.php");
+if (!$AUTH->serverPermissionCheck("INSTANCES:VIEW")) die($TWIG->render('server/instances.twig', $PAGEDATA));
 
 if (isset($_GET['q'])) $PAGEDATA['search'] = $bCMS->sanitizeString($_GET['q']);
 else $PAGEDATA['search'] = null;

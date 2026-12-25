@@ -40,7 +40,7 @@ $PAGEDATA['pageConfig'] = ["TITLE" => $PAGEDATA["project"]['projects_name'], "BR
 //Edit Options - Client List
 // Vehicles to pick for a transport line on the Finance tab (fork): this business's, not archived
 $PAGEDATA['VEHICLES'] = [];
-if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_PAYMENTS:CREATE")) {
+if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_PAYMENTS:CREATE") and $AUTH->data['instance']['modules']['vehicles']) {
     $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->where("vehicles_deleted", 0);
     $DBLIB->where("vehicles_archived", 0);
@@ -59,6 +59,9 @@ if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
     $DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
     $DBLIB->join("vehicles", "projectsResources.vehicles_id=vehicles.vehicles_id", "LEFT");
     $DBLIB->join("locations", "projectsResources.locations_id=locations.locations_id", "LEFT");
+    // Vehicle bookings stay stored, but aren't shown while the Vehicles module is off
+    $vehiclesOn = $AUTH->data['instance']['modules']['vehicles'];
+    if (!$vehiclesOn) $DBLIB->where("(resourceTypes.resourceTypes_kind IS NULL OR resourceTypes.resourceTypes_kind != 'vehicle')");
     $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
     $DBLIB->orderBy("projectsResources.projectsResources_id", "ASC");
     $PAGEDATA['RESOURCES'] = $DBLIB->get("projectsResources", null, ["projectsResources.*", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_kind", "resourceTypes.resourceTypes_icon", "resourceTypes.resourceTypes_colour", "crewRoles.crewRoles_name", "crewRoles.crewRoles_deleted", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate", "locations.locations_name"]);
@@ -76,13 +79,16 @@ if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
     if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:EDIT")) {
         $PAGEDATA['CREWROLES'] = $bCMS->crewRoles($AUTH->data['instance']['instances_id']);
         $PAGEDATA['CREWCANDIDATES'] = $bCMS->crewCandidates($AUTH->data['instance']['instances_id']); // Users and external crew, with their company
-        $PAGEDATA['RESOURCETYPES'] = $bCMS->resourceTypes($AUTH->data['instance']['instances_id']);
-        $DBLIB->where("vehicles.instances_id", $AUTH->data['instance']['instances_id']);
-        $DBLIB->where("vehicles.vehicles_deleted", 0);
-        $DBLIB->where("vehicles.vehicles_archived", 0);
-        $DBLIB->join("crewRoles", "vehicles.crewRoles_id=crewRoles.crewRoles_id AND crewRoles.crewRoles_deleted=0", "LEFT"); // Its driver role (fork)
-        $DBLIB->orderBy("vehicles.vehicles_name", "ASC");
-        $PAGEDATA['RESOURCEVEHICLES'] = $DBLIB->get("vehicles", null, ["vehicles.vehicles_id", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate", "crewRoles.crewRoles_name AS driverRole"]);
+        $PAGEDATA['RESOURCETYPES'] = array_values(array_filter($bCMS->resourceTypes($AUTH->data['instance']['instances_id']), fn($type) => $vehiclesOn or $type['resourceTypes_kind'] !== 'vehicle'));
+        $PAGEDATA['RESOURCEVEHICLES'] = [];
+        if ($vehiclesOn) {
+            $DBLIB->where("vehicles.instances_id", $AUTH->data['instance']['instances_id']);
+            $DBLIB->where("vehicles.vehicles_deleted", 0);
+            $DBLIB->where("vehicles.vehicles_archived", 0);
+            $DBLIB->join("crewRoles", "vehicles.crewRoles_id=crewRoles.crewRoles_id AND crewRoles.crewRoles_deleted=0", "LEFT"); // Its driver role (fork)
+            $DBLIB->orderBy("vehicles.vehicles_name", "ASC");
+            $PAGEDATA['RESOURCEVEHICLES'] = $DBLIB->get("vehicles", null, ["vehicles.vehicles_id", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate", "crewRoles.crewRoles_name AS driverRole"]);
+        }
         $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
         $DBLIB->where("locations_deleted", 0);
         $DBLIB->where("(locations_archived IS NULL OR locations_archived = 0)");
