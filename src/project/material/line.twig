@@ -20,7 +20,7 @@
         {% else %}{{ quantityText }}{% endif %}
     </td>
     <td class="materialItem" style="padding-left: {{ 0.75 + depth * 1.5 }}rem;">
-        {% if depth > 0 %}<i class="fas fa-level-up-alt fa-rotate-90 small text-muted mr-1" title="Comes with the item above"></i>{% endif %}
+        {% if depth > 0 %}<i class="fas fa-level-up-alt fa-rotate-90 small text-muted mr-1" title="Comes with {{ line.with ? line.with|join(', ') : 'the item above' }}"></i>{% endif %}
         {% if isText %}
             {% if can.text %}
                 <input type="text" class="form-control form-control-sm font-weight-bold materialField" data-field="name" maxlength="200" aria-label="Text" value="{{ line.name }}" data-original="{{ line.name }}">
@@ -84,22 +84,26 @@
     {% endif %}
 </tr>
 {% for subHire in line.subHires %}
+    {# Reference and dates aren't asked for any more: what was entered before shows on hovering #}
+    {% set old = [subHire.projectsSubHires_reference ? 'Reference ' ~ subHire.projectsSubHires_reference,
+        subHire.projectsSubHires_pickup ? 'pick-up ' ~ subHire.projectsSubHires_pickup|date('d M H:i'),
+        subHire.projectsSubHires_return ? 'return ' ~ subHire.projectsSubHires_return|date('d M H:i')]|filter(v => v)|join(', ') %}
     <tr class="materialSubHireRow table-active" data-line="{{ line.id }}" data-quantity="{{ line.quantity + 0 }}" data-subhire="{{ subHire.projectsSubHires_id }}" data-count="{{ subHire.projectsSubHires_quantity }}" data-supplier="{{ subHire.clients_id }}"
-        data-reference="{{ subHire.projectsSubHires_reference }}" data-pickup="{{ subHire.projectsSubHires_pickup ? subHire.projectsSubHires_pickup|date('Y-m-d\\TH:i') }}" data-return="{{ subHire.projectsSubHires_return ? subHire.projectsSubHires_return|date('Y-m-d\\TH:i') }}"
         data-cost="{{ can.costs ? subHire.projectsSubHires_cost|moneyDecimal }}" data-comment="{{ subHire.projectsSubHires_comment }}">
         {% if select %}<td></td>{% endif %}
-        <td colspan="{{ columns - (select ? 1 : 0) }}" class="small" style="padding-left: {{ 2 + depth * 1.5 }}rem;">
+        <td colspan="{{ columns - (select ? 1 : 0) }}" class="small"{% if old %} title="{{ old }}"{% endif %} style="padding-left: {{ 2 + depth * 1.5 }}rem;">
+            <div class="materialSubHireText">
             <span class="badge badge-secondary" title="Only you see this. It is not on the client's documents">internal</span>
             <i class="fas fa-truck-loading text-muted mx-1"></i>{{ subHire.projectsSubHires_quantity }}× sub-hired from <b>{{ subHire.clients_name ?: 'no supplier' }}</b>
-            {% if subHire.projectsSubHires_reference %}(ref {{ subHire.projectsSubHires_reference }}){% endif %}
-            {% if subHire.projectsSubHires_pickup %}· pick-up {{ subHire.projectsSubHires_pickup|date('d M') }}{% endif %}{% if subHire.projectsSubHires_return %} – return {{ subHire.projectsSubHires_return|date('d M') }}{% endif %}
             {% if can.costs %}· cost {{ subHire.projectsSubHires_cost|money }}{% endif %}
             {% if subHire.projectsSubHires_comment %}<span class="text-muted">· {{ subHire.projectsSubHires_comment }}</span>{% endif %}
             {% if can.book %}
-                <button type="button" class="btn btn-xs btn-default materialSubHireEdit ml-2"><i class="fas fa-pen"></i> Edit</button>
-                <button type="button" class="btn btn-xs btn-default materialSubHireRemove"><i class="fas fa-trash text-danger"></i> Remove</button>
-                {% if not isText %}<button type="button" class="btn btn-xs btn-link materialSubHire" data-short="{{ line.short }}" data-quantity="{{ quantityText }}">+ Sub-hire</button>{% endif %}
+                <span class="text-nowrap ml-2">
+                    <button type="button" class="btn btn-xs btn-link text-muted materialSubHireEdit" title="Edit sub-hire" aria-label="Edit sub-hire"><i class="fas fa-pen fa-fw"></i></button>
+                    <button type="button" class="btn btn-xs btn-link materialSubHireRemove" title="Remove sub-hire" aria-label="Remove sub-hire"><i class="fas fa-trash fa-fw text-danger"></i></button>
+                </span>
             {% endif %}
+            </div>
         </td>
     </tr>
 {% endfor %}

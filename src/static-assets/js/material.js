@@ -30,6 +30,8 @@ $(function () {
     }
 
     function shortNote(response) {
+        // Already escaped by the server
+        if ((response.kept || []).length) return {type: "warning", title: "Saved. " + response.kept.join(", ") + " stays on the job, as it is packed, out or missing"};
         const short = (response.short || []).reduce((sum, line) => sum + line.short, 0);
         if (!short && response.othersShort) return {type: "warning", title: "Saved. Other jobs are " + response.othersShort + " short now"};
         return short ? {type: "warning", title: "Saved, but " + short + " short"} : {type: "success", title: "Saved"};
@@ -175,13 +177,27 @@ $(function () {
     function add(entry, entered) {
         if (!entry || !ready()) return;
         closeResults();
+        // An asset picked from the list, not scanned or typed: say first what comes along with it
+        if (entry.asset && !entered) {
+            const data = {assets_id: [entry.asset.id], projectsSections_id: $("#materialAddTo").val() || ""};
+            post("add", Object.assign({preview: 1}, data), function (preview) {
+                if (!(preview.came || []).length) { add(entry, true); return; }
+                bootbox.confirm({title: "Add " + escapeHtml(entry.asset.tag) + " " + escapeHtml(entry.asset.name), message: "<p class='mb-1'>Also booked with it:</p><ul class='mb-0' id='materialComesWith'>" + preview.came.map(item => "<li>" + item + "</li>").join("") + "</ul>",
+                    onEscape: true, buttons: {confirm: {label: "Add", className: "btn-primary"}, cancel: {label: "Cancel", className: "btn-default"}},
+                    callback: yes => { if (yes) add(entry, true); else $("#materialAddSearch").trigger("focus"); }});
+            });
+            return;
+        }
         if (entry.asset || (entered && entry.package && entry.package.exact == 1)) {
             const data = {projectsSections_id: $("#materialAddTo").val() || ""};
             if (entry.asset) data.assets_id = [entry.asset.id];
             else { data.packages_id = entry.package.id; data.quantity = 1; }
             post("add", data, function (response) {
                 $("#materialAddSearch").val("").trigger("focus");
-                reload(shortNote(response));
+                const note = shortNote(response);
+                // Already escaped by the server
+                if (entry.asset && (response.came || []).length) note.title += ". With it: " + response.came.join(", ");
+                reload(note);
             });
             return;
         }
@@ -483,20 +499,26 @@ $(function () {
     }
     const unitLabel = unit => "<b>" + escapeHtml(unit.tag) + "</b>" + (unit.storage ? " <span class='text-muted small'>" + escapeHtml(unit.storage) + "</span>" : "") + (unit.notes ? " <span class='text-muted small'>" + escapeHtml(unit.notes) + "</span>" : "") + (unit.reason ? " <span class='text-danger small'>" + escapeHtml(unit.reason) + "</span>" : "");
 
-    $(document).on("click", ".materialChoose", function () {
-        if (!ready()) return;
-        const line = $(this).closest("tr").data("line");
+    /* Every asset of the line's type, with why one can't be used. With $swap, the unit's row, one other is picked to take its place */
+    function unitDialog(line, $swap) {
         loadUnits(line, function (data) {
+            const swapping = $swap ? String($swap.data("unit")) : null;
             const $list = $("<div><div class='form-inline mb-2'><input class='form-control form-control-sm mr-3' id='materialUnitFind' placeholder='Type or scan a tag' aria-label='Find a tag'><span id='materialUnitCount'></span></div><div class='materialUnitsDialog'></div></div>");
-            $list.find(".materialUnitsDialog").html(data.units.map(unit => "<div class='custom-control custom-checkbox materialUnitOption'><input type='checkbox' class='custom-control-input' id='materialUnit" + unit.assets_id + "' value='" + unit.assets_id + "' data-tag='" + escapeHtml(unit.tag).toLowerCase().replace(/'/g, "&#39;") + "' data-chosen='" + (unit.assetsAssignments_id || "") + "'"
-                + (unit.assetsAssignments_id ? " checked" : "") + (unit.reason ? " disabled" : "") + "><label class='custom-control-label' for='materialUnit" + unit.assets_id + "'>" + unitLabel(unit) + "</label></div>").join(""));
+            $list.find(".materialUnitsDialog").html(data.units.map(unit => "<div class='custom-control " + (swapping ? "custom-radio" : "custom-checkbox") + " materialUnitOption'><input type='" + (swapping ? "radio' name='materialUnitSwap" : "checkbox") + "' class='custom-control-input' id='materialUnit" + unit.assets_id + "' value='" + unit.assets_id + "' data-tag='" + escapeHtml(unit.tag).toLowerCase().replace(/'/g, "&#39;") + "' data-chosen='" + (unit.assetsAssignments_id || "") + "'"
+                + (unit.assetsAssignments_id && !swapping ? " checked" : "") + (unit.reason || (swapping && unit.assetsAssignments_id) ? " disabled" : "") + "><label class='custom-control-label' for='materialUnit" + unit.assets_id + "'>" + unitLabel(unit)
+                + (swapping && unit.assetsAssignments_id ? " <span class='text-muted small'>" + (String(unit.assetsAssignments_id) === swapping ? "to be replaced" : "already chosen") + "</span>" : "") + "</label></div>").join(""));
             const count = function () {
+                if (swapping) {
+                    const free = $list.find(":radio:enabled").length;
+                    $list.find("#materialUnitCount").text(free ? free + " free to take instead" : "No other asset of this type is free");
+                    return true;
+                }
                 const chosen = $list.find(":checkbox:checked").length;
                 $list.find("#materialUnitCount").text(chosen + " of " + data.quantity + " chosen").toggleClass("text-danger", chosen > data.quantity);
                 return chosen <= data.quantity;
             };
             count();
-            $list.on("change", ":checkbox", count);
+            $list.on("change", ":checkbox, :radio", count);
             $list.on("input", "#materialUnitFind", function () {
                 const text = this.value.trim().toLowerCase();
                 $list.find(".materialUnitOption").each(function () { $(this).toggle($(this).text().toLowerCase().includes(text)); });
@@ -504,11 +526,17 @@ $(function () {
             $list.on("keydown", "#materialUnitFind", function (event) {
                 if (event.key !== "Enter") return;
                 event.preventDefault();
-                const $match = $list.find(":checkbox:enabled").filter((i, box) => $(box).data("tag").toString() === this.value.trim().toLowerCase());
+                const $match = $list.find(".materialUnitOption :input:enabled").filter((i, box) => $(box).data("tag").toString() === this.value.trim().toLowerCase());
                 if ($match.length) { $match.prop("checked", true).trigger("change"); $(this).val("").trigger("input"); }
                 else toast.fire({type: "error", title: "This tag can't be chosen here"});
             });
-            const dialog = bootbox.dialog({title: "Choose assets", message: $list, onEscape: true, buttons: {cancel: {label: "Cancel", className: "btn-default"}, ok: {label: "Save", className: "btn-primary", callback: function () {
+            const dialog = bootbox.dialog({title: swapping ? "Take another one instead" : "Choose assets", message: $list, onEscape: true, buttons: {cancel: {label: "Cancel", className: "btn-default"}, ok: {label: swapping ? "Swap" : "Save", className: "btn-primary", callback: function () {
+                if (swapping) {
+                    const asset = $list.find(":radio:checked").val();
+                    if (!asset) { toast.fire({type: "info", title: "Choose the asset to take instead"}); return false; }
+                    post("swapUnit", {assetsAssignments_id: swapping, assets_id: asset}, response => { close(dialog); reload(shortNote(response)); });
+                    return false;
+                }
                 if (!count()) return false;
                 const release = $list.find(":checkbox:not(:checked)").filter((i, box) => $(box).data("chosen")).map((i, box) => $(box).data("chosen")).get();
                 const choose = $list.find(":checkbox:checked").filter((i, box) => !$(box).data("chosen")).map((i, box) => box.value).get();
@@ -518,17 +546,12 @@ $(function () {
             }}}});
             dialog.on("shown.bs.modal", () => $list.find("#materialUnitFind").trigger("focus"));
         });
-    });
+    }
+    $(document).on("click", ".materialChoose", function () { if (ready()) unitDialog($(this).closest("tr").data("line"), null); });
     $(document).on("click", ".materialSwap", function () {
         if (!ready()) return;
         const $unit = $(this).closest("tr");
-        loadUnits($unit.data("line"), function (data) {
-            const free = data.units.filter(unit => !unit.assetsAssignments_id && !unit.reason);
-            if (!free.length) { toast.fire({type: "info", title: "No other asset of this type is free"}); return; }
-            bootbox.prompt({title: "Take another one instead", inputType: "select", inputOptions: free.map(unit => ({value: unit.assets_id, text: unit.tag + (unit.storage ? " (" + unit.storage + ")" : "")})), callback: function (asset) {
-                if (asset) post("swapUnit", {assetsAssignments_id: $unit.data("unit"), assets_id: asset});
-            }});
-        });
+        unitDialog($unit.data("line"), $unit);
     });
 
     /* ---- Sub-hire: units a supplier covers. Internal, never on client documents ---- */
@@ -548,15 +571,12 @@ $(function () {
             + (suppliers.length ? "" : "<p class='small text-muted'>Mark clients as suppliers on the Clients page to choose one here.</p>")
             + "<div class='form-row'>" + field("quantity", "Quantity (of " + max + ")", input("quantity", "number", quantity, "min='1' max='" + max + "' required"))
             + field("clients_id", "Supplier", "<select class='form-control' id='materialSubHireclients_id' name='clients_id' data-picker='client'>" + options + "</select>")
-            + field("reference", "Their reference", input("reference", "text", data.reference, "maxlength='100'")) + "</div>"
-            + "<div class='form-row'>" + field("pickup", "Pick-up", input("pickup", "datetime-local", row ? data.pickup : $material.data("deliverStart"))) + field("return", "Return", input("return", "datetime-local", row ? data.return : $material.data("deliverEnd")))
             + (costs ? field("cost", "Cost of the whole sub-hire", input("cost", "text", data.cost, "inputmode='decimal' placeholder='0.00'")) : "") + "</div>"
             + "<div class='form-group mb-0'><label for='materialSubHirecomment'>Comment</label>" + input("comment", "text", data.comment, "maxlength='2000'") + "</div></form>");
         const submit = function () {
             if (!$form[0].reportValidity()) return false;
             const values = {projectsLines_id: line, projectsSubHires_id: row ? data.subhire : ""};
             $form.serializeArray().forEach(item => { values[item.name] = item.value; });
-            ["pickup", "return"].forEach(name => { values[name] = (values[name] || "").replace("T", " "); });
             post("subHire", values, response => { close(dialog); reload(shortNote(response)); });
             return false;
         };

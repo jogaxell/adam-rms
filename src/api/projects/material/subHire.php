@@ -8,8 +8,9 @@ $subHireId = is_numeric($_POST['projectsSubHires_id'] ?? null) ? (int) $_POST['p
 $quantity = filter_var($_POST['quantity'] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1, "max_range" => 100000]]);
 if ($quantity === false) materialFail("Sub-hire a whole number of units");
 $supplier = is_numeric($_POST['clients_id'] ?? null) && $_POST['clients_id'] > 0 ? (int) $_POST['clients_id'] : null;
-$values = ["quantity" => $quantity, "clients_id" => $supplier, "reference" => $_POST['reference'] ?? '', "pickup" => $_POST['pickup'] ?? null, "return" => $_POST['return'] ?? null,
-    "comment" => mb_substr((string) ($_POST['comment'] ?? ''), 0, 2000)];
+$values = ["quantity" => $quantity, "clients_id" => $supplier, "comment" => mb_substr((string) ($_POST['comment'] ?? ''), 0, 2000)];
+// The dialog doesn't ask for these any more. Only what is sent changes, so what was entered before stays
+foreach (["reference", "pickup", "return"] as $field) if (isset($_POST[$field])) $values[$field] = $_POST[$field];
 if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_COSTS:VIEW")) {
     $values['cost'] = (int) (materialValue("customPrice", $_POST['cost'] ?? '') ?? 0);
 } elseif ($subHireId) {
@@ -30,7 +31,7 @@ materialChange(fn($job) => $job->saveSubHire($subHireId, (int) $_POST['projectsL
  *     @OA\Parameter(name="projectsSubHires_id", in="query", description="To change one", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="quantity", in="query", required="true", @OA\Schema(type="number")),
  *     @OA\Parameter(name="clients_id", in="query", description="The supplier", required="false", @OA\Schema(type="number")),
- *     @OA\Parameter(name="reference", in="query", description="The supplier's reference", required="false", @OA\Schema(type="string")),
+ *     @OA\Parameter(name="reference", in="query", description="The supplier's reference. Kept as it is when not sent, as are pickup and return", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="pickup", in="query", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="return", in="query", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="cost", in="query", description="For the whole sub-hire", required="false", @OA\Schema(type="string")),

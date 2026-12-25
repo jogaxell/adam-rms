@@ -46,6 +46,8 @@ class JobMaterial
         $this->totals['texts'] = count($this->lines) - $this->totals['lines'];
         $this->totals['short'] = array_sum(array_column($this->lines, 'short'));
         $this->totals['open'] = array_sum(array_column($this->lines, 'open'));
+        // How many of the assets above a supplier covers
+        $this->totals['subHired'] = (int) array_sum(array_map(fn($line) => min($line['quantity'], $line['subHired']), $this->lines));
         // Your costs, which no client document shows
         $this->totals['subHireCost'] = new Money(array_sum(array_map(fn($subHire) => (int) $subHire['projectsSubHires_cost'], $this->subHires())), $this->currency);
         $this->buildSections();
@@ -103,6 +105,12 @@ class JobMaterial
             WHERE projectsSubHires.projects_id = ? AND projectsSubHires_deleted = 0 ORDER BY projectsSubHires_id", [$this->project['projects_id']]) as $subHire) {
             $subHires[$subHire['projectsLines_id']][] = $subHire;
         }
+        $with = [];
+        foreach ($DBLIB->rawQuery("SELECT DISTINCT projectsUnitContents.projectsLines_id, assets.assets_tag FROM projectsUnitContents
+            INNER JOIN assetsAssignments ON assetsAssignments.assetsAssignments_id = projectsUnitContents.assetsAssignments_id AND assetsAssignments_deleted = 0
+            INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id WHERE projectsUnitContents.projects_id = ? ORDER BY assets.assets_tag", [$this->project['projects_id']]) as $row) {
+            $with[$row['projectsLines_id']][] = $row['assets_tag'];
+        }
         foreach ($rows as $row) {
             $id = (int) $row['projectsLines_id'];
             $isText = $row['projectsLines_kind'] === 'text';
@@ -120,6 +128,7 @@ class JobMaterial
                 "units" => $chosen,
                 "subHires" => $subHires[$id] ?? [],
                 "subHired" => array_sum(array_column($subHires[$id] ?? [], 'projectsSubHires_quantity')),
+                "with" => $with[$id] ?? [],
                 "open" => $isType ? max(0, (int) $row['projectsLines_quantity'] - count($chosen) - array_sum(array_column($subHires[$id] ?? [], 'projectsSubHires_quantity'))) : 0,
                 "autoPrice" => BookingTotals::unitPrice(["projectsLines_customPrice" => null] + $row, $maths, $this->currency),
                 "unitPrice" => $price['unit'], "price" => $price['price'], "discountPrice" => $price['discountPrice'],
