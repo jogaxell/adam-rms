@@ -3,6 +3,7 @@
 require_once __DIR__ . '/BookingAvailability.php';
 require_once __DIR__ . '/JobMaterial.php';
 require_once __DIR__ . '/JobMaterialEditor.php';
+require_once __DIR__ . '/../bCMS/projectStatusHistory.php';
 
 /** Changes of a job's dates and status, which decide what stock it gets */
 class JobPlan
@@ -29,6 +30,7 @@ class JobPlan
                 $before = self::problems($projectId);
                 $DBLIB->where("projects_id", $projectId);
                 if (!$DBLIB->update("projects", $values)) throw new RuntimeException("Could not change job " . $projectId);
+                if (isset($values['projectsStatuses_id'])) ProjectStatusHistory::record((int) $projectId, (int) $project['instances_id'], $project['projectsStatuses_id'], $values['projectsStatuses_id'], $AUTH->data['users_userid'] ?? null);
                 foreach (self::problems($projectId) as $key => [$amount, $text]) if ($amount > ($before[$key][0] ?? 0)) $problems[] = (count($changes) > 1 ? $project['projects_name'] . ": " : "") . $text;
             }
             $blocked = (bool) $AUTH->data['instance']['instances_blockOverbooking'];

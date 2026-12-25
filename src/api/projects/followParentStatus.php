@@ -34,6 +34,12 @@ if ($_POST['follow'] === 'true') {
 
     // The same stock check as choosing the status by hand, with the same question if something doesn't fit
     $result = JobPlan::change([(int) $project['projects_id'] => ["projectsStatuses_id" => $parentProject['projectsStatuses_id'], "projects_status_follow_parent" => 1]], ($_POST['confirmed'] ?? 0) == 1);
+    if ($result['changed']) {
+        $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
+        $DBLIB->where("projectsStatuses_id", $parentProject['projectsStatuses_id']);
+        $name = $DBLIB->getValue("projectsStatuses", "projectsStatuses_name");
+        $bCMS->auditLog("UPDATE-STATUS", "projects", "Set the status to " . $name, $AUTH->data['users_userid'], null, $project['projects_id']);
+    }
     finish(true, null, $result);
 } else {
     //stop following parent status

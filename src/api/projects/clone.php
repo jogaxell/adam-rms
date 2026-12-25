@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../apiHeadSecure.php';
 require_once __DIR__ . '/../../common/libs/Booking/JobMaterialEditor.php';
 require_once __DIR__ . '/../../common/libs/bCMS/jobNumbers.php';
+require_once __DIR__ . '/../../common/libs/bCMS/projectStatusHistory.php';
 
 /*
  * Duplicate a project for a repeat job (#949): its details, material list, crew roles and sales items / hires / staff costs are
@@ -79,6 +80,7 @@ $projectId = $DBLIB->insert("projects", [
     "projects_status_follow_parent" => $source['projects_status_follow_parent'],
 ]);
 if (!$projectId) finish(false, ["code" => "CREATE-PROJECT-FAIL", "message" => "Could not create the new project"]);
+ProjectStatusHistory::record($projectId, $source['instances_id'], null, $firstStatus['projectsStatuses_id'] ?? null, $AUTH->data['users_userid'], true);
 $bCMS->auditLog("INSERT", "projects", "Duplicated from project " . $source['projects_id'], $AUTH->data['users_userid'], null, $projectId);
 
 $crewCopied = 0;

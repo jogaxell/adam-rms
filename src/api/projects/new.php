@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../apiHeadSecure.php';
 require_once __DIR__ . '/../../common/libs/Booking/BookingAvailability.php';
 require_once __DIR__ . '/../../common/libs/bCMS/jobNumbers.php';
+require_once __DIR__ . '/../../common/libs/bCMS/projectStatusHistory.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:CREATE") or !isset($_POST['projects_name'])) die("404");
 if (!$bCMS->instanceHasProjectCapacity($AUTH->data['instance']['instances_id'])) finish(false, ["code" => "PROJECT-LIMIT-REACHED", "message" => $bCMS->instanceLimitReachedMessage($AUTH->data['instance']['instances_id'], "project")]);
@@ -74,6 +75,7 @@ $project = $DBLIB->insert("projects", [
     "projects_dates_use_end" => $hasProjectDates ? date("Y-m-d H:i:s", strtotime($_POST['projects_dates_use_end'])) : null
 ]);
 if (!$project) finish(false, ["code" => "CREATE-PROJECT-FAIL", "message"=> "Could not create new project"]);
+ProjectStatusHistory::record($project, $AUTH->data['instance']['instances_id'], null, $firstStatus['projectsStatuses_id'] ?? null, $AUTH->data['users_userid'], true);
 
 // Its running totals start at zero (fork), so changes made before it's first opened - and, for a sub-job, its
 // parent's "Jobs" - add up from the start

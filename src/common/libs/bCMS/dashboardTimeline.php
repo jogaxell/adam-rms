@@ -6,6 +6,8 @@
  * A job's main timeslot is its delivery dates when it has both, otherwise its dates in use. A job is "live" while
  * it isn't deleted or archived and its status isn't closed or cancelled (projectsStatuses_assetsReleased = 0).
  */
+require_once __DIR__ . '/projectStatusHistory.php';
+
 class dashboardTimeline
 {
     /** SQL for a job's main timeslot: delivery dates when both are set, else dates in use */
@@ -206,8 +208,9 @@ class dashboardTimeline
     /**
      * The timeline from $start (a date) for $days days: live jobs whose timeslot overlaps it with their resources,
      * and - with $canResources - the people and vehicles lanes. $all and $locationId as in liveJobs().
+     * Each job has its status changes in those days, unless $statusChanges is false.
      */
-    static function timeline($instanceId, $start, $days, $canResources, $all = false, $locationId = null, array $filter = [])
+    static function timeline($instanceId, $start, $days, $canResources, $all = false, $locationId = null, array $filter = [], $statusChanges = true)
     {
         global $DBLIB, $bCMS;
         $from = date("Y-m-d 00:00:00", strtotime($start));
@@ -259,6 +262,15 @@ class dashboardTimeline
                 $projects[$byId[$resource['projects_id']]]['resources'][] = $resource;
             }
             $lanes = self::bookings($instanceId, $from, $to, $locationId, $filter);
+        }
+        if ($statusChanges) {
+            foreach ($projects as $index => $project) {
+                $projects[$index]['statusChanges'] = [];
+                $byId[$project['projects_id']] = $index;
+            }
+            foreach (ProjectStatusHistory::changes(array_keys($byId), (int) $instanceId, $from, $to) as $change) {
+                $projects[$byId[$change['projects_id']]]['statusChanges'][] = ["at" => $change['at'], "name" => $change['toName'] ?? "Project created", "colour" => $change['toBackground'], "who" => $change['who']];
+            }
         }
         foreach ($projects as $index => $project) $projects[$index]['jobNumber'] = $project['projects_number'] ?: (string) $project['projects_id'];
         return ["from" => $from, "to" => $to, "days" => (int) $days, "now" => date("Y-m-d H:i:s"), "projects" => $projects, "lanes" => $lanes];

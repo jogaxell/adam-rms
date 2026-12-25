@@ -25,6 +25,8 @@
     .tl-bar.is-clipped-right { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .tl-bar.is-planned { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px); }
     .tl-bar.is-clash { box-shadow: 0 0 0 2px #dc3545; }
+    .tl-mark { position: absolute; bottom: -.22rem; width: .65rem; height: .65rem; margin-left: -.325rem; transform: rotate(45deg); border-radius: 1px; background: var(--hb-muted, #6c757d); border: 1px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.65); z-index: 4; }
+    .tl-mark:hover { transform: rotate(45deg) scale(1.35); z-index: 5; }
     .tl-empty { padding: 1rem; opacity: .7; }
     .tl.is-month { --tl-label: 11rem; }
     .tl.is-month .tl-day { min-width: 0; overflow: hidden; font-size: .7rem; }
@@ -86,7 +88,7 @@
         function ymd(date) { return date.getFullYear() + "-" + ("0" + (date.getMonth() + 1)).slice(-2) + "-" + ("0" + date.getDate()).slice(-2); }
         function hm(date) { return ("0" + date.getHours()).slice(-2) + ":" + ("0" + date.getMinutes()).slice(-2); }
         function shortDate(date) { return dayNames[date.getDay()] + " " + date.getDate() + " " + monthNames[date.getMonth()]; }
-        function esc(text) { return $("<div>").text(text === null || text === undefined ? "" : String(text)).html(); }
+        function esc(text) { return $("<div>").text(text === null || text === undefined ? "" : String(text)).html().replace(/"/g, "&quot;"); }
         function jobLabel(item) { return "#" + (item.projects_number || item.projects_id) + " " + item.projects_name; }
         function textColour(hex) {
             var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || "");
@@ -124,6 +126,22 @@
                 return '<a class="tl-bar ' + classes + (pos.clipLeft ? " is-clipped-left" : "") + (pos.clipRight ? " is-clipped-right" : "") + '" style="left:' + pos.left + '%;width:' + pos.width + '%;' + (style || "") + '" title="' + esc(title) + '"' + (href ? ' href="' + href + '"' : "") + '>' + (narrow ? "" : esc(label)) + '</a>' +
                     (narrow ? '<a class="tl-beside" style="left:calc(' + (pos.left + pos.width) + '% + 3px)" title="' + esc(title) + '"' + (href ? ' href="' + href + '"' : "") + '>' + esc(label) + '</a>' : "");
             }
+            // Status changes (v2): a diamond on the job's lane when each happened; ones too close to tell apart share it
+            function stamp(at) { var d = parse(at); return d.getDate() + " " + monthNames[d.getMonth()] + " " + hm(d); }
+            function changeText(change) { return change.name + " · " + stamp(change.at) + (change.who ? " · " + change.who : ""); }
+            function marks(changes) {
+                var groups = [];
+                (changes || []).forEach(function (change) {
+                    var left = (parse(change.at) - from) / span * 100;
+                    if (left < 0 || left > 100) return;
+                    var last = groups[groups.length - 1];
+                    if (last && left - last.left < (month ? .5 : .8)) { last.text.push(changeText(change)); last.colour = change.colour; }
+                    else groups.push({left: left, colour: change.colour, text: [changeText(change)]});
+                });
+                return groups.map(function (group) {
+                    return '<span class="tl-mark" role="img" style="left:' + group.left + '%;' + (group.colour && group.colour.toLowerCase() !== "#ffffff" ? "background:" + esc(group.colour) : "") + '" title="' + esc(group.text.join("\n")) + '" aria-label="' + esc(group.text.join(", ")) + '"></span>';
+                }).join("");
+            }
             function range(start, end) {
                 var s = parse(start), e = parse(end);
                 return shortDate(s) + " " + hm(s) + " – " + (ymd(s) === ymd(e) ? "" : shortDate(e) + " ") + hm(e);
@@ -152,12 +170,15 @@
                     var url = rootUrl + "/project/?id=" + project.projects_id;
                     var lanes = '';
                     var slot = place(project.slotStart, project.slotEnd);
+                    var changes = marks(project.statusChanges);
                     if (slot) {
                         var bg = project.projectsStatuses_backgroundColour && project.projectsStatuses_backgroundColour.toLowerCase() !== "#ffffff" ? project.projectsStatuses_backgroundColour : null;
                         lanes += '<div class="tl-lane">' + bar(slot, "is-slot", bg ? "background:" + bg + ";color:" + textColour(bg) : "", project.projectsStatuses_name || "", jobLabel(project) + "\n" + range(project.slotStart, project.slotEnd) + (project.projectsStatuses_name ? "\n" + project.projectsStatuses_name : ""), url);
                         var use = place(project.projects_dates_use_start, project.projects_dates_use_end);
                         if (use && project.projects_dates_deliver_start && project.projects_dates_deliver_end) lanes += bar(use, "is-use", "", "", "In use: " + range(project.projects_dates_use_start, project.projects_dates_use_end), url);
-                        lanes += '</div>';
+                        lanes += changes + '</div>';
+                    } else if (changes) {
+                        lanes += '<div class="tl-lane">' + changes + '</div>';
                     }
                     pack(project.resources).forEach(function (lane) {
                         lanes += '<div class="tl-lane">' + lane.items.map(function (r) {
@@ -196,6 +217,10 @@
                     var url = rootUrl + "/project/?id=" + project.projects_id;
                     var s = parse(project.slotStart), e = parse(project.slotEnd);
                     if (s && e && s < dayEnd && e > dayStart) items.push({sort: s < dayStart ? "" : hm(s), colour: project.projectsStatuses_backgroundColour || "var(--hb-accent)", text: jobLabel(project), time: (s >= dayStart ? hm(s) : "…") + "–" + (e <= dayEnd ? hm(e) : "…"), url: url});
+                    (project.statusChanges || []).forEach(function (change) {
+                        var at = parse(change.at);
+                        if (at >= dayStart && at < dayEnd) items.push({sort: hm(at), colour: change.colour || "#6c757d", text: jobLabel(project) + " → " + change.name, time: hm(at), url: url});
+                    });
                     project.resources.forEach(function (r) {
                         var rs = parse(r.start), re = parse(r.end);
                         if (rs < dayEnd && re > dayStart) items.push({sort: rs < dayStart ? "" : hm(rs), colour: r.resourceTypes_colour, text: (r.projectsResources_title || r.resourceTypes_name) + (r.who ? " · " + r.who : "") + " — #" + (project.projects_number || project.projects_id), time: (rs >= dayStart ? hm(rs) : "…") + "–" + (re <= dayEnd ? hm(re) : "…"), url: url + "#resources-view"});

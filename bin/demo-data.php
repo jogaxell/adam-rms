@@ -54,6 +54,7 @@ require_once $root . '/src/common/libs/Auth/DefaultRoles.php';
 require_once $root . '/src/common/libs/Auth/Modules.php';
 require_once $root . '/src/common/libs/Instances/Defaults.php';
 require_once $root . '/src/common/libs/SharedLists.php';
+require_once $root . '/src/common/libs/bCMS/projectStatusHistory.php';
 foreach (['JobMaterialEditor', 'JobPlan', 'JobTotals', 'Inspections', 'AssetBarcodes', 'Crewmail'] as $class) require_once $root . '/src/common/libs/Booking/' . $class . '.php';
 $bCMS = new bCMS;
 
@@ -294,6 +295,7 @@ try {
         $checked = $bCMS->validateJobNumber($number, $instanceId, $id);
         if (isset($checked['number'])) $bCMS->saveJobNumber($id, $checked);
         $bCMS->auditLog("INSERT", "projects", null, $adminId, null, $id);
+        ProjectStatusHistory::record($id, $instanceId, null, $statuses["Added to RMS"], $adminId, true, at(-60, "10:15"));
         return $id;
     };
     /** Chooses units for every line of a job that still has some to choose, or for the first $limit of them */
@@ -316,9 +318,13 @@ try {
             }
         });
     };
-    $setStatus = function (int $projectId, string $name) use ($statuses): void {
+    /** $when dates the change in the job's status history, so the demo has one to show */
+    $setStatus = function (int $projectId, string $name, string $when) use ($statuses): void {
+        global $DBLIB;
         JobPlan::change([$projectId => ["projectsStatuses_id" => $statuses[$name]]], true);
+        $DBLIB->rawQuery("UPDATE projectsStatusChanges SET projectsStatusChanges_timestamp = ? WHERE projects_id = ? ORDER BY projectsStatusChanges_id DESC LIMIT 1", [$when, $projectId]);
     };
+    $today = fn(int $minutes) => date("Y-m-d H:i:s", max(strtotime("today"), time() - $minutes * 60)); // Earlier today, so the timeline has it
     $unitStatus = function (int $projectId, string $name) use ($warehouse): void {
         change("assetsAssignments", "projects_id", $projectId, ["assetsAssignmentsStatus_id" => $warehouse[$name]]);
     };
@@ -333,7 +339,7 @@ try {
         $editor->addType($types['schuko'], 4);
     });
     $chooseUnits($finished);
-    $setStatus($finished, "Completed");
+    $setStatus($finished, "Completed", $day(15, "11:00"));
     $unitStatus($finished, "Back");
 
     // Running now, checked out
@@ -348,7 +354,8 @@ try {
         $editor->addUnits([$assets['case'][0]], $sound);
     });
     $chooseUnits($running);
-    $setStatus($running, "Checked out");
+    $setStatus($running, "Confirmed", at(-9, "14:20"));
+    $setStatus($running, "Checked out", $today(150));
     $unitStatus($running, "Dispatched");
 
     // Coming up: short of speakers, and of moving heads which are sub-hired
@@ -365,7 +372,8 @@ try {
         $editor->saveSubHire(null, $heads, ["quantity" => 2, "clients_id" => $clients['supplier'], "reference" => "LS-4711", "pickup" => at(8, "15:00"), "return" => at(12, "10:00"),
             "cost" => 9000, "comment" => "Abholung durch uns"]);
     });
-    $setStatus($next, "Confirmed");
+    $setStatus($next, "Quote sent", at(-6, "16:05"));
+    $setStatus($next, "Confirmed", $today(60));
     $chooseUnits($next, 6);
     $DBLIB->rawQuery("UPDATE assetsAssignments SET assetsAssignmentsStatus_id = ? WHERE projects_id = ? AND assetsAssignments_deleted = 0 ORDER BY assetsAssignments_id LIMIT 3", [$warehouse["Prepping"], $next]);
 
@@ -380,8 +388,8 @@ try {
         $editor->addType($types['speaker'], 2);
         $editor->addType($types['xlr'], 2);
     });
-    $setStatus($later, "Quote sent");
-    $setStatus($foyer, "Quote sent");
+    $setStatus($later, "Quote sent", at(-3, "11:30"));
+    $setStatus($foyer, "Quote sent", $today(30));
 
     // ---- Periods, crew, vehicle, Crewmail ----
     $book = function (int $projectId, string $kind, array $row, array $people = []) use ($instanceId, $adminId, $resourceTypes): void {

@@ -102,6 +102,7 @@ class Dashboard
                     "days" => $select("Days ahead", [7 => "7 days", 10 => "10 days", 14 => "14 days", 21 => "3 weeks", 30 => "30 days"], 10),
                     "mine" => $check("Only my jobs (managed by me or booked on)", false),
                     "statuses" => ["label" => "Only these statuses (none ticked: all)", "type" => "multi", "options" => array_map(fn($status) => [(string) $status['projectsStatuses_id'], $status['projectsStatuses_name']], $statuses), "default" => []],
+                    "changes" => $check("Mark status changes", true),
                 ];
                 if ($this->can("PROJECTS:RESOURCES:VIEW")) $settings["mode"] = $select("Rows", ["jobs" => "Jobs", "lanes" => "People & vehicles"], "jobs");
                 return $settings;
@@ -318,9 +319,10 @@ class Dashboard
         $params = ["days" => (int) $settings['days']];
         if ($settings['mine']) $params['mine'] = 1;
         if ($settings['statuses']) $params['statuses'] = implode(",", $settings['statuses']);
+        if (!$settings['changes']) $params['changes'] = 0;
         $filter = ["mine" => $settings['mine'] ? $this->userId : null, "statuses" => $settings['statuses']];
         return ["resources" => $resources, "params" => $params, "mode" => $resources ? ($settings['mode'] ?? "jobs") : "jobs",
-            "timeline" => dashboardTimeline::timeline($this->instanceId, date("Y-m-d"), $params['days'], $resources, false, null, $filter)];
+            "timeline" => dashboardTimeline::timeline($this->instanceId, date("Y-m-d"), $params['days'], $resources, false, null, $filter, (bool) $settings['changes'])];
     }
 
     /** The jobs this user is booked on, from crew bookings and crew roles, soonest first */

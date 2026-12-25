@@ -25,6 +25,9 @@ $PAGEDATA['project']['auditLog'] = $DBLIB->get("auditLog",null, ["auditLog.*", "
 $PAGEDATA['commentsEdited'] = Comments::edited(Comments::PROJECT_HISTORY, array_column(array_filter($PAGEDATA['project']['auditLog'], fn($event) => $event['auditLog_actionType'] === "QUICKCOMMENT"), 'auditLog_id'));
 $PAGEDATA['canDeleteComments'] = $AUTH->instancePermissionCheck(Comments::MANAGE_PROJECT);
 
+require_once __DIR__ . '/../common/libs/bCMS/projectStatusHistory.php';
+$PAGEDATA['STATUSHISTORY'] = array_reverse(ProjectStatusHistory::changes([$PAGEDATA['project']['projects_id']], (int) $AUTH->data['instance']['instances_id'])); // Newest first
+
 $PAGEDATA['pageConfig'] = ["TITLE" => $PAGEDATA["project"]['projects_name'], "BREADCRUMB" => false];
 
 //Edit Options - Client List
