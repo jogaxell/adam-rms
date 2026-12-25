@@ -75,7 +75,7 @@
                                     </td>
                                     <td>{{ client.clients_phone }}</td>
                                     <td>{{ client.clients_email }}</td>
-                                    <td><a href="{{ client.clients_website }}" target="_blank">{{ client.clients_website }}</a></td>
+                                    <td>{% set site = client.clients_website|trim %}{% if site matches '{^https?://}i' %}<a href="{{ site }}" target="_blank" rel="noopener noreferrer">{{ site }}</a>{% elseif site matches '{^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(/\S*)?$}i' %}<a href="https://{{ site }}" target="_blank" rel="noopener noreferrer">{{ site }}</a>{% else %}{{ site }}{% endif %}</td>
                                     <td>{{ client.clients_notes|nl2br }}</td>
                                     <td>{{ client['totalPayments']|money(USERDATA.instance['instances_config_currency']) }}</td>
                                     <td>{% if client['totalOutstanding']|moneyPositive %}{{ client['totalOutstanding']|money(USERDATA.instance['instances_config_currency']) }}{% endif %}</td>

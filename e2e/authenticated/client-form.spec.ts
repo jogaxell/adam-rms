@@ -165,3 +165,13 @@ test("someone without settings pages doesn't get a settings menu for the shortcu
   await expect(page.locator(".main-sidebar").getByRole("link", { name: "Business settings" })).toHaveCount(0);
   await context.close();
 });
+
+test("a client's website is only a link when it's a web address", async ({ page, tenants: { a } }) => {
+  const stamp = Date.now();
+  dbQuery("INSERT INTO clients (clients_name, instances_id, clients_website, clients_deleted) VALUES (?, ?, 'javascript:alert(1)', 0), (?, ?, 'example.com/rent', 0)",
+    [`Script site ${stamp}`, a.instanceId, `Plain site ${stamp}`, a.instanceId]);
+  await page.goto("/clients.php");
+  await expect(page.locator("tr", { hasText: `Script site ${stamp}` }).locator("a[href^='javascript']")).toHaveCount(0);
+  await expect(page.locator("tr", { hasText: `Plain site ${stamp}` }).locator("a[href='https://example.com/rent']")).toHaveCount(1);
+  forget(stamp);
+});
