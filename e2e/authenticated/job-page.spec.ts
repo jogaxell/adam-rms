@@ -172,7 +172,7 @@ test("a business's default sections: new businesses, jobs and material, and chan
   for (const bad of ["text", Array(21).fill("x"), ["x".repeat(101)], [["nested"]]]) expect(await save(asA, bad), JSON.stringify(bad)).toMatchObject({ result: false });
   try {
     expect(await save(asA, [" Artikel ", "", "Personal"])).toMatchObject({ result: true });
-    expect((await asA.page("/instances/settings.php")).body).toContain('value="Personal"');
+    expect((await asA.page("/instances/jobSettings.php")).body).toContain('value="Personal"');
 
     const project = await newProject(asA, a, a.users.full.id, DATES);
     const sections = sectionsOf(project);

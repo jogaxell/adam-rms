@@ -14,7 +14,7 @@ class Modules
         "finance" => ["Finance", "Prices, the Finance tab, payments, invoices and quotes, costs and margins", ["PROJECTS:PROJECT_PAYMENTS:", "PROJECTS:PROJECT_COSTS:", "FINANCE:"], true],
         "scanning" => ["Barcodes and scanning", "Barcodes on assets and locations, the barcode scanner page and scanning on jobs", ["ASSETS:ASSET_BARCODES:", "LOCATIONS:LOCATION_BARCODES"], true],
         "maintenance" => ["Maintenance", "Maintenance jobs, blocking and flagging assets", ["MAINTENANCE_JOBS:"], true],
-        "inspections" => ["Inspections", "Inspection templates (DGUV V3 and your own), the due list and records", ["INSPECTIONS:"], true],
+        "inspections" => ["Inspections", "Inspection templates, the due list and records", ["INSPECTIONS:"], true],
         "training" => ["Training", "Training modules for your users", ["TRAINING:"], false],
         "cmsPages" => ["Pages", "Your own pages for users (a wiki or notice board)", ["CMS:"], false],
     ];
@@ -26,6 +26,14 @@ class Modules
         $modules = [];
         foreach (self::MODULES as $key => $module) $modules[$key] = is_array($stored) && array_key_exists($key, $stored) ? (bool) $stored[$key] : true;
         return $modules;
+    }
+
+    /** Whether a business, by its id, has a module on - for code that only knows the id */
+    public static function on(int $instanceId, string $key): bool
+    {
+        global $DBLIB;
+        $DBLIB->where("instances_id", $instanceId);
+        return self::enabled($DBLIB->getOne("instances", ["instances_modules"]) ?: [])[$key] ?? true;
     }
 
     /** What a new business starts with */

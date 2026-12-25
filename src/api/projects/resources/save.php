@@ -48,6 +48,16 @@ $DBLIB->where("resourceTypes_id", $_POST['resourceTypes_id'] ?? 0);
 $type = $DBLIB->getOne("resourceTypes", ["resourceTypes_id", "resourceTypes_name", "resourceTypes_kind", "resourceTypes_deleted"]);
 if (!$type or ($type['resourceTypes_deleted'] and (!$existing or $existing['resourceTypes_id'] != $type['resourceTypes_id']))) finish(false, ["code" => "PARAM-ERROR", "message" => "Please choose a resource type"]);
 
+// Vehicles module off: no vehicle is booked, and a stored vehicle booking stays as it is
+if (!$AUTH->data['instance']['modules']['vehicles']) {
+    $wasVehicle = false;
+    if ($existing) {
+        $DBLIB->where("resourceTypes_id", $existing['resourceTypes_id']);
+        $wasVehicle = $DBLIB->getValue("resourceTypes", "resourceTypes_kind") === 'vehicle';
+    }
+    if ($wasVehicle or $type['resourceTypes_kind'] === 'vehicle') finish(false, ["code" => "MODULE-OFF", "message" => "Vehicles are switched off"]);
+}
+
 $parseDate = function ($value) {
     $value = trim((string) $value);
     if ($value === '') return null;

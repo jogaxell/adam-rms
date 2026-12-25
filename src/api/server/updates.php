@@ -56,7 +56,7 @@ switch ($_POST['action'] ?? '') {
             "newMajor" => $latest && (int) explode(".", $latest['version'])[0] > $major ? $latest : null,
             "newer" => array_values(array_filter($stable, fn($r) => version_compare($r['version'], $current, ">"))),
             "canUpdate" => $watchtower !== "" && $token !== "",
-            "lastBackup" => Backups::list()[0] ?? null,
+            "lastBackup" => (function () { try { return Backups::list()[0] ?? null; } catch (\Throwable $e) { return null; } })(), // No or broken file storage: the update check still works
         ]);
     case "update":
         if ($watchtower === "" or $token === "") finish(false, ["code" => "NOT-SET-UP", "message" => "Updating from here needs Watchtower: set its address and token under Backups & updates"]);

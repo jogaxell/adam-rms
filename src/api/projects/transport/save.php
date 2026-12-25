@@ -11,6 +11,7 @@ use Money\Parser\DecimalMoneyParser;
  * the vehicle doesn't change it. Stored as a payments row of type 5; the total is price per km x km.
  */
 if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_PAYMENTS:CREATE")) finish(false, ["code" => "AUTH-ERROR", "message" => "No auth for action"]);
+if (!$AUTH->data['instance']['modules']['vehicles']) finish(false, ["code" => "MODULE-OFF", "message" => "Vehicles are switched off"]);
 $currencyCode = $AUTH->data['instance']['instances_config_currency'];
 
 $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);

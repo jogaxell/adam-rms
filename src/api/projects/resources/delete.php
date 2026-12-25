@@ -16,6 +16,8 @@ $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.
 $resource = $DBLIB->getOne("projectsResources", ["projectsResources.*", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_kind"]);
 if (!$resource) finish(false, ["code" => "NOT-FOUND", "message" => "Resource not found"]);
 
+if ($resource['resourceTypes_kind'] === 'vehicle' and !$AUTH->data['instance']['modules']['vehicles']) finish(false, ["code" => "MODULE-OFF", "message" => "Vehicles are switched off"]);
+
 $DBLIB->startTransaction();
 $DBLIB->where("projectsResources_id", $resource['projectsResources_id']);
 if (!$DBLIB->update("projectsResources", ["projectsResources_deleted" => 1])) {

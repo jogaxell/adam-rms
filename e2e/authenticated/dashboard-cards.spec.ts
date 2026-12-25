@@ -322,9 +322,21 @@ test("the calendar is Timeline or Classic as each user chooses, everywhere", asy
   await open(page, a.users.full.email, password);
   await expect(page.locator('[data-card="calendar"] .fc.fc-style-timeline')).toBeVisible();
 
+  // The business calendar has one switch, between its two views; how calendars look is chosen in the account
   await page.goto("/instances/calendar.php");
-  await page.locator('.calendarStyle[data-style="classic"]').click();
+  await expect(page.locator(".calendarStyle")).toHaveCount(0);
+  await expect(page.locator('[data-view="timeline"]')).toHaveCount(1);
+  await expect(page.locator('.calendarView[data-view="calendar"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator('.calendarView[data-view="timeline"]').click();
+  await expect(page.locator('.calendarView[data-view="timeline"]')).toHaveClass(/active/);
+  await expect(page.locator("#viewTimeline")).toBeVisible();
+  await expect(page.locator("#viewCalendar")).toBeHidden();
+
+  await page.goto(`/user.php?id=${a.users.full.id}`);
+  await page.locator('.nav-link[href="#account"]').click();
+  await page.locator("#users_calendarStyle").selectOption("classic");
   await expect.poll(() => style(a.users.full.id)).toBe("classic");
+  await page.goto("/instances/calendar.php");
   await expect(page.locator(".fc.fc-style-classic")).toBeVisible();
   await page.goto("/");
   await expect(page.locator('[data-card="calendar"] .fc.fc-style-classic')).toBeVisible();

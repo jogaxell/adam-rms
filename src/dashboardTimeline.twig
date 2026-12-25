@@ -10,7 +10,7 @@
             {% if TIMELINE_RESOURCES %}
                 <div class="btn-group btn-group-sm btn-group-toggle" role="group" aria-label="Timeline view">
                     <button type="button" class="btn btn-default{{ (TIMELINE_MODE ?? "jobs") == "jobs" ? " active" }} timelineMode" data-mode="jobs">Jobs</button>
-                    <button type="button" class="btn btn-default{{ (TIMELINE_MODE ?? "jobs") == "lanes" ? " active" }} timelineMode" data-mode="lanes">People &amp; vehicles</button>
+                    <button type="button" class="btn btn-default{{ (TIMELINE_MODE ?? "jobs") == "lanes" ? " active" }} timelineMode" data-mode="lanes">{% if module('vehicles') %}People &amp; vehicles{% else %}People{% endif %}</button>
                 </div>
             {% endif %}
             {% if TIMELINE_RANGES %}
@@ -125,7 +125,7 @@
             var grid = '<div class="tl-grid">' + days.map(function (day) { return '<div class="' + (day.getDay() % 6 === 0 ? "is-weekend" : "") + '"></div>'; }).join("") + '</div>';
             var nowLine = (now >= from && now < to) ? '<div class="tl-now" style="left:' + ((now - from) / span * 100) + '%"></div>' : "";
 
-            var html = '<div class="tl-row tl-head"><div class="tl-label"><b>' + (mode === "jobs" ? "Job" : "Person / vehicle") + '</b></div><div class="tl-track">' +
+            var html = '<div class="tl-row tl-head"><div class="tl-label"><b>' + (mode === "jobs" ? "Job" : {{ (module("vehicles") ? "Person / vehicle" : "Person")|json_encode|raw }}) + '</b></div><div class="tl-track">' +
                 days.map(function (day) { return '<div class="tl-day' + (day.getDay() % 6 === 0 ? " is-weekend" : "") + (ymd(day) === ymd(now) ? " is-today" : "") + '">' + (month ? dayNames[day.getDay()].charAt(0) + '<br>' + day.getDate() : dayNames[day.getDay()] + '<br>' + Dates.dayMonth(day)) + '</div>'; }).join("") + '</div></div>';
             var rows = 0;
             if (mode === "jobs") {

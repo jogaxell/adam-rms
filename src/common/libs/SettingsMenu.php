@@ -11,10 +11,10 @@ class SettingsMenu
             ["Overview", "instances/navigation.php", "fas fa-th-large", [], null],
             ["General", "instances/settings.php", "fas fa-cog", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], null],
             ["Modules", "instances/modules.php", "fas fa-puzzle-piece", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], null],
-            ["Logo", "instances/configuration/logo.php", "far fa-images", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], null],
+            ["Logo & email header", "instances/configuration/logo.php", "far fa-images", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], null],
             ["Documents & invoices", "instances/configuration/invoices.php", "fas fa-file-invoice", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], null],
             ["Pricing", "instances/configuration/pricing.php", "fas fa-tags", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], "finance"],
-            ["Calendar", "instances/calendarSettings.php", "far fa-calendar-alt", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], null],
+            ["Calendar display", "instances/calendarSettings.php", "far fa-calendar-alt", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], null],
             ["Public site", "instances/public.php", "fab fa-chrome", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], null],
         ],
         // The main menu's other business pages, so they can be reached from the settings too (see SHORTCUTS)
@@ -34,6 +34,7 @@ class SettingsMenu
             ["External crew", "instances/externalCrew.php", "fas fa-user-friends", ["BUSINESS:EXTERNAL_CREW:EDIT"], "crew"],
         ],
         "Jobs" => [
+            ["Job settings", "instances/jobSettings.php", "fas fa-sliders-h", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], null],
             ["Project types", "instances/projectTypes.php", "fas fa-shapes", ["PROJECTS:PROJECT_TYPES:VIEW"], null],
             ["Project statuses", "instances/projectStatuses.php", "fas fa-tasks", ["PROJECTS:PROJECT_STATUSES:VIEW"], null],
             ["Resource types", "instances/resourceTypes.php", "fas fa-cubes", ["BUSINESS:RESOURCE_TYPES:EDIT"], "crew"],
@@ -68,7 +69,7 @@ class SettingsMenu
                 if (in_array($group, self::SHORTCUTS)) $current = false;
                 if ($current) $open = true;
                 if ($module !== null and !$modules[$module]) continue;
-                if ($label === "Logo" and !$filesOn) continue;
+                if ($page === "instances/configuration/logo.php" and !$filesOn) continue;
                 if ($permissions and !array_filter($permissions, fn($permission) => $auth->instancePermissionCheck($permission))) continue;
                 $groups[$group][] = ["label" => $label, "url" => $config['ROOTURL'] . "/" . $page, "icon" => $icon, "current" => $current];
             }
