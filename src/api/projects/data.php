@@ -17,16 +17,23 @@ if (isset($_POST['formData'])) {
 if (isset($_POST['id'])) $_GET['id'] = $_POST['id'];
 if (!$AUTH->instancePermissionCheck("PROJECTS:VIEW") or !isset($_GET['id'])) finish(false);
 
+/** A job of the user's business with its type, client, manager, venue and status; null when there is none */
+function projectRow(int $id): ?array
+{
+    global $DBLIB, $AUTH;
+    $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->where("projects.projects_deleted", 0);
+    $DBLIB->where("projects.projects_id", $id);
+    $DBLIB->join("projectsTypes", "projects.projectsTypes_id=projectsTypes.projectsTypes_id", "LEFT");
+    $DBLIB->join("clients", "projects.clients_id=clients.clients_id", "LEFT");
+    $DBLIB->join("users", "projects.projects_manager=users.users_userid", "LEFT");
+    $DBLIB->join("locations","locations.locations_id=projects.locations_id","LEFT");
+    $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
+    return $DBLIB->getone("projects", ["projects.*", "projectsTypes.*", "clients.clients_id", "clients_name","clients_website","clients_email","clients_notes","clients_address","clients_phone","users.users_userid", "users.users_name1", "users.users_name2", "users.users_email","locations.locations_name","locations.locations_address","projectsStatuses.projectsStatuses_id", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_foregroundColour","projectsStatuses.projectsStatuses_backgroundColour","projectsStatuses.projectsStatuses_stockEffect","projectsStatuses.projectsStatuses_description"]) ?: null;
+}
+
 //The project itself
-$DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
-$DBLIB->where("projects.projects_deleted", 0);
-$DBLIB->where("projects.projects_id", $_GET['id']);
-$DBLIB->join("projectsTypes", "projects.projectsTypes_id=projectsTypes.projectsTypes_id", "LEFT");
-$DBLIB->join("clients", "projects.clients_id=clients.clients_id", "LEFT");
-$DBLIB->join("users", "projects.projects_manager=users.users_userid", "LEFT");
-$DBLIB->join("locations","locations.locations_id=projects.locations_id","LEFT");
-$DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
-$PAGEDATA['project'] = $DBLIB->getone("projects", ["projects.*", "projectsTypes.*", "clients.clients_id", "clients_name","clients_website","clients_email","clients_notes","clients_address","clients_phone","users.users_userid", "users.users_name1", "users.users_name2", "users.users_email","locations.locations_name","locations.locations_address","projectsStatuses.projectsStatuses_id", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_foregroundColour","projectsStatuses.projectsStatuses_backgroundColour","projectsStatuses.projectsStatuses_stockEffect","projectsStatuses.projectsStatuses_description"]);
+$PAGEDATA['project'] = projectRow((int) $_GET['id']);
 if (!$PAGEDATA['project']) $PAGEDATA['USE_TWIG_404'] ? die($TWIG->render('404.twig', $PAGEDATA)) : die("404");
 
 //subprojects
@@ -112,18 +119,29 @@ function projectFinancials($project, JobMaterial $material) {
     }
     $return['payments']['staff']['total'] = $return['payments']['staff']['total']->add($return['payments']['staff']['crewTotal']);
 
-    // Sub-jobs (fork): each sub-job's total (before its payments) counts as "Jobs", like transport
+    // Sub-jobs (fork): each counts towards this job with its total and with what was paid on it
     $subJobs = projectFinance::subJobs($project['projects_id']);
-    $return['payments']['subJobs'] = ["ledger" => [], "total" => new Money($subJobs['total'], new Currency($AUTH->data['instance']['instances_config_currency']))];
+    $currency = new Currency($AUTH->data['instance']['instances_config_currency']);
+    $return['payments']['subJobs'] = ["ledger" => [], "total" => new Money($subJobs['total'], $currency), "paid" => new Money($subJobs['paid'], $currency), "outstanding" => new Money($subJobs['total'] - $subJobs['paid'], $currency)];
     foreach ($subJobs['jobs'] as $job) {
-        $job['total'] = new Money($job['contribution'], new Currency($AUTH->data['instance']['instances_config_currency']));
+        $job['total'] = new Money($job['contribution'], $currency);
+        $job['outstanding'] = new Money($job['contribution'] - $job['paid'], $currency);
+        $job['paid'] = new Money($job['paid'], $currency);
         $job['formattedTotal'] = $moneyFormatter->format($job['total']);
+        $job['formattedPaid'] = $moneyFormatter->format($job['paid']);
+        $job['formattedOutstanding'] = $moneyFormatter->format($job['outstanding']);
         unset($job['contribution']);
+        $DBLIB->where("projects_id", $job['projects_id']);
+        $DBLIB->where("payments_deleted", 0);
+        $DBLIB->where("payments_type", 1);
+        $DBLIB->orderBy("payments_date", "ASC");
+        $job['payments'] = array_map(fn($payment) => ["payments_amount" => new Money($payment['payments_amount'] * $payment['payments_quantity'], $currency)] + $payment,
+            $DBLIB->get("payments", null, ["payments_id", "payments_amount", "payments_quantity", "payments_date", "payments_method", "payments_reference", "payments_comment"]));
         $return['payments']['subJobs']['ledger'][] = $job;
     }
 
     $return['payments']['subTotal'] = $return['prices']['total']->add($return['payments']['sales']['total'],$return['payments']['subHire']['total'],$return['payments']['staff']['total'],$return['payments']['transport']['total'],$return['payments']['subJobs']['total']);
-    $return['payments']['total'] = $return['payments']['subTotal']->subtract($return['payments']['received']['total']);
+    $return['payments']['total'] = $return['payments']['subTotal']->subtract($return['payments']['received']['total'], $return['payments']['subJobs']['paid']);
 
     //add formatted values to everything
     $return['formattedValue'] = $moneyFormatter->format($return['value']);

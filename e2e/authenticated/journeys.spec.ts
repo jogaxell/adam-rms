@@ -102,8 +102,8 @@ test("recording a payment from the project's Finance tab", async ({ page, asA, t
   await expect(page.locator("#payments-view")).toContainText("£12.50");
 });
 
-test("dispatching an asset on the Asset Dispatch board, with the arrows and by typing its tag", async ({ page, asA, tenants: { a } }) => {
-  // Two statuses of our own, after the business's others, so the "»" arrow on the first goes to the second
+test("dispatching an asset on Asset Dispatch, from its menu and by typing its tag", async ({ page, asA, tenants: { a } }) => {
+  // Two statuses of our own
   const statuses = ["Journey out", "Journey back"].map((name, i) => {
     dbQuery("INSERT INTO assetsAssignmentsStatus (instances_id, assetsAssignmentsStatus_name, assetsAssignmentsStatus_order, assetsAssignmentsStatus_deleted) VALUES (?, ?, ?, 0)",
       [a.instanceId, name, 900 + i]);
@@ -120,17 +120,21 @@ test("dispatching an asset on the Asset Dispatch board, with the arrows and by t
 
     await page.goto(`/project/?id=${project}`);
     await page.locator('a[href="#assets-board"]').click();
-    const card = page.locator(`.assetDispatchAssetList-card[data-asset="${asset}"]`);
-    await expect(page.locator(`.assetDispatchAssetList[data-statusid="${statuses[0]}"]`)).toContainText(tag);
-    await card.locator(".assetDispatchAssetList-statusNextButton").click();
-    await expect(page.locator(`.assetDispatchAssetList[data-statusid="${statuses[1]}"]`)).toContainText(tag);
+    const line = page.locator(".dLine").first();
+    await expect(line.locator(".dChip").first()).toHaveText("Journey out");
+    await line.locator("button.dToggle").click();
+    const unit = line.locator(`.dUnit[data-asset="${asset}"]`);
+    await expect(unit).toContainText(tag);
+    await unit.locator(".dUnitMenu").click();
+    await unit.locator(`.dSetStatus[data-status="${statuses[1]}"]`).click();
+    await expect(unit.locator(".dUnitStatus")).toHaveText("Journey back");
     await expect.poll(status).toBe(statuses[1]);
 
-    await page.locator("#navItemQuickDispatch button").click();
-    await page.locator(".assetStatusSelectorQuickDispatch:visible").selectOption(String(statuses[0]));
-    await page.locator("#assetTagQuickDispatch").fill(tag);
-    await page.locator("#goQuickDispatch").click();
+    await page.locator("#dScanStatus").selectOption(String(statuses[0]));
+    await page.locator("#barcodeScanTextInputDispatch").fill(tag);
+    await page.locator("#barcodeScanTextInputDispatch").press("Enter");
     await expect.poll(status).toBe(statuses[0]);
+    await expect(unit.locator(".dUnitStatus")).toHaveText("Journey out");
   } finally {
     dbQuery(`UPDATE assetsAssignmentsStatus SET assetsAssignmentsStatus_deleted = 1 WHERE assetsAssignmentsStatus_id IN (${statuses.join(",")})`);
   }

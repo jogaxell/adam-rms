@@ -21,7 +21,10 @@ $DBLIB->where("s3files_meta_subType",$_GET['id']);
 $count = $DBLIB->getValue ("s3files", "count(*)");
 if ($count) $fileNumber = ($count+1);
 else $fileNumber = 1;
-prepareProjectDocument($documentType, $fileNumber);
+// Sub-jobs with a section of their own on a main job's quote, invoice or picking list
+$sections = null;
+if (!empty($_GET['withSections']) and in_array($documentType, ["invoice", "quote", "pickingList"])) $sections = array_map('intval', (array) ($_GET['sections'] ?? []));
+prepareProjectDocument($documentType, $fileNumber, $sections);
 
 // Preview (fork): the options that can be changed next to the preview - the same ones, with the same rules, as the
 // Create dialog on the project page - and whether this user may edit the notes the document shows
@@ -43,6 +46,8 @@ if (isset($_GET['preview'])) {
             "finance" => in_array($key, $financeOptions),
         ];
     }
+    // The same choice of sub-jobs as in the dialog
+    $PAGEDATA['PREVIEWSECTIONS'] = in_array($documentType, ["invoice", "quote", "pickingList"]) ? array_map(fn($job) => $job + ["checked" => $sections !== null && in_array((int) $job['projects_id'], $sections)], $PAGEDATA['project']['subProjects']) : [];
     $PAGEDATA['PREVIEWNOTES'] = $documentType == "deliveryNote"
         ? ["field" => "projects_deliveryNotes", "api" => "projects/changeDeliveryNotes.php", "label" => "Delivery notes", "canEdit" => $AUTH->instancePermissionCheck("PROJECTS:EDIT:DELIVERY_NOTES")]
         : ["field" => "projects_invoiceNotes", "api" => "projects/changeInvoiceNotes.php", "label" => "Invoice notes", "canEdit" => $AUTH->instancePermissionCheck("PROJECTS:EDIT:INVOICE_NOTES")];

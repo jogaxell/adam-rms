@@ -1,0 +1,68 @@
+{# The sub-jobs of a main job, on its overview. SUBJOBS is SubJobOverview::rows() #}
+{% if SUBJOBS %}
+<style>
+    #subJobsOverview td { vertical-align: middle; }
+    #subJobsOverview .subJobsName a { display: block; }
+    /* Narrow: each sub-job as a block, its values named */
+    @media (max-width: 767.98px), (min-width: 992px) and (max-width: 1399.98px) {
+        #subJobsOverview thead { display: none; }
+        #subJobsOverview tr { display: flex; flex-wrap: wrap; padding: .4rem .5rem; border-top: 1px solid var(--hb-border, #dee2e6); }
+        #subJobsOverview td { display: block; border: 0; padding: .15rem .35rem; flex: 1 1 8rem; text-align: left !important; }
+        #subJobsOverview td.subJobsName { flex: 1 1 100%; }
+        #subJobsOverview td[data-label]::before { content: attr(data-label); display: block; font-size: .72rem; opacity: .75; }
+    }
+</style>
+{% set showMoney = SUBJOBS|filter(job => job.money)|length > 0 %}
+{% set showCrew = SUBJOBS|filter(job => job.crew is not null)|length > 0 %}
+<div class="card" id="subJobsOverviewCard">
+    <div class="card-header d-flex align-items-center">
+        <h3 class="card-title">Sub-jobs</h3>
+        {% if "PROJECTS:CREATE"|instancePermissions and canCreateSubProjects and project.projects_parent_project_id == null %}
+            <button type="button" class="btn btn-default btn-sm ml-auto" id="subJobsNew" onclick="$('#newSubProject').trigger('click')"><i class="fas fa-plus mr-1"></i>New sub-job</button>
+        {% endif %}
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-sm table-hover mb-0" id="subJobsOverview">
+            <thead>
+                <tr>
+                    <th>Job</th>
+                    <th>Status</th>
+                    <th>Dates</th>
+                    <th>Material</th>
+                    {% if showCrew %}<th>Crew</th>{% endif %}
+                    {% if showMoney %}<th class="text-right">Total</th><th class="text-right">Outstanding</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for job in SUBJOBS %}
+                    {% set from = job.projects_dates_deliver_start ?: job.projects_dates_use_start %}
+                    {% set to = job.projects_dates_deliver_end ?: job.projects_dates_use_end %}
+                    <tr data-projectid="{{ job.projects_id }}">
+                        <td class="subJobsName">
+                            <a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}">#{{ job|jobNumber }} {{ job.projects_name }}</a>
+                        </td>
+                        <td data-label="Status"><span class="badge" style="background-color: {{ job.projectsStatuses_backgroundColour }}; color: {{ job.projectsStatuses_foregroundColour }};">{{ job.projectsStatuses_name }}</span></td>
+                        <td data-label="Dates" class="small">{% if from %}<span class="text-nowrap">{{ from|userDate }}</span>{% if to and to|date("Y-m-d") != from|date("Y-m-d") %} <span class="text-nowrap">&ndash; {{ to|userDate }}</span>{% endif %}{% else %}<span class="text-muted">none yet</span>{% endif %}</td>
+                        <td data-label="Material" class="small subJobsMaterial">
+                            {% if job.material %}
+                                <a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}#assets-view" class="text-reset text-nowrap">{{ job.material.lines }} line{{ job.material.lines == 1 ? '' : 's' }}, {{ job.material.units }} unit{{ job.material.units == 1 ? '' : 's' }}</a>
+                                {% if job.material.short > 0 %}<span class="badge badge-danger">{{ job.material.short }} short</span>{% endif %}
+                            {% else %}<span class="text-muted">&ndash;</span>{% endif %}
+                        </td>
+                        {% if showCrew %}
+                            <td data-label="Crew" class="small subJobsCrew">
+                                <a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}#crew-view" class="text-reset text-nowrap">{{ job.crew.people }} booked</a>
+                                {% if job.crew.open > 0 %}<span class="badge badge-warning">{{ job.crew.open }} open</span>{% endif %}
+                            </td>
+                        {% endif %}
+                        {% if showMoney %}
+                            <td data-label="Total" class="text-right text-nowrap subJobsTotal">{% if job.money %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}#payments-view" class="text-reset">{{ job.money.total|money }}</a>{% endif %}</td>
+                            <td data-label="Outstanding" class="text-right text-nowrap subJobsOutstanding">{% if job.money %}{{ job.money.outstanding|money }}{% endif %}</td>
+                        {% endif %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}

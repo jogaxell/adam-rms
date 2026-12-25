@@ -17,7 +17,7 @@ $extra = $_POST['extra'] ?? [];
 if (!is_array($keys) or !is_array($extra)) crewmailFail("Choose who gets the Crewmail");
 if (count($extra) > 20) crewmailFail("Up to 20 more addresses can be added");
 
-$data = Crewmail::data((int) $project['projects_id'], $AUTH->data['instance'], true, ($_POST['subJobs'] ?? '1') == '1');
+$data = Crewmail::data((int) $project['projects_id'], $AUTH->data['instance'], true, Crewmail::chosenSubJobs($_POST['subJobs'] ?? null));
 $booked = array_column($data['recipients'], null, 'key');
 if (array_diff($keys, array_keys($booked))) crewmailFail("Only people booked on the job can be chosen from it - add others by their email address");
 
@@ -70,6 +70,6 @@ finish(true, null, ["sent" => array_values(array_column($recipients, "name")), "
  *     @OA\Parameter(name="extra", in="query", description="Further email addresses", required="false", @OA\Schema(type="array")),
  *     @OA\Parameter(name="subject", in="query", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="text", in="query", description="The email's text", required="false", @OA\Schema(type="string")),
- *     @OA\Parameter(name="subJobs", in="query", description="1 (default): the sub-jobs' crew can be chosen too", required="false", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="subJobs", in="query", description="1 (default): the sub-jobs' crew can be chosen too; or a list of their ids (12,15); 0 none", required="false", @OA\Schema(type="string")),
  * )
  */

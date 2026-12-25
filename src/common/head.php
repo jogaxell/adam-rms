@@ -127,48 +127,6 @@ function generateNewTag()
     } else
         return "A-0001";
 }
-/**
- * The columns of the dispatch board for a business's units on a job: its statuses in order, and any deleted status that
- * units still have. Units without a status are in the first column.
- * @param array $units JobMaterial::units() of that business
- * @return array<int, array> the statuses by id, each with its units in "assets"
- */
-function buildAssetsAssignmentsBoard($instancesId, $units)
-{
-    global $DBLIB;
-    $DBLIB->where("instances_id", $instancesId);
-    $DBLIB->orderBy("assetsAssignmentsStatus_order", "ASC");
-    $DBLIB->orderBy("assetsAssignmentsStatus_id", "ASC");
-    $statuses = array_column($DBLIB->get("assetsAssignmentsStatus"), null, 'assetsAssignmentsStatus_id');
-    $used = array_flip(array_filter(array_column($units, 'assetsAssignmentsStatus_id')));
-    $board = array_filter($statuses, fn($status) => $status['assetsAssignmentsStatus_deleted'] == 0 or isset($used[$status['assetsAssignmentsStatus_id']]));
-    $first = array_key_first(array_filter($board, fn($status) => $status['assetsAssignmentsStatus_deleted'] == 0)) ?? array_key_first($board) ?? array_key_first($statuses);
-    if ($first !== null) $board += [$first => $statuses[$first]];
-    foreach ($board as $id => $status) $board[$id]['assets'] = [];
-    foreach ($units as $unit) {
-        $id = isset($board[$unit['assetsAssignmentsStatus_id']]) ? $unit['assetsAssignmentsStatus_id'] : $first;
-        if ($id !== null) $board[$id]['assets'][] = $unit;
-    }
-    return $board;
-}
-/**
- * Strip the "assets" key from each column of a board built by buildAssetsAssignmentsBoard().
- * Used for the copy of the board that's JSON-encoded into the page for JavaScript, which only
- * needs the status metadata - the assets themselves are already rendered from the full board and
- * would otherwise be duplicated in full in the page's HTML and in client memory for no purpose.
- * @param array $board A board as returned by buildAssetsAssignmentsBoard()
- * @return array The same board with each column's "assets" key removed
- */
-function stripBoardAssets($board)
-{
-    $slim = [];
-    foreach ($board as $key => $status) {
-        unset($status['assets']);
-        $slim[$key] = $status;
-    }
-    return $slim;
-}
-
 // Setup the "PAGEDATA" array which is used by Twig
 $PAGEDATA = array('CONFIG' => $CONFIG, 'VERSION' => $bCMS->getVersionNumber());
 $PAGEDATA['BRANDING'] = bCMS::branding($CONFIG); // Server-wide branding (fork)

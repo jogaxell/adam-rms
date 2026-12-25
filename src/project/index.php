@@ -21,6 +21,18 @@ if (($_GET['part'] ?? '') === 'material') { // The material list on its own, fet
     exit;
 }
 
+// Asset Dispatch: the lines with where their units are in the warehouse
+$PAGEDATA['OTHEROWNERS'] = $PAGEDATA['MATERIAL']->otherOwners(); // Businesses whose stock is on this job too: id => name
+$PAGEDATA['DISPATCH'] = null;
+if ($PAGEDATA['project']['projectsTypes_config_assets'] == 1) {
+    require_once __DIR__ . '/../common/libs/Booking/DispatchList.php';
+    $PAGEDATA['DISPATCH'] = DispatchList::build($PAGEDATA['MATERIAL'], $PAGEDATA['project'], $PAGEDATA['ATTENTION'], $AUTH->data['instance']['modules']);
+}
+if (($_GET['part'] ?? '') === 'dispatch') { // Fetched again after each scan or change
+    if ($PAGEDATA['DISPATCH']) echo $TWIG->render('project/dispatch/list.twig', $PAGEDATA);
+    exit;
+}
+
 //AuditLog
 $DBLIB->where("auditLog.auditLog_deleted", 0);
 $DBLIB->where("auditLog.projects_id", $PAGEDATA['project']['projects_id']);
@@ -79,6 +91,8 @@ if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
         $PAGEDATA['RESOURCES'][$index]['conflicts'] = $resource['projectsResources_status'] === 'cancelled' ? [] : $bCMS->resourceConflicts($AUTH->data['instance']['instances_id'], array_column($people, 'key'), $resource['vehicles_id'], ResourcePeriods::times($resource), $resource['projectsResources_id']);
     }
     $PAGEDATA['PERIODS'] = Crewmail::periods((int) $PAGEDATA['project']['projects_id']);
+    // Periods of other jobs a booking here can be for: the main job's, or the sub-jobs'
+    $PAGEDATA['PERIODGROUPS'] = array_values(array_filter(ResourcePeriods::groups((int) $PAGEDATA['project']['projects_id']), fn($group) => !$group['own']));
     $PAGEDATA['CREWBOOKINGS'] = array_values(array_filter($PAGEDATA['RESOURCES'], fn($resource) => $resource['resourceTypes_kind'] === 'crew'));
     if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:EDIT")) {
         $PAGEDATA['CREWROLES'] = $bCMS->crewRoles($AUTH->data['instance']['instances_id']);
@@ -157,20 +171,6 @@ if (($_GET['part'] ?? '') === 'dates') { // The list on its own, after periods c
     exit;
 }
 
-/**
- * Variables for the board view (asset dispatch)
- */
-$PAGEDATA['BOARDASSETS'] = [];
-$PAGEDATA['BOARDSTATUSES'] = []; //A slimmer version of the above for loading into Javascript!
-$otherOwners = $PAGEDATA['MATERIAL']->otherOwners();
-$PAGEDATA['OTHEROWNERS'] = $otherOwners; // Businesses whose stock is on this job too: id => name
-$unitsByOwner = [];
-foreach ($PAGEDATA['MATERIAL']->units() as $unit) $unitsByOwner[$unit['instances_id']][] = $unit;
-foreach ([$AUTH->data['instance']['instances_id'], ...array_keys($otherOwners)] as $owner) {
-    $PAGEDATA['BOARDASSETS'][$owner] = buildAssetsAssignmentsBoard($owner, $unitsByOwner[$owner] ?? []);
-    $PAGEDATA['BOARDSTATUSES'][$owner] = stripBoardAssets($PAGEDATA['BOARDASSETS'][$owner]);
-}
-
 // Locations for Location Dispatch modal "Other Location" dropdown (current instance)
 $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("locations_deleted", 0);
@@ -195,9 +195,9 @@ if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STAT
     $PAGEDATA['barcodeDispatchLocations'] = array_values($barcodeDispatchLocations);
 }
 
-// Locations for each sub-instance present in this project
+// Locations of the other businesses whose assets are on the job, for Location Dispatch
 $PAGEDATA['locationDispatchSubLocations'] = [];
-foreach ($otherOwners as $subInstanceId => $name) {
+foreach (array_keys($PAGEDATA['OTHEROWNERS']) as $subInstanceId) {
     $DBLIB->where("instances_id", $subInstanceId);
     $DBLIB->where("locations_deleted", 0);
     $DBLIB->where("locations_archived", 0);
@@ -231,6 +231,10 @@ $DBLIB->where("userInstances.userInstances_deleted",  0);
 $DBLIB->where("(userInstances.userInstances_archived IS NULL OR userInstances.userInstances_archived >= '" . date('Y-m-d H:i:s') . "')");
 $PAGEDATA['potentialProjectManagers'] = $DBLIB->get('users', null, ["users.users_name1", "users.users_name2", "users.users_userid", "userInstances.userInstances_label", "instancePositions.instancePositions_displayName"]);
 
+
+// The sub-jobs' table on the overview: what's on each, and its money for those who may see it
+require_once __DIR__ . '/../common/libs/Booking/SubJobOverview.php';
+$PAGEDATA['SUBJOBS'] = SubJobOverview::rows($PAGEDATA['project']['subProjects']);
 
 //Edit Options - can create sub projects?
 $PAGEDATA['canCreateSubProjects'] = $bCMS->instanceHasProjectCapacity($AUTH->data['instance']['instances_id']);

@@ -1,0 +1,97 @@
+/* Asset Dispatch (project/dispatch) */
+.dScanCard { position: sticky; top: 3.5rem; z-index: 1020; margin-bottom: .5rem; padding: .5rem; box-shadow: var(--hb-overlay-shadow); }
+.dScanRow { display: flex; align-items: flex-start; gap: .35rem; }
+.dScanField { flex: 1 1 auto; min-width: 0; }
+.dScanField .form-control, .dScanField .btn { height: 2.75rem; }
+.dScanField .form-control { font-size: 1.1rem; }
+.dOptionsToggle { display: none; height: 2.75rem; min-width: 2.75rem; }
+.dOptions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; margin-top: .4rem; }
+.dOptions > .input-group { width: auto; flex: 0 1 18rem; flex-wrap: nowrap; }
+.dOptions > .input-group .select2-container { flex: 1 1 auto; width: 1% !important; }
+.dLog { margin-top: .4rem; border-top: 1px solid var(--hb-border-strong); max-height: 30vh; overflow-y: auto; }
+.dLogLine { display: flex; align-items: center; gap: .5rem; padding: .3rem .25rem; font-size: .9rem; border-bottom: 1px solid var(--hb-border); overflow-wrap: anywhere; }
+.dLogLine > span { flex: 1 1 auto; min-width: 0; }
+.dLogLine > .btn, .dLogLine > i { flex: none; }
+.dLogLine > .btn { white-space: nowrap; }
+.dLog:not(.is-open) .dLogLine ~ .dLogLine { display: none; }
+.dLogLine-success > i { color: #1e7e34; }
+.dLogLine-warning > i { color: #b36b00; }
+.dLogLine-danger { color: #c21f30; }
+.dLogLine-info > i { color: #117a8b; }
+.dark-mode .dLogLine-success > i { color: #5dd879; }
+.dark-mode .dLogLine-warning > i { color: #ffc107; }
+.dark-mode .dLogLine-danger { color: #ff7b86; }
+.dark-mode .dLogLine-info > i { color: #56cfe1; }
+.dLogMore { font-size: .8rem; }
+
+.dispatchAttention { margin-bottom: .5rem; padding: .4rem .75rem; border: 1px solid var(--hb-border-strong); border-left: 3px solid #ffc107; border-radius: .25rem; background: var(--hb-surface-1); }
+.dispatchMissing > summary { font-weight: 600; cursor: pointer; }
+.dFilters { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .5rem; }
+.dFilter { border: 1px solid var(--hb-border-strong); border-radius: 1.25rem; background: var(--hb-surface-1); color: var(--hb-text); padding: .2rem .75rem; font-size: .875rem; white-space: nowrap; }
+.dFilter b { margin-left: .2rem; }
+.dFilter-none { color: var(--hb-text-muted); }
+.dFilter-problem { border-color: #c21f30; }
+.dFilter.active { background: #0062cc; border-color: #0062cc; color: #fff; }
+.dCard { margin-bottom: .5rem; }
+.dEmpty { padding: 1rem; text-align: center; }
+.dSectionName { padding: .25rem .75rem; font-weight: 600; font-size: .85rem; background: var(--hb-surface-3); }
+.dLine { border-top: 1px solid var(--hb-border-strong); }
+.dRow { display: grid; grid-template-columns: 1.75rem 1.75rem minmax(0, 1fr) minmax(14rem, 20rem) 7.5rem auto; grid-template-areas: "check toggle name progress status return"; align-items: center; column-gap: .4rem; padding: .3rem .5rem .3rem calc(.5rem + var(--depth, 0) * 1.25rem); }
+.dHead { font-size: .8rem; color: var(--hb-text-muted); }
+.dHeadName { grid-column: 2 / -1; }
+.dCheck { grid-area: check; display: flex; align-items: center; justify-content: center; margin: 0; min-height: 2rem; min-width: 1.75rem; cursor: pointer; }
+.dCheck input { width: 1.1rem; height: 1.1rem; }
+.dToggle { grid-area: toggle; border: 0; background: none; color: var(--hb-text-muted); padding: 0; height: 2rem; }
+.dToggle i { transition: transform .15s ease-in-out; }
+.dName { grid-area: name; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.dTitle { font-weight: 600; margin-right: .35rem; }
+.dBadges > * { margin-right: .3rem; }
+.dSplit, .dNote { font-size: .85rem; color: var(--hb-text-muted); }
+.dNote { margin-left: .35rem; }
+.dBadges .dNote { margin-left: 0; }
+.dSupplier { background: var(--hb-surface-3); color: var(--hb-text); border: 1px solid var(--hb-border-strong); }
+.dComment { display: block; font-size: .8rem; color: var(--hb-text-muted); }
+.dProgress { grid-area: progress; display: flex; gap: 2px; }
+.dStep { flex: 1 1 0; min-width: 0; }
+.dStep small { display: block; font-size: .72rem; line-height: 1.3; color: var(--hb-text-muted); white-space: nowrap; }
+.dStep small b { color: var(--hb-text); font-weight: 600; }
+.dTrack { height: .45rem; background: var(--hb-surface-3); border: 1px solid var(--hb-border-strong); overflow: hidden; }
+.dStep:first-child .dTrack { border-radius: 1rem 0 0 1rem; }
+.dStep:last-child .dTrack { border-radius: 0 1rem 1rem 0; }
+.dTrack span { display: block; height: 100%; background: #0a7cff; }
+.dStep.is-full .dTrack span { background: #28a745; }
+.dStatus { grid-area: status; text-align: right; }
+.dChip { display: inline-block; padding: 0 .55rem; font-size: .78rem; line-height: 1.6; border: 1px solid var(--hb-border-strong); border-radius: 1rem; background: var(--hb-surface-2); color: var(--hb-text); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.dReturn { grid-area: return; }
+.dLine-text .dTitle { font-weight: 400; color: var(--hb-text-muted); }
+.dUnits { background: var(--hb-surface-2); padding-left: calc(2.25rem + var(--depth, 0) * 1.25rem); }
+.dUnit, .dSubHire { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .25rem .5rem .25rem 0; border-top: 1px dashed var(--hb-border-strong); font-size: .875rem; }
+.dUnitName { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.dUnitName .badge { margin-left: .3rem; }
+.dOpen { padding-left: 2rem; }
+.dSteppers { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1rem; }
+.dStepper { display: flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.dStepper small { color: var(--hb-text-muted); }
+.dStepper .btn { min-width: 2rem; }
+
+.dBulk { position: fixed; left: 50%; transform: translateX(-50%); bottom: .75rem; z-index: 1030; display: flex; align-items: center; gap: .5rem; padding: .5rem .75rem; max-width: calc(100vw - 1rem); white-space: nowrap; border: 1px solid var(--hb-border-strong); border-radius: 2rem; background: var(--hb-surface-1); color: var(--hb-text); box-shadow: var(--hb-overlay-shadow); }
+.dBulk .dropdown-menu { max-height: 60vh; overflow-y: auto; }
+/* Room below the list, so the bar never hides its last line */
+#dispatch.has-selection { padding-bottom: 4.5rem; }
+
+@media (max-width: 767.98px) {
+    .dScanCard { top: 3.5rem; }
+    .dOptionsToggle { display: block; }
+    .dOptions { display: none; }
+    .dOptions.is-open { display: flex; }
+    .dOptions > .input-group { flex-basis: 100%; }
+    /* The filters scroll sideways in one row */
+    .dFilters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .25rem; }
+    .dFilter { min-height: 2.25rem; }
+    .dRow { grid-template-columns: 2rem 1.75rem minmax(0, 1fr) auto; grid-template-areas: "check toggle name status" ". . progress progress" ". . return return"; row-gap: .2rem; padding-left: calc(.25rem + var(--depth, 0) * .75rem); padding-right: .5rem; }
+    .dStatus { align-self: start; max-width: 7rem; }
+    .dReturn .btn { width: 100%; }
+    .dUnits { padding-left: calc(.5rem + var(--depth, 0) * .75rem); }
+    .dUnitMenu { min-width: 2.5rem; min-height: 2.25rem; }
+    .dCheck { min-width: 2rem; min-height: 2.25rem; }
+}

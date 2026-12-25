@@ -70,6 +70,7 @@
                         <label class="custom-control-label font-weight-normal" for="cmSubJobs">Include sub-jobs</label>
                     </div>
                 </div>
+                <div class="d-none cmSubGroup ml-4 mb-3 cmSubList" style="margin-top: -.75rem"></div>
                 <div id="cmFields"></div>
                 {% if cmCanEdit %}<button type="button" class="btn btn-default btn-sm" id="cmFieldAdd"><i class="fas fa-plus mr-1"></i>Add text field</button>{% endif %}
                 <div class="alert d-none mt-3 mb-0" id="cmStatus" role="status"></div>
@@ -93,6 +94,7 @@
                 <input type="checkbox" class="custom-control-input cmSubJobs" id="cmSendSubJobs" checked>
                 <label class="custom-control-label font-weight-normal" for="cmSendSubJobs">Include sub-jobs <span class="text-muted small">(in the PDF and the recipients)</span></label>
             </div>
+            <div class="d-none cmSubGroup ml-4 mb-2 cmSubList"></div>
             <p class="mb-1">Recipients (<span id="cmRecipientCount">0</span>)</p>
             <div class="border rounded px-2 mb-2" style="max-height: 12rem; overflow-y: auto;">
                 <ul class="list-unstyled mb-0" id="cmRecipients"></ul>
@@ -283,12 +285,33 @@ $(function () {
     }
     function markChanged() { if (data && data.versions) $("#cmChanged").removeClass("d-none"); lastFileId = null; }
     // forPdf leaves the sub-jobs out when the Crewmail shouldn't have them; the page's schedule has its own switch
+    // Which sub-jobs the Crewmail has: 0 none, 1 all, else their ids
+    var leftOut = {};
+    function subJobChoice() {
+        if (!$("#cmSubJobs").is(":checked")) return 0;
+        if (!data || !data.subJobList || $.isEmptyObject(leftOut)) return 1;
+        var ids = $.map(data.subJobList, function (job) { return leftOut[job.projects_id] ? null : job.projects_id; });
+        return ids.length ? ids.join(",") : 0;
+    }
+    // The list of sub-jobs to tick, in the card and in the send dialog
+    function showSubList() {
+        $(".cmSubList").each(function (n) {
+            var $list = $(this).empty();
+            $.each(data.subJobList || [], function (i, job) {
+                var id = "cmSub" + n + "_" + job.projects_id;
+                $list.append($("<div class='custom-control custom-checkbox'>").append(
+                    $("<input type='checkbox' class='custom-control-input cmSubJob'>").attr({id: id, value: job.projects_id}).prop("checked", !leftOut[job.projects_id]).prop("disabled", !$("#cmSubJobs").is(":checked")),
+                    $("<label class='custom-control-label font-weight-normal'>").attr("for", id).text(job.name)));
+            });
+        });
+    }
     function load(callback, forPdf) {
-        var subJobs = !forPdf || $("#cmSubJobs").is(":checked");
-        api("data.php", {showOpen: $("#cmShowOpen").is(":checked") ? 1 : 0, subJobs: subJobs ? 1 : 0}, function (response) {
+        var subJobs = !forPdf || subJobChoice() !== 0;
+        api("data.php", {showOpen: $("#cmShowOpen").is(":checked") ? 1 : 0, subJobs: forPdf ? subJobChoice() : 1}, function (response) {
             data = response.response;
             if (!data.changedSinceLast && data.latestFile && lastFileId !== false) lastFileId = data.latestFile;
             $(".cmSubGroup").toggleClass("d-none", !data.subJobs);
+            showSubList();
             $("#cmViewSubGroup").toggleClass("d-none", !data.subJobs);
             showMeta();
             if (subJobs) { view = data; showTimeline(); }
@@ -402,9 +425,19 @@ $(function () {
     $(".cmSubJobs").on("change", function () {
         var on = this.checked;
         $(".cmSubJobs").prop("checked", on);
+        $(".cmSubJob").prop("disabled", !on);
         lastFileId = false;
         if (this.id !== "cmSendSubJobs") return;
         // In the send dialog: the PDF to attach is made anew, and who can get it follows
+        $("#cmSendGo").prop("disabled", true).text("Creating the Crewmail...");
+        create(function () { recipientList(); recipientState(); });
+    });
+    $(document).on("change", ".cmSubJob", function () {
+        if (this.checked) delete leftOut[this.value]; else leftOut[this.value] = true;
+        lastFileId = false;
+        var inDialog = $(this).closest("#cmSendModal").length > 0;
+        showSubList();
+        if (!inDialog) return;
         $("#cmSendGo").prop("disabled", true).text("Creating the Crewmail...");
         create(function () { recipientList(); recipientState(); });
     });
@@ -415,7 +448,7 @@ $(function () {
         var extra = $("#cmRecipients .cmExtra").map(function () { return $(this).attr("data-value"); }).get();
         if (!keys.length && !extra.length) return;
         $("#cmSendGo").prop("disabled", true);
-        api("send.php", {file: lastFileId, recipients: keys, extra: extra, subject: $("#cmSubject").val(), text: $("#cmText").val(), subJobs: $("#cmSubJobs").is(":checked") ? 1 : 0}, function (response) {
+        api("send.php", {file: lastFileId, recipients: keys, extra: extra, subject: $("#cmSubject").val(), text: $("#cmText").val(), subJobs: subJobChoice()}, function (response) {
             $("#cmSendModal").modal("hide");
             var r = response.response;
             status("Sent one email to " + esc(r.sent.join(", ")) + ".", "success");
