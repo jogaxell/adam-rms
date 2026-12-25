@@ -44,7 +44,7 @@ class Dashboard
     /** id => [title, icon, what it shows, sizes, size when added] */
     private const CARDS = [
         "glance" => ["At a glance", "fas fa-tachometer-alt", "Small tiles with the numbers you want to keep an eye on", self::WIDE, "l"],
-        "timeline" => ["Timeline", "fas fa-stream", "Jobs, people and vehicles over the next days", self::WIDE, "l"],
+        "timeline" => ["Timeline", "fas fa-stream", "Jobs, people and vehicles through the month", self::WIDE, "l"],
         "nextJobs" => ["My next jobs", "fas fa-user-clock", "The jobs you are booked on", self::ANY, "m"],
         "attention" => ["Jobs needing attention", "fas fa-clipboard-check", "Short, still to choose or pick, still out, missing", self::ANY, "m"],
         "warehouse" => ["Today in the warehouse", "fas fa-dolly", "To pick, to check out and due back today", self::ANY, "m"],
@@ -183,7 +183,7 @@ class Dashboard
         switch ($id) {
             case "timeline":
                 $settings = [
-                    "days" => $select("Days ahead", [7 => "7 days", 10 => "10 days", 14 => "14 days", 21 => "3 weeks", 30 => "30 days"], 10),
+                    "days" => $select("Days in view", [7 => "7 days", 10 => "10 days", 14 => "14 days", 21 => "3 weeks", 30 => "30 days"], 10),
                     "mine" => $check("Only my jobs (managed by me or booked on)", false),
                     "statuses" => ["label" => "Only these statuses (none ticked: all)", "type" => "multi", "options" => $this->statusOptions(), "default" => []],
                     "changes" => $check("Mark status changes", true),
@@ -605,7 +605,7 @@ class Dashboard
         if (!$settings['changes']) $params['changes'] = 0;
         $filter = ["mine" => $settings['mine'] ? $this->userId : null, "statuses" => $settings['statuses']];
         return ["resources" => $resources, "params" => $params, "mode" => $resources ? ($settings['mode'] ?? "jobs") : "jobs",
-            "timeline" => dashboardTimeline::timeline($this->instanceId, date("Y-m-d"), $params['days'], $resources, false, null, $filter, (bool) $settings['changes'])];
+            "timeline" => dashboardTimeline::timeline($this->instanceId, date("Y-m-01"), (int) date("t"), $resources, false, null, $filter, (bool) $settings['changes'])];
     }
 
     /** The jobs this user is booked on, from crew bookings and crew roles, soonest first */
@@ -615,13 +615,15 @@ class Dashboard
         $now = date("Y-m-d H:i:s");
         $rows = $DBLIB->rawQuery("SELECT projects.projects_id, projects.projects_number, projects.projects_name, booked.start, booked.end, booked.role
             FROM (
-                SELECT projectsResources.projects_id, projectsResources.projectsResources_start AS start, projectsResources.projectsResources_end AS end,
+                SELECT projectsResources.projects_id, COALESCE(slot.projectsResourcesPeriods_start, projectsResources.projectsResources_start) AS start,
+                    COALESCE(slot.projectsResourcesPeriods_end, projectsResources.projectsResources_end) AS end,
                     COALESCE(crewRoles.crewRoles_name, NULLIF(projectsResources.projectsResources_title, ''), resourceTypes.resourceTypes_name) AS role
                 FROM projectsResourcesPeople
                 INNER JOIN projectsResources ON projectsResources.projectsResources_id = projectsResourcesPeople.projectsResources_id
+                LEFT JOIN projectsResourcesPeriods AS slot ON slot.projectsResources_id = projectsResources.projectsResources_id
                 LEFT JOIN crewRoles ON crewRoles.crewRoles_id = projectsResources.crewRoles_id
                 LEFT JOIN resourceTypes ON resourceTypes.resourceTypes_id = projectsResources.resourceTypes_id
-                WHERE projectsResourcesPeople.users_userid = ? AND projectsResources_deleted = 0 AND projectsResources_status != 'cancelled' AND projectsResources_end > ?
+                WHERE projectsResourcesPeople.users_userid = ? AND projectsResources_deleted = 0 AND projectsResources_status != 'cancelled' AND COALESCE(slot.projectsResourcesPeriods_end, projectsResources.projectsResources_end) > ?
                 UNION ALL
                 SELECT crewAssignments.projects_id, " . dashboardTimeline::SLOT_START . ", " . dashboardTimeline::SLOT_END . ", crewAssignments.crewAssignments_role
                 FROM crewAssignments INNER JOIN projects ON projects.projects_id = crewAssignments.projects_id

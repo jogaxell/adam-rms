@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../apiHeadSecure.php';
 require_once __DIR__ . '/people.common.php';
 require_once __DIR__ . '/../../../common/libs/Booking/Crewmail.php';
 require_once __DIR__ . '/../../../common/libs/Booking/Vacancies.php';
+require_once __DIR__ . '/../../../common/libs/Booking/ResourcePeriods.php';
 
 /*
  * Sets who fills a crew booking (fork): people[] are this business's people, up to the booking's number. Doesn't
@@ -34,7 +35,7 @@ $DBLIB->commit();
 Crewmail::changed((int) $resource['projects_id']);
 $bCMS->auditLog("EDIT-RESOURCE", "projectsResources", "People of " . ($resource['projectsResources_title'] ?: $resource['resourceTypes_name']) . ": " . json_encode($checked['people']), $AUTH->data['users_userid'], null, $resource['projects_id'], $resource['projectsResources_id']);
 
-$conflicts = $resource['projectsResources_status'] === 'cancelled' ? [] : $bCMS->resourceConflicts($instanceId, $checked['people'], null, $resource['projectsResources_start'], $resource['projectsResources_end'], $resource['projectsResources_id']);
+$conflicts = $resource['projectsResources_status'] === 'cancelled' ? [] : $bCMS->resourceConflicts($instanceId, $checked['people'], null, ResourcePeriods::times($resource), $resource['projectsResources_id']);
 finish(true, null, ["people" => $checked['people'], "conflicts" => $conflicts]);
 
 /** @OA\Post(

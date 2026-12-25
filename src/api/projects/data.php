@@ -98,8 +98,11 @@ function projectFinancials($project, JobMaterial $material) {
     $DBLIB->orderBy("projectsResources.projectsResources_id", "ASC");
     $crewBookings = $DBLIB->get("projectsResources", null, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_title", "projectsResources.projectsResources_start", "projectsResources.projectsResources_end", "projectsResources.projectsResources_status", "projectsResources.projectsResources_deleted", "projectsResources.projectsResources_quantity", "projectsResources.projectsResources_dayRate", "projectsResources.crewRoles_id", "crewRoles.crewRoles_name"]);
     $crewPeople = $bCMS->resourcePeople(array_column($crewBookings, 'projectsResources_id'));
+    require_once __DIR__ . '/../../common/libs/Booking/ResourcePeriods.php';
+    $crewSlots = ResourcePeriods::slots(array_column($crewBookings, 'projectsResources_id'));
     foreach ($crewBookings as $booking) {
-        $booking['days'] = projectFinance::resourceDays($booking['projectsResources_start'], $booking['projectsResources_end']);
+        $booking['slots'] = $crewSlots[$booking['projectsResources_id']] ?? [];
+        $booking['days'] = projectFinance::bookingDays($booking);
         $booking['dayRate'] = new Money((int) $booking['projectsResources_dayRate'], new Currency($AUTH->data['instance']['instances_config_currency']));
         $booking['price'] = projectFinance::crewResourcePrice($booking, $AUTH->data['instance']['instances_config_currency']);
         $booking['formattedPrice'] = $moneyFormatter->format($booking['price']);

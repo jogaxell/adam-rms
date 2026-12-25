@@ -5,7 +5,7 @@ require_once __DIR__ . '/common.php';
 if (!$AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) finish(false, ["code" => "AUTH-ERROR", "message" => "No auth for action"]);
 $project = crewmailProject();
 try {
-    $data = Crewmail::data((int) $project['projects_id'], $AUTH->data['instance'], ($_POST['showOpen'] ?? '1') == '1');
+    $data = Crewmail::data((int) $project['projects_id'], $AUTH->data['instance'], ($_POST['showOpen'] ?? '1') == '1', ($_POST['subJobs'] ?? '1') == '1');
 } catch (BookingException $e) {
     crewmailFail($e->getMessage());
 }
@@ -24,5 +24,6 @@ finish(true, null, $data);
  *     @OA\Response(response="200", description="settings, job, fields, tables, periods, recipients, versions, changedSinceLast, logo"),
  *     @OA\Parameter(name="projects_id", in="query", required="true", @OA\Schema(type="number")),
  *     @OA\Parameter(name="showOpen", in="query", description="1 (default) to list unfilled places as open", required="false", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="subJobs", in="query", description="1 (default) to include the sub-jobs' schedules and crew", required="false", @OA\Schema(type="number")),
  * )
  */

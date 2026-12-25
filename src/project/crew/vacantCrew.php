@@ -48,11 +48,12 @@ foreach($roles as $role) {
 }
 
 // Where accepted people can be booked: the job's crew bookings and periods
-$PAGEDATA['bookings'] = $DBLIB->rawQuery("SELECT projectsResources_id, projectsResources_quantity, projectsResources_start, projectsResources_end, projectsResources_title, crewRoles_name, projectsPeriods_name,
+$PAGEDATA['bookings'] = $DBLIB->rawQuery("SELECT projectsResources_id, projectsResources_quantity, projectsResources_start, projectsResources_end, projectsResources_title, crewRoles_name,
+        (SELECT GROUP_CONCAT(p.projectsPeriods_name ORDER BY s.projectsResourcesPeriods_start SEPARATOR ', ') FROM projectsResourcesPeriods AS s
+                    INNER JOIN projectsPeriods AS p ON p.projectsPeriods_id = s.projectsPeriods_id AND p.projectsPeriods_deleted = 0 WHERE s.projectsResources_id = projectsResources.projectsResources_id) AS projectsPeriods_name,
         (SELECT COUNT(*) FROM projectsResourcesPeople WHERE projectsResourcesPeople.projectsResources_id = projectsResources.projectsResources_id) AS people
     FROM projectsResources INNER JOIN resourceTypes ON resourceTypes.resourceTypes_id = projectsResources.resourceTypes_id AND resourceTypes_kind = 'crew'
     LEFT JOIN crewRoles ON crewRoles.crewRoles_id = projectsResources.crewRoles_id
-    LEFT JOIN projectsPeriods ON projectsPeriods.projectsPeriods_id = projectsResources.projectsPeriods_id AND projectsPeriods_deleted = 0
     WHERE projectsResources.projects_id = ? AND projectsResources_deleted = 0 AND projectsResources_status != 'cancelled' ORDER BY projectsResources_start, projectsResources_id", [$PAGEDATA['project']['projects_id']]);
 $PAGEDATA['periods'] = Crewmail::periods((int) $PAGEDATA['project']['projects_id']);
 // "Find crew" on a crew booking: a new vacancy filled in from it

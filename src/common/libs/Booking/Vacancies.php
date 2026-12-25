@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/ResourcePeriods.php';
 
 require_once __DIR__ . '/JobTotals.php';
 require_once __DIR__ . '/Crewmail.php';
@@ -35,10 +36,11 @@ class Vacancies
     {
         global $DBLIB;
         if (!$resourceId) return null;
-        return $DBLIB->rawQueryOne("SELECT projectsResources.*, projectsPeriods_name, crewRoles_name,
+        return $DBLIB->rawQueryOne("SELECT projectsResources.*, crewRoles_name,
+                (SELECT GROUP_CONCAT(p.projectsPeriods_name ORDER BY s.projectsResourcesPeriods_start SEPARATOR ', ') FROM projectsResourcesPeriods AS s
+                    INNER JOIN projectsPeriods AS p ON p.projectsPeriods_id = s.projectsPeriods_id AND p.projectsPeriods_deleted = 0 WHERE s.projectsResources_id = projectsResources.projectsResources_id) AS projectsPeriods_name,
                 (SELECT COUNT(*) FROM projectsResourcesPeople WHERE projectsResourcesPeople.projectsResources_id = projectsResources.projectsResources_id) AS people
             FROM projectsResources INNER JOIN resourceTypes ON resourceTypes.resourceTypes_id = projectsResources.resourceTypes_id AND resourceTypes_kind = 'crew'
-            LEFT JOIN projectsPeriods ON projectsPeriods.projectsPeriods_id = projectsResources.projectsPeriods_id AND projectsPeriods_deleted = 0
             LEFT JOIN crewRoles ON crewRoles.crewRoles_id = projectsResources.crewRoles_id
             WHERE projectsResources.projects_id = ? AND projectsResources_id = ? AND projectsResources_deleted = 0 AND projectsResources_status != 'cancelled'", [$projectId, $resourceId]) ?: null;
     }
@@ -99,12 +101,12 @@ class Vacancies
                 $crewRole = array_values(array_filter($bCMS->crewRoles($instance['instances_id']), fn($r) => mb_strtolower($r['crewRoles_name']) === mb_strtolower($role['projectsVacantRoles_name'])))[0] ?? null;
                 $resourceId = $DBLIB->insert("projectsResources", [
                     "projects_id" => $projectId, "instances_id" => $instance['instances_id'], "resourceTypes_id" => $types[0]['resourceTypes_id'],
-                    "projectsPeriods_id" => $period['projectsPeriods_id'], "projectsResources_title" => $crewRole ? null : mb_substr($role['projectsVacantRoles_name'], 0, 200),
+                    "projectsResources_title" => $crewRole ? null : mb_substr($role['projectsVacantRoles_name'], 0, 200),
                     "projectsResources_start" => $period['projectsPeriods_start'], "projectsResources_end" => $period['projectsPeriods_end'],
                     "crewRoles_id" => $crewRole['crewRoles_id'] ?? null, "projectsResources_quantity" => max(1, (int) $role['projectsVacantRoles_slots']),
                     "projectsResources_dayRate" => $crewRole['crewRoles_dayRate'] ?? null, "projectsResources_status" => "planned", "projectsResources_createdBy" => $byUserId,
                 ]);
-                if (!$resourceId) return ["error" => "Could not book the role", "resource" => null];
+                if (!$resourceId or !ResourcePeriods::save((int) $resourceId, [["periodId" => (int) $period['projectsPeriods_id'], "start" => $period['projectsPeriods_start'], "end" => $period['projectsPeriods_end']]])) return ["error" => "Could not book the role", "resource" => null];
                 $DBLIB->where("projectsVacantRoles_id", $role['projectsVacantRoles_id']);
                 $DBLIB->update("projectsVacantRoles", ["projectsResources_id" => $resourceId]);
             }

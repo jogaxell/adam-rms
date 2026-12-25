@@ -99,7 +99,7 @@ test("periods keep the order given and span the timeline; a removed period frees
   expect((await setPeriods(asA, a, project, [{ name: "", start: "2036-10-01 10:00", end: "2036-10-02 10:00" }])).json.result).toBe(false);
   const kept = saved.response.periods.slice(0, 7).map((p: any) => ({ id: p.projectsPeriods_id, name: p.projectsPeriods_name, start: p.projectsPeriods_start.slice(0, 16), end: p.projectsPeriods_end.slice(0, 16) }));
   expect((await setPeriods(asA, a, project, kept)).json.response.periods).toHaveLength(7);
-  expect(dbQuery<any>("SELECT projectsPeriods_id p FROM projectsResources WHERE projectsResources_id = ?", [booked])[0].p).toBeNull();
+  expect(dbQuery("SELECT * FROM projectsResourcesPeriods WHERE projectsResources_id = ?", [booked])).toEqual([]);
 });
 
 test("text fields start with the production description, can be changed and ordered, and come with a copied job", async ({ asA, tenants: { a } }) => {

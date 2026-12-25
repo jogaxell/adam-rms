@@ -55,13 +55,22 @@
                                             {% if booking.crewRoles_deleted %}<span class="badge badge-light border" title="This role has since been deleted">old role</span>{% endif %}
                                             {% if booking.projectsResources_status == 'cancelled' %}<span class="badge badge-secondary">Cancelled</span>{% elseif booking.projectsResources_status == 'confirmed' %}<span class="badge badge-success">Confirmed</span>{% endif %}
                                             {% if booking.projectsResources_title %}<span class="d-block small text-muted">{{ booking.projectsResources_title }}</span>{% endif %}
-                                            {% if booking.projectsPeriods_id %}<span class="d-block small text-muted"><i class="far fa-clock fa-fw"></i><span class="periodName" data-period="{{ booking.projectsPeriods_id }}"></span></span>{% endif %}
+                                            {% set named = booking.slots|filter(s => s.name) %}
+                                            {% if named and booking.slots|length == 1 %}<span class="d-block small text-muted"><i class="far fa-clock fa-fw"></i>{% for slot in named %}<span class="periodName" data-period="{{ slot.periodId }}">{{ slot.name }}</span>{% endfor %}</span>{% endif %}
                                             {% if not booking.crewRoles_id %}<span class="d-block small text-warning">No role - not priced</span>{% endif %}
                                         </td>
                                         <td class="text-nowrap">
-                                            {% set sameDay = booking.projectsResources_start|date("Y-m-d") == booking.projectsResources_end|date("Y-m-d") %}
-                                            {{ booking.projectsResources_start|userDayMonthTime(true) }} &ndash; {% if sameDay %}{{ booking.projectsResources_end|userTime }}{% else %}<br>{{ booking.projectsResources_end|userDayMonthTime(true) }}{% endif %}
-                                            <span class="d-block small text-muted">{{ booking.days }} day{{ booking.days == 1 ? '' : 's' }}</span>
+                                            {% if booking.slots|length > 1 %}
+                                                {# Several periods (v2): each on its own line, so the gaps show #}
+                                                {% for slot in booking.slots %}
+                                                    <div class="crewSlot"><span class="small text-muted">{% if slot.name %}<span class="periodName" data-period="{{ slot.periodId }}">{{ slot.name }}</span>{% else %}Removed period{% endif %}:</span>
+                                                        {{ slot.start|userDayMonthTime(true) }} &ndash; {{ slot.start|date("Y-m-d") == slot.end|date("Y-m-d") ? slot.end|userTime : slot.end|userDayMonthTime(true) }}</div>
+                                                {% endfor %}
+                                            {% else %}
+                                                {% set sameDay = booking.projectsResources_start|date("Y-m-d") == booking.projectsResources_end|date("Y-m-d") %}
+                                                {{ booking.projectsResources_start|userDayMonthTime(true) }} &ndash; {% if sameDay %}{{ booking.projectsResources_end|userTime }}{% else %}<br>{{ booking.projectsResources_end|userDayMonthTime(true) }}{% endif %}
+                                            {% endif %}
+                                            <span class="d-block small text-muted crewDays">{{ booking.days }} day{{ booking.days == 1 ? '' : 's' }}{% if booking.slots|length > 1 and booking.days <= 8 %} ({% for day in booking.coveredDays %}{{ day|userDayMonth }}{{ not loop.last ? ', ' }}{% endfor %}){% endif %}</span>
                                         </td>
                                         <td>
                                             {% for person in booking.people %}

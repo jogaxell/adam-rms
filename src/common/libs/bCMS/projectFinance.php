@@ -91,7 +91,31 @@ class projectFinance
     return max(1, (int) $first->diff($last)->format('%r%a') + 1);
   }
   /**
-   * A crew resource's price (fork): its day rate x the number of people x the days it spans. Only a booking with a
+   * The calendar days (Y-m-d) covered by any of these times (v2), each once: a booking for several periods is charged
+   * for the days it is there on, not for the gaps between them
+   * @param array $times [["start" => ..., "end" => ...], ...]
+   */
+  public static function coveredDays(array $times)
+  {
+    $days = [];
+    foreach ($times as $time) {
+      $day = new DateTime(date("Y-m-d", strtotime($time['start'])));
+      for ($i = self::resourceDays($time['start'], $time['end']); $i > 0; $i--) {
+        $days[$day->format("Y-m-d")] = true;
+        $day->modify("+1 day");
+      }
+    }
+    ksort($days);
+    return array_keys($days);
+  }
+  /** The days a booking is charged for (v2): see coveredDays() and ResourcePeriods::times() */
+  public static function bookingDays($booking)
+  {
+    require_once __DIR__ . '/../Booking/ResourcePeriods.php';
+    return count(self::coveredDays(ResourcePeriods::times($booking)));
+  }
+  /**
+   * A crew resource's price (fork): its day rate x the number of people x the days it covers. Only a booking with a
    * role and a day rate costs anything, and not when it's cancelled or deleted. The migration's rollback works
    * this out the same way in SQL.
    */
@@ -100,7 +124,7 @@ class projectFinance
     $zero = new Money(0, new Currency($currencyCode));
     if (!$resource or empty($resource['crewRoles_id']) or $resource['projectsResources_dayRate'] === null) return $zero;
     if (($resource['projectsResources_status'] ?? '') === 'cancelled' or !empty($resource['projectsResources_deleted'])) return $zero;
-    $units = max(1, (int) $resource['projectsResources_quantity']) * self::resourceDays($resource['projectsResources_start'], $resource['projectsResources_end']);
+    $units = max(1, (int) $resource['projectsResources_quantity']) * self::bookingDays($resource);
     return (new Money((int) $resource['projectsResources_dayRate'], new Currency($currencyCode)))->multiply($units);
   }
   /**

@@ -52,6 +52,7 @@ $PAGEDATA['RESOURCES'] = [];
 require_once __DIR__ . '/../common/libs/Booking/JobMaterialEditor.php';
 require_once __DIR__ . '/../common/libs/Booking/Crewmail.php';
 require_once __DIR__ . '/../common/libs/Booking/Vacancies.php';
+require_once __DIR__ . '/../common/libs/Booking/ResourcePeriods.php';
 if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
     $DBLIB->where("projectsResources.projects_id", $PAGEDATA['project']['projects_id']);
     $DBLIB->where("projectsResources.projectsResources_deleted", 0);
@@ -67,12 +68,15 @@ if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
     $PAGEDATA['RESOURCES'] = $DBLIB->get("projectsResources", null, ["projectsResources.*", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_kind", "resourceTypes.resourceTypes_icon", "resourceTypes.resourceTypes_colour", "crewRoles.crewRoles_name", "crewRoles.crewRoles_deleted", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate", "locations.locations_name"]);
     // Crew (fork): who fills each booking, and what it costs
     $resourcePeople = $bCMS->resourcePeople(array_column($PAGEDATA['RESOURCES'], 'projectsResources_id'));
+    $resourceSlots = ResourcePeriods::slots(array_column($PAGEDATA['RESOURCES'], 'projectsResources_id'));
     foreach ($PAGEDATA['RESOURCES'] as $index => $resource) {
         $people = $resourcePeople[$resource['projectsResources_id']] ?? [];
         $PAGEDATA['RESOURCES'][$index]['people'] = $people;
-        $PAGEDATA['RESOURCES'][$index]['days'] = projectFinance::resourceDays($resource['projectsResources_start'], $resource['projectsResources_end']);
+        $PAGEDATA['RESOURCES'][$index]['slots'] = $resource['slots'] = $resourceSlots[$resource['projectsResources_id']] ?? [];
+        $PAGEDATA['RESOURCES'][$index]['coveredDays'] = projectFinance::coveredDays(ResourcePeriods::times($resource));
+        $PAGEDATA['RESOURCES'][$index]['days'] = count($PAGEDATA['RESOURCES'][$index]['coveredDays']);
         $PAGEDATA['RESOURCES'][$index]['price'] = projectFinance::crewResourcePrice($resource, $AUTH->data['instance']['instances_config_currency']);
-        $PAGEDATA['RESOURCES'][$index]['conflicts'] = $resource['projectsResources_status'] === 'cancelled' ? [] : $bCMS->resourceConflicts($AUTH->data['instance']['instances_id'], array_column($people, 'key'), $resource['vehicles_id'], $resource['projectsResources_start'], $resource['projectsResources_end'], $resource['projectsResources_id']);
+        $PAGEDATA['RESOURCES'][$index]['conflicts'] = $resource['projectsResources_status'] === 'cancelled' ? [] : $bCMS->resourceConflicts($AUTH->data['instance']['instances_id'], array_column($people, 'key'), $resource['vehicles_id'], ResourcePeriods::times($resource), $resource['projectsResources_id']);
     }
     $PAGEDATA['PERIODS'] = Crewmail::periods((int) $PAGEDATA['project']['projects_id']);
     $PAGEDATA['CREWBOOKINGS'] = array_values(array_filter($PAGEDATA['RESOURCES'], fn($resource) => $resource['resourceTypes_kind'] === 'crew'));

@@ -180,7 +180,7 @@ test("a first-come-first-served vacancy for a period makes its crew booking with
   const { resource, filled } = vacancyRow(id);
   expect(filled).toBe(1);
   expect(peopleOn(resource!)).toEqual([a.users.full.id]);
-  expect(dbQuery("SELECT projectsResources_title title, projectsResources_quantity quantity, projectsPeriods_id period, projectsResources_start s FROM projectsResources WHERE projectsResources_id = ?", [resource])[0])
+  expect(dbQuery("SELECT projectsResources_title title, projectsResources_quantity quantity, (SELECT projectsPeriods_id FROM projectsResourcesPeriods WHERE projectsResourcesPeriods.projectsResources_id = projectsResources.projectsResources_id) period, projectsResources_start s FROM projectsResources WHERE projectsResources_id = ?", [resource])[0])
     .toEqual({ title: name, quantity: 3, period, s: "2036-08-01 09:00:00" });
 });
 
