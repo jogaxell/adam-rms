@@ -84,7 +84,7 @@
                                 <i class="far fa-calendar-alt mr-1"></i>
                                 {% if booking.out %}Out on{% else %}Needed{% if booking.days == 0 %} today{% elseif booking.days == 1 %} tomorrow{% else %} in {{ booking.days }} days{% endif %} for{% endif %}
                                 {{ booking.projects_name ?: 'a project' }}
-                                <span class="text-muted">({{ booking.asset.assets_tag|aTag }}, from {{ booking.start|date("D j M") }})</span>
+                                <span class="text-muted">({{ booking.asset.assets_tag|aTag }}, from {{ booking.start|userDayMonth(true) }})</span>
                             </div>
                         {% endif %}
                         Reported {{ job.maintenanceJobs_timestamp_added|date("j M Y") }}{% if job.userCreatorUserName1 %} by {{ job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}{% endif %}

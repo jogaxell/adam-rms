@@ -52,8 +52,8 @@
                     </td>
                     <td>
                         {% if project != role.projects_id %}
-                            {{role.projects_dates_use_start ? role.projects_dates_use_start|date("d M Y h:ia") }}<br/>
-                            {{ role.projects_dates_use_end? role.projects_dates_use_end|date("d M Y h:ia") }}
+                            {{role.projects_dates_use_start ? role.projects_dates_use_start|userDateTime }}<br/>
+                            {{ role.projects_dates_use_end? role.projects_dates_use_end|userDateTime }}
                         {% endif %}
                         {% set project = role.projects_id %}
                     </td>
@@ -61,7 +61,7 @@
                         {{ role.projectsVacantRoles_name }}
                     </td>
                     <td>
-                        {{ role.projectsVacantRoles_deadline ? role.projectsVacantRoles_deadline|date("d M Y h:ia") : '' }}
+                        {{ role.projectsVacantRoles_deadline ? role.projectsVacantRoles_deadline|userDateTime : '' }}
                     </td>
                     <td>
                         {{ role.projectsVacantRoles_slots - role.projectsVacantRoles_slotsFilled }}
@@ -120,14 +120,14 @@
                         </p>
                         <p>
                             <strong>Project Dates: </strong>
-                            {{role.projects_dates_use_start ? role.projects_dates_use_start|date("d M Y h:ia") }}
+                            {{role.projects_dates_use_start ? role.projects_dates_use_start|userDateTime }}
                             {{role.projects_dates_use_start and role.projects_dates_use_end ? " - " }} 
-                            {{role.projects_dates_use_end ? role.projects_dates_use_end|date("d M Y h:ia") }}
+                            {{role.projects_dates_use_end ? role.projects_dates_use_end|userDateTime }}
                         </p>
                         {% if role.projectsVacantRoles_deadline %}
                             <p>
                                 <strong>Deadline: </strong>
-                                {{ role.projectsVacantRoles_deadline|date("d M Y h:ia") }}
+                                {{ role.projectsVacantRoles_deadline|userDateTime }}
                             </p>
                         {% endif %}
                         <p>

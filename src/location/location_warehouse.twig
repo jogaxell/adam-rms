@@ -35,7 +35,7 @@
                         <tr>
                             <td style="width: 35%">
                                 <a href="{{ CONFIG.ROOTURL }}/project/?id={{ out.project.projects_id }}">{{ out.project.projects_name }}</a>
-                                <div class="small text-muted">back {{ out.project.projects_dates_deliver_end|date("D j M H:i") }}</div>
+                                <div class="small text-muted">back {{ out.project.projects_dates_deliver_end|userDayMonthTime(true) }}</div>
                             </td>
                             <td>
                                 {% for asset in out.assets %}<a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&asset={{ asset.assets_id }}" class="badge badge-light border mr-1 mb-1 font-weight-normal" title="{{ asset.assetTypes_name }}{{ asset.out.assetsAssignmentsStatus_name ? ' - ' ~ asset.out.assetsAssignmentsStatus_name }}">{{ asset.assets_tag|aTag }} {{ asset.assetTypes_name }}</a>{% endfor %}

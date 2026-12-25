@@ -62,7 +62,7 @@ $placeholderValues = [
     "project" => $PAGEDATA['project']['projects_name'],
     "client" => $PAGEDATA['project']['clients_name'] ?? '',
     "business" => $AUTH->data['instance']['instances_name'],
-    "date" => date("j M Y"),
+    "date" => DateFormat::date("now", false, true),
     "document" => $texts['title'],
 ];
 foreach ($texts as $field => $text) $texts[$field] = bCMS::fillDocumentText($text, $placeholderValues);

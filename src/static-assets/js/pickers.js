@@ -215,9 +215,11 @@
      * alone on Apply), clearable (Cancel empties the box), onClear().
      */
     function dateTime(element, options) {
-        var o = options || {}, format = "DD MMM YYYY hh:mm A";
+        var o = options || {};
         var $input = $(element);
-        $input.daterangepicker($.extend(true, {timePicker: true, timePickerIncrement: 15, autoUpdateInput: false, locale: {format: format}}, o));
+        // Shown and typed in the user's format (dates.js); callers send picker.startDate.format(Dates.SERVER)
+        $input.daterangepicker($.extend(true, {timePicker: true, timePicker24Hour: !Dates.hour12, timePickerIncrement: 15, autoUpdateInput: false,
+            locale: {format: Dates.dateTimeFormat, firstDay: 1}}, o));
         $input.on("apply.daterangepicker", function (event, picker) {
             var chosen = picker.locale.format;
             if (o.fill !== false) $input.val(picker.startDate.format(chosen) + (picker.singleDatePicker ? "" : " - " + picker.endDate.format(chosen)));

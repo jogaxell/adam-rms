@@ -51,7 +51,7 @@ test("a business's own texts, with placeholders, go into its documents", async (
   expect(strings).not.toContain("Our Reference:");
   expect(strings).toContain("Offener Betrag");
   expect(strings).toContain(`${a.marker} Ltd · Seite {page}/{pages}`); // {page} and {pages} are filled in by the PDF
-  expect(strings.some((x) => /^Danke! \d{1,2} \w{3} \d{4}$/.test(x))).toBe(true);
+  expect(strings.some((x) => /^Danke! \d{2}\.\d{2}\.\d{4}$/.test(x))).toBe(true);
   expect(strings).toContain("Venue");
   // Other documents keep their own texts
   const quote = jsStrings(await invoice(asA, a, "quote"));

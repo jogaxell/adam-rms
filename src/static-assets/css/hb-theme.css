@@ -363,3 +363,6 @@ body .note-editor .note-placeholder { color: var(--hb-text-muted); }
 /* SweetAlert toasts and Uppy's file browser link */
 .dark-mode .swal2-popup.swal2-toast .swal2-title { color: var(--hb-text); }
 body .uppy-Dashboard-browse, [data-uppy-theme="dark"] .uppy-Dashboard-browse { color: var(--hb-link); }
+
+/* Native date inputs keep their value but sit behind the box with the picker (static-assets/js/dates.js) */
+.datesMachine.datesMachine { position: absolute !important; opacity: 0; width: 1px !important; min-width: 0 !important; height: 1px !important; padding: 0 !important; border: 0 !important; margin: 0; pointer-events: none; }

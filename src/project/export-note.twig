@@ -35,6 +35,6 @@ window.print();
 		</div>
 		{{ note.projectsNotes_text|raw }}
 		<hr/>
-		<p>Exported {{ "now"|date("j M Y h:i:sa") }} from {{ CONFIG.PROJECT_NAME }}</p>
+		<p>Exported {{ "now"|documentDateTime }} from {{ CONFIG.PROJECT_NAME }}</p>
 	</body>
 </html>

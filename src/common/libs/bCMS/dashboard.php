@@ -492,7 +492,7 @@ class Dashboard
         $from = strtotime("monday this week midnight");
         return $this->jobs("(projectsStatuses.projectsStatuses_assetsReleased = 0 OR projects.projectsStatuses_id IS NULL) AND " . dashboardTimeline::SLOT_START . " < ? AND " . dashboardTimeline::SLOT_END . " > ?",
             [date("Y-m-d H:i:s", strtotime("+7 days", $from)), date("Y-m-d H:i:s", $from)],
-            fn($job) => date("D d M H:i", strtotime($job['slotStart']))) + ["more" => ["Calendar", "/instances/calendar.php"]];
+            fn($job) => DateFormat::dayMonthTime($job['slotStart'], true)) + ["more" => ["Calendar", "/instances/calendar.php"]];
     }
 
     /** Jobs in the chosen statuses, or in those that are quotes by their name */
@@ -504,7 +504,7 @@ class Dashboard
         }
         if (!$statuses) return ["value" => 0, "items" => [], "sub" => "No quote status chosen"];
         return $this->jobs("projects.projectsStatuses_id IN (" . implode(",", $statuses) . ")", [],
-            fn($job) => $job['projectsStatuses_name'] . ($job['slotStart'] ? ", " . date("D d M", strtotime($job['slotStart'])) : ""));
+            fn($job) => $job['projectsStatuses_name'] . ($job['slotStart'] ? ", " . DateFormat::dayMonth($job['slotStart'], true) : ""));
     }
 
     /** Units checked out, by job; $overdue only those whose job has ended */
@@ -518,7 +518,7 @@ class Dashboard
             WHERE projects.instances_id = ? AND projects_deleted = 0 AND projects_archived = 0 AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL
                 AND assetsAssignments_missing IS NULL AND s.assetsAssignmentsStatus_step = 'out'" . ($overdue ? " AND projects_dates_deliver_end < ?" : "") . "
             GROUP BY projects.projects_id ORDER BY end IS NULL, end, projects.projects_id", $overdue ? [$this->instanceId, date("Y-m-d H:i:s")] : [$this->instanceId]);
-        $items = array_map(fn($job) => $job + ["detail" => $job['units'] . ($job['units'] == 1 ? " unit" : " units") . ($job['end'] ? ", " . ($overdue ? "due " : "back ") . date("D d M", strtotime($job['end'])) : "")], array_slice($rows, 0, 50));
+        $items = array_map(fn($job) => $job + ["detail" => $job['units'] . ($job['units'] == 1 ? " unit" : " units") . ($job['end'] ? ", " . ($overdue ? "due " : "back ") . DateFormat::dayMonth($job['end'], true) : "")], array_slice($rows, 0, 50));
         return ["value" => (int) array_sum(array_column($rows, 'units')), "items" => $items];
     }
 
@@ -541,7 +541,7 @@ class Dashboard
             $lines = count($this->shortages((int) $job['projects_id']));
             if (!$lines) continue;
             $value += $lines;
-            $items[] = $job + ["detail" => $lines . ($lines === 1 ? " line" : " lines") . ", " . date("D d M", strtotime($job['start']))];
+            $items[] = $job + ["detail" => $lines . ($lines === 1 ? " line" : " lines") . ", " . DateFormat::dayMonth($job['start'], true)];
         }
         return ["value" => $value, "items" => $items];
     }

@@ -59,16 +59,16 @@
                             <td>{{ unit.template }}</td>
                             <td data-label="Last">
                                 {% if unit.last %}
-                                    <a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ unit.last.inspectionRecords_id }}">{{ unit.last.inspectionRecords_timestamp|date("d M Y") }}</a>
+                                    <a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ unit.last.inspectionRecords_id }}">{{ unit.last.inspectionRecords_timestamp|userDate }}</a>
                                     {% if unit.failed %}<span class="badge badge-danger">Failed</span>{% else %}<span class="badge badge-success">Passed</span>{% endif %}
                                     {% if unit.tester %}<span class="text-muted small">{{ unit.tester }}</span>{% endif %}
                                 {% else %}<span class="text-muted">Never</span>{% endif %}
                             </td>
                             <td data-label="Next due">
                                 {% if unit.nextDue is null %}<span class="text-muted">No due date</span>
-                                {% elseif unit.overdue %}<span class="text-danger font-weight-bold">{{ unit.last ? unit.nextDue|date("d M Y") : "Now" }}</span>{% if unit.last %} <span class="badge badge-danger">Overdue</span>{% endif %}
-                                {% elseif unit.soon %}<span class="text-warning font-weight-bold">{{ unit.nextDue|date("d M Y") }}</span>
-                                {% else %}{{ unit.nextDue|date("d M Y") }}{% endif %}
+                                {% elseif unit.overdue %}<span class="text-danger font-weight-bold">{{ unit.last ? unit.nextDue|userDate : "Now" }}</span>{% if unit.last %} <span class="badge badge-danger">Overdue</span>{% endif %}
+                                {% elseif unit.soon %}<span class="text-warning font-weight-bold">{{ unit.nextDue|userDate }}</span>
+                                {% else %}{{ unit.nextDue|userDate }}{% endif %}
                             </td>
                             <td class="text-right align-middle dueAction">
                                 {% if "INSPECTIONS:INSPECT"|instancePermissions %}

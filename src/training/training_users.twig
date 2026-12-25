@@ -59,7 +59,7 @@
                                             {% endfor %}
                                             </ol>
                                             {% if user.dates.start %}
-                                                <i class="far fa-calendar-alt"></i> {{ user.dates.start|date("d M Y h:ia") }} - {{ user.dates.updated|date("d M Y h:ia") }}
+                                                <i class="far fa-calendar-alt"></i> {{ user.dates.start|userDateTime }} - {{ user.dates.updated|userDateTime }}
                                             {% endif %}
                                         {% endif %}
                                     </td>
@@ -70,7 +70,7 @@
                                                 {% if module.userModulesCertifications_revoked == 1 %}
                                                 REVOKED -
                                                 {% endif %}
-                                                <b>{{ module.users_name1 }} {{ module.users_name2 }}</b> ({{ module.userModulesCertifications_timestamp|date("d M Y h:ia") }}): {{ module.userModulesCertifications_approvedComment }}
+                                                <b>{{ module.users_name1 }} {{ module.users_name2 }}</b> ({{ module.userModulesCertifications_timestamp|userDateTime }}): {{ module.userModulesCertifications_approvedComment }}
                                                 <br/>
                                             {% endfor %}
                                         </td>

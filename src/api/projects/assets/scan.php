@@ -180,7 +180,7 @@ function scanInspection(int $projectId, int $assetId, array $status, array $asse
     $project = $DBLIB->rawQueryOne("SELECT projects_dates_deliver_end FROM projects WHERE projects_id = ?", [$projectId]);
     $due = Inspections::dueBefore([$assetId], $project['projects_dates_deliver_end'] ?? null)[$assetId] ?? null;
     if (!$due) return null;
-    $message = "Its " . $due['name'] . " inspection is due " . date("d M Y", strtotime($due['nextDue'])) . ", before the job ends.";
+    $message = "Its " . $due['name'] . " inspection is due " . DateFormat::date($due['nextDue']) . ", before the job ends.";
     if ($due['dueEffect'] === 'block') finish(false, ["message" => $bCMS->sanitizeString($message), "code" => "INSPECTIONDUE"] + $asset);
     return $bCMS->sanitizeString($message);
 }

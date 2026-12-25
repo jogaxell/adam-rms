@@ -16,7 +16,7 @@
              -----------------------------------------------------------------*/
             const Calendar = FullCalendar.Calendar;
             
-            const calendar{{ calendarId }} = new Calendar(document.getElementById('calendar{{ calendarId }}'), {
+            const calendar{{ calendarId }} = new Calendar(document.getElementById('calendar{{ calendarId }}'), Dates.calendar({
                 editable  : false,
                 droppable : false,
                 themeSystem: 'bootstrap',
@@ -31,13 +31,6 @@
                         delete event.textColor;
                     }
                     return event;
-                },
-                views: {
-                    timeGrid: {
-                        dayHeaderContent: function (header) {
-                            return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][header.date.getDay()] + " " + header.date.getDate() + "." + (header.date.getMonth() + 1) + ".";
-                        }
-                    }
                 },
                 {% endif %}
                 initialView: '{{ calendarView|default(USERDATA['instance']['calendarSettings'].defaultView ?: "dayGridMonth") }}',
@@ -120,7 +113,7 @@
                 {% else %}
                 weekNumberCalculation: "ISO",
                 {% endif %}
-            });
+            }));
 
             calendar{{ calendarId }}.render();
         })

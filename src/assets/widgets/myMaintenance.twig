@@ -32,7 +32,7 @@
                         {% endif %}
                         <div class="small text-muted">
                             {{ job.maintenanceJobsStatuses_name ?: 'Awaiting sorting' }}
-                            {% if job.maintenanceJobs_timestamp_due %}&middot; <span class="{{ job.overdue ? 'text-danger font-weight-bold' }}">{% if job.overdue %}<i class="fas fa-exclamation-circle mr-1"></i>Overdue, was due{% else %}Due{% endif %} {{ job.maintenanceJobs_timestamp_due|date("D j M") }}</span>{% endif %}
+                            {% if job.maintenanceJobs_timestamp_due %}&middot; <span class="{{ job.overdue ? 'text-danger font-weight-bold' }}">{% if job.overdue %}<i class="fas fa-exclamation-circle mr-1"></i>Overdue, was due{% else %}Due{% endif %} {{ job.maintenanceJobs_timestamp_due|userDayMonth(true) }}</span>{% endif %}
                             {% if not job.assigned %}&middot; <i class="far fa-eye mr-1"></i>watching{% endif %}
                         </div>
                     </a>

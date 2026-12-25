@@ -62,7 +62,7 @@
                                     {% endif %}
                                 </td>
                                 <td>
-                                    {{ role.projectsVacantRoles_deadline ? role.projectsVacantRoles_deadline|date("d M Y h:ia") : '' }}
+                                    {{ role.projectsVacantRoles_deadline ? role.projectsVacantRoles_deadline|userDateTime : '' }}
                                 </td>
                                 <td>
                                     {{ role.projectsVacantRoles_slotsFilled }}/{{ role.projectsVacantRoles_slots }}
@@ -132,7 +132,7 @@
                                 <div class="input-group-prepend">
                                     <span class="input-group-text">Deadline</span>
                                 </div>
-                                <input type="text" class="form-control float-right deadlineDatePicker" name="projectsVacantRoles_deadline" value="{{ (role.projectsVacantRoles_deadline ? role.projectsVacantRoles_deadline|date("j M Y h:i:sa") : '') }}">
+                                <input type="text" class="form-control float-right deadlineDatePicker" name="projectsVacantRoles_deadline" value="{{ (role.projectsVacantRoles_deadline ? role.projectsVacantRoles_deadline|userDateTime : '') }}">
                             </div>
                             <div class="input-group" style="margin-bottom: 5px;">
                                 <div class="input-group-prepend">
@@ -281,6 +281,7 @@
 
             $(".editForm").submit(function (event) {
                 var formData = $(".editForm[data-id=" + $(this).data("id") + "]").serializeArray();
+                formData.forEach(function (field) { if (field.name === "projectsVacantRoles_deadline") field.value = Dates.toServer(field.value); });
 
                 var questions = [];
                 $( '.applicationQuestions[data-id="'  + $(this).data("id") +  '"] > .applicationQuestions-group').each(function( index ) {

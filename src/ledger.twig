@@ -44,7 +44,7 @@
                             {% for payment in payments %}
                                 <tr>
                                     <td>{{ payment.payments_reference }}</td>
-                                    <td>{{ payment.payments_date|date("d/M/Y G:i:s") }}</td>
+                                    <td>{{ payment.payments_date|userDateTime(false, true) }}</td>
                                     <td><a href="{{ CONFIG.ROOTURL }}/clients.php?q={{ payment.clients_name }}">{{ payment.clients_name }}</a></td>
                                     <td>{{ payment.payments_method }}</td>
                                     <td>{{ payment.payments_comment|nl2br }}</td>

@@ -76,13 +76,13 @@
                             {% if module.totalTime > 0 %}<li><i class="far fa-clock" title="Estimated completion time"></i> ~{{ module.totalTime }}m</li>{% endif %}
                             {% if module.modules_type != 1 %}
                                 {% for certification in module.userModulesCertifications %}
-                                    <li><i title="Certified" class="fas fa-check"></i> {{ certification.users_name1 }} {{ certification.users_name2 }} ({{ certification.userModulesCertifications_timestamp|date("d M Y") }})
+                                    <li><i title="Certified" class="fas fa-check"></i> {{ certification.users_name1 }} {{ certification.users_name2 }} ({{ certification.userModulesCertifications_timestamp|userDate }})
                                     </li>
                                 {% endfor %}
 
                             {% endif %}
                             {% if module.modules_type != 3 and module.dates.start %}
-                            <li><i class="far fa-calendar-alt"></i> {{ module.dates.start|date("d M Y") }}{{ (module.dates.start|date("d M Y") != module.dates.updated|date("d M Y") ? " - " ~ module.dates.updated|date("d M Y") : "") }}</li>
+                            <li><i class="far fa-calendar-alt"></i> {{ module.dates.start|userDate }}{{ (module.dates.start|userDate != module.dates.updated|userDate ? " - " ~ module.dates.updated|userDate : "") }}</li>
                             {% endif %}
                             <li>
                                 {% if module.modules_type == 1 %}

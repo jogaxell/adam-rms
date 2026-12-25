@@ -16,7 +16,7 @@
             {% if attentionOpen > attentionShort %}<li><i class="fas fa-fw fa-hand-pointer text-warning mr-1"></i><b>{{ attentionOpen - attentionShort }}</b> {{ attentionOpen - attentionShort == 1 ? 'unit' : 'units' }} still to choose. <a href="#assets-view" data-toggle="tab" class="needsAttentionTab">Material</a></li>{% endif %}
             {% if attentionPick > 0 %}<li><i class="fas fa-fw fa-dolly text-warning mr-1"></i><b>{{ attentionPick }}</b> chosen {{ attentionPick == 1 ? 'unit' : 'units' }} not picked yet. <a href="#assets-board" data-toggle="tab" class="needsAttentionTab">Asset Dispatch</a></li>{% endif %}
             {% if ATTENTION.overdue > 0 %}<li><i class="fas fa-fw fa-clock text-warning mr-1"></i><b>{{ ATTENTION.overdue }}</b> {{ ATTENTION.overdue == 1 ? 'unit is' : 'units are' }} still out although the job has ended. Check {{ ATTENTION.overdue == 1 ? 'it' : 'them' }} in, or mark {{ ATTENTION.overdue == 1 ? 'it' : 'them' }} missing on the scanner page.</li>{% endif %}
-            {% for subHire in attentionReturn %}<li><i class="fas fa-fw fa-truck-loading {{ date(subHire.projectsSubHires_return) < date() ? 'text-danger' : 'text-warning' }} mr-1"></i>Sub-hire of <b>{{ subHire.projectsSubHires_quantity }}× {{ subHire.lineName }}</b> is due back {{ subHire.clients_name ? 'at ' ~ subHire.clients_name }} {{ subHire.projectsSubHires_return|date("d M H:i") }}{{ subHire.projectsSubHires_back < subHire.projectsSubHires_quantity ? ' (' ~ subHire.projectsSubHires_back ~ ' of ' ~ subHire.projectsSubHires_quantity ~ ' back here)' }}. <a href="#assets-board" data-toggle="tab" class="needsAttentionTab">Asset Dispatch</a></li>{% endfor %}
+            {% for subHire in attentionReturn %}<li><i class="fas fa-fw fa-truck-loading {{ date(subHire.projectsSubHires_return) < date() ? 'text-danger' : 'text-warning' }} mr-1"></i>Sub-hire of <b>{{ subHire.projectsSubHires_quantity }}× {{ subHire.lineName }}</b> is due back {{ subHire.clients_name ? 'at ' ~ subHire.clients_name }} {{ subHire.projectsSubHires_return|userDayMonthTime }}{{ subHire.projectsSubHires_back < subHire.projectsSubHires_quantity ? ' (' ~ subHire.projectsSubHires_back ~ ' of ' ~ subHire.projectsSubHires_quantity ~ ' back here)' }}. <a href="#assets-board" data-toggle="tab" class="needsAttentionTab">Asset Dispatch</a></li>{% endfor %}
         </ul>
         {% if ATTENTION.missing|length > 0 %}
         <table class="table table-sm mt-2 mb-0">
@@ -25,7 +25,7 @@
             {% for unit in ATTENTION.missing %}
                 <tr data-assignment="{{ unit.assetsAssignments_id }}">
                     <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ unit.assetTypes_id }}&asset={{ unit.assets_id }}">{{ unit.assets_tag|aTag }}</a> {{ unit.assetTypes_name }}</td>
-                    <td>{{ unit.assetsAssignments_missing|date("d M Y") }}</td>
+                    <td>{{ unit.assetsAssignments_missing|userDate }}</td>
                     {% if module('finance') %}<td class="text-right">{{ unit.replacementValue|money }}</td>{% endif %}
                     <td class="text-right text-nowrap">
                         {% if unit.writtenOff %}

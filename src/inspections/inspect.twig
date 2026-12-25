@@ -119,7 +119,7 @@
     var recordId = null;
 
     function escapeText(text) { return $("<div>").text(text).html(); }
-    function showDate(value) { return new Date(value.replace(" ", "T")).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}); }
+    function showDate(value) { return Dates.date(value); }
 
     // Where one check stands: "pass", "fail", "na" or "open". Only a guide: the server judges what is saved
     function checkState($row) {

@@ -43,7 +43,7 @@
                 <div class="text-muted">
                     <p class="text-sm">Project Starts
                         <b class="d-block">
-                            {{role.projects_dates_use_start ? role.projects_dates_use_start|date("d M Y h:ia") }}
+                            {{role.projects_dates_use_start ? role.projects_dates_use_start|userDateTime }}
                         </b>
                     </p>
                 </div>
@@ -52,7 +52,7 @@
                 <div class="text-muted">
                     <p class="text-sm">Project Ends
                         <b class="d-block">
-                            {{ role.projects_dates_use_end|date("d M Y h:ia") }}
+                            {{ role.projects_dates_use_end|userDateTime }}
                         </b>
                     </p>
                 </div>
@@ -68,7 +68,7 @@
                 <div class="text-muted">
                     <p class="text-sm">Role Deadline
                         <b class="d-block">
-                            {{ role.projectsVacantRoles_deadline|date("d M Y h:ia") }}
+                            {{ role.projectsVacantRoles_deadline|userDateTime }}
                         </b>
                     </p>
                 </div>

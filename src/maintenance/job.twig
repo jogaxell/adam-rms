@@ -58,7 +58,7 @@
                 <div class="text-muted small">
                     <a href="{{ CONFIG.ROOTURL }}/maintenance/" class="text-muted"><i class="fas fa-arrow-left mr-1"></i>Maintenance jobs</a>
                     &middot; Job #{{ job.maintenanceJobs_id }}
-                    &middot; Reported {{ job.maintenanceJobs_timestamp_added|date("D j M Y, H:i") }}
+                    &middot; Reported {{ job.maintenanceJobs_timestamp_added|userDateTime(true) }}
                     {% if job.userCreatorUserName1 %}by {% if canViewUsers %}<a class="text-muted" href="{{ CONFIG.ROOTURL }}/user.php?id={{ job.userCreatorUserID }}">{% endif %}{{ job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}{% if canViewUsers %}</a>{% endif %}{% endif %}
                 </div>
                 <h2 class="jobHeaderTitle{{ "MAINTENANCE_JOBS:EDIT:NAME"|instancePermissions ? ' editable' }}" id="jobTitle" {% if "MAINTENANCE_JOBS:EDIT:NAME"|instancePermissions %}title="Click to rename"{% endif %}><span id="jobTitleText">{{ job.maintenanceJobs_title }}</span>{% if "MAINTENANCE_JOBS:EDIT:NAME"|instancePermissions %}<i class="fas fa-pen"></i>{% endif %}</h2>
@@ -146,7 +146,7 @@
             <b>{{ booking.asset.assets_tag|aTag }} {{ booking.asset.assetTypes_name }}</b>{% if booking.assetCount > 1 %} and {{ booking.assetCount - 1 }} more{% endif %}
             {% if booking.out %}{{ booking.assetCount > 1 ? 'are' : 'is' }} out on{% else %}{{ booking.assetCount > 1 ? 'are' : 'is' }} needed{% if booking.days == 0 %} today{% elseif booking.days == 1 %} tomorrow{% else %} in {{ booking.days }} days{% endif %} for{% endif %}
             {% if booking.projects_id %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ booking.projects_id }}" class="alert-link">{{ booking.projects_name }}</a>{% else %}a project{% endif %}
-            ({{ booking.start|date("D j M, H:i") }} &ndash; {{ booking.end|date("D j M") }}).
+            ({{ booking.start|userDayMonthTime(true) }} &ndash; {{ booking.end|userDayMonth(true) }}).
             {% if job.maintenanceJobs_blockAssets == 1 %}The assets are blocked, but this booking was made before &ndash; fix them in time or swap them on the project.
             {% elseif job.maintenanceJobs_timestamp_due and job.maintenanceJobs_timestamp_due|date('U') > booking.start|date('U') %}That's before this job is due.{% endif %}
         </div>
@@ -204,7 +204,7 @@
                                         {% set bookingUrgent = not isClosed and not asset.resolved and (b.out or b.days <= 7) %}
                                         <span class="{{ bookingUrgent ? 'text-danger' }}" title="Next project booking"><i class="far fa-calendar-alt mr-1"></i>{{ b.out ? 'Out on' : 'Booked for' }}
                                             {% if b.projects_id %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ b.projects_id }}" class="{{ bookingUrgent ? 'text-danger' }}">{{ b.projects_name }}</a>{% else %}a project{% endif %}
-                                            from {{ b.start|date("D j M") }}</span>
+                                            from {{ b.start|userDayMonth(true) }}</span>
                                     {% endif %}
                                 </div>
                             </td>
@@ -251,7 +251,7 @@
                         <div class="direct-chat-msg{{ mine ? ' right' }}" data-comment-id="{{ message.maintenanceJobsMessages_id }}" data-comment-kind="message" data-text="{{ message.maintenanceJobsMessages_text }}">
                             <div class="direct-chat-infos clearfix">
                                 <span class="direct-chat-name float-{{ mine ? 'right' : 'left' }}">{{ message.users_name1 ~ " " ~ message.users_name2 }}</span>
-                                <span class="direct-chat-timestamp float-{{ mine ? 'left' : 'right' }}">{{ message.maintenanceJobsMessages_timestamp|date("D j M Y, H:i") }}</span>
+                                <span class="direct-chat-timestamp float-{{ mine ? 'left' : 'right' }}">{{ message.maintenanceJobsMessages_timestamp|userDateTime(true) }}</span>
                                 <span class="float-{{ mine ? 'left' : 'right' }} mx-1">
                                     {{ comments.edited(commentsEdited[message.maintenanceJobsMessages_id] ?? null) }}
                                     {{ comments.actions(mine and canMessage and message.maintenanceJobsMessages_text|length > 0, (mine and canMessage) or canDeleteComments) }}
@@ -348,13 +348,13 @@
                     {% if "MAINTENANCE_JOBS:EDIT:JOB_DUE_DATE"|instancePermissions %}
                         <div class="input-group">
                             <div class="input-group-prepend"><span class="input-group-text"><i class="far fa-clock"></i></span></div>
-                            <input type="text" class="form-control" id="datePickerInputDue" placeholder="No due date" readonly style="background: inherit;" value="{{ job.maintenanceJobs_timestamp_due ? job.maintenanceJobs_timestamp_due|date("D j M Y, H:i") }}">
+                            <input type="text" class="form-control" id="datePickerInputDue" placeholder="No due date" readonly style="background: inherit;" value="{{ job.maintenanceJobs_timestamp_due ? job.maintenanceJobs_timestamp_due|userDateTime(true) }}">
                             <div class="input-group-append">
                                 <button type="button" class="btn btn-default" id="clearDueDate" title="Remove the due date" {% if not job.maintenanceJobs_timestamp_due %}style="display:none"{% endif %}><i class="fas fa-times"></i></button>
                             </div>
                         </div>
                     {% else %}
-                        <div>{{ job.maintenanceJobs_timestamp_due ? job.maintenanceJobs_timestamp_due|date("D j M Y, H:i") : '–' }}</div>
+                        <div>{{ job.maintenanceJobs_timestamp_due ? job.maintenanceJobs_timestamp_due|userDateTime(true) : '–' }}</div>
                     {% endif %}
                 </div>
 
@@ -396,7 +396,7 @@
                     {% for event in job.auditLog %}
                         <li class="{{ loop.index > 8 ? 'extra' }}">
                             <span class="dot {{ event.auditLog_actionType == "INSERT" ? 'bg-primary' : (event.auditLog_actionType in ["CHANGE-STATUS", "RESOLVE-ASSETS"] ? 'bg-success' : (event.auditLog_actionType in ["BLOCK-ASSETS"] ? 'bg-warning')) }}"></span>
-                            <div class="when">{{ event.auditLog_timestamp|date("D j M Y, H:i") }}</div>
+                            <div class="when">{{ event.auditLog_timestamp|userDateTime(true) }}</div>
                             <div class="what">
                                 <b>{{ event.users_name1 ~ " " ~ event.users_name2 }}</b>
                                 {{ event.auditLog_actionType == "INSERT" ? 'reported the fault' : '' }}
@@ -643,11 +643,11 @@
         $('#datePickerInputDue').daterangepicker({
             singleDatePicker: true,
             timePicker: true,
-            timePicker24Hour: true,
+            timePicker24Hour: !Dates.hour12,
             timePickerIncrement: 15,
             autoUpdateInput: false,
             {% if job.maintenanceJobs_timestamp_due %}startDate: moment("{{ job.maintenanceJobs_timestamp_due|date("Y-m-d H:i") }}", "YYYY-MM-DD HH:mm"),{% endif %}
-            locale: {format: 'ddd D MMM YYYY, HH:mm', firstDay: 1}
+            locale: {format: 'ddd ' + Dates.dateTimeFormat, firstDay: 1}
         });
         $('#datePickerInputDue').on('apply.daterangepicker', function (ev, picker) {
             var input = $(this);
@@ -655,10 +655,10 @@
                 "maintenanceJobs_id": jobId,
                 "maintenanceJobs_timestamp_due": picker.startDate.format('YYYY-MM-DD HH:mm:ss')
             }, function () {
-                input.val(picker.startDate.format('ddd D MMM YYYY, HH:mm'));
+                input.val(Dates.dateTime(picker.startDate, true));
                 $("#clearDueDate").show();
                 $("#jobOverdueBadge").toggle({{ isClosed ? 'false' : 'true' }} && picker.startDate.isBefore(moment()));
-                saved("Due " + picker.startDate.format('ddd D MMM YYYY, HH:mm'));
+                saved("Due " + Dates.dateTime(picker.startDate, true));
             });
         });
         $("#clearDueDate").click(function () {
@@ -752,7 +752,7 @@
                 var $sent = $(
                     '<div class="direct-chat-msg right" data-comment-kind="message">' +
                     '<div class="direct-chat-infos clearfix"><span class="direct-chat-name float-right">' + escapeHtml({{ (USERDATA.users_name1 ~ " " ~ USERDATA.users_name2)|json_encode|raw }}) + '</span>' +
-                    '<span class="direct-chat-timestamp float-left">' + moment().format('ddd D MMM YYYY, HH:mm') + '</span></div>' +
+                    '<span class="direct-chat-timestamp float-left">' + Dates.dateTime(moment(), true) + '</span></div>' +
                     '<img class="direct-chat-img" src="' + {{ (CONFIG.FILES_ENABLED == "Enabled" and USERDATA.users_thumbnail ? USERDATA.users_thumbnail|s3URL("small") : CONFIG.ROOTURL ~ '/api/file/avatarGen.php?users_userid=' ~ USERDATA.users_userid)|json_encode|raw }} + '" alt="">' +
                     '<div class="direct-chat-text commentBody">' + escapeHtml(message).replace(/\n/g, "<br>") + '</div></div>'
                 );

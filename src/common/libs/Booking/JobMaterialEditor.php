@@ -1,5 +1,6 @@
 <?php
 
+require_once __DIR__ . "/../bCMS/dateFormat.php";
 require_once __DIR__ . '/AssetInfo.php';
 require_once __DIR__ . '/BookingAvailability.php';
 require_once __DIR__ . '/JobTotals.php';
@@ -359,7 +360,7 @@ class JobMaterialEditor
         foreach (Inspections::dueBefore(array_column($assets, 'assets_id'), $this->project['projects_dates_deliver_end'] ?? null) as $assetId => $due) {
             if ($due['dueEffect'] !== 'block') continue;
             $tag = array_column($assets, 'assets_tag', 'assets_id')[$assetId] ?? $assetId;
-            throw new BookingException($tag . " can't be used: its " . $due['name'] . " inspection is due " . date("d M Y", strtotime($due['nextDue'])) . ", before the job ends.");
+            throw new BookingException($tag . " can't be used: its " . $due['name'] . " inspection is due " . DateFormat::date($due['nextDue']) . ", before the job ends.");
         }
         // A unit fixed in a case only goes with its case
         foreach ($assets as $asset) {

@@ -118,8 +118,8 @@
                     <td>
                         <b>{{ subHire.projectsSubHires_quantity }}× {{ subHire.lineName }}</b><br>
                         <span class="small text-muted">{{ subHire.clients_name ?: 'No supplier' }}{% if subHire.projectsSubHires_reference %} (ref {{ subHire.projectsSubHires_reference }}){% endif %}
-                        {% if subHire.projectsSubHires_pickup %} · pick-up {{ subHire.projectsSubHires_pickup|date('d M H:i') }}{% endif %}{% if subHire.projectsSubHires_return %} · return {{ subHire.projectsSubHires_return|date('d M H:i') }}{% endif %}</span>
-                        <div class="small subHiredDue{{ overdue ? ' text-danger font-weight-bold' : ' d-none' }}"><i class="fas fa-exclamation-circle mr-1"></i>Due back at supplier {{ subHire.projectsSubHires_return ? subHire.projectsSubHires_return|date('d M H:i') }}</div>
+                        {% if subHire.projectsSubHires_pickup %} · pick-up {{ subHire.projectsSubHires_pickup|userDayMonthTime }}{% endif %}{% if subHire.projectsSubHires_return %} · return {{ subHire.projectsSubHires_return|userDayMonthTime }}{% endif %}</span>
+                        <div class="small subHiredDue{{ overdue ? ' text-danger font-weight-bold' : ' d-none' }}"><i class="fas fa-exclamation-circle mr-1"></i>Due back at supplier {{ subHire.projectsSubHires_return ? subHire.projectsSubHires_return|userDayMonthTime }}</div>
                     </td>
                     {% for step, label in {"prepared": "Prepared", "out": "Out", "back": "Back"} %}
                         <td class="text-nowrap text-center">
@@ -565,7 +565,7 @@
         var log = $("#barcodeDispatchResult");
         log.find(".barcode-dispatch-log-empty").remove();
         var line = $("<div>").addClass("barcode-dispatch-log-line barcode-dispatch-log-" + kind)
-            .append($("<small>").addClass("text-muted float-right ml-1").text(new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"})))
+            .append($("<small>").addClass("text-muted float-right ml-1").text(moment().format(Dates.hour12 ? "h:mm:ss a" : "HH:mm:ss")))
             .append($("<i>").addClass("fas fa-fw mr-1 " + icons[kind]))
             .append($("<strong>").text(title));
         if (detail) line.append($("<span>").text(" " + detail));

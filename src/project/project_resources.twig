@@ -58,8 +58,8 @@
                                 </td>
                                 <td class="text-nowrap">
                                     {% set sameDay = resource.projectsResources_start|date("Y-m-d") == resource.projectsResources_end|date("Y-m-d") %}
-                                    {{ resource.projectsResources_start|date("D d M Y H:i") }} &ndash;
-                                    {% if sameDay %}{{ resource.projectsResources_end|date("H:i") }}{% else %}<br>{{ resource.projectsResources_end|date("D d M Y H:i") }}{% endif %}
+                                    {{ resource.projectsResources_start|userDateTime(true) }} &ndash;
+                                    {% if sameDay %}{{ resource.projectsResources_end|userTime }}{% else %}<br>{{ resource.projectsResources_end|userDateTime(true) }}{% endif %}
                                 </td>
                                 <td>
                                     {% for person in resource.people %}<i class="fas {{ person.external ? 'fa-user-tag' : 'fa-user' }} fa-fw text-muted"></i> {{ person.users_name1 }} {{ person.users_name2 }}{% if person.company %} <span class="text-muted small">&middot; {{ person.company }}</span>{% endif %}<br>{% endfor %}
@@ -67,7 +67,7 @@
                                     {% if resource.vehicles_id %}<i class="fas fa-truck fa-fw text-muted"></i> {{ resource.vehicles_name }}{% if resource.vehicles_licensePlate %} <span class="badge badge-light border">{{ resource.vehicles_licensePlate }}</span>{% endif %}<br>{% endif %}
                                     {% if resource.locations_id %}<i class="fas fa-map-marker-alt fa-fw text-muted"></i> {{ resource.locations_name }}{% endif %}
                                     {% for conflict in resource.conflicts %}
-                                        <div class="text-danger small resourceConflict"><i class="fas fa-exclamation-triangle"></i> {{ conflict.with == 'person' ? (conflict.who ?: 'Person') ~ ' also booked' : 'Vehicle also booked' }} on <a href="{{ CONFIG.ROOTURL }}/project/?id={{ conflict.projects_id }}" class="text-danger"><u>#{{ conflict|jobNumber }} {{ conflict.projects_name }}</u></a>, {{ conflict.start|date("d M H:i") }} &ndash; {{ conflict.end|date("d M H:i") }}</div>
+                                        <div class="text-danger small resourceConflict"><i class="fas fa-exclamation-triangle"></i> {{ conflict.with == 'person' ? (conflict.who ?: 'Person') ~ ' also booked' : 'Vehicle also booked' }} on <a href="{{ CONFIG.ROOTURL }}/project/?id={{ conflict.projects_id }}" class="text-danger"><u>#{{ conflict|jobNumber }} {{ conflict.projects_name }}</u></a>, {{ conflict.start|userDayMonthTime }} &ndash; {{ conflict.end|userDayMonthTime }}</div>
                                     {% endfor %}
                                 </td>
                                 <td>
@@ -328,7 +328,7 @@
                     if (conflicts.length === 0) { location.reload(); return; }
                     $("#resourceModal").modal("hide");
                     var list = $.map(conflicts, function (c) {
-                        return "<li>" + $("<div>").text((c.with === "person" ? (c.who || "Person") : "Vehicle") + " also booked on " + (c.projects_name || "another project") + ", " + c.start.substr(0, 16) + " – " + c.end.substr(0, 16)).html() + "</li>";
+                        return "<li>" + $("<div>").text((c.with === "person" ? (c.who || "Person") : "Vehicle") + " also booked on " + (c.projects_name || "another project") + ", " + Dates.dateTime(c.start) + " – " + Dates.dateTime(c.end)).html() + "</li>";
                     }).join("");
                     bootbox.alert({title: "Saved, but there's a clash", message: "<ul class='mb-0 pl-3'>" + list + "</ul>", callback: function () { location.reload(); }});
                 }, false);

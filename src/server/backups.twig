@@ -35,7 +35,7 @@
 				<tbody>
 					{% for backup in backups %}
 						<tr>
-							<td data-made="{{ backup.made }}">{{ backup.made|date('j M Y H:i', 'UTC') }} UTC</td>
+							<td data-made="{{ backup.made }}">{{ backup.made|date('Y-m-d H:i', 'UTC') }} UTC</td>
 							<td>{{ backup.version }}</td>
 							<td>{{ reasons[backup.reason]|default(backup.reason) }}</td>
 							<td class="text-right text-nowrap">{{ (backup.size / 1048576)|number_format(2) }} MB</td>
@@ -67,7 +67,7 @@
 		$(function () {
 			$("td[data-made]").each(function () {
 				var made = moment.unix($(this).data("made"));
-				$(this).empty().append($("<div>").text(made.format("D MMM YYYY HH:mm")), $("<small class='text-muted'>").text(made.fromNow()));
+				$(this).empty().append($("<div>").text(Dates.dateTime(made)), $("<small class='text-muted'>").text(made.fromNow()));
 			});
 			$("#backupNow").on("click", function () {
 				var button = $(this).prop("disabled", true);
