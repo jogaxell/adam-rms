@@ -30,22 +30,33 @@ $(function () {
     }
 
     function shortNote(response) {
+        // Already escaped by the server
+        if ((response.kept || []).length) return {type: "warning", title: "Saved. " + response.kept.join(", ") + " stays on the job, as it is packed, out or missing"};
         const short = (response.short || []).reduce((sum, line) => sum + line.short, 0);
         if (!short && response.othersShort) return {type: "warning", title: "Saved. Other jobs are " + response.othersShort + " short now"};
         return short ? {type: "warning", title: "Saved, but " + short + " short"} : {type: "success", title: "Saved"};
     }
 
-    function reload(note) {
+    function reload(note, then) {
         const open = $(".materialToggle[aria-expanded=true]").map(function () { return $(this).closest("tr").data("line"); }).get();
-        const search = $("#materialAddSearch").is(":focus"), addTo = $("#materialAddTo").val(), scroll = $(window).scrollTop();
+        const search = $("#materialAddSearch").is(":focus"), addTo = $("#materialAddTo").val(), scroll = $(window).scrollTop(), listScroll = $(".materialScroll").scrollTop(), current = $(".materialLine.is-current").data("line");
         $.get(location.pathname, {id: project, part: "material"}, function (html) {
             $("#material").replaceWith(html);
+            const counts = document.getElementById("jobAttentionUpdate");
+            if (counts) {
+                const panel = $(".jobAttentionPanel:not(.d-none)").attr("id");
+                $("#jobAttention").html(counts.innerHTML);
+                if (panel) $(".jobChip[aria-controls='" + panel + "']").trigger("click");
+            }
             open.forEach(id => showUnits($("#materialLine" + id), true));
             if (addTo) $("#materialAddTo").val(addTo);
             if (search) $("#materialAddSearch").trigger("focus");
             show();
+            $("#materialLine" + current).addClass("is-current");
+            $(".materialScroll").scrollTop(listScroll);
             $(window).scrollTop(scroll);
             if (note) toast.fire(note);
+            if (then) then();
         }).fail(() => location.reload());
     }
 
@@ -166,13 +177,27 @@ $(function () {
     function add(entry, entered) {
         if (!entry || !ready()) return;
         closeResults();
+        // An asset picked from the list, not scanned or typed: say first what comes along with it
+        if (entry.asset && !entered) {
+            const data = {assets_id: [entry.asset.id], projectsSections_id: $("#materialAddTo").val() || ""};
+            post("add", Object.assign({preview: 1}, data), function (preview) {
+                if (!(preview.came || []).length) { add(entry, true); return; }
+                bootbox.confirm({title: "Add " + escapeHtml(entry.asset.tag) + " " + escapeHtml(entry.asset.name), message: "<p class='mb-1'>Also booked with it:</p><ul class='mb-0' id='materialComesWith'>" + preview.came.map(item => "<li>" + item + "</li>").join("") + "</ul>",
+                    onEscape: true, buttons: {confirm: {label: "Add", className: "btn-primary"}, cancel: {label: "Cancel", className: "btn-default"}},
+                    callback: yes => { if (yes) add(entry, true); else $("#materialAddSearch").trigger("focus"); }});
+            });
+            return;
+        }
         if (entry.asset || (entered && entry.package && entry.package.exact == 1)) {
             const data = {projectsSections_id: $("#materialAddTo").val() || ""};
             if (entry.asset) data.assets_id = [entry.asset.id];
             else { data.packages_id = entry.package.id; data.quantity = 1; }
             post("add", data, function (response) {
                 $("#materialAddSearch").val("").trigger("focus");
-                reload(shortNote(response));
+                const note = shortNote(response);
+                // Already escaped by the server
+                if (entry.asset && (response.came || []).length) note.title += ". With it: " + response.came.join(", ");
+                reload(note);
             });
             return;
         }
@@ -359,7 +384,8 @@ $(function () {
             post("addText", data, response => { close(dialog); reload(shortNote(response)); });
             return false;
         };
-        const dialog = bootbox.dialog({title: "Add free text", message: $form, onEscape: true, buttons: {cancel: {label: "Cancel", className: "btn-default"}, ok: {label: "Add", className: "btn-primary", callback: submit}}, onShown: () => $form.find("[name=name]").trigger("focus")});
+        const dialog = bootbox.dialog({title: "Add free text", message: $form, onEscape: true, buttons: {cancel: {label: "Cancel", className: "btn-default"}, ok: {label: "Add", className: "btn-primary", callback: submit}}});
+        dialog.on("shown.bs.modal", () => $form.find("[name=name]").trigger("focus"));
         $form.on("submit", event => { event.preventDefault(); submit(); });
     }
     $(document).on("click", "#materialAddText", () => addText($("#materialAddTo").val()));
@@ -397,12 +423,16 @@ $(function () {
     const lines = () => $(".materialLineCheck:checked").map(function () { return $(this).closest("tr").data("line"); }).get();
     const units = () => $(".materialUnitCheck:checked").map(function () { return $(this).closest("tr").data("unit"); }).get();
 
+    /* The toolbar's actions are always there; each says why it can't be used */
     function showSelection() {
         const lineCount = lines().length, unitCount = units().length;
-        $("#materialSelection").toggleClass("d-none", !lineCount && !unitCount);
         $("#materialSelectionCount").text([lineCount ? lineCount + " line" + (lineCount === 1 ? "" : "s") : "", unitCount ? unitCount + " asset" + (unitCount === 1 ? "" : "s") : ""].filter(Boolean).join(", "));
-        $(".materialForLines").toggleClass("d-none", !lineCount);
-        $(".materialForUnits").toggleClass("d-none", !unitCount);
+        const set = (selector, reason) => $(selector).each(function () { $(this).prop("disabled", !!reason).attr("title", reason || $(this).data("on-title")); });
+        const needLines = lineCount ? "" : "Select lines first";
+        set(".materialFill, #materialRemove", needLines);
+        set("#materialMove", needLines || ($(".materialSection[data-section!='']").length ? "" : "Add a section first"));
+        set("#materialStatus", unitCount ? "" : (lineCount ? "No assets are chosen for these lines yet" : "Select lines first"));
+        set("#materialRelease", unitCount ? "" : (lineCount ? "No assets are chosen for these lines yet" : "Select lines first"));
         $("#materialAll").prop("checked", lineCount > 0 && lineCount === $(".materialLineCheck:visible").length);
     }
     $(document).on("change", "#materialAll", function () {
@@ -446,7 +476,7 @@ $(function () {
     $(document).on("click", "#materialStatus", function () {
         if (!ready()) return;
         const ids = units();
-        if (!ids.length) { toast.fire({type: "info", title: "No assets are chosen for these lines yet"}); return; }
+        if (!ids.length) return;
         bootbox.prompt({title: "Status of " + ids.length + " asset" + (ids.length === 1 ? "" : "s"), inputType: "select", inputOptions: JSON.parse($("#materialStatuses").text()), callback: function (status) {
             if (status) ajaxcall("projects/assets/setStatus.php", {assetsAssignments_id: ids, assetsAssignments_status: status}, function () { otherTabsOutdated = true; reload({type: "success", title: "Saved"}); });
         }});
@@ -469,20 +499,26 @@ $(function () {
     }
     const unitLabel = unit => "<b>" + escapeHtml(unit.tag) + "</b>" + (unit.storage ? " <span class='text-muted small'>" + escapeHtml(unit.storage) + "</span>" : "") + (unit.notes ? " <span class='text-muted small'>" + escapeHtml(unit.notes) + "</span>" : "") + (unit.reason ? " <span class='text-danger small'>" + escapeHtml(unit.reason) + "</span>" : "");
 
-    $(document).on("click", ".materialChoose", function () {
-        if (!ready()) return;
-        const line = $(this).closest("tr").data("line");
+    /* Every asset of the line's type, with why one can't be used. With $swap, the unit's row, one other is picked to take its place */
+    function unitDialog(line, $swap) {
         loadUnits(line, function (data) {
+            const swapping = $swap ? String($swap.data("unit")) : null;
             const $list = $("<div><div class='form-inline mb-2'><input class='form-control form-control-sm mr-3' id='materialUnitFind' placeholder='Type or scan a tag' aria-label='Find a tag'><span id='materialUnitCount'></span></div><div class='materialUnitsDialog'></div></div>");
-            $list.find(".materialUnitsDialog").html(data.units.map(unit => "<div class='custom-control custom-checkbox materialUnitOption'><input type='checkbox' class='custom-control-input' id='materialUnit" + unit.assets_id + "' value='" + unit.assets_id + "' data-tag='" + escapeHtml(unit.tag).toLowerCase().replace(/'/g, "&#39;") + "' data-chosen='" + (unit.assetsAssignments_id || "") + "'"
-                + (unit.assetsAssignments_id ? " checked" : "") + (unit.reason ? " disabled" : "") + "><label class='custom-control-label' for='materialUnit" + unit.assets_id + "'>" + unitLabel(unit) + "</label></div>").join(""));
+            $list.find(".materialUnitsDialog").html(data.units.map(unit => "<div class='custom-control " + (swapping ? "custom-radio" : "custom-checkbox") + " materialUnitOption'><input type='" + (swapping ? "radio' name='materialUnitSwap" : "checkbox") + "' class='custom-control-input' id='materialUnit" + unit.assets_id + "' value='" + unit.assets_id + "' data-tag='" + escapeHtml(unit.tag).toLowerCase().replace(/'/g, "&#39;") + "' data-chosen='" + (unit.assetsAssignments_id || "") + "'"
+                + (unit.assetsAssignments_id && !swapping ? " checked" : "") + (unit.reason || (swapping && unit.assetsAssignments_id) ? " disabled" : "") + "><label class='custom-control-label' for='materialUnit" + unit.assets_id + "'>" + unitLabel(unit)
+                + (swapping && unit.assetsAssignments_id ? " <span class='text-muted small'>" + (String(unit.assetsAssignments_id) === swapping ? "to be replaced" : "already chosen") + "</span>" : "") + "</label></div>").join(""));
             const count = function () {
+                if (swapping) {
+                    const free = $list.find(":radio:enabled").length;
+                    $list.find("#materialUnitCount").text(free ? free + " free to take instead" : "No other asset of this type is free");
+                    return true;
+                }
                 const chosen = $list.find(":checkbox:checked").length;
                 $list.find("#materialUnitCount").text(chosen + " of " + data.quantity + " chosen").toggleClass("text-danger", chosen > data.quantity);
                 return chosen <= data.quantity;
             };
             count();
-            $list.on("change", ":checkbox", count);
+            $list.on("change", ":checkbox, :radio", count);
             $list.on("input", "#materialUnitFind", function () {
                 const text = this.value.trim().toLowerCase();
                 $list.find(".materialUnitOption").each(function () { $(this).toggle($(this).text().toLowerCase().includes(text)); });
@@ -490,11 +526,17 @@ $(function () {
             $list.on("keydown", "#materialUnitFind", function (event) {
                 if (event.key !== "Enter") return;
                 event.preventDefault();
-                const $match = $list.find(":checkbox:enabled").filter((i, box) => $(box).data("tag").toString() === this.value.trim().toLowerCase());
+                const $match = $list.find(".materialUnitOption :input:enabled").filter((i, box) => $(box).data("tag").toString() === this.value.trim().toLowerCase());
                 if ($match.length) { $match.prop("checked", true).trigger("change"); $(this).val("").trigger("input"); }
                 else toast.fire({type: "error", title: "This tag can't be chosen here"});
             });
-            const dialog = bootbox.dialog({title: "Choose assets", message: $list, onEscape: true, onShown: () => $list.find("#materialUnitFind").trigger("focus"), buttons: {cancel: {label: "Cancel", className: "btn-default"}, ok: {label: "Save", className: "btn-primary", callback: function () {
+            const dialog = bootbox.dialog({title: swapping ? "Take another one instead" : "Choose assets", message: $list, onEscape: true, buttons: {cancel: {label: "Cancel", className: "btn-default"}, ok: {label: swapping ? "Swap" : "Save", className: "btn-primary", callback: function () {
+                if (swapping) {
+                    const asset = $list.find(":radio:checked").val();
+                    if (!asset) { toast.fire({type: "info", title: "Choose the asset to take instead"}); return false; }
+                    post("swapUnit", {assetsAssignments_id: swapping, assets_id: asset}, response => { close(dialog); reload(shortNote(response)); });
+                    return false;
+                }
                 if (!count()) return false;
                 const release = $list.find(":checkbox:not(:checked)").filter((i, box) => $(box).data("chosen")).map((i, box) => $(box).data("chosen")).get();
                 const choose = $list.find(":checkbox:checked").filter((i, box) => !$(box).data("chosen")).map((i, box) => box.value).get();
@@ -502,18 +544,14 @@ $(function () {
                 post("setUnits", {projectsLines_id: line, release: release, choose: choose}, response => { close(dialog); reload(shortNote(response)); });
                 return false;
             }}}});
+            dialog.on("shown.bs.modal", () => $list.find("#materialUnitFind").trigger("focus"));
         });
-    });
+    }
+    $(document).on("click", ".materialChoose", function () { if (ready()) unitDialog($(this).closest("tr").data("line"), null); });
     $(document).on("click", ".materialSwap", function () {
         if (!ready()) return;
         const $unit = $(this).closest("tr");
-        loadUnits($unit.data("line"), function (data) {
-            const free = data.units.filter(unit => !unit.assetsAssignments_id && !unit.reason);
-            if (!free.length) { toast.fire({type: "info", title: "No other asset of this type is free"}); return; }
-            bootbox.prompt({title: "Take another one instead", inputType: "select", inputOptions: free.map(unit => ({value: unit.assets_id, text: unit.tag + (unit.storage ? " (" + unit.storage + ")" : "")})), callback: function (asset) {
-                if (asset) post("swapUnit", {assetsAssignments_id: $unit.data("unit"), assets_id: asset});
-            }});
-        });
+        unitDialog($unit.data("line"), $unit);
     });
 
     /* ---- Sub-hire: units a supplier covers. Internal, never on client documents ---- */
@@ -533,15 +571,12 @@ $(function () {
             + (suppliers.length ? "" : "<p class='small text-muted'>Mark clients as suppliers on the Clients page to choose one here.</p>")
             + "<div class='form-row'>" + field("quantity", "Quantity (of " + max + ")", input("quantity", "number", quantity, "min='1' max='" + max + "' required"))
             + field("clients_id", "Supplier", "<select class='form-control' id='materialSubHireclients_id' name='clients_id' data-picker='client'>" + options + "</select>")
-            + field("reference", "Their reference", input("reference", "text", data.reference, "maxlength='100'")) + "</div>"
-            + "<div class='form-row'>" + field("pickup", "Pick-up", input("pickup", "datetime-local", row ? data.pickup : $material.data("deliverStart"))) + field("return", "Return", input("return", "datetime-local", row ? data.return : $material.data("deliverEnd")))
             + (costs ? field("cost", "Cost of the whole sub-hire", input("cost", "text", data.cost, "inputmode='decimal' placeholder='0.00'")) : "") + "</div>"
             + "<div class='form-group mb-0'><label for='materialSubHirecomment'>Comment</label>" + input("comment", "text", data.comment, "maxlength='2000'") + "</div></form>");
         const submit = function () {
             if (!$form[0].reportValidity()) return false;
             const values = {projectsLines_id: line, projectsSubHires_id: row ? data.subhire : ""};
             $form.serializeArray().forEach(item => { values[item.name] = item.value; });
-            ["pickup", "return"].forEach(name => { values[name] = (values[name] || "").replace("T", " "); });
             post("subHire", values, response => { close(dialog); reload(shortNote(response)); });
             return false;
         };
@@ -578,10 +613,13 @@ $(function () {
             if (remember || hidden.length) showUnits($line, hidden.length > 0 && shown);
         });
         $(".materialUnitCheck").prop("checked", false);
-        $(".materialCategoryRow").each(function () {
-            $(this).toggleClass("d-none", !$(this).nextUntil(".materialCategoryRow, .materialSectionRow", ".materialLine:not(.d-none)").length);
-        });
+        categories();
         showSelection();
+    }
+    function categories() {
+        $(".materialCategoryRow").each(function () {
+            $(this).toggleClass("d-none", !$(this).nextUntil(".materialCategoryRow, .materialSectionRow", ".materialLine:not(.d-none):not(.notAttention)").length);
+        });
     }
     $(document).on("click", "#materialFilterMenu", event => event.stopPropagation());
     $(document).on("change", ".materialFilter", () => applyFilter(true));
@@ -623,8 +661,219 @@ $(function () {
         if (place.tab === "materialTabTotal") $("#materialTabTotal").tab("show");
         (place.hidden || []).forEach(value => $(".materialFilter[value='" + value + "']").prop("checked", false));
         if ((place.hidden || []).length) applyFilter(false);
+        applyAttention();
         showSelection();
+        watchSize();
+        fit();
     }
     $(document).on("input", "#materialAddSearch", function () { $(this).removeData("searched"); });
+
+    /* ---- The counts that need attention, in the job's header ---- */
+
+    const unitKinds = ["pick", "overdue", "blocked", "flagged", "inspection", "taken"];
+    let attention = null;
+
+    /** Shows only the lines the chosen chip counts */
+    function applyAttention() {
+        const $chip = $(".jobChip[data-attention='" + attention + "']");
+        if (!$chip.length) attention = null;
+        $(".jobChip[aria-pressed]").each(function () { $(this).toggleClass("active", $(this).data("attention") === attention).attr("aria-pressed", $(this).data("attention") === attention ? "true" : "false"); });
+        $(".materialLine").each(function () {
+            const $line = $(this), off = !!attention && !String($line.data("flags")).split(" ").includes(attention);
+            $line.add(".materialUnit[data-line='" + $line.data("line") + "'], .materialSubHireRow[data-line='" + $line.data("line") + "']").toggleClass("notAttention", off);
+            if (off) $(".materialUnit[data-line='" + $line.data("line") + "'] .materialUnitCheck").add($line.find(".materialLineCheck")).prop("checked", false);
+            else if (unitKinds.includes(attention)) showUnits($line, true);
+        });
+        $(".materialSection").each(function () { $(this).toggleClass("notAttention", !!attention && !$(this).find(".materialLine:not(.notAttention)").length); });
+        categories();
+        const count = $(".materialLine:not(.notAttention)").length;
+        $("#materialAttentionNotice").toggleClass("d-none", !attention).find("> span").text(attention ? "Showing " + count + " line" + (count === 1 ? "" : "s") + ": " + $chip.text().trim() : "");
+        $("#materialAttentionNotice .jobTabLink").toggleClass("d-none", attention !== "pick" || !$("#nav-bar a[href='#assets-board']").length);
+        showSelection();
+    }
+    const showTab = hash => $("#nav-bar a[href='" + hash + "']").tab("show");
+    $(document).on("click", ".jobChip", function () {
+        const $chip = $(this), kind = $chip.data("attention");
+        if ($chip.data("tab-target")) return showTab($chip.data("tab-target"));
+        if ($chip.data("panel")) {
+            const $panel = $("#jobPanel-" + kind), open = $panel.hasClass("d-none");
+            $(".jobAttentionPanel").addClass("d-none");
+            $(".jobChip[data-panel]").removeClass("active").attr("aria-expanded", "false");
+            if (open) { $panel.removeClass("d-none"); $chip.addClass("active").attr("aria-expanded", "true"); }
+            fit();
+            return;
+        }
+        attention = attention === kind ? null : kind;
+        if (attention) { showTab("#assets-view"); $("#materialTabList").tab("show"); }
+        applyAttention();
+        fit();
+    });
+    $(document).on("click", "#materialAttentionClear", () => { attention = null; applyAttention(); fit(); });
+    $(document).on("click", ".jobTabLink", function (event) { event.preventDefault(); showTab($(this).data("tab")); });
+
+    $(document).on("click", ".needsAttentionFound", function () {
+        ajaxcall("warehouse/missing.php", {"assignments[]": $(this).closest("tr").data("assignment"), missing: 0}, () => location.reload());
+    });
+    $(document).on("click", ".needsAttentionWriteOff", function () {
+        const $button = $(this), assignment = $button.closest("tr").data("assignment");
+        const charge = $button.data("charge") == 1 ? "<div class='custom-control custom-checkbox'><input type='checkbox' class='custom-control-input' id='writeOffCharge'><label class='custom-control-label' for='writeOffCharge'>Add a line charging its replacement value (" + escapeHtml($button.attr("data-value")) + ") to this job</label></div>" : "";
+        bootbox.dialog({title: "Write off " + escapeHtml($button.attr("data-name")), message: "<p>It will be retired from today, so nobody can book it again. This can't be undone here.</p>" + charge,
+            buttons: {cancel: {label: "Cancel", className: "btn-default"}, confirm: {label: "Write off", className: "btn-danger", callback: function () {
+                ajaxcall("warehouse/writeOff.php", {"assignments[]": assignment, charge: $("#writeOffCharge").is(":checked") ? 1 : 0}, () => location.reload());
+            }}}});
+    });
+
+    /* ---- The list scrolls inside the page, on screens big enough for it ---- */
+
+    function fit() {
+        const $list = $(".materialScroll");
+        if (!$list.length) return;
+        if (!window.matchMedia("(min-width: 768px) and (min-height: 500px)").matches) return void $list.css("max-height", "");
+        if (!$list.is(":visible")) return;
+        let height = window.innerHeight - ($list[0].getBoundingClientRect().top + window.scrollY) - 14;
+        const footer = $(".main-footer").outerHeight() || 0;
+        if (height - footer >= 450) height -= footer; // Room for the page's footer too, so the page itself doesn't scroll
+        $list.css("max-height", Math.max(height, 260) + "px");
+    }
+    let sizes = null;
+    function watchSize() {
+        if (!window.ResizeObserver) return;
+        if (sizes) sizes.disconnect();
+        sizes = new ResizeObserver(() => fit());
+        $(".jobHeader, .materialToolbar, .content-header").each(function () { sizes.observe(this); });
+    }
+    $(window).on("resize", fit);
+    $(document).on("shown.bs.tab", "#nav-bar a, #materialTabList", fit);
+
+    /* ---- Copy from another job ---- */
+
+    /** Says after copying or importing what there isn't enough of */
+    function reportShort(response, done) {
+        const short = response.short || [];
+        reload({type: short.length ? "warning" : "success", title: done}, function () {
+            if (!short.length) return;
+            bootbox.alert("<p>" + escapeHtml(done) + ". There isn't enough of:</p><ul class='mb-0 materialShortList'>"
+                + short.map(line => "<li>" + line.short + "× " + escapeHtml($("#materialLine" + line.id + " .materialItem b").first().text()) + "</li>").join("") + "</ul>");
+        });
+    }
+
+    $(document).on("click", "#materialCopy", function () {
+        if (!ready()) return;
+        const $form = $("<div><div class='form-group'><label for='materialCopyJob'>Job</label><select class='form-control' id='materialCopyJob' data-picker='search' data-source='materialJob' data-picker-manual data-placeholder='Name, number or client'></select></div><div id='materialCopySections'></div></div>");
+        const chosen = () => $form.find(".materialCopySection:checked").map(function () { return this.value; }).get();
+        const dialog = bootbox.dialog({title: "Copy from job", message: $form, onEscape: true, buttons: {cancel: {label: "Cancel", className: "btn-default"}, ok: {label: "Copy", className: "btn-primary materialCopyGo", callback: function () {
+            if (!chosen().length) return false;
+            post("copySections", {from: $form.find("#materialCopyJob").val(), sections: chosen()}, response => {
+                close(dialog);
+                reportShort(response, "Copied " + response.copied + " line" + (response.copied === 1 ? "" : "s"));
+            });
+            return false;
+        }}}});
+        const $go = dialog.find(".materialCopyGo").prop("disabled", true);
+        dialog.on("shown.bs.modal", function () {
+            Pickers.init($form.find("#materialCopyJob"), {params: () => ({exclude: project})});
+            $form.find("#materialCopyJob").select2("open");
+        });
+        $form.on("change", "#materialCopyJob", function () {
+            $go.prop("disabled", true);
+            ajaxcall("projects/material/jobSections.php", {projects_id: project, from: this.value}, function (answer) {
+                const sections = answer.response.sections;
+                $form.find("#materialCopySections").html("<p class='mb-1 font-weight-bold'>What to copy</p>" + sections.map(section =>
+                    "<div class='custom-control custom-checkbox mb-1'><input type='checkbox' class='custom-control-input materialCopySection' id='materialCopySection" + section.id + "' value='" + section.id + "'" + (section.lines.length ? " checked" : "") + ">"
+                    + "<label class='custom-control-label' for='materialCopySection" + section.id + "'>" + escapeHtml(section.name === null ? "No section" : section.name)
+                    + " <span class='small text-muted'>" + escapeHtml(section.lines.join(", ") || "empty") + "</span></label></div>").join("")
+                    + "<p class='small text-muted mt-2 mb-0'>Quantities, fixed prices, discounts and comments are copied, not which assets were chosen.</p>");
+                $go.prop("disabled", !chosen().length);
+            }, false);
+        });
+        $form.on("change", ".materialCopySection", () => $go.prop("disabled", !chosen().length));
+    });
+
+    /* ---- CSV import ---- */
+
+    $(document).on("click", "#materialImport", function () {
+        if (!ready()) return;
+        const $form = $("<div><div class='form-group'><label for='materialCsvFile'>CSV file</label><input type='file' class='form-control-file' id='materialCsvFile' accept='.csv,text/csv,text/plain'>"
+            + "<small class='form-text text-muted'>The first row names the columns: Quantity, and Type ID or Type (its exact name). Section, Price each, Discount % and Comment are optional. The export has these columns.</small></div>"
+            + "<div id='materialCsvPreview' aria-live='polite'></div></div>");
+        let csv = null;
+        const dialog = bootbox.dialog({title: "Import material", message: $form, size: "large", onEscape: true, scrollable: true, buttons: {cancel: {label: "Cancel", className: "btn-default"}, ok: {label: "Book", className: "btn-primary materialCsvGo", callback: function () {
+            post("import", {csv: csv, mode: "book"}, response => {
+                close(dialog);
+                const booked = response.imported.booked;
+                reportShort(response, "Booked " + booked + " row" + (booked === 1 ? "" : "s"));
+            });
+            return false;
+        }}}});
+        const $go = dialog.find(".materialCsvGo").prop("disabled", true);
+        $form.on("change", "#materialCsvFile", function () {
+            const file = this.files[0];
+            $go.prop("disabled", true).text("Book");
+            $form.find("#materialCsvPreview").empty();
+            if (!file) return;
+            if (file.size > 500000) return void $form.find("#materialCsvPreview").html("<p class='text-danger'>This file is bigger than 500 KB.</p>");
+            file.arrayBuffer().then(function (bytes) {
+                // Spreadsheets on Windows often save without UTF-8
+                try { csv = new TextDecoder("utf-8", {fatal: true}).decode(bytes); } catch (e) { csv = new TextDecoder("windows-1252").decode(bytes); }
+                ajaxcall("projects/material/import.php", {projects_id: project, csv: csv, mode: "preview"}, function (answer) {
+                    const rows = answer.response.rows, good = rows.filter(row => !row.problem).length, bad = rows.length - good;
+                    $form.find("#materialCsvPreview").html("<p><b>" + good + "</b> of " + rows.length + " rows can be booked" + (bad ? ", <b class='text-danger'>" + bad + " can't</b> and are left out" : "") + ".</p>"
+                        + "<div class='table-responsive'><table class='table table-sm mb-0'><thead><tr><th>Row</th><th>Section</th><th>Item</th><th class='text-right'>Quantity</th><th>Result</th></tr></thead><tbody>"
+                        + rows.map(row => "<tr class='" + (row.problem ? "materialCsvBad" : "") + "'><td>" + row.line + "</td><td>" + escapeHtml(row.section || "") + "</td><td>" + escapeHtml(row.name) + "</td><td class='text-right'>" + escapeHtml(row.quantity) + "</td><td>"
+                            + (row.problem ? "<span class='text-danger'>" + escapeHtml(row.problem) + "</span>" : (row.kind === "text" ? "Free text" : "Matched"))
+                            + (row.ignored.length ? " <span class='small text-muted'>(" + escapeHtml(row.ignored.join(", ")) + " not allowed for you)</span>" : "") + "</td></tr>").join("") + "</tbody></table></div>");
+                    $go.prop("disabled", !good).text("Book " + good + " row" + (good === 1 ? "" : "s"));
+                }, false);
+            });
+        });
+    });
+
+    /* ---- Keyboard ---- */
+
+    $("body").popover({selector: "#materialShortcuts", trigger: "focus", html: true, sanitize: false, placement: "bottom", content: () => $("#materialShortcutList").html()});
+
+    function moveCurrent(step) {
+        const $lines = $(".materialLine:visible");
+        if (!$lines.length) return false;
+        const index = $lines.index($lines.filter(".is-current"));
+        const next = index < 0 ? (step > 0 ? 0 : $lines.length - 1) : Math.max(0, Math.min($lines.length - 1, index + step));
+        $(".materialLine").removeClass("is-current");
+        $lines.eq(next).addClass("is-current")[0].scrollIntoView({block: "nearest"});
+        return true;
+    }
+
+    $(document).on("keydown", function (event) {
+        if (!$("#assets-view").hasClass("active") || !$("#materialList").hasClass("active") || $(".modal.show").length || event.altKey || event.isDefaultPrevented()) return;
+        const $target = $(event.target);
+        if ($target.is("textarea, select, input:not([type=checkbox]):not([type=radio])") || event.target.isContentEditable || $target.closest(".dropdown-menu").length) return;
+        const command = event.ctrlKey || event.metaKey, key = event.key;
+        const click = selector => { const $button = $(selector); if ($button.length && !$button.prop("disabled")) { event.preventDefault(); $button.trigger("click"); } };
+        if ((key === "/" && !command) || (command && key.toLowerCase() === "k")) {
+            if (!$("#materialAddSearch").length) return;
+            event.preventDefault();
+            $("#materialAddSearch").trigger("focus").trigger("select");
+        } else if (command && key.toLowerCase() === "a") {
+            if (!$("#materialAll").length) return;
+            event.preventDefault();
+            $("#materialAll").prop("checked", true).trigger("change");
+        } else if (command) return;
+        else if (key === "ArrowDown" || key === "ArrowUp") {
+            // (the focus leaves a tab or button, so Space then ticks the line)
+            if (moveCurrent(key === "ArrowDown" ? 1 : -1)) { event.preventDefault(); if ($target.is("input, a, button")) $target.trigger("blur"); }
+        } else if (key === " ") {
+            // On a button, link or box, Space does what it always does
+            const $box = $(".materialLine.is-current .materialLineCheck");
+            if (!$box.length || $target.is("button, a, input, label")) return;
+            event.preventDefault();
+            $box.prop("checked", !$box.prop("checked")).trigger("change");
+        } else if (key === "Delete") click("#materialRemove");
+        else if (key === "Escape") {
+            $(".materialLineCheck, .materialUnitCheck, #materialAll").prop("checked", false);
+            $(".materialLine").removeClass("is-current");
+            showSelection();
+        } else if (key.toLowerCase() === "n") click("#materialAddText");
+        else if (key.toLowerCase() === "s") click("#materialAddSection");
+    });
+
     show();
 });

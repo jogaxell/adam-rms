@@ -1,0 +1,13 @@
+{# The job at a glance above its tabs (v2): name, number, status, dates, client and venue on one line #}
+<div class="jobHeaderLine">
+    <h1 class="jobHeaderName">{{ project.projects_name }}</h1>
+    <span class="text-muted">#{{ project|jobNumber }}</span>
+    {% set canStatus = "PROJECTS:EDIT:STATUS"|instancePermissions and not (project.projects_parent_project_id and project.projects_status_follow_parent) %}
+    <{{ canStatus ? 'button type="button"' : 'span' }} class="jobHeaderStatus"{% if canStatus %} title="Change status" onclick="$('#editProjectStatus').trigger('click')"{% endif %} style="background-color: {{ project.projectsStatuses_backgroundColour }}; color: {{ project.projectsStatuses_foregroundColour }};">{{ project.projectsStatuses_name }}</{{ canStatus ? 'button' : 'span' }}>
+    {% if project.projects_archived == 1 %}<span class="badge badge-danger"><i class="fas fa-ban mr-1"></i>Archived</span>{% endif %}
+    {% set start = project.projects_dates_deliver_start ?: project.projects_dates_use_start %}
+    {% set end = project.projects_dates_deliver_end ?: project.projects_dates_use_end %}
+    <span class="text-muted" title="{{ project.projects_dates_deliver_start ? 'Assets in use' : 'Project dates' }}"><i class="far fa-calendar-alt mr-1"></i>{% if start %}{{ start|date('D j M H:i') }}{% if end %} – {{ end|date('D j M Y H:i') }}{% endif %}{% else %}No dates yet{% endif %}</span>
+    {% if project.projectsTypes_config_client == 1 and project.clients_name %}<span class="text-muted"><i class="fas fa-briefcase mr-1"></i>{{ project.clients_name }}</span>{% endif %}
+    {% if project.projectsTypes_config_venue == 1 and project.locations_name %}<span class="text-muted"><i class="fas fa-map-marker-alt mr-1"></i>{{ project.locations_name }}</span>{% endif %}
+</div>

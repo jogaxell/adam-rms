@@ -1,46 +1,7 @@
 {# The timeline (fork), like easyjob's resource view: the dashboard card and the business calendar's timeline view.
    TIMELINE_RANGES adds a month range; TIMELINE_PARAMS go to api/dashboard/timeline.php with every move. TIMELINE_ID tells
    the ids apart where a page has more than one (the dashboard) #}
-<style>
-    .tl { --tl-label: 15rem; position: relative; font-size: .82rem; }
-    .tl-row { display: flex; border-top: 1px solid var(--hb-border, #dee2e6); min-height: 2.1rem; }
-    .tl-label { flex: 0 0 var(--tl-label); padding: .3rem .6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-right: 1px solid var(--hb-border, #dee2e6); }
-    .tl-label small { display: block; opacity: .65; overflow: hidden; text-overflow: ellipsis; }
-    .tl-track { flex: 1 1 auto; position: relative; }
-    .tl-head .tl-track { display: flex; }
-    .tl-day { flex: 1 1 0; text-align: center; padding: .3rem 0; border-left: 1px solid var(--hb-border, #dee2e6); font-size: .75rem; line-height: 1.2; }
-    .tl-day.is-weekend { background: rgba(127,127,127,.08); }
-    .tl-day.is-today { font-weight: 700; color: var(--hb-accent-text, #212529); }
-    .tl-grid { position: absolute; inset: 0; display: flex; pointer-events: none; }
-    .tl-grid > div { flex: 1 1 0; border-left: 1px solid var(--hb-border, #dee2e6); opacity: .55; }
-    .tl-grid > div.is-weekend { background: rgba(127,127,127,.08); opacity: 1; }
-    .tl-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--hb-accent, #f998b1); z-index: 3; pointer-events: none; }
-    .tl-lane { position: relative; height: 1.55rem; margin: .2rem 0; }
-    .tl-bar { position: absolute; top: 0; bottom: 0; border-radius: .3rem; padding: 0 .4rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.55rem; font-size: .75rem; color: #fff; z-index: 2; text-decoration: none !important; min-width: 4px; }
-    .tl-bar:hover { filter: brightness(1.12); color: #fff; }
-    .tl-beside { position: absolute; top: 0; bottom: 0; line-height: 1.55rem; font-size: .72rem; white-space: nowrap; max-width: 16%; overflow: hidden; text-overflow: ellipsis; color: inherit; opacity: .85; z-index: 2; }
-    .tl-beside:hover { opacity: 1; color: inherit; text-decoration: underline; }
-    .tl-bar.is-slot { background: var(--hb-accent, #f998b1); color: var(--hb-accent-contrast, #000); }
-    .tl-bar.is-use { top: .25rem; bottom: .25rem; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); z-index: 1; }
-    .tl-bar.is-clipped-left { border-top-left-radius: 0; border-bottom-left-radius: 0; }
-    .tl-bar.is-clipped-right { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-    .tl-bar.is-planned { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px); }
-    .tl-bar.is-clash { box-shadow: 0 0 0 2px #dc3545; }
-    .tl-mark { position: absolute; bottom: -.22rem; width: .65rem; height: .65rem; margin-left: -.325rem; transform: rotate(45deg); border-radius: 1px; background: var(--hb-muted, #6c757d); border: 1px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.65); z-index: 4; }
-    .tl-mark:hover { transform: rotate(45deg) scale(1.35); z-index: 5; }
-    .tl-empty { padding: 1rem; opacity: .7; }
-    .tl.is-month { --tl-label: 11rem; }
-    .tl.is-month .tl-day { min-width: 0; overflow: hidden; font-size: .7rem; }
-    .tl-days { display: none; }
-    .tl-dayList h6 { margin: .75rem 0 .35rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; opacity: .75; }
-    .tl-dayList .list-group-item { padding: .45rem .75rem; display: flex; align-items: center; gap: .5rem; }
-    .tl-dayList .tl-dot { flex: 0 0 .6rem; height: .6rem; border-radius: 50%; }
-    .tl-dayList .tl-time { margin-left: auto; opacity: .7; white-space: nowrap; font-variant-numeric: tabular-nums; }
-    @media (max-width: 767.98px) {
-        .tl { display: none; }
-        .tl-days { display: block; }
-    }
-</style>
+{% include 'dashboardTimelineStyle.twig' %}
 
 <div class="card timelineCard" id="timelineCard{{ TIMELINE_ID }}">
     <div class="card-header">

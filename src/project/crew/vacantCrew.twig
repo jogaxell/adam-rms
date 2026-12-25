@@ -1,5 +1,15 @@
 {% extends "assets/template.twig" %}
 {% block content %}
+    <style>
+        /* Narrow screens: each vacancy as a block, so applicants can be accepted on a phone */
+        @media (max-width: 767.98px) {
+            #vacancyManageTable, #vacancyManageTable tbody { display: block; width: 100%; }
+            #vacancyManageTable thead { display: none; }
+            #vacancyManageTable tr { display: block; padding: .6rem .75rem; border-top: 1px solid var(--hb-border, #dee2e6); }
+            #vacancyManageTable td { display: block; border: 0; padding: .15rem 0; text-align: left !important; }
+            #vacancyManageTable .btn-xs { min-width: 2.25rem; min-height: 2.25rem; }
+        }
+    </style>
 
     <div class="row">
         <div class="col-lg-12">
@@ -20,59 +30,55 @@
 </div>
                 </div>
                 <div class="card-body table-responsive p-0">
-                    <table class="table table-striped">
+                    <table class="table table-striped" id="vacancyManageTable">
                         <thead>
                         <tr>
-                            <th style="width: 20%">
-                                Role Name
-                            </th>
-                            <th>
-                                Status
-                            </th>
-                            <th>
-                                Deadline
-                            </th>
-                            <th>
-                                Places Filled/Total Places
-                            </th>
-                            <th>
-                                Applications
-                            </th>
-                            <th style="width: 20px">
-                            </th>
+                            <th style="width: 20%">Role Name</th>
+                            <th>Status</th>
+                            <th>When</th>
+                            <th>Places</th>
+                            {% if module('crewApplications') %}<th>Applicants</th>{% endif %}
+                            <th style="width: 20px"></th>
                         </tr>
                         </thead>
                         <tbody>
                         {% for role in roles %}
-                            <tr>
+                            <tr data-vacancy="{{ role.projectsVacantRoles_id }}">
                                 <td>
-                                    {{ role.projectsVacantRoles_name }}
+                                    <b>{{ role.projectsVacantRoles_name }}</b>
+                                    {% if role.projectsVacantRoles_deadline %}<span class="d-block small text-muted">Deadline {{ role.projectsVacantRoles_deadline|userDateTime }}</span>{% endif %}
                                 </td>
                                 <td>
-                                    {% if role.projectsVacantRoles_slotsFilled >= role.projectsVacantRoles_slots %}
-                                        <p class="badge badge-info" data-toggle="tooltip" data-placement="right" title="All vacancies are filled">Full</p>
-                                    {% elseif role.projects_dates_use_end and date(role.projects_dates_use_end) < date() %}
-                                        <p class="badge badge-warning" data-toggle="tooltip" data-placement="right" title="The project end date has passed">Project Finished</p>
-                                    {% elseif role.projectsVacantRoles_deadline and date(role.projectsVacantRoles_deadline) < date() %}
-                                        <p class="badge badge-warning" data-toggle="tooltip" data-placement="right" title="This vacancy's deadline has passed">Deadline Passed</p>
-                                    {% elseif role.projectsVacantRoles_open == 1 %}
-                                        <p class="badge badge-success" data-toggle="tooltip" data-placement="right" title="Visible and can be applied for">Open</p>
+                                    {% if role.state.closed == "full" %}<span class="badge badge-info">Full</span>
+                                    {% elseif role.state.closed == "hidden" %}<span class="badge badge-secondary">Hidden</span>
+                                    {% elseif role.state.closed %}<span class="badge badge-warning">{{ role.state.closedText }}</span>
+                                    {% else %}<span class="badge badge-success">Open</span>{% endif %}
+                                </td>
+                                <td class="small">
+                                    {% if role.state.period %}<b class="d-block">{{ role.state.period }}</b>{% endif %}
+                                    {% if role.state.start %}{{ role.state.start|userDayMonthTime(true) }}{% if role.state.end %} &ndash; {{ role.state.end|userDayMonthTime(true) }}{% endif %}{% endif %}
+                                </td>
+                                <td class="text-nowrap vacancyFilled">{{ role.state.filledText }}</td>
+                                {% if module('crewApplications') %}
+                                <td>
+                                    {% for app in role.applicants %}
+                                        <div class="d-flex align-items-center mb-1 vacancyApplicant">
+                                            <span class="mr-2">{{ app.users_name1 }} {{ app.users_name2 }}</span>
+                                            {% if app.projectsVacantRolesApplications_status == 1 %}<span class="badge badge-success">Accepted</span>
+                                            {% elseif app.projectsVacantRolesApplications_status == 2 %}<span class="badge badge-secondary">Unsuccessful</span>
+                                            {% else %}
+                                                <button type="button" class="btn btn-success btn-xs acceptButton mr-1" data-id="{{ app.projectsVacantRolesApplications_id }}" title="Accept" aria-label="Accept {{ app.users_name1 }} {{ app.users_name2 }}"><i class="fas fa-check"></i></button>
+                                                <button type="button" class="btn btn-danger btn-xs rejectButton" data-id="{{ app.projectsVacantRolesApplications_id }}" title="Reject" aria-label="Reject {{ app.users_name1 }} {{ app.users_name2 }}"><i class="fas fa-times"></i></button>
+                                            {% endif %}
+                                        </div>
                                     {% else %}
-                                        <p class="badge badge-secondary" data-toggle="tooltip" data-placement="right" title="Not visible to crew">Hidden</p>
-                                    {% endif %}
+                                        {% if role.applications %}{{ role.applications }}{% else %}<span class="text-muted small">None yet</span>{% endif %}
+                                    {% endfor %}
                                 </td>
-                                <td>
-                                    {{ role.projectsVacantRoles_deadline ? role.projectsVacantRoles_deadline|userDateTime : '' }}
-                                </td>
-                                <td>
-                                    {{ role.projectsVacantRoles_slotsFilled }}/{{ role.projectsVacantRoles_slots }}
-                                </td>
-                                <td>
-                                    {{ role.applications }}
-                                </td>
+                                {% endif %}
                                 <td class="project-actions text-right">
                                     <div class="btn-group">
-                                        {% if role.applications > 0 %}
+                                        {% if role.applications > 0 and module('crewApplications') %}
                                             <a class="btn btn-success btn-sm{% if role.canViewApplications != true %} disabled" href="#" title="You do not have permission to view applications"{% else %}" href="applications.php?id={{ role.projectsVacantRoles_id }}"{% endif %}>Applications</a>
                                         {% endif %}
                                         <button title="Edit" type="button" class="btn btn-outline-secondary btn-sm" data-toggle="modal" data-target="#editModal{{ role.projectsVacantRoles_id }}"><i class="fas fa-edit"></i></button>
@@ -94,6 +100,10 @@
             {% set  roles = roles|merge([{ "NEW": true, "projectsVacantRoles_id": "NEW" }]) %}
         {% else %}
             {% set roles = [{ "NEW": true, "projectsVacantRoles_id": "NEW" }] %}
+        {% endif %}
+        {# "Find crew": the new vacancy starts with the booking's details #}
+        {% if findCrew %}
+            {% set roles = roles|slice(0, roles|length - 1)|merge([{"NEW": true, "projectsVacantRoles_id": "NEW", "projectsVacantRoles_name": findCrew.name, "projectsVacantRoles_description": findCrew.description, "projectsVacantRoles_slots": findCrew.slots, "projectsResources_id": findCrew.booking}]) %}
         {% endif %}
         {% for role in roles %}
         <div class="modal fade" id="editModal{{ role.projectsVacantRoles_id }}">
@@ -140,6 +150,19 @@
                                 </div>
                                 <input type="number" class="form-control" required name="projectsVacantRoles_slots" min="1" value="{{ role.projectsVacantRoles_slots }}" />
                             </div>
+                            <div class="form-group mb-2">
+                                <label class="mb-1">Accepted people are booked into</label>
+                                <select class="form-control" name="bookInto" aria-label="Accepted people are booked into">
+                                    <option value="">The earlier crew list (no booking)</option>
+                                    {% if bookings %}<optgroup label="Crew booking">
+                                        {% for b in bookings %}<option value="r{{ b.projectsResources_id }}"{{ role.projectsResources_id == b.projectsResources_id ? ' selected' }}>{{ b.projectsResources_quantity }}&times; {{ b.crewRoles_name ?: (b.projectsResources_title ?: 'Crew') }}{{ b.projectsPeriods_name ? ' - ' ~ b.projectsPeriods_name }}, {{ b.projectsResources_start|userDayMonthTime }}</option>{% endfor %}
+                                    </optgroup>{% endif %}
+                                    {% if periods %}<optgroup label="Period (a new booking)">
+                                        {% for p in periods %}{% if p.projectsPeriods_start %}<option value="p{{ p.projectsPeriods_id }}"{{ not role.projectsResources_id and role.projectsPeriods_id == p.projectsPeriods_id ? ' selected' }}>{{ p.projectsPeriods_name }}, {{ p.projectsPeriods_start|userDayMonthTime }}</option>{% endif %}{% endfor %}
+                                    </optgroup>{% endif %}
+                                </select>
+                            </div>
+                            {% if module('crewApplications') %}
                             <div class="input-group" style="margin-bottom: 5px;">
                                 <div class="input-group-prepend">
                                     <span class="input-group-text" data-toggle="tooltip" data-placement="bottom" title="Allow people to assign themselves to this role, and automatically close the role once it has been filled">
@@ -164,6 +187,7 @@
                             </div>
                             <small class="form-text text-muted">Once a vacancy is created, these settings can only be changed by the project manager</small>
                             <hr/>
+                            {% endif %}
                             <h3>Role Visibility</h3>
                             <div class="input-group" style="margin-bottom: 5px;">
                                 <div class="input-group-prepend">
@@ -183,6 +207,7 @@
                                 {{ picker.position(positions, role.projectsVacantRoles_visibleToGroups|split(','), {name: 'projectsVacantRoles_visibleToGroups', multiple: true, label: 'Limit visibility to'}) }}
                             </div>
 
+                            {% if module('crewApplications') %}
                             <hr/>
                             <div class="input-group" style="margin-bottom: 5px;">
                                 <div class="input-group-prepend">
@@ -231,6 +256,7 @@
                                     </div><hr/>
                                 {% endfor %}
                             </div>
+                            {% endif %}
                         </div>
                         <div class="modal-footer justify-content-between">
                             <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
@@ -278,6 +304,24 @@
                                     </div><hr/>`);
             });
 
+
+            {% if findCrew %}$("#editModalNEW").modal("show");{% endif %}
+            $(".acceptButton").click(function () {
+                var id = $(this).data("id");
+                bootbox.confirm({
+                    message: "Accept this application and book them for the role?",
+                    buttons: {confirm: {label: "Accept", className: "btn-success"}, cancel: {label: "Cancel"}},
+                    callback: function (yes) { if (yes) ajaxcall("projects/crew/crewRoles/accept.php", {"projectsVacantRolesApplications_id": id}, function () { location.reload(); }); }
+                });
+            });
+            $(".rejectButton").click(function () {
+                var id = $(this).data("id");
+                bootbox.prompt({
+                    title: "Reject: message for the email to them (optional)",
+                    inputType: "textarea",
+                    callback: function (message) { if (message !== null) ajaxcall("projects/crew/crewRoles/reject.php", {"projectsVacantRolesApplications_id": id, "message": message}, function () { location.reload(); }); }
+                });
+            });
 
             $(".editForm").submit(function (event) {
                 var formData = $(".editForm[data-id=" + $(this).data("id") + "]").serializeArray();

@@ -17,11 +17,12 @@ foreach (array_values($periods) as $rank => $period) {
     if ($name === '' or mb_strlen($name) > 100) crewmailFail("Every period needs a name of up to 100 characters");
     $start = DateTime::createFromFormat('!Y-m-d H:i', substr(str_replace('T', ' ', (string) ($period['start'] ?? '')), 0, 16));
     $end = DateTime::createFromFormat('!Y-m-d H:i', substr(str_replace('T', ' ', (string) ($period['end'] ?? '')), 0, 16));
-    if (!$start or !$end) crewmailFail("Every period needs a start and an end");
-    if ($end <= $start) crewmailFail("\"" . $name . "\" ends before it starts");
+    $empty = trim((string) ($period['start'] ?? '')) === '' and trim((string) ($period['end'] ?? '')) === '';
+    if (!$empty and (!$start or !$end)) crewmailFail("Give a period both a start and an end, or neither");
+    if (!$empty and $end <= $start) crewmailFail("\"" . $name . "\" ends before it starts");
     $id = (string) ($period['id'] ?? '');
     if ($id !== '' and !isset($existing[$id])) crewmailFail("That period isn't on this job");
-    $clean[] = ["id" => $id, "row" => ["projectsPeriods_name" => $name, "projectsPeriods_start" => $start->format('Y-m-d H:i:s'), "projectsPeriods_end" => $end->format('Y-m-d H:i:s'), "projectsPeriods_rank" => $rank]];
+    $clean[] = ["id" => $id, "row" => ["projectsPeriods_name" => $name, "projectsPeriods_start" => $empty ? null : $start->format('Y-m-d H:i:s'), "projectsPeriods_end" => $empty ? null : $end->format('Y-m-d H:i:s'), "projectsPeriods_rank" => $rank]];
 }
 $DBLIB->startTransaction();
 $kept = [];
@@ -54,6 +55,6 @@ finish(true, null, ["periods" => Crewmail::periods((int) $project['projects_id']
  *     tags={"crewmail"},
  *     @OA\Response(response="200", description="periods"),
  *     @OA\Parameter(name="projects_id", in="query", required="true", @OA\Schema(type="number")),
- *     @OA\Parameter(name="periods", in="query", description="Array of {id, name, start, end} (Y-m-d H:i), in order", required="false", @OA\Schema(type="array")),
+ *     @OA\Parameter(name="periods", in="query", description="Array of {id, name, start, end} (Y-m-d H:i, both empty while unknown), in order", required="false", @OA\Schema(type="array")),
  * )
  */

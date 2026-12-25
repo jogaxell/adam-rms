@@ -87,7 +87,7 @@
                                 <span class="text-muted">({{ booking.asset.assets_tag|aTag }}, from {{ booking.start|userDayMonth(true) }})</span>
                             </div>
                         {% endif %}
-                        Reported {{ job.maintenanceJobs_timestamp_added|date("j M Y") }}{% if job.userCreatorUserName1 %} by {{ job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}{% endif %}
+                        Reported {{ job.maintenanceJobs_timestamp_added|userDate }}{% if job.userCreatorUserName1 %} by {{ job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}{% endif %}
                     </div>
                 </td>
                 <td><span class="badge badge-light jobStatusBadge">{{ job.maintenanceJobsStatuses_name ?: 'Awaiting sorting' }}</span>{% if not job.isOpen and job.maintenanceJobs_outcome %}<div class="small text-muted mt-1" title="How the job ended"><i class="fas fa-flag-checkered mr-1"></i>{{ job.maintenanceJobs_outcome }}</div>{% endif %}</td>
@@ -102,7 +102,7 @@
                 </td>
                 <td class="text-nowrap">
                     {% if job.maintenanceJobs_timestamp_due %}
-                        <span class="{{ job.overdue ? 'text-danger font-weight-bold' }}" title="{{ job.maintenanceJobs_timestamp_due|date("D j M Y, H:i") }}">{% if job.overdue %}<i class="fas fa-exclamation-circle mr-1"></i>{% endif %}{{ job.maintenanceJobs_timestamp_due|date("D j M Y") }}</span>
+                        <span class="{{ job.overdue ? 'text-danger font-weight-bold' }}" title="{{ job.maintenanceJobs_timestamp_due|userDateTime(true) }}">{% if job.overdue %}<i class="fas fa-exclamation-circle mr-1"></i>{% endif %}{{ job.maintenanceJobs_timestamp_due|userDate(true) }}</span>
                     {% else %}
                         <span class="text-muted">&ndash;</span>
                     {% endif %}

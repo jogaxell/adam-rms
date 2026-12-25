@@ -1,7 +1,9 @@
 <?php
 require_once __DIR__ . '/../../../apiHeadSecure.php';
+require_once __DIR__ . '/../../../../common/libs/Booking/Vacancies.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT")) die(404);
+if (!Vacancies::applicationsOn($AUTH->data['instance'])) finish(false, ["code" => "MODULE-OFF", "message" => "Crew applications are switched off"]);
 if (!isset($_POST['projectsVacantRoles_id'])) finish(false, ["code" => "PARAM-ERROR", "message"=> "No data for action"]);
 
 $DBLIB->where("projectsVacantRoles.projectsVacantRoles_deleted",0);

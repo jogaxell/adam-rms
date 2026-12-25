@@ -22,6 +22,14 @@ class JobMaterialEditor
     private int $id;
     /** @var array<int, true> Lines given more units in this run, to tell whether they are short */
     private array $grown = [];
+    /** @var string[] What came with a unit that was taken off, but stays because it is packed, out or missing */
+    private array $kept = [];
+    /** @var array<int, array{name: string, quantity: int, tags: string[]}> by type: what was booked because something else was */
+    private array $brought = [];
+    /** @var array<int, true> Bookings being taken off now, and lines being removed or resized by whoever asked */
+    private array $releasing = [];
+    private array $removing = [];
+    private array $resized = [];
 
     /**
      * @param array $project A projects row
@@ -34,11 +42,11 @@ class JobMaterialEditor
 
     /**
      * Makes changes to a job in one transaction: everything $changes does with the editor is kept, or nothing
-     * @return array{result: mixed, short: array<int, int>, others: array<int, int>} For lines that got more units: how many of them are missing,
-     *   and how many of the type are missing on other jobs now, because this job was booked before them
+     * @return array{result: mixed, short: array<int, int>, others: array<int, int>, kept: string[], came: string[]} For lines that got more units: how many of them are missing,
+     *   and how many of the type are missing on other jobs now, because this job was booked before them. kept: see $kept. came: what came along with what was added
      * @throws BookingException
      */
-    public static function run(int $projectId, callable $changes): array
+    public static function run(int $projectId, callable $changes, bool $preview = false): array
     {
         global $DBLIB, $AUTH;
         // Reading what others saved while this waited for a lock, so two people can't book the same unit
@@ -55,8 +63,10 @@ class JobMaterialEditor
             if (($short or $others) and $editor->instance['instances_blockOverbooking']) throw new BookingException("Not enough free: " . $editor->describe($short + $others) . ". This business doesn't allow overbooking.");
             JobTotals::refresh($projectId);
             if ($editor->saved) JobTotals::changed($projectId);
-            $DBLIB->commit();
-            return ["result" => $result, "short" => $short, "others" => $others];
+            // A preview does everything and then takes it back, so it can't say anything else than the real thing
+            $preview ? $DBLIB->rollback() : $DBLIB->commit();
+            $came = array_values(array_map(fn($item) => $item['quantity'] . "× " . $item['name'] . ($item['tags'] ? " (" . implode(", ", $item['tags']) . ")" : ""), $editor->brought));
+            return ["result" => $result, "short" => $short, "others" => $others, "kept" => array_values(array_unique($editor->kept)), "came" => $came];
         } catch (Throwable $error) {
             $DBLIB->rollback();
             throw $error;
@@ -139,6 +149,30 @@ class JobMaterialEditor
         if (!$DBLIB->has("projectsSections")) throw new BookingException("This section isn't on the job any more. Please reload the page.");
     }
 
+    /** @return string[] The names of the sections a business's new jobs start with */
+    public static function defaultSections(array $instance): array
+    {
+        $names = json_decode((string) ($instance['instances_defaultSections'] ?? ''), true);
+        return is_array($names) ? array_values(array_filter($names, fn($name) => is_string($name) and $name !== '')) : [];
+    }
+
+    /**
+     * The section new material goes into: the chosen one; 0 for explicitly none. Without a choice, the job's first
+     * section, where the business gives its jobs sections to start with
+     */
+    private function sectionFor(?int $sectionId): ?int
+    {
+        global $DBLIB;
+        if ($sectionId === 0) return null;
+        if ($sectionId !== null) {
+            $this->checkSection($sectionId);
+            return $sectionId;
+        }
+        if (!self::defaultSections($this->instance)) return null;
+        $first = $DBLIB->rawQueryOne("SELECT projectsSections_id FROM projectsSections WHERE projects_id = ? AND projectsSections_deleted = 0 ORDER BY projectsSections_rank, projectsSections_id LIMIT 1", [$this->id]);
+        return $first ? (int) $first['projectsSections_id'] : null;
+    }
+
     private static function checkQuantity(float $quantity, bool $whole): void
     {
         if ($quantity <= 0 or $quantity > self::MAX_QUANTITY) throw new BookingException("The quantity must be between 1 and " . self::MAX_QUANTITY);
@@ -151,13 +185,14 @@ class JobMaterialEditor
      * @param int[] $extras Reference items that aren't pre-ticked, to add as well, by their type
      * @param array|null $references Exactly the reference items to add instead of the pre-ticked ones:
      *   [["id" => type, "quantity" => in all, "items" => the same for its own reference items], ...]
+     * @param int|null $price A fixed price for each, which then gets a line of its own; with $discount, for imports
      * @return int The line
      */
-    public function addType(int $typeId, int $quantity, ?int $sectionId = null, ?int $stockInstance = null, array $extras = [], ?array $references = null, ?string $comment = null): int
+    public function addType(int $typeId, int $quantity, ?int $sectionId = null, ?int $stockInstance = null, array $extras = [], ?array $references = null, ?string $comment = null, ?int $price = null, ?float $discount = null): int
     {
-        $this->checkSection($sectionId);
+        $sectionId = $this->sectionFor($sectionId);
         $stockInstance ??= (int) $this->project['instances_id'];
-        $lineId = $this->putType($typeId, $quantity, $stockInstance, $sectionId, null, null, [], $references === null, false, false, $comment);
+        $lineId = $this->putType($typeId, $quantity, $stockInstance, $sectionId, null, null, [], $references === null, false, false, $comment, $price, $discount);
         if ($references !== null) {
             $this->putChosen($references, $typeId, $stockInstance, $sectionId, $lineId, []);
             return $lineId;
@@ -241,7 +276,7 @@ class JobMaterialEditor
     public function addPackage(int $packageId, int $quantity, ?int $sectionId = null): int
     {
         global $DBLIB;
-        $this->checkSection($sectionId);
+        $sectionId = $this->sectionFor($sectionId);
         self::checkQuantity($quantity, true);
         $this->requireDates();
         $package = self::package($packageId, (int) $this->project['instances_id'], (int) $this->userId);
@@ -287,7 +322,7 @@ class JobMaterialEditor
      * @param int[] $path Types being added, so types that come with each other don't go on forever
      */
     /** @param bool $content A package's content, priced like anything booked on its own rather than as a reference item */
-    private function putType(int $typeId, int $quantity, int $stockInstance, ?int $sectionId, ?int $parent, ?array $rates, array $path, bool $withLinks = true, bool $included = false, bool $content = false, ?string $comment = null): int
+    private function putType(int $typeId, int $quantity, int $stockInstance, ?int $sectionId, ?int $parent, ?array $rates, array $path, bool $withLinks = true, bool $included = false, bool $content = false, ?string $comment = null, ?int $price = null, ?float $discount = null): int
     {
         global $DBLIB;
         self::checkQuantity($quantity, true);
@@ -302,7 +337,8 @@ class JobMaterialEditor
             "projectsLines_dayRate" => $rates[0] ?? $type['assetTypes_dayRate'], "projectsLines_weekRate" => $rates[1] ?? $type['assetTypes_weekRate'],
             "projectsLines_discount" => (float) ($parent === null || $content ? $this->project['projects_defaultDiscount'] : $this->instance['instances_config_linkedDefaultDiscount']),
         ];
-        $same = $DBLIB->rawQueryOne("SELECT projectsLines_id, projectsLines_quantity FROM projectsLines WHERE projectsLines_deleted = 0 AND projectsLines_customPrice IS NULL AND projectsLines_bufferHours IS NULL AND "
+        if ($discount !== null) $values["projectsLines_discount"] = $discount;
+        $same = $price !== null ? null : $DBLIB->rawQueryOne("SELECT projectsLines_id, projectsLines_quantity FROM projectsLines WHERE projectsLines_deleted = 0 AND projectsLines_customPrice IS NULL AND projectsLines_bufferHours IS NULL AND "
             . implode(" AND ", array_map(fn($column) => "$column <=> ?", array_keys($values))) . " ORDER BY projectsLines_id LIMIT 1", array_values($values));
         if ($same) {
             $lineId = (int) $same['projectsLines_id'];
@@ -310,11 +346,15 @@ class JobMaterialEditor
             $DBLIB->where("projectsLines_id", $lineId);
             $this->save($DBLIB->update("projectsLines", ["projectsLines_quantity" => $DBLIB->inc($quantity)]));
         } else {
-            $lineId = $DBLIB->insert("projectsLines", $values + ["projectsLines_quantity" => $quantity, "projectsLines_rank" => $this->nextRank("projectsLines"), "projectsLines_added" => date('Y-m-d H:i:s')]);
+            $lineId = $DBLIB->insert("projectsLines", $values + ["projectsLines_customPrice" => $price, "projectsLines_quantity" => $quantity, "projectsLines_rank" => $this->nextRank("projectsLines"), "projectsLines_added" => date('Y-m-d H:i:s')]);
             $this->save((bool) $lineId);
         }
         $this->grown[$lineId] = true;
         $this->log("ADD-LINE", $quantity . "x " . $type['assetTypes_name'], $lineId);
+        if ($parent !== null and !$content) {
+            $this->brought[$typeId] ??= ["name" => $type['assetTypes_name'], "quantity" => 0, "tags" => []];
+            $this->brought[$typeId]['quantity'] += $quantity;
+        }
         if ($withLinks) {
             foreach ($this->referencesOf($typeId) as $link) {
                 if ($link['preTicked']) $this->putLinked($link['id'], $quantity * $link['quantity'], $stockInstance, $sectionId, $lineId, [...$path, $typeId]);
@@ -323,10 +363,11 @@ class JobMaterialEditor
         return $lineId;
     }
 
-    private function putLinked(int $typeId, int $quantity, int $stockInstance, ?int $sectionId, int $parent, array $path): void
+    /** @return int|null The line, null if the type is already among the lines above */
+    private function putLinked(int $typeId, int $quantity, int $stockInstance, ?int $sectionId, int $parent, array $path): ?int
     {
-        if (in_array($typeId, $path) or count($path) > 10) return;
-        $this->putType($typeId, $quantity, $stockInstance, $sectionId, $parent, null, $path);
+        if (in_array($typeId, $path) or count($path) > 10) return null;
+        return $this->putType($typeId, $quantity, $stockInstance, $sectionId, $parent, null, $path);
     }
 
     private function requireDates(): void
@@ -396,12 +437,13 @@ class JobMaterialEditor
         return $reasons;
     }
 
-    private function assign(array $asset, int $lineId): void
+    private function assign(array $asset, int $lineId): int
     {
         global $DBLIB, $bCMS;
         $id = $DBLIB->insert("assetsAssignments", ["projects_id" => $this->id, "assets_id" => $asset['assets_id'], "projectsLines_id" => $lineId, "assetsAssignments_deleted" => 0, "assetsAssignments_timestamp" => date('Y-m-d H:i:s')]);
         $this->save((bool) $id);
         $bCMS->auditLog("ASSIGN-ASSET", "assetsAssignments", $id, $this->userId, null, $this->id);
+        return $id;
     }
 
     /**
@@ -410,13 +452,13 @@ class JobMaterialEditor
      */
     public function addUnits(array $assetIds, ?int $sectionId = null): array
     {
-        $this->checkSection($sectionId);
+        $sectionId = $this->sectionFor($sectionId);
         return $this->putUnits($assetIds, $sectionId, null, []);
     }
 
-    private function putUnits(array $assetIds, ?int $sectionId, ?int $parent, array $seen): array
+    /** @param int|null $carrier The booking of the unit these come with */
+    private function putUnits(array $assetIds, ?int $sectionId, ?int $parent, array $seen, ?int $carrier = null): array
     {
-        global $DBLIB;
         $groups = [];
         foreach ($this->usableAssets($assetIds, $seen) as $asset) $groups[json_encode([$asset['assetTypes_id'], $asset['instances_id'], $asset['assets_dayRate'] ?? $asset['assetTypes_dayRate'], $asset['assets_weekRate'] ?? $asset['assetTypes_weekRate']])][] = $asset;
         $lines = [];
@@ -426,22 +468,140 @@ class JobMaterialEditor
             $lineId = $this->putType((int) $first['assetTypes_id'], count($assets), (int) $first['instances_id'], $sectionId, $parent, [$first['assets_dayRate'] ?? $first['assetTypes_dayRate'], $first['assets_weekRate'] ?? $first['assetTypes_weekRate']], []);
             $lines[] = $lineId;
             foreach ($assets as $asset) {
-                $this->assign($asset, $lineId);
-                $DBLIB->where("assets_id", $asset['assets_id']);
-                $DBLIB->where("instances_id", $this->project['instances_id']);
-                $DBLIB->where("assetsLinkedTypes_deleted", 0);
-                foreach ($DBLIB->get("assetsLinkedTypes") as $link) $this->putLinked((int) $link['assetTypes_id'], (int) $link['assetsLinkedTypes_quantity'], (int) $asset['instances_id'], $sectionId, $lineId, [(int) $asset['assetTypes_id']]);
-                $DBLIB->where("assets_linkedTo", $asset['assets_id']);
-                $DBLIB->where("assets_deleted", 0);
-                $DBLIB->where("assets_id", $seen, "NOT IN");
-                $linked = array_map('intval', array_column($DBLIB->get("assets", null, ["assets_id"]), 'assets_id'));
-                // What is linked but already out somewhere is left off, as the main unit is still wanted
-                $linked = array_values(array_diff($linked, array_keys(self::unavailable($linked, $this->project))));
-                if ($linked) $this->putUnits($linked, $sectionId, $lineId, $seen);
-                $seen = [...$seen, ...$linked];
+                $assignment = $this->assign($asset, $lineId);
+                if ($carrier !== null) {
+                    $this->record($carrier, $lineId, 1, (int) $asset['assets_id']);
+                    $this->brought[(int) $asset['assetTypes_id']]['tags'][] = $asset['assets_tag'];
+                }
+                $seen = $this->bringContents($asset, $assignment, $lineId, $sectionId, $seen);
             }
         }
         return $lines;
+    }
+
+    /**
+     * Books what comes with a unit that was just chosen for a line: the items linked to it by type, and what is linked
+     * into it, such as a case's contents. Each on its own line below the unit's
+     * @return int[] $seen with the units added
+     */
+    private function bringContents(array $asset, int $assignment, int $lineId, ?int $sectionId, array $seen): array
+    {
+        global $DBLIB;
+        $DBLIB->where("assets_id", $asset['assets_id']);
+        $DBLIB->where("instances_id", $this->project['instances_id']);
+        $DBLIB->where("assetsLinkedTypes_deleted", 0);
+        foreach ($DBLIB->get("assetsLinkedTypes") as $link) {
+            $left = (int) $link['assetsLinkedTypes_quantity'];
+            foreach ($this->waiting($lineId, (int) $link['assetTypes_id']) as $waiting) {
+                $take = min($left, (int) $waiting['projectsUnitContents_quantity']);
+                if ($take < 1) break;
+                $this->useWaiting($waiting, $assignment, $take);
+                $left -= $take;
+            }
+            if ($left < 1) continue;
+            $child = $this->putLinked((int) $link['assetTypes_id'], $left, (int) $asset['instances_id'], $sectionId, $lineId, [(int) $asset['assetTypes_id']]);
+            if ($child !== null) $this->record($assignment, $child, $left);
+        }
+        $DBLIB->where("assets_linkedTo", $asset['assets_id']);
+        $DBLIB->where("assets_deleted", 0);
+        $DBLIB->where("assets_id", $seen, "NOT IN");
+        $linked = array_map('intval', array_column($DBLIB->get("assets", null, ["assets_id"]), 'assets_id'));
+        // What is linked but already out somewhere is left off, as the main unit is still wanted
+        $linked = array_values(array_diff($linked, array_keys(self::unavailable($linked, $this->project))));
+        $rest = [];
+        foreach ($this->usableAssets($linked, $seen) as $content) {
+            $place = null;
+            foreach ($this->waiting($lineId, (int) $content['assetTypes_id']) as $waiting) {
+                if ($waiting['projectsLines_stockInstance'] == $content['instances_id'] and count($this->unitsOf([(int) $waiting['projectsLines_id']])) < $waiting['projectsLines_quantity']) {
+                    $place = $waiting;
+                    break;
+                }
+            }
+            if (!$place) {
+                $rest[] = (int) $content['assets_id'];
+                continue;
+            }
+            $held = $this->assign($content, (int) $place['projectsLines_id']);
+            $this->useWaiting($place, $assignment, 1, (int) $content['assets_id']);
+            $seen = $this->bringContents($content, $held, (int) $place['projectsLines_id'], $sectionId, [...$seen, (int) $content['assets_id']]);
+        }
+        if ($rest) $this->putUnits($rest, $sectionId, $lineId, $seen, $assignment);
+        return [...$seen, ...$linked];
+    }
+
+    private function record(?int $carrier, int $lineId, int $quantity, ?int $assetId = null, ?int $for = null): void
+    {
+        global $DBLIB;
+        $this->save((bool) $DBLIB->insert("projectsUnitContents", ["projects_id" => $this->id, "assetsAssignments_id" => $carrier, "projectsUnitContents_for" => $for,
+            "projectsLines_id" => $lineId, "projectsUnitContents_quantity" => $quantity, "assets_id" => $assetId]));
+    }
+
+    /** Contents of a type that a copied job has below this line already, waiting for the unit they belong to */
+    private function waiting(int $lineId, int $typeId): array
+    {
+        global $DBLIB;
+        return $DBLIB->rawQuery("SELECT projectsUnitContents.*, projectsLines.projectsLines_stockInstance, projectsLines.projectsLines_quantity FROM projectsUnitContents
+            INNER JOIN projectsLines ON projectsLines.projectsLines_id = projectsUnitContents.projectsLines_id AND projectsLines_deleted = 0
+            WHERE projectsUnitContents.projects_id = ? AND projectsUnitContents_for = ? AND assetsAssignments_id IS NULL AND projectsLines.assetTypes_id = ? ORDER BY projectsUnitContents_id", [$this->id, $lineId, $typeId]);
+    }
+
+    private function useWaiting(array $waiting, int $carrier, int $quantity, ?int $assetId = null): void
+    {
+        global $DBLIB;
+        $DBLIB->where("projectsUnitContents_id", $waiting['projectsUnitContents_id']);
+        $this->save($waiting['projectsUnitContents_quantity'] > $quantity
+            ? $DBLIB->update("projectsUnitContents", ["projectsUnitContents_quantity" => $DBLIB->dec($quantity)])
+            : $DBLIB->delete("projectsUnitContents"));
+        $this->record($carrier, (int) $waiting['projectsLines_id'], $quantity, $assetId);
+    }
+
+    /**
+     * Takes off what came with units that are being taken off. What is packed, out or missing stays on the job as it is
+     * @param int[] $carriers Their bookings
+     */
+    private function dropContents(array $carriers): void
+    {
+        global $DBLIB;
+        $DBLIB->where("projects_id", $this->id);
+        $DBLIB->where("assetsAssignments_id", $carriers, "IN");
+        $rows = $DBLIB->get("projectsUnitContents");
+        if (!$rows) return;
+        $DBLIB->where("projectsUnitContents_id", array_column($rows, 'projectsUnitContents_id'), "IN");
+        $this->save($DBLIB->delete("projectsUnitContents"));
+        $less = [];
+        foreach ($rows as $row) {
+            $line = (int) $row['projectsLines_id'];
+            if ($row['assets_id'] !== null) {
+                $unit = $DBLIB->rawQueryOne("SELECT assetsAssignments_id, projectsLines_id, assetsAssignmentsStatus_step, assetsAssignments_missing, assets_tag FROM assetsAssignments
+                    INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id
+                    LEFT JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
+                    WHERE assetsAssignments.projects_id = ? AND assetsAssignments.assets_id = ? AND assetsAssignments_deleted = 0 AND assetsAssignments.projectsLines_id IS NOT NULL", [$this->id, $row['assets_id']]);
+                if ($unit and isset($this->releasing[$unit['assetsAssignments_id']])) {
+                    if (isset($this->resized[$unit['projectsLines_id']])) continue; // Whoever asked lowers the quantity
+                } elseif ($unit and self::isInUse($unit)) {
+                    $this->kept[] = $unit['assets_tag'];
+                    $this->record(null, $line, 1, (int) $row['assets_id']); // It stays booked, whatever happens to the line above
+                    continue;
+                } elseif ($unit) $this->takeOff([(int) $unit['assetsAssignments_id']]);
+            }
+            $less[$line] = ($less[$line] ?? 0) + (int) $row['projectsUnitContents_quantity'];
+        }
+        foreach ($less as $lineId => $quantity) {
+            if (isset($this->removing[$lineId])) continue;
+            $line = $DBLIB->rawQueryOne("SELECT * FROM projectsLines WHERE projectsLines_id = ? AND projects_id = ? AND projectsLines_deleted = 0", [$lineId, $this->id]);
+            if (!$line) continue;
+            $inUse = count(array_filter($this->unitsOf([$lineId]), fn($unit) => !isset($this->releasing[$unit['assetsAssignments_id']]) and self::isInUse($unit)));
+            $left = (int) $line['projectsLines_quantity'] - $quantity;
+            if ($inUse > $left) {
+                $this->kept[] = ($inUse - max(0, $left)) . "x " . $this->lineName($line);
+                $this->record(null, $lineId, $inUse - max(0, $left));
+                $left = $inUse;
+            }
+            if ($left >= $line['projectsLines_quantity']) continue;
+            if ($left > 0) $this->setQuantity($lineId, $left);
+            elseif (!array_filter($this->unitsOf($this->withChildren([$lineId])), fn($unit) => self::isInUse($unit))) $this->removeLines([$lineId]);
+            else $this->kept[] = $this->lineName($line);
+        }
     }
 
     /** Chooses particular units for a line that still has some to choose */
@@ -452,9 +612,11 @@ class JobMaterialEditor
         $assets = $this->usableAssets($assetIds);
         $open = (int) $line['projectsLines_quantity'] - count($this->unitsOf([$lineId]));
         if (count($assets) > $open) throw new BookingException($open < 1 ? "All assets of this line are chosen already" : "Only " . $open . " more can be chosen for this line");
+        $seen = array_map('intval', array_column($assets, 'assets_id'));
+        $sectionId = $line['projectsSections_id'] === null ? null : (int) $line['projectsSections_id'];
         foreach ($assets as $asset) {
             if ($asset['assetTypes_id'] != $line['assetTypes_id'] or $asset['instances_id'] != $line['projectsLines_stockInstance']) throw new BookingException($asset['assets_tag'] . " is a " . $asset['assetTypes_name'] . ", not what this line books");
-            $this->assign($asset, $lineId);
+            $seen = $this->bringContents($asset, $this->assign($asset, $lineId), $lineId, $sectionId, $seen);
         }
     }
 
@@ -476,8 +638,11 @@ class JobMaterialEditor
         return true;
     }
 
-    /** Takes chosen units off their lines. The lines keep their quantity, so others can be chosen instead */
-    public function releaseUnits(array $assignmentIds): void
+    /**
+     * Takes chosen units off their lines, with what came with them. The lines keep their quantity, so others can be chosen instead
+     * @param int[] $resized Lines the caller lowers by the units released from them
+     */
+    public function releaseUnits(array $assignmentIds, array $resized = []): void
     {
         global $DBLIB;
         if (!$assignmentIds) return;
@@ -486,6 +651,7 @@ class JobMaterialEditor
         $DBLIB->where("assetsAssignments_id", array_map('intval', $assignmentIds), "IN");
         $DBLIB->where("(assetsAssignmentsStatus_step = 'out' OR assetsAssignments_missing IS NOT NULL)");
         if ($DBLIB->has("assetsAssignments")) throw new BookingException("Some of these assets are out or missing. Check them in first.");
+        $this->resized += array_fill_keys($resized, true);
         $this->takeOff($assignmentIds);
     }
 
@@ -498,6 +664,8 @@ class JobMaterialEditor
         $DBLIB->where("assetsAssignments_deleted", 0);
         $units = $DBLIB->get("assetsAssignments", null, ["assetsAssignments_id", "assets_tag"]);
         if (count($units) < count(array_unique($assignmentIds))) throw new BookingException("An asset isn't on the job any more. Please reload the page.");
+        $this->releasing += array_fill_keys(array_column($units, 'assetsAssignments_id'), true);
+        $this->dropContents(array_column($units, 'assetsAssignments_id'));
         $DBLIB->where("assetsAssignments_id", array_column($units, 'assetsAssignments_id'), "IN");
         $this->save($DBLIB->update("assetsAssignments", ["assetsAssignments_deleted" => 1]));
         $this->log("RELEASE-ASSETS", implode(", ", array_column($units, 'assets_tag')));
@@ -516,6 +684,10 @@ class JobMaterialEditor
         if (!$units) return;
         $DBLIB->where("assetsAssignments_id", array_column($units, 'assetsAssignments_id'), "IN");
         $DBLIB->update("assetsAssignments", ["assetsAssignments_deleted" => 1]);
+        // What came with it stays, for the unit chosen instead
+        $in = implode(",", array_map('intval', array_column($units, 'assetsAssignments_id')));
+        $DBLIB->rawQuery("UPDATE projectsUnitContents INNER JOIN assetsAssignments ON assetsAssignments.assetsAssignments_id = projectsUnitContents.assetsAssignments_id
+            SET projectsUnitContents_for = assetsAssignments.projectsLines_id, projectsUnitContents.assetsAssignments_id = NULL WHERE projectsUnitContents.assetsAssignments_id IN ($in)");
         JobTotals::refresh(...array_map('intval', array_column($units, 'projects_id')));
     }
 
@@ -564,8 +736,15 @@ class JobMaterialEditor
         $DBLIB->where("projectsLines_parent", $lineId);
         $DBLIB->where("projectsLines_deleted", 0);
         foreach ($DBLIB->get("projectsLines", null, ["projectsLines_id", "projectsLines_quantity"]) as $child) {
-            $scaled = $child['projectsLines_quantity'] / $old * $quantity;
-            if ($scaled >= 1 and floor($scaled) == $scaled) $this->setQuantity((int) $child['projectsLines_id'], $scaled);
+            // What came with chosen units follows the units, not the quantity
+            $fromUnits = (int) $DBLIB->rawQueryOne("SELECT COALESCE(SUM(projectsUnitContents_quantity), 0) AS n FROM projectsUnitContents
+                LEFT JOIN assetsAssignments ON assetsAssignments.assetsAssignments_id = projectsUnitContents.assetsAssignments_id
+                WHERE projectsUnitContents.projectsLines_id = ? AND ((projectsUnitContents.assetsAssignments_id IS NULL AND projectsUnitContents_for IS NULL)
+                OR (assetsAssignments.projectsLines_id = ? AND assetsAssignments_deleted = 0))", [$child['projectsLines_id'], $lineId])['n'];
+            $own = $child['projectsLines_quantity'] - $fromUnits;
+            if ($own <= 0) continue;
+            $scaled = $own / $old * $quantity;
+            if ($scaled >= 1 and floor($scaled) == $scaled) $this->setQuantity((int) $child['projectsLines_id'], $scaled + $fromUnits);
         }
     }
 
@@ -573,7 +752,7 @@ class JobMaterialEditor
     public function addText(string $name, float $quantity, int $unitPrice, float $discount = 0, ?string $comment = null, ?float $mass = null, ?int $sectionId = null): int
     {
         global $DBLIB;
-        $this->checkSection($sectionId);
+        $sectionId = $this->sectionFor($sectionId);
         self::checkQuantity($quantity, false);
         $lineId = $DBLIB->insert("projectsLines", ["projects_id" => $this->id, "projectsLines_kind" => "text", "projectsLines_name" => $name, "projectsLines_quantity" => $quantity, "projectsLines_customPrice" => $unitPrice, "projectsLines_discount" => $discount,
             "projectsLines_comment" => $comment, "projectsLines_mass" => $mass, "projectsSections_id" => $sectionId, "projectsLines_rank" => $this->nextRank("projectsLines"), "projectsLines_added" => date('Y-m-d H:i:s')]);
@@ -617,7 +796,14 @@ class JobMaterialEditor
         $all = $this->withChildren(array_map(fn($id) => (int) $this->line($id)['projectsLines_id'], $lineIds));
         $DBLIB->where("projectsLines_id", $all, "IN");
         $this->save($DBLIB->update("projectsLines", ["projectsSections_id" => $sectionId]));
-        // A line moved without the one it came with stands on its own from now on
+        // A line moved without the one it came with stands on its own from now on, no longer with a unit either
+        $DBLIB->where("projectsLines_id", $lineIds, "IN");
+        $DBLIB->where("projectsLines_parent", $all, "NOT IN");
+        $detached = array_column($DBLIB->get("projectsLines", null, ["projectsLines_id"]), 'projectsLines_id');
+        if ($detached) {
+            $DBLIB->where("projectsLines_id", $detached, "IN");
+            $this->save($DBLIB->delete("projectsUnitContents"));
+        }
         $DBLIB->where("projectsLines_id", $lineIds, "IN");
         $DBLIB->where("projectsLines_parent", $all, "NOT IN");
         $this->save($DBLIB->update("projectsLines", ["projectsLines_parent" => null, "projectsLines_included" => 0]));
@@ -630,7 +816,10 @@ class JobMaterialEditor
         global $DBLIB;
         $all = $this->withChildren(array_map(fn($id) => (int) $this->line($id)['projectsLines_id'], $lineIds));
         $units = $this->unitsOf($all);
+        $this->removing += array_fill_keys($all, true);
         $this->releaseUnits(array_column($units, 'assetsAssignments_id'));
+        $DBLIB->where("projectsLines_id", $all, "IN");
+        $this->save($DBLIB->delete("projectsUnitContents"));
         $DBLIB->where("projectsLines_id", $all, "IN");
         $this->save($DBLIB->update("projectsLines", ["projectsLines_deleted" => 1]));
         // Sub-hires were for these lines
@@ -642,7 +831,7 @@ class JobMaterialEditor
 
     /**
      * Sub-hires units for a line, to cover a shortage. The client keeps paying the line's price; the cost is yours.
-     * @param array $values quantity, clients_id (a supplier or null), reference, pickup, return, cost (minor units), comment
+     * @param array $values quantity, clients_id (a supplier or null), cost (minor units), comment, and optionally reference, pickup and return, which stay as they are when left out
      * @return int The sub-hire
      */
     public function saveSubHire(?int $subHireId, int $lineId, array $values): int
@@ -659,9 +848,14 @@ class JobMaterialEditor
             $DBLIB->where("clients_deleted", 0);
             if (!$DBLIB->getOne("clients", ["clients_id"])) throw new BookingException("Supplier not found");
         }
+        $existing = $subHireId ? $this->subHire($subHireId) : null;
         $dates = [];
         foreach (["pickup", "return"] as $field) {
-            $value = $values[$field] ?? null;
+            if (!array_key_exists($field, $values)) {
+                $dates[$field] = $existing["projectsSubHires_" . $field] ?? null;
+                continue;
+            }
+            $value = $values[$field];
             if ($value !== null and $value !== '' and strtotime((string) $value) === false) throw new BookingException("Invalid " . $field . " date");
             $dates[$field] = ($value === null or $value === '') ? null : date("Y-m-d H:i:s", strtotime((string) $value));
         }
@@ -669,10 +863,10 @@ class JobMaterialEditor
         $cost = (int) ($values['cost'] ?? 0);
         if ($cost < 0) throw new BookingException("The cost can't be negative");
         $row = ["projectsLines_id" => $lineId, "clients_id" => $supplier === null ? null : (int) $supplier, "projectsSubHires_quantity" => $quantity,
-            "projectsSubHires_reference" => mb_substr(trim((string) ($values['reference'] ?? '')), 0, 200) ?: null, "projectsSubHires_pickup" => $dates['pickup'], "projectsSubHires_return" => $dates['return'],
+            "projectsSubHires_pickup" => $dates['pickup'], "projectsSubHires_return" => $dates['return'],
             "projectsSubHires_cost" => $cost, "projectsSubHires_comment" => trim((string) ($values['comment'] ?? '')) ?: null];
+        if (array_key_exists('reference', $values)) $row["projectsSubHires_reference"] = mb_substr(trim((string) $values['reference']), 0, 200) ?: null;
         if ($subHireId) {
-            $existing = $this->subHire($subHireId);
             if ($quantity < max($existing['projectsSubHires_prepared'], $existing['projectsSubHires_out'], $existing['projectsSubHires_back'])) throw new BookingException("More of it went through the warehouse already");
             $DBLIB->where("projectsSubHires_id", $subHireId);
             $this->save($DBLIB->update("projectsSubHires", $row));
@@ -749,15 +943,28 @@ class JobMaterialEditor
         }
     }
 
-    /** Copies another job's material list at today's rates: sections, lines, fixed prices and discounts, but not which units were chosen */
-    public function copyFrom(int $sourceId): int
+    /**
+     * Copies another job's material list at today's rates: sections, lines, fixed prices and discounts, but not which units were chosen
+     * @param int[]|null $only Only these sections of it (0 for the lines in none). A section of the same name that is
+     *   here already and still empty is filled, rather than making a second one
+     * @return int How many lines were copied
+     */
+    public function copyFrom(int $sourceId, ?array $only = null): int
     {
         global $DBLIB;
         $sections = [];
         $DBLIB->where("projects_id", $sourceId);
         $DBLIB->where("projectsSections_deleted", 0);
         $DBLIB->orderBy("projectsSections_rank", "ASC");
-        foreach ($DBLIB->get("projectsSections") as $section) $sections[$section['projectsSections_id']] = $this->saveSection(null, $section['projectsSections_name']);
+        $sourceSections = $DBLIB->get("projectsSections");
+        $known = array_map(fn($section) => (int) $section['projectsSections_id'], $sourceSections);
+        if ($only !== null and array_diff($only, [0, ...$known])) throw new BookingException("This section isn't on that job any more. Please try again.");
+        foreach ($sourceSections as $section) {
+            if ($only !== null and !in_array((int) $section['projectsSections_id'], $only)) continue;
+            $empty = $only === null ? null : $DBLIB->rawQueryOne("SELECT projectsSections_id FROM projectsSections WHERE projects_id = ? AND projectsSections_deleted = 0 AND projectsSections_name = ?
+                AND NOT EXISTS (SELECT 1 FROM projectsLines WHERE projectsLines.projectsSections_id = projectsSections.projectsSections_id AND projectsLines_deleted = 0) ORDER BY projectsSections_rank LIMIT 1", [$this->id, $section['projectsSections_name']]);
+            $sections[$section['projectsSections_id']] = $empty ? (int) $empty['projectsSections_id'] : $this->saveSection(null, $section['projectsSections_name']);
+        }
         $DBLIB->join("assetTypes", "projectsLines.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
         $DBLIB->where("projects_id", $sourceId);
         $DBLIB->where("projectsLines_deleted", 0);
@@ -765,9 +972,12 @@ class JobMaterialEditor
         $DBLIB->orderBy("projectsLines_rank", "ASC");
         $DBLIB->orderBy("projectsLines_id", "ASC");
         $lines = $DBLIB->get("projectsLines", null, ["projectsLines.*", "assetTypes_dayRate AS projectsLines_dayRate", "assetTypes_weekRate AS projectsLines_weekRate"]);
+        if ($only !== null) $lines = array_values(array_filter($lines, fn($line) => in_array(isset($sections[$line['projectsSections_id']]) ? (int) $line['projectsSections_id'] : 0, $only)));
+        if (array_filter($lines, fn($line) => $line['projectsLines_kind'] !== 'text')) $this->requireDates();
+        $rank = $this->nextRank("projectsLines");
         $copies = [];
         foreach ($lines as $line) {
-            $values = ["projects_id" => $this->id, "projectsSections_id" => $sections[$line['projectsSections_id']] ?? null, "projectsLines_parent" => null, "projectsLines_added" => date('Y-m-d H:i:s')] + $line;
+            $values = ["projects_id" => $this->id, "projectsSections_id" => $sections[$line['projectsSections_id']] ?? null, "projectsLines_parent" => null, "projectsLines_added" => date('Y-m-d H:i:s'), "projectsLines_rank" => $rank++] + $line;
             unset($values['projectsLines_id']);
             $copies[$line['projectsLines_id']] = $DBLIB->insert("projectsLines", $values);
             $this->save((bool) $copies[$line['projectsLines_id']]);
@@ -777,6 +987,13 @@ class JobMaterialEditor
             if (!isset($copies[$line['projectsLines_parent']])) continue;
             $DBLIB->where("projectsLines_id", $copies[$line['projectsLines_id']]);
             $this->save($DBLIB->update("projectsLines", ["projectsLines_parent" => $copies[$line['projectsLines_parent']]]));
+        }
+        // Units aren't copied, so what came with them waits for the ones chosen here
+        $DBLIB->join("assetsAssignments", "assetsAssignments.assetsAssignments_id=projectsUnitContents.assetsAssignments_id AND assetsAssignments_deleted=0", "LEFT");
+        $DBLIB->where("projectsUnitContents.projects_id", $sourceId);
+        foreach ($DBLIB->get("projectsUnitContents", null, ["projectsUnitContents.*", "assetsAssignments.projectsLines_id AS carrierLine"]) as $row) {
+            $for = $copies[$row['carrierLine'] ?? $row['projectsUnitContents_for']] ?? null;
+            if ($for and isset($copies[$row['projectsLines_id']])) $this->record(null, $copies[$row['projectsLines_id']], (int) $row['projectsUnitContents_quantity'], null, $for);
         }
         $this->log("COPY-LINES", count($lines) . " lines from job " . $sourceId);
         return count($lines);

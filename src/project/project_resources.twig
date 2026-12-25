@@ -111,22 +111,7 @@
                         <label for="resourceTitle">Title <span class="text-muted font-weight-normal">(optional)</span></label>
                         <input type="text" class="form-control" name="projectsResources_title" id="resourceTitle" maxlength="200" placeholder="e.g. Get-in, Truck to venue, Site visit">
                     </div>
-                    <div class="form-group d-none" id="resourcePeriodGroup">
-                        <label for="resourcePeriod">Period</label>
-                        <select class="form-control" name="projectsPeriods_id" id="resourcePeriod"></select>
-                        <small class="form-text text-muted">Choosing one fills in its times. You can still change them.</small>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-group col-sm-6">
-                            <label for="resourceStart">Start</label>
-                            <input type="datetime-local" class="form-control" name="projectsResources_start" id="resourceStart" required>
-                        </div>
-                        <div class="form-group col-sm-6">
-                            <label for="resourceEnd">End</label>
-                            <input type="datetime-local" class="form-control" name="projectsResources_end" id="resourceEnd" required>
-                        </div>
-                    </div>
-                    {# Crew (fork): a role and a number of people at a day rate, then who fills it #}
+                    {# Crew (fork): a role and a number of people at a day rate, right under the title; who fills it is further down #}
                     <div class="resourceKind" data-kind="crew">
                         <div class="form-row">
                             <div class="form-group col-sm-6">
@@ -149,6 +134,24 @@
                             </div>
                         </div>
                         <p class="small text-muted mt-n2" id="resourceCrewPrice"></p>
+                    </div>
+                    <div class="form-group d-none" id="resourcePeriodGroup">
+                        <label for="resourcePeriod">Period</label>
+                        <select class="form-control" name="projectsPeriods_id" id="resourcePeriod"></select>
+                        <small class="form-text text-muted">Choosing one fills in its times. You can still change them.</small>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-sm-6">
+                            <label for="resourceStart">Start</label>
+                            <input type="datetime-local" class="form-control" name="projectsResources_start" id="resourceStart" required>
+                        </div>
+                        <div class="form-group col-sm-6">
+                            <label for="resourceEnd">End</label>
+                            <input type="datetime-local" class="form-control" name="projectsResources_end" id="resourceEnd" required>
+                        </div>
+                    </div>
+                    {# Crew (fork): who fills the role #}
+                    <div class="resourceKind" data-kind="crew">
                         <div class="form-group">
                             <label>Assigned <span class="text-muted font-weight-normal" id="resourcePeopleCount"></span></label>
                             <input type="hidden" name="people" id="resourcePeople">
@@ -218,7 +221,7 @@
                 crewState();
                 periodState();
             }
-            // Period: for crew and vehicles, from the job's periods (loaded by the Crew tab)
+            // Period: for crew and vehicles, from the job's periods (the Periods card on the project page)
             function periodState() {
                 var kind = $("#resourceType option:selected").data("kind"), periods = window.hbPeriodCache || [], chosen = $("#resourcePeriod").val();
                 var $select = $("#resourcePeriod").empty().append($("<option>").val("").text("None"));
@@ -228,7 +231,7 @@
             }
             $("#resourcePeriod").on("change", function () {
                 var period = $.grep(window.hbPeriodCache || [], function (p) { return p.projectsPeriods_id == $("#resourcePeriod").val(); })[0];
-                if (!period) return;
+                if (!period || !period.projectsPeriods_start) return; // Its times aren't known yet
                 $("#resourceStart").val(String(period.projectsPeriods_start).substr(0, 16).replace(" ", "T"));
                 $("#resourceEnd").val(String(period.projectsPeriods_end).substr(0, 16).replace(" ", "T"));
                 userChoseEnd = true;

@@ -46,6 +46,18 @@
             z-index: 7;
         }
 
+        /* The compact header (v2): one line about the job, one of counts that need attention, the tabs */
+        .jobHeader { margin-bottom: .5rem; }
+        .jobHeaderLine { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .9rem; padding: .4rem .75rem 0; font-size: .875rem; }
+        .jobHeaderName { font-size: 1.15rem; font-weight: 700; margin: 0; }
+        .jobHeaderStatus { border: 1px solid rgba(127, 127, 127, .4); border-radius: .35rem; padding: 0 .5rem; font-weight: 600; font-size: .8rem; line-height: 1.6; }
+        .jobHeaderTabs { padding: .3rem .5rem; }
+        .jobHeaderTabs .nav-link { padding: .25rem .65rem; font-size: .9rem; }
+        @media (max-width: 767.98px) {
+            .jobHeaderTabs .nav { flex-wrap: nowrap; overflow-x: auto; }
+            .jobHeaderTabs .nav-item { flex: none; }
+        }
+
         /* Remove bottom margin from comment cards */
         .timeline-body > p {
             margin-bottom: 0;
@@ -72,29 +84,17 @@
     <div class="row">
         <div class="col-12 col-md-12 col-lg-12">
             <div class="row">
-                {% if project.projectsTypes_config_assets == 1 %}
-                    <div class="col-12">{% include 'project/twigIncludes/needsAttention.twig' %}</div>
-                    <div class="col-12">{% include 'project/twigIncludes/maintenanceIssues.twig' %}</div>
-                    {% set maintenanceIssuesShown = true %}{# The asset list embedded below doesn't repeat it #}
-                    {% if project.projectsStatuses_stockEffect == 'release' %}
-                    <div class="col-12">
-                        <div class="alert alert-danger">
-                            <h5><i class="fas fa-exclamation-triangle"></i> Assets not locked - assets are released</h5>
-                            Assets assigned to this project can be assigned to other projects that clash with this one, as the project is no longer active.
-                        </div>
-                    </div>
-                    {% endif %}
-                {% endif %}
-                {# Nav Bar for page views #}
+                {# Header and Nav Bar for page views #}
                 <div class="col-12">
-                    <div class="card">
-                        <div class="card-header">
+                    <div class="card jobHeader">
+                        {% include 'project/twigIncludes/jobHeader.twig' %}
+                        {% if project.projectsTypes_config_assets == 1 %}
+                            <div id="jobAttention">{% include 'project/twigIncludes/needsAttention.twig' %}</div>
+                        {% endif %}
+                        <div class="jobHeaderTabs">
                             <ul class="nav nav-pills" id="nav-bar">
-                                <li class="nav-item"><a class="nav-link active" href="#details-view" data-toggle="tab" style="font-weight:bold;">{{project.projects_name}}</a></li>
-                                {% if project.projectsTypes_config_assets == 1 and project.projects_dates_deliver_start and project.projects_archived != 1 and "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
-                                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/assets.php?project={{project.projects_id}}&project_referer={{project.projects_id}}"><i class="fas fa-plus"></i> Add Assets</a></li>
-                                {% endif %}
-                                                                {% set showAssetList = project.projectsTypes_config_assets == 1 %}
+                                <li class="nav-item"><a class="nav-link active" href="#details-view" data-toggle="tab">Overview</a></li>
+                                {% set showAssetList = project.projectsTypes_config_assets == 1 %}
                                 {% if showAssetList %}
                                     <li class="nav-item"><a class="nav-link" href="#assets-view" data-toggle="tab"><i class="fas fa-list"></i> Material</a></li>
                                 {% endif %}
@@ -211,6 +211,7 @@
                                                                     <p class="text-sm">Client</p>
                                                                     {% if "CLIENTS:CREATE"|instancePermissions and "PROJECTS:EDIT:CLIENT"|instancePermissions %}
                                                                     <button type="button" class="btn btn-link btn-sm ml-auto" id="newClientButton">Create Client</button>
+                                                                    {% import 'common/macros/clientForm.twig' as clientForm %}{{ clientForm.modal() }}
                                                                     {% endif %}
                                                                 </div>
                                                                 {% import 'common/macros/pickers.twig' as picker %}
@@ -378,7 +379,7 @@
                                                         </div>
                                                     {% else %}
                                                         <div class="projectGlanceValue text-muted">None yet</div>
-                                                        {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}<a class="small" href="{{ CONFIG.ROOTURL }}/assets.php?project={{ project.projects_id }}&project_referer={{ project.projects_id }}">Add assets</a>{% endif %}
+                                                        {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}<a class="small projectGlanceTab" href="#assets-view">Add material</a>{% endif %}
                                                     {% endif %}
                                                 </div>
                                                 {% endif %}
@@ -426,6 +427,7 @@
                                             });
                                         </script>
                                     </div>
+                                    {% if "PROJECTS:RESOURCES:VIEW"|instancePermissions %}{% include 'project/twigIncludes/periods.twig' %}{% endif %}
                                     {% if project.auditLog|length > 0 %}
                                         <div class="card">
                                             <div class="card-header">
@@ -1084,20 +1086,11 @@
             });
             {% if "CLIENTS:CREATE"|instancePermissions and "PROJECTS:EDIT:CLIENT"|instancePermissions %}
             $("#newClientButton").click(function () {
-                bootbox.prompt("Enter Client Name", function (result) {
-                    if (result) {
-                        ajaxcall("clients/new.php", {"clients_name": result}, function (data) {
-                            if (data.result && data.response.clients_id) {
-                                ajaxcall("projects/changeClient.php", {
-                                    "clients_id": data.response.clients_id,
-                                    "projects_id": "{{ project.projects_id }}"
-                                }, function (data) {
-                                    location.reload();
-                                }); 
-                            }
-                        });
-                    }
-                });
+                ClientForm.open({done: function (id) {
+                    ajaxcall("projects/changeClient.php", {"clients_id": id, "projects_id": "{{ project.projects_id }}"}, function () {
+                        location.reload();
+                    });
+                }});
             });
             {% endif %}
             {% if "PROJECTS:EDIT:CLIENT"|instancePermissions %}

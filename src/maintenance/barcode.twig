@@ -619,6 +619,8 @@
                             scanFeedback("problem");
                             return;
                         }
+                        // Already escaped by the server
+                        if ((added.response.came || []).length) Swal.fire({toast: true, position: "top-end", showConfirmButton: false, timer: 4000, type: "info", title: "With it: " + added.response.came.join(", ")});
                         button.remove();
                         checkOutPost(data, data.tag).done(function (again) { checkOutResult(again, value, data, true); });
                     }).fail(function () {

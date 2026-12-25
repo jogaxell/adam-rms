@@ -32,7 +32,7 @@ async function book(session: Session, t: Tenant, project: number, values: Record
 const setPeriods = (session: Session, t: Tenant, project: number, periods: { id?: number; name: string; start: string; end: string }[]) =>
   call(session, t, "periods", project, { periods: periods.map((p) => ({ id: p.id ?? "", ...p })) });
 
-test("the schedule has a column per period and a row per person and vehicle, with times that differ", async ({ asA, tenants: { a } }) => {
+test("the schedule is a timeline with a row per person and vehicle, a bar per booking and the periods behind them", async ({ asA, tenants: { a } }) => {
   const project = await newProject(asA, a, a.users.full.id, DATES);
   const saved = (await setPeriods(asA, a, project, [
     { name: "Aufbau", start: "2036-09-20 12:00", end: "2036-09-20 15:00" },
@@ -56,25 +56,28 @@ test("the schedule has a column per period and a row per person and vehicle, wit
 
   const data = (await call(asA, a, "data", project)).json;
   expect(data.result).toBe(true);
-  const table = data.response.tables[0];
-  expect(table.periods.map((p: any) => p.name)).toEqual(["Aufbau", "Show", "Abbau"]);
-  const row = (name: string) => table.rows.find((r: any) => r.name.startsWith(name));
+  const timeline = data.response.timeline;
+  expect(timeline.periods.map((p: any) => p.name)).toEqual(["Aufbau", "Show", "Abbau"]);
+  // Zoomed to what is on it
+  expect([timeline.from, timeline.to]).toEqual(["2036-09-20 12:00:00", "2036-09-20 23:59:00"]);
+  const row = (name: string) => timeline.rows.find((r: any) => r.name.startsWith(name));
   const leadName = dbQuery<any>("SELECT crewRoles_name n FROM crewRoles WHERE crewRoles_id = ?", [lead])[0].n;
   const soundName = dbQuery<any>("SELECT crewRoles_name n FROM crewRoles WHERE crewRoles_id = ?", [sound])[0].n;
-  expect(row("Full").cells).toEqual([leadName, leadName, leadName]);
-  expect(row("Limited").cells).toEqual(["", `${soundName} ab 16:00 Uhr`, soundName]);
-  expect(table.rows.filter((r: any) => r.open)).toHaveLength(1);
-  expect(row("Van").cells).toEqual(["Material", "", ""]);
+  const bars = (name: string) => row(name).bars.map((b: any) => [b.label, b.start.slice(11, 16), b.end.slice(11, 16)]);
+  expect(bars("Full")).toEqual([[leadName, "12:00", "23:59"]]);
+  expect(bars("Limited")).toEqual([[soundName, "16:00", "18:15"], [soundName, "18:15", "23:59"]]);
+  expect(timeline.rows.filter((r: any) => r.open)).toHaveLength(1);
+  expect(bars("Van")).toEqual([["Material", "12:00", "15:00"]]);
   // The cancelled booking is left out: the external person is listed once, for the helper role only
-  expect(row("Aaron").cells.every((c: string) => !c.includes(leadName))).toBe(true);
+  expect(row("Aaron").bars.map((b: any) => b.label)).not.toContain(leadName);
   // People can be emailed; no prices or day rates anywhere
   expect(data.response.recipients.map((r: any) => r.key)).toEqual(expect.arrayContaining([`u${a.users.full.id}`, `e${ext}`]));
   expect(JSON.stringify(data)).not.toMatch(/dayRate|12345|price/i);
   // Without open places
-  expect((await call(asA, a, "data", project, { showOpen: 0 })).json.response.tables[0].rows.filter((r: any) => r.open)).toHaveLength(0);
+  expect((await call(asA, a, "data", project, { showOpen: 0 })).json.response.timeline.rows.filter((r: any) => r.open)).toHaveLength(0);
 });
 
-test("more than six periods start another table with the same rows; a removed period frees its bookings", async ({ asA, tenants: { a } }) => {
+test("periods keep the order given and span the timeline; a removed period frees its bookings", async ({ asA, tenants: { a } }) => {
   const project = await newProject(asA, a, a.users.full.id, DATES);
   const periods = Array.from({ length: 8 }, (_, i) => ({ name: `Tag ${i + 1}`, start: `2036-10-${String(i + 1).padStart(2, "0")} 08:00`, end: `2036-10-${String(i + 1).padStart(2, "0")} 20:00` }));
   const saved = (await setPeriods(asA, a, project, periods)).json;
@@ -82,10 +85,14 @@ test("more than six periods start another table with the same rows; a removed pe
   const ids = saved.response.periods.map((p: any) => p.projectsPeriods_id);
   const r = role(a, `Day ${Date.now()}`);
   const booked = (await book(asA, a, project, { resourceTypes_id: crewType(a), crewRoles_id: r, projectsPeriods_id: ids[7], people: [String(a.users.full.id)] })).json.response.projectsResources_id;
-  const tables = (await call(asA, a, "data", project)).json.response.tables;
-  expect(tables.map((t: any) => t.periods.length)).toEqual([6, 2]);
-  expect(tables[1].rows.map((row: any) => row.name)).toEqual(tables[0].rows.map((row: any) => row.name));
-  expect(tables[1].rows[0].cells[1]).not.toBe("");
+  const timeline = (await call(asA, a, "data", project)).json.response.timeline;
+  expect(timeline.periods.map((p: any) => p.name)).toEqual(periods.map((p) => p.name));
+  expect([timeline.from, timeline.to]).toEqual(["2036-10-01 08:00:00", "2036-10-08 20:00:00"]);
+  // A period may not have its times yet: it isn't on the timeline
+  const untimed = (await setPeriods(asA, a, project, [...saved.response.periods.map((p: any) => ({ id: p.projectsPeriods_id, name: p.projectsPeriods_name, start: p.projectsPeriods_start.slice(0, 16), end: p.projectsPeriods_end.slice(0, 16) })), { name: "Later", start: "", end: "" }])).json;
+  expect(untimed.result).toBe(true);
+  expect((await call(asA, a, "data", project)).json.response.timeline.periods).toHaveLength(8);
+  expect((await setPeriods(asA, a, project, [{ name: "Half", start: "2036-10-01 10:00", end: "" }])).json.result).toBe(false);
 
   // Bad input is refused; dropping the last period leaves the booking without one
   expect((await setPeriods(asA, a, project, [{ name: "Back to front", start: "2036-10-02 10:00", end: "2036-10-01 10:00" }])).json.result).toBe(false);

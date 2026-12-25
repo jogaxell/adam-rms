@@ -113,13 +113,13 @@
         <table class="table table-sm mb-0">
             <tbody>
             {% for subHire in subHires %}
-                {% set overdue = subHire.projectsSubHires_return and not subHire.projectsSubHires_returned and date(subHire.projectsSubHires_return) < date() %}
+                {% set due = subHire.projectsSubHires_return ?: project.projects_dates_deliver_end %}
+                {% set overdue = due and not subHire.projectsSubHires_returned and date(due) < date() %}
                 <tr class="subHiredRow" data-subhire="{{ subHire.projectsSubHires_id }}" data-quantity="{{ subHire.projectsSubHires_quantity }}">
                     <td>
                         <b>{{ subHire.projectsSubHires_quantity }}× {{ subHire.lineName }}</b><br>
-                        <span class="small text-muted">{{ subHire.clients_name ?: 'No supplier' }}{% if subHire.projectsSubHires_reference %} (ref {{ subHire.projectsSubHires_reference }}){% endif %}
-                        {% if subHire.projectsSubHires_pickup %} · pick-up {{ subHire.projectsSubHires_pickup|userDayMonthTime }}{% endif %}{% if subHire.projectsSubHires_return %} · return {{ subHire.projectsSubHires_return|userDayMonthTime }}{% endif %}</span>
-                        <div class="small subHiredDue{{ overdue ? ' text-danger font-weight-bold' : ' d-none' }}"><i class="fas fa-exclamation-circle mr-1"></i>Due back at supplier {{ subHire.projectsSubHires_return ? subHire.projectsSubHires_return|userDayMonthTime }}</div>
+                        <span class="small text-muted"{% if subHire.projectsSubHires_reference %} title="Reference {{ subHire.projectsSubHires_reference }}"{% endif %}>{{ subHire.clients_name ?: 'No supplier' }}{% if due %} · due back {{ due|userDayMonthTime }}{% endif %}</span>
+                        <div class="small subHiredDue{{ overdue ? ' text-danger font-weight-bold' : ' d-none' }}"><i class="fas fa-exclamation-circle mr-1"></i>Due back at supplier {{ due ? due|userDayMonthTime }}</div>
                     </td>
                     {% for step, label in {"prepared": "Prepared", "out": "Out", "back": "Back"} %}
                         <td class="text-nowrap text-center">
@@ -677,6 +677,8 @@
                     scanFeedback("problem");
                     return;
                 }
+                // Already escaped by the server
+                if ((added.response.came || []).length) Swal.fire({toast: true, position: "top-end", showConfirmButton: false, timer: 4000, type: "info", title: "With it: " + added.response.came.join(", ")});
                 button.remove();
                 barcodeDispatchBoardStale = true;
                 $("#barcodeDispatchStale").show();

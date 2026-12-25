@@ -39,21 +39,18 @@
                         </b>
                     </p>
                 </div>
-                {% if role.projects_dates_use_start %}
-                <div class="text-muted">
-                    <p class="text-sm">Project Starts
-                        <b class="d-block">
-                            {{role.projects_dates_use_start ? role.projects_dates_use_start|userDateTime }}
-                        </b>
+                {% if role.state.start %}
+                <div class="text-muted vacancyWhen">
+                    <p class="text-sm">{{ role.state.period ? "When - " ~ role.state.period : "When" }}
+                        <b class="d-block">{{ role.state.start|userDateTime(true) }}{% if role.state.end %} &ndash; {{ role.state.end|userDateTime(true) }}{% endif %}</b>
                     </p>
                 </div>
                 {% endif %}
-                {% if role.projects_dates_use_end %}
-                <div class="text-muted">
-                    <p class="text-sm">Project Ends
-                        <b class="d-block">
-                            {{ role.projects_dates_use_end|userDateTime }}
-                        </b>
+                {% if role.state.venue or role.state.address %}
+                <div class="text-muted vacancyWhere">
+                    <p class="text-sm">Where
+                        <b class="d-block">{{ role.state.venue }}</b>
+                        <span class="d-block">{{ role.state.address|nl2br }}</span>
                     </p>
                 </div>
                 {% endif %}
@@ -74,19 +71,10 @@
                 </div>
                 {% endif %}
                 <div class="text-muted">
-                    <p class="text-sm">Places Available
-                        <b class="d-block">
-                            {{ role.projectsVacantRoles_slots }}
-                        </b>
+                    <p class="text-sm">Places
+                        <b class="d-block vacancyFilled">{{ role.state.filledText }}{% if role.state.closed %} <span class="badge badge-secondary ml-1">{{ role.state.closedText }}</span>{% endif %}</b>
                     </p>
                 </div>
-                <div class="text-muted">
-                    <p class="text-sm">Places Filled
-                        <b class="d-block">
-                            {{ role.projectsVacantRoles_slotsFilled }}
-                        </b>
-                    </p>
-                </div>                    
                 <hr />
                 {% if role.projectsVacantRoles_description %}
                     <h4>Description</h4>
@@ -99,9 +87,10 @@
             </div>
         </div>
     </div>
+    {% if module('crewApplications') %}
     <div class="col-12 col-md-6">
         <div class="card">
-            {% if role.application != true %}
+            {% if role.application != true and not role.state.closed %}
             <form class="applyForm" data-id="{{ role.projectsVacantRoles_id }}">
                 <div class="card-header">
                     <h3 class="card-title">
@@ -195,7 +184,7 @@
                     {% endif %}
                 </div>
                 <div class="card-footer justify-content-between">
-                    <button type="submit" class="btn btn-success">
+                    <button type="submit" class="btn btn-success vacancySubmit">
                     {% if role.projectsVacantRoles_firstComeFirstServed %}
                     Sign Up
                     {% else %}
@@ -215,12 +204,19 @@
                 </h3>
             </div>
             <div class="card-body">
-                <p style="font-style: italic;">You have already applied for this role</p>
+                {% if role.application %}
+                    <p style="font-style: italic;">You have already applied for this role</p>
+                    <p class="mb-0">{% if role.application.projectsVacantRolesApplications_status == 1 %}<span class="badge badge-success">Accepted</span>{% elseif role.application.projectsVacantRolesApplications_status == 2 %}<span class="badge badge-secondary">Unsuccessful</span>{% else %}<span class="badge badge-info">Waiting for a decision</span>{% endif %}</p>
+                {% else %}
+                    <p class="mb-0 vacancyClosed">This vacancy is closed: {{ role.state.closedText|lower }}.</p>
+                {% endif %}
             </div>
             {% endif %}
         </div>
     </div>
+    {% endif %}
 </div>
+<style>@media (max-width: 575.98px) { .vacancySubmit { width: 100%; padding: .6rem; } .applyForm .input-group-text { min-width: 4.5rem; } }</style>
 <script>
     $(document).ready(function () {
         $(".applyForm").submit(function (event) {

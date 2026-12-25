@@ -14,6 +14,9 @@
     </div>
 </div>
 {% else %}
+{% if clients is defined and "CLIENTS:CREATE"|instancePermissions %}
+    {% import 'common/macros/clientForm.twig' as clientForm %}{{ clientForm.modal() }}
+{% endif %}
 <div class="row">
     <div class="col-md-12 col-lg-6 offset-lg-3"> 
         <div class="card box-solid">
@@ -112,10 +115,8 @@
             }
             {% if clients is defined %}
             inlineCreate($('#client'), {{ "CLIENTS:CREATE"|instancePermissions ? 'true' : 'false' }}, 'client', function (name, done, failed) {
-                $.post("{{ CONFIG.ROOTURL }}/api/clients/new.php", {"clients_name": name}, function (result) {
-                    if (result.result) done(result.response.clients_id);
-                    else { failed(); bootbox.alert(result.error && result.error.message ? result.error.message : "Could not add the client"); }
-                }, "json").fail(function () { failed(); bootbox.alert("Could not add the client"); });
+                // The whole client form, with the typed name filled in
+                ClientForm.open({name: name, done: done, cancel: failed});
             });
             {% endif %}
             {% if locations is defined %}

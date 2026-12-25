@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../apiHeadSecure.php';
 require_once __DIR__ . '/../../../common/libs/Booking/JobTotals.php';
 require_once __DIR__ . '/../../../common/libs/Booking/Crewmail.php';
+require_once __DIR__ . '/../../../common/libs/Booking/Vacancies.php';
 
 /*
  * Removes a resource from a project (fork). A crew booking's price leaves the project's staff total.
@@ -23,6 +24,7 @@ if (!$DBLIB->update("projectsResources", ["projectsResources_deleted" => 1])) {
 }
 JobTotals::refresh((int) $resource['projects_id']);
 if (in_array($resource['resourceTypes_kind'], ['crew', 'vehicle'], true)) Crewmail::changed((int) $resource['projects_id']);
+Vacancies::release((int) $resource['projects_id']);
 $DBLIB->commit();
 $bCMS->auditLog("DELETE-RESOURCE", "projectsResources", "Removed " . ($resource['projectsResources_title'] ?: $resource['resourceTypes_name']), $AUTH->data['users_userid'], null, $resource['projects_id'], $resource['projectsResources_id']);
 finish(true);

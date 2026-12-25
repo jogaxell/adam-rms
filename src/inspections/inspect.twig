@@ -25,21 +25,21 @@
     <div class="card-body">
         <p class="mb-2" id="stateLine">
             {% if state.last and not state.failed and not state.overdue %}
-                <span class="text-success"><i class="fas fa-check-circle mr-1"></i>Passed {{ state.last.inspectionRecords_timestamp|date("d M Y") }} &middot; {{ state.nextDue ? 'next due ' ~ state.nextDue|date("d M Y") : 'no due date' }}</span>
+                <span class="text-success"><i class="fas fa-check-circle mr-1"></i>Passed {{ state.last.inspectionRecords_timestamp|userDate }} &middot; {{ state.nextDue ? 'next due ' ~ state.nextDue|userDate : 'no due date' }}</span>
                 <a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ state.last.inspectionRecords_id }}">Record</a>
             {% else %}
                 <span class="text-muted">
                     {% if state.last %}
-                        Last inspected {{ state.last.inspectionRecords_timestamp|date("d M Y") }}:
+                        Last inspected {{ state.last.inspectionRecords_timestamp|userDate }}:
                         {% if state.failed %}<span class="text-danger">failed</span>{% else %}passed{% endif %}
                         (<a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ state.last.inspectionRecords_id }}">record</a>).
                     {% else %}Never inspected.{% endif %}
-                    {% if state.nextDue %}Next due {{ state.last ? state.nextDue|date("d M Y") : "now" }}.{% else %}No due date.{% endif %}
+                    {% if state.nextDue %}Next due {{ state.last ? state.nextDue|userDate : "now" }}.{% else %}No due date.{% endif %}
                 </span>
             {% endif %}
         </p>
         {% if template.inspectionTemplates_description %}<p class="small text-muted">{{ template.inspectionTemplates_description }}</p>{% endif %}
-        {% if corrects %}<div class="alert alert-info">Correcting the record of {{ corrects.inspectionRecords_timestamp|date("d M Y H:i") }}. The old record stays; this one replaces it as the newest.</div>{% endif %}
+        {% if corrects %}<div class="alert alert-info">Correcting the record of {{ corrects.inspectionRecords_timestamp|userDateTime }}. The old record stays; this one replaces it as the newest.</div>{% endif %}
 
         <div id="inspectForm">
             {% for check in template.checks %}

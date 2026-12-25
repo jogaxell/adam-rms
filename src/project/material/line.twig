@@ -3,7 +3,16 @@
 {% set isPackage = line.projectsLines_kind == 'package' %}
 {% set byContents = isPackage and line.projectsLines_dayRate is null and line.projectsLines_weekRate is null and line.projectsLines_customPrice is null %}
 {% set quantityText = line.quantity + 0 %}
-<tr class="materialLine" id="materialLine{{ line.id }}" data-line="{{ line.id }}" data-kind="{{ line.projectsLines_kind }}" data-open="{{ line.open }}"{% if isText %} data-mass="{{ line.projectsLines_mass is null ? '' : line.projectsLines_mass + 0 }}"{% endif %}>
+{# What the chips above count, on the line itself: its assets are folded away #}
+{% set blocked = module('maintenance') ? line.units|filter(u => u.flagsblocks.COUNT.BLOCK > 0 or (u.caseWarning and u.caseWarning.blocked > 0)) : [] %}
+{% set flagged = module('maintenance') ? line.units|filter(u => not u.flagsblocks.COUNT.BLOCK and (u.flagsblocks.COUNT.FLAG > 0 or (u.caseWarning and u.caseWarning.flagged > 0))) : [] %}
+{% set inspection = module('inspections') ? line.units|filter(u => u.inspectionDue or (u.caseWarning and u.caseWarning.inspectionDue > 0)) : [] %}
+{% set taken = line.units|filter(u => u.taken) %}
+{% set flags = [line.short > 0 ? 'short', line.open > line.short ? 'choose',
+    line.units|filter(u => u.assetsAssignmentsStatus_step is null or u.assetsAssignmentsStatus_step == 'pick')|length ? 'pick',
+    line.units|filter(u => u.assetsAssignmentsStatus_step == 'out' and not u.assetsAssignments_missing)|length ? 'overdue',
+    blocked|length ? 'blocked', flagged|length ? 'flagged', inspection|length ? 'inspection', taken|length ? 'taken']|filter(f => f) %}
+<tr class="materialLine" id="materialLine{{ line.id }}" data-line="{{ line.id }}" data-flags="{{ flags|join(' ') }}" data-kind="{{ line.projectsLines_kind }}" data-open="{{ line.open }}"{% if isText %} data-mass="{{ line.projectsLines_mass is null ? '' : line.projectsLines_mass + 0 }}"{% endif %}>
     {% if select %}<td class="materialCheck"><input type="checkbox" class="materialLineCheck" aria-label="Select {{ line.name }}"></td>{% endif %}
     <td class="materialQuantity">
         {% if isText ? can.text : can.book %}
@@ -11,7 +20,7 @@
         {% else %}{{ quantityText }}{% endif %}
     </td>
     <td class="materialItem" style="padding-left: {{ 0.75 + depth * 1.5 }}rem;">
-        {% if depth > 0 %}<i class="fas fa-level-up-alt fa-rotate-90 small text-muted mr-1" title="Comes with the item above"></i>{% endif %}
+        {% if depth > 0 %}<i class="fas fa-level-up-alt fa-rotate-90 small text-muted mr-1" title="Comes with {{ line.with ? line.with|join(', ') : 'the item above' }}"></i>{% endif %}
         {% if isText %}
             {% if can.text %}
                 <input type="text" class="form-control form-control-sm font-weight-bold materialField" data-field="name" maxlength="200" aria-label="Text" value="{{ line.name }}" data-original="{{ line.name }}">
@@ -24,6 +33,10 @@
         {% if line.projectsLines_stockInstance and line.projectsLines_stockInstance != project.instances_id %}<span class="badge badge-info" title="Stock of another business">{{ line.owner_name }}</span>{% endif %}
         {% if line.short > 0 %}<span class="badge badge-danger materialShort" title="Not enough free stock for this job's dates">{{ line.short }} short</span>
             {% if can.book and not isText %}<button type="button" class="btn btn-xs btn-outline-danger materialSubHire" data-short="{{ line.short }}" data-quantity="{{ quantityText }}" title="Cover the missing units from a supplier. Internal: the client doesn't see it">Sub-hire</button>{% endif %}{% endif %}
+        {% if blocked|length %}<span class="badge badge-danger materialMark" tabindex="0" title="{% for u in blocked %}{{ u.assets_tag }}: {% for job in u.flagsblocks.BLOCK %}{{ job.maintenanceJobs_title }}{{ job.maintenanceJobsStatuses_name ? ' (' ~ job.maintenanceJobsStatuses_name ~ ')' }}{{ not loop.last ? ', ' }}{% else %}blocked inside the case{% endfor %}{{ not loop.last ? '; ' }}{% endfor %}"><i class="fas fa-ban"></i> {{ blocked|length }} blocked</span>{% endif %}
+        {% if flagged|length %}<span class="badge badge-warning materialMark" tabindex="0" title="{% for u in flagged %}{{ u.assets_tag }}: {% for job in u.flagsblocks.FLAG %}{{ job.maintenanceJobs_title }}{{ job.maintenanceJobsStatuses_name ? ' (' ~ job.maintenanceJobsStatuses_name ~ ')' }}{{ not loop.last ? ', ' }}{% else %}flagged inside the case{% endfor %}{{ not loop.last ? '; ' }}{% endfor %}"><i class="far fa-flag"></i> {{ flagged|length }} flagged</span>{% endif %}
+        {% if inspection|length %}<span class="badge badge-warning materialMark" tabindex="0" title="Inspection due before the job ends: {{ inspection|map(u => u.assets_tag)|join(', ') }}"><i class="fas fa-clipboard-check"></i> {{ inspection|length }} due</span>{% endif %}
+        {% if taken|length %}<span class="badge badge-danger materialMark" tabindex="0" title="Also chosen on another job at the same time: {{ taken|map(u => u.assets_tag ~ ' on ' ~ u.taken.projects_name)|join(', ') }}"><i class="fas fa-clone"></i> {{ taken|length }} double-booked</span>{% endif %}
         {% if line.others > 0 %}<span class="badge badge-warning" title="Jobs booked later than this one are missing {{ line.others }} of these on these dates">Others {{ line.others }} short</span>{% endif %}
         {% if line.tight %}<span class="badge badge-light border materialTight" title="{{ line.tight.units }} of these come back from another job only {{ line.tight.hours }} hours before this one starts"><i class="far fa-clock"></i> {{ line.tight.hours }} h after return</span>{% endif %}
     </td>
@@ -46,43 +59,51 @@
     {% if finance %}
         <td class="materialMoney">
             {% set typed = line.projectsLines_customPrice is null ? '' : line.unitPrice|moneyDecimal %}
+            <div class="materialCell">
             {% if can.price or (isText and can.text) %}
                 <div class="input-group input-group-sm flex-nowrap"{% if byContents %} title="Empty: its contents are charged"{% elseif not isText %} title="Empty: priced by the job's length ({{ line.autoPrice|money }})"{% endif %}>
                     <div class="input-group-prepend"><span class="input-group-text">{{ moneySymbol() }}</span></div>
                     <input type="text" inputmode="decimal" class="form-control materialField" data-field="customPrice" placeholder="{{ isText ? '0.00' : (byContents ? 'contents' : line.autoPrice|moneyDecimal) }}" aria-label="Price each of {{ line.name }}" value="{{ typed }}" data-original="{{ typed }}">
                 </div>
-            {% else %}{{ line.unitPrice|money }}{% endif %}
-            <div class="small text-muted text-nowrap mt-1 materialPrice">{{ line.price|money }}</div>
+            {% else %}<span>{{ line.unitPrice|money }}</span>{% endif %}
+                <span class="small text-muted text-nowrap materialPrice" title="For the whole line">{{ line.price|money }}</span>
+            </div>
         </td>
         <td class="materialPercent">
             {% set typed = line.projectsLines_discount > 0 ? line.projectsLines_discount + 0 : '' %}
+            <div class="materialCell">
             {% if can.discount or (isText and can.text) %}
                 <div class="input-group input-group-sm flex-nowrap">
                     <input type="text" inputmode="decimal" class="form-control materialField" data-field="discount" placeholder="0" aria-label="Discount for {{ line.name }} in percent" value="{{ typed }}" data-original="{{ typed }}">
                     <div class="input-group-append"><span class="input-group-text">%</span></div>
                 </div>
-            {% elseif typed %}{{ typed }}%{% endif %}
-            <div class="small text-nowrap mt-1 materialDiscountPrice">{{ line.discountPrice|money }}</div>
+            {% elseif typed %}<span>{{ typed }}%</span>{% else %}<span></span>{% endif %}
+                <span class="small text-nowrap materialDiscountPrice" title="After discount">{{ line.discountPrice|money }}</span>
+            </div>
         </td>
     {% endif %}
 </tr>
 {% for subHire in line.subHires %}
+    {# Reference and dates aren't asked for any more: what was entered before shows on hovering #}
+    {% set old = [subHire.projectsSubHires_reference ? 'Reference ' ~ subHire.projectsSubHires_reference,
+        subHire.projectsSubHires_pickup ? 'pick-up ' ~ subHire.projectsSubHires_pickup|date('d M H:i'),
+        subHire.projectsSubHires_return ? 'return ' ~ subHire.projectsSubHires_return|date('d M H:i')]|filter(v => v)|join(', ') %}
     <tr class="materialSubHireRow table-active" data-line="{{ line.id }}" data-quantity="{{ line.quantity + 0 }}" data-subhire="{{ subHire.projectsSubHires_id }}" data-count="{{ subHire.projectsSubHires_quantity }}" data-supplier="{{ subHire.clients_id }}"
-        data-reference="{{ subHire.projectsSubHires_reference }}" data-pickup="{{ subHire.projectsSubHires_pickup ? subHire.projectsSubHires_pickup|date('Y-m-d\\TH:i') }}" data-return="{{ subHire.projectsSubHires_return ? subHire.projectsSubHires_return|date('Y-m-d\\TH:i') }}"
         data-cost="{{ can.costs ? subHire.projectsSubHires_cost|moneyDecimal }}" data-comment="{{ subHire.projectsSubHires_comment }}">
         {% if select %}<td></td>{% endif %}
-        <td colspan="{{ columns - (select ? 1 : 0) }}" class="small" style="padding-left: {{ 2 + depth * 1.5 }}rem;">
+        <td colspan="{{ columns - (select ? 1 : 0) }}" class="small"{% if old %} title="{{ old }}"{% endif %} style="padding-left: {{ 2 + depth * 1.5 }}rem;">
+            <div class="materialSubHireText">
             <span class="badge badge-secondary" title="Only you see this. It is not on the client's documents">internal</span>
             <i class="fas fa-truck-loading text-muted mx-1"></i>{{ subHire.projectsSubHires_quantity }}× sub-hired from <b>{{ subHire.clients_name ?: 'no supplier' }}</b>
-            {% if subHire.projectsSubHires_reference %}(ref {{ subHire.projectsSubHires_reference }}){% endif %}
-            {% if subHire.projectsSubHires_pickup %}· pick-up {{ subHire.projectsSubHires_pickup|date('d M') }}{% endif %}{% if subHire.projectsSubHires_return %} – return {{ subHire.projectsSubHires_return|date('d M') }}{% endif %}
             {% if can.costs %}· cost {{ subHire.projectsSubHires_cost|money }}{% endif %}
             {% if subHire.projectsSubHires_comment %}<span class="text-muted">· {{ subHire.projectsSubHires_comment }}</span>{% endif %}
             {% if can.book %}
-                <button type="button" class="btn btn-xs btn-default materialSubHireEdit ml-2"><i class="fas fa-pen"></i> Edit</button>
-                <button type="button" class="btn btn-xs btn-default materialSubHireRemove"><i class="fas fa-trash text-danger"></i> Remove</button>
-                {% if not isText %}<button type="button" class="btn btn-xs btn-link materialSubHire" data-short="{{ line.short }}" data-quantity="{{ quantityText }}">+ Sub-hire</button>{% endif %}
+                <span class="text-nowrap ml-2">
+                    <button type="button" class="btn btn-xs btn-link text-muted materialSubHireEdit" title="Edit sub-hire" aria-label="Edit sub-hire"><i class="fas fa-pen fa-fw"></i></button>
+                    <button type="button" class="btn btn-xs btn-link materialSubHireRemove" title="Remove sub-hire" aria-label="Remove sub-hire"><i class="fas fa-trash fa-fw text-danger"></i></button>
+                </span>
             {% endif %}
+            </div>
         </td>
     </tr>
 {% endfor %}
@@ -92,8 +113,8 @@
         <td></td>
         <td style="padding-left: {{ 2 + depth * 1.5 }}rem;">
             <a class="text-nowrap" target="_blank" href="{{ CONFIG.ROOTURL }}/asset.php?id={{ line.assetTypes_id }}&amp;asset={{ unit.assets_id }}&amp;instance={{ unit.instances_id }}">{{ unit.assets_tag }}</a>
-            {% for job in module('maintenance') ? unit.flagsblocks.BLOCK : [] %}<a target="_blank" href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="badge badge-danger" title="Blocked: {{ job.maintenanceJobs_title }}"><i class="fas fa-ban"></i> Blocked</a>{% endfor %}
-            {% for job in module('maintenance') ? unit.flagsblocks.FLAG : [] %}<a target="_blank" href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="badge badge-warning" title="Flagged: {{ job.maintenanceJobs_title }}"><i class="far fa-flag"></i> Flagged</a>{% endfor %}
+            {% for job in module('maintenance') ? unit.flagsblocks.BLOCK : [] %}{% if job.maintenanceJobs_id and "MAINTENANCE_JOBS:VIEW"|instancePermissions %}<a target="_blank" href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="badge badge-danger" title="Blocked: {{ job.maintenanceJobs_title }}"><i class="fas fa-ban"></i> Blocked</a>{% else %}<span class="badge badge-danger" title="Blocked: {{ job.maintenanceJobs_title }}"><i class="fas fa-ban"></i> Blocked</span>{% endif %}{% endfor %}
+            {% for job in module('maintenance') ? unit.flagsblocks.FLAG : [] %}{% if job.maintenanceJobs_id and "MAINTENANCE_JOBS:VIEW"|instancePermissions %}<a target="_blank" href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="badge badge-warning" title="Flagged: {{ job.maintenanceJobs_title }}"><i class="far fa-flag"></i> Flagged</a>{% else %}<span class="badge badge-warning" title="Flagged: {{ job.maintenanceJobs_title }}"><i class="far fa-flag"></i> Flagged</span>{% endif %}{% endfor %}
             {% if unit.inspectionDue and module('inspections') %}<span class="badge {{ unit.inspectionDue.dueEffect == 'block' ? 'badge-danger' : 'badge-warning' }}" title="Inspection due before the job ends"><i class="fas fa-clipboard-check"></i> {{ unit.inspectionDue.name }} due {{ unit.inspectionDue.nextDue|date("d M") }}</span>{% endif %}
             {% if unit.caseWarning and unit.caseWarning.inspectionDue > 0 and module('inspections') %}<span class="badge badge-warning" title="Fixed in this case, with an inspection due"><i class="fas fa-clipboard-check"></i> {{ unit.caseWarning.inspectionDue }} inside due for inspection</span>{% endif %}
             {% if not module('maintenance') %}{% elseif unit.caseWarning and unit.caseWarning.blocked > 0 %}<span class="badge badge-danger" title="Fixed in this case and blocked by maintenance"><i class="fas fa-ban"></i> {{ unit.caseWarning.blocked }} of {{ unit.caseWarning.fixed }} inside blocked</span>{% elseif unit.caseWarning and unit.caseWarning.flagged > 0 %}<span class="badge badge-warning" title="Fixed in this case and flagged by maintenance"><i class="far fa-flag"></i> {{ unit.caseWarning.flagged }} of {{ unit.caseWarning.fixed }} inside flagged</span>{% endif %}

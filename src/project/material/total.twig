@@ -5,12 +5,16 @@
     <p class="text-muted mb-0">Nothing on this job yet.</p>
 {% else %}
 <div class="materialTiles d-flex flex-wrap mb-3">
-    <div class="materialTile"><div class="materialTileValue">{{ sum.units }}</div><div class="materialTileLabel">asset{{ sum.units != 1 ? 's' }}{% if sum.open > 0 %} &middot; {{ sum.open }} to choose{% endif %}</div></div>
+    <div class="materialTile"><div class="materialTileValue">{{ sum.units }}</div><div class="materialTileLabel">asset{{ sum.units != 1 ? 's' }}{% if sum.subHired > 0 %} &middot; incl. {{ sum.subHired }} sub-hired{% endif %}{% if sum.open > 0 %} &middot; {{ sum.open }} to choose{% endif %}</div></div>
     <div class="materialTile"><div class="materialTileValue">{{ sum.mass|mass }}</div><div class="materialTileLabel">mass</div></div>
     {% if showValue %}<div class="materialTile"><div class="materialTileValue">{{ sum.value|money }}</div><div class="materialTileLabel">replacement value</div></div>{% endif %}
     {% if finance %}
         <div class="materialTile"><div class="materialTileValue">{{ sum.subTotal|money }}</div><div class="materialTileLabel">price</div></div>
         <div class="materialTile"><div class="materialTileValue text-primary">{{ sum.total|money }}</div><div class="materialTileLabel">after discounts</div></div>
+        {% if can.costs and MATERIAL.subHires() %}
+            <div class="materialTile materialTileInternal" title="Only people who may see costs see this. It never appears on documents"><div class="materialTileValue">{{ sum.subHireCost|money }}</div><div class="materialTileLabel"><i class="fas fa-lock mr-1"></i>sub-hire costs</div></div>
+            <div class="materialTile materialTileInternal" title="The material price after discounts, less sub-hire costs"><div class="materialTileValue">{{ sum.total.subtract(sum.subHireCost)|money }}</div><div class="materialTileLabel"><i class="fas fa-lock mr-1"></i>margin</div></div>
+        {% endif %}
     {% endif %}
 </div>
 {% set linesByRow = {} %}
@@ -73,7 +77,7 @@
         </tbody>
     {% endfor %}
     <tfoot>
-        <tr><th>Total</th><th class="text-right">{{ sum.units }}</th><th class="text-right text-nowrap">{{ sum.mass|mass }}</th>{% if showValue %}<th class="text-right text-nowrap">{{ sum.value|money }}</th>{% endif %}
+        <tr><th>Total</th><th class="text-right">{{ sum.units }}{% if sum.subHired > 0 %}<div class="small text-muted text-nowrap">incl. {{ sum.subHired }} sub-hired</div>{% endif %}</th><th class="text-right text-nowrap">{{ sum.mass|mass }}</th>{% if showValue %}<th class="text-right text-nowrap">{{ sum.value|money }}</th>{% endif %}
         {% if finance %}<th class="text-right text-nowrap">{{ sum.subTotal|money }}</th><th class="text-right text-nowrap text-primary">{{ sum.total|money }}</th>{% endif %}</tr>
     </tfoot>
 </table>

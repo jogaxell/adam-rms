@@ -31,6 +31,7 @@
         crew: {url: "projects/crew/searchUser.php", item: userItem},
         manufacturer: {url: "manufacturer/search.php", item: function (row) { return {id: row.manufacturers_id, text: row.manufacturers_name}; }, delay: 250},
         category: {url: "categories/search.php", item: function (row) { return {id: row.assetCategories_id, text: row.assetCategories_name, group: row.assetCategoriesGroups_name}; }, delay: 250},
+        materialJob: {url: "projects/material/searchJobs.php", item: function (row) { return {id: row.projects_id, text: row.number + " " + row.projects_name, secondary: row.secondary}; }},
         business: {url: "instances/list.php", item: function (row) { return {id: row.instances_id, text: row.instances_name}; }}
     };
 
@@ -117,7 +118,7 @@
 
     /**
      * Turns a select into a picker. options: allowClear (false to leave out the clear button),
-     * create ({label, save(name, done(id), failed())} for "＋ Create ..." entries), url/params/accept/extra/item
+     * create ({label, save(name, done(id, savedName), failed())} for "＋ Create ..." entries), url/params/accept/extra/item
      * (searching pickers), select2 (anything else select2 takes).
      */
     function init(element, options) {
@@ -165,9 +166,9 @@
                 var name = event.params.data.newName;
                 function drop() { $select.find("option[value='" + $.escapeSelector("new:" + name) + "']").remove(); }
                 $select.prop("disabled", true);
-                o.create.save(name, function (id) {
+                o.create.save(name, function (id, saved) {
                     drop();
-                    $select.append(new Option(name, id, true, true)).prop("disabled", false).trigger("change");
+                    $select.append(new Option(saved || name, id, true, true)).prop("disabled", false).trigger("change");
                 }, function () {
                     drop();
                     $select.val("").prop("disabled", false).trigger("change");

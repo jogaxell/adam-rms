@@ -134,7 +134,7 @@
             <div class="tab-pane" id="crewmail" role="tabpanel">
         {% set canEditCrewmail = "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
         {% set canUpload = CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 %}
-        {% set crewmailLabels = {title: "Title", confidential: "Confidentiality line", general: "General information", details: "Details", schedule: "Schedule", projectLead: "Project lead", production: "Production", period: "Period", client: "Client", venue: "Venue", dates: "Dates", from: "From", to: "To", open: "Open place", after: "From (time)", until: "Until (time)", clock: "Clock", vehicle: "Vehicle", firstField: "First text field", emailSubject: "Email subject"} %}
+        {% set crewmailLabels = {title: "Title", confidential: "Confidentiality line", general: "General information", details: "Details", schedule: "Schedule", projectLead: "Project lead", production: "Production", period: "Period", client: "Client", venue: "Venue", dates: "Dates", open: "Open place", clock: "Clock", vehicle: "Vehicle", firstField: "First text field", emailSubject: "Email subject", emailText: "Email text"} %}
         <div class="card" id="crewmailCard">
             <div class="card-header">
                 <h3 class="card-title">Crewmail</h3>
@@ -145,9 +145,14 @@
                     <div class="col-lg-6">
                         <div class="form-row">
                             {% for key, default in CREWMAIL.defaults %}
-                            <div class="form-group {{ key in ['confidential', 'emailSubject'] ? 'col-12' : 'col-sm-6' }} mb-2">
+                            <div class="form-group {{ key in ['confidential', 'emailSubject', 'emailText'] ? 'col-12' : 'col-sm-6' }} mb-2">
                                 <label class="small mb-0" for="crewmailText-{{ key }}">{{ crewmailLabels[key] ?? key }}</label>
-                                <input type="text" class="form-control form-control-sm crewmailText" id="crewmailText-{{ key }}" data-key="{{ key }}" maxlength="300" placeholder="{{ default }}" value="{{ CREWMAIL.texts[key] ?? '' }}"{{ not canEditCrewmail ? ' disabled' }}>
+                                {% if key == 'emailText' %}
+                                    <textarea class="form-control form-control-sm crewmailText" id="crewmailText-{{ key }}" data-key="{{ key }}" maxlength="5000" rows="6" placeholder="{{ default }}"{{ not canEditCrewmail ? ' disabled' }}>{{ CREWMAIL.texts[key] ?? '' }}</textarea>
+                                    <small class="form-text text-muted">Filled in when a Crewmail is sent, and can still be changed then. <code>{job}</code> is the job's number and name, <code>{date}</code> its dates and <code>{manager}</code> the project manager; they work in the subject too.</small>
+                                {% else %}
+                                    <input type="text" class="form-control form-control-sm crewmailText" id="crewmailText-{{ key }}" data-key="{{ key }}" maxlength="300" placeholder="{{ default }}" value="{{ CREWMAIL.texts[key] ?? '' }}"{{ not canEditCrewmail ? ' disabled' }}>
+                                {% endif %}
                             </div>
                             {% endfor %}
                         </div>
