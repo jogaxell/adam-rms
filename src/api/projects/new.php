@@ -46,7 +46,7 @@ if (isset($_POST['locations_id']) and $_POST['locations_id'] !== "" and $AUTH->i
     $locationId = $DBLIB->getValue("locations", "locations_id");
     if (!$locationId) finish(false, ["code" => "PARAM-ERROR", "message" => "Venue not found"]);
 }
-$hasProjectDates = isset($_POST['projects_dates_use_start']) and isset($_POST['projects_dates_use_end']);
+$hasProjectDates = isset($_POST['projects_dates_use_start']) && isset($_POST['projects_dates_use_end']);
 // Custom job number (fork): optional, needs its own permission; empty takes the automatic number
 $jobNumber = ["number" => null];
 if (isset($_POST['projects_number']) and trim((string) $_POST['projects_number']) !== '') {

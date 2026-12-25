@@ -42,7 +42,7 @@ $copyCrew = (($_POST['copyCrew'] ?? '1') == '1');
 $copyCrewPeople = (($_POST['copyCrewPeople'] ?? '0') == '1');
 $copyPayments = (($_POST['copyPayments'] ?? '1') == '1');
 $copyAssets = (($_POST['copyAssets'] ?? '1') == '1');
-$copyResources = (($_POST['copyResources'] ?? '1') == '1') and $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:EDIT");
+$copyResources = (($_POST['copyResources'] ?? '1') == '1') && $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:EDIT");
 
 // Read before the transaction, which has to start with taking the job number (fork)
 $manager = $bCMS->userIsInInstance($source['projects_manager'], $AUTH->data['instance']['instances_id']) ? $source['projects_manager'] : $AUTH->data['users_userid'];
