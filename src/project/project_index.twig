@@ -426,6 +426,7 @@
                                             });
                                         </script>
                                     </div>
+                                    {% if "PROJECTS:RESOURCES:VIEW"|instancePermissions %}{% include 'project/twigIncludes/periods.twig' %}{% endif %}
                                     {% if project.auditLog|length > 0 %}
                                         <div class="card">
                                             <div class="card-header">

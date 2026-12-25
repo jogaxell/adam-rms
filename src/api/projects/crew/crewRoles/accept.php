@@ -1,7 +1,9 @@
 <?php
 require_once __DIR__ . '/../../../apiHeadSecure.php';
+require_once __DIR__ . '/../../../../common/libs/Booking/Vacancies.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT")) die("404"); //The permission the applications page needs: applying for a role doesn't let you decide applications
+if (!Vacancies::applicationsOn($AUTH->data['instance'])) finish(false, ["code" => "MODULE-OFF", "message" => "Crew applications are switched off"]);
 
 $DBLIB->where("projectsVacantRoles.projectsVacantRoles_deleted",0);
 $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
@@ -14,25 +16,24 @@ $DBLIB->where("projectsVacantRolesApplications.projectsVacantRolesApplications_d
 $DBLIB->where("projectsVacantRolesApplications.projectsVacantRolesApplications_withdrawn",0);
 $DBLIB->where("projectsVacantRolesApplications.projectsVacantRolesApplications_status",0); //Only an application still waiting for a decision, so one can't be accepted twice (filling two places) or rejected after it was accepted
 $DBLIB->where("projectsVacantRolesApplications_id",$_POST["projectsVacantRolesApplications_id"]);
-$application = $DBLIB->getOne("projectsVacantRolesApplications", ["projectsVacantRolesApplications_id","projects_name","projects.projects_id","projectsVacantRoles_name","users.users_userid","projectsVacantRoles.projectsVacantRoles_id","projectsVacantRoles_slotsFilled"]);
+$application = $DBLIB->getOne("projectsVacantRolesApplications", ["projectsVacantRolesApplications_id","projects_name","projects.projects_id","users.users_userid","projectsVacantRoles.*"]);
 if (!$application) finish(false,["message"=>"Application not found"]);
 if (!$bCMS->userIsInInstance($application['users_userid'], $AUTH->data['instance']['instances_id'])) finish(false, ["message"=>"This user is no longer in the business"]);
+if ($application['projectsVacantRoles_slotsFilled'] >= $application['projectsVacantRoles_slots']) finish(false, ["message"=>"All places are filled - raise the number on the vacancy first"]);
 
-$insert = $DBLIB->insert("crewAssignments", [
-    "projects_id" => $application["projects_id"],
-    "users_userid" => $application['users_userid'],
-    "crewAssignments_role" => $application['projectsVacantRoles_name'],
-    "projectsVacantRolesApplications_id" => $application['projectsVacantRolesApplications_id']
-]);
-if (!$insert) finish(false, ["message"=>"Could not assign this user to the role"]);
-
-$bCMS->auditLog("ASSIGN-CREW", "crewAssignments", "Assign via vacancy application success", $AUTH->data['users_userid'],$application['users_userid'], $application['projects_id']);
+// Booked on the vacancy's crew booking or period, else added to the earlier crew list
+$DBLIB->startTransaction(); // Rolled back by MysqliDb's shutdown handler if anything below finishes early
+$booked = Vacancies::book($application, (int) $application['users_userid'], (int) $application['projectsVacantRolesApplications_id'], $AUTH->data['instance'], (int) $AUTH->data['users_userid']);
+if (isset($booked['error'])) finish(false, ["message"=>$booked['error']]);
 
 $DBLIB->where("projectsVacantRoles_id",$application['projectsVacantRoles_id']);
 $DBLIB->update("projectsVacantRoles",["projectsVacantRoles_slotsFilled"=>$DBLIB->inc(1)],1);
 
 $DBLIB->where("projectsVacantRolesApplications_id",$application["projectsVacantRolesApplications_id"]);
-$DBLIB->update("projectsVacantRolesApplications",["projectsVacantRolesApplications_status"=>1]);
+$DBLIB->update("projectsVacantRolesApplications",["projectsVacantRolesApplications_status"=>1, "projectsResources_id"=>$booked['resource']]);
+$DBLIB->commit();
+
+$bCMS->auditLog("ASSIGN-CREW", $booked['resource'] ? "projectsResources" : "crewAssignments", "Assign via vacancy application success", $AUTH->data['users_userid'],$application['users_userid'], $application['projects_id'], $booked['resource']);
 
 notify(41,$application['users_userid'], $AUTH->data['instance']['instances_id'], "Application successful for " . $application['projects_name'], "Congratulations, you've been allocated the role of " . $application['projectsVacantRoles_name'] . " on " . $application['projects_name'] . ".<br/><br/>If you have any queries please contact " . $AUTH->data['users_name1'] . " " .  $AUTH->data['users_name2'] . " (" . $AUTH->data['users_email'] . ")");
 

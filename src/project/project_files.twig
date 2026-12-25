@@ -37,7 +37,7 @@
 			</div>
 		{% endif %}
 		{% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and project.projectsTypes_config_files == 1 %}
-			<div class="card">
+			<div class="card" id="projectFilesCard">
 				<div class="card-header">
 					<h3 class="card-title">File Attachments</h3>
 					<div class="card-tools">

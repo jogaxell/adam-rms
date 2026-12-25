@@ -35,6 +35,8 @@ foreach($roles as $role) {
     $PAGEDATA['roles'][] = $role;
 }
 
+require_once __DIR__ . '/../../common/libs/Booking/Vacancies.php';
+$PAGEDATA['applications'] = Vacancies::applicationsOn($PAGEDATA['INSTANCE']);
 $PAGEDATA['showClients'] = (isset($PAGEDATA['INSTANCE']['publicData']['showVacancyClients']) and $PAGEDATA['INSTANCE']['publicData']['showVacancyClients']);
 
 echo $TWIG->render('public/embed/jobsPublic.twig', $PAGEDATA);

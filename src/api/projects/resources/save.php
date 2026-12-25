@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../apiHeadSecure.php';
 require_once __DIR__ . '/../../../common/libs/Booking/JobTotals.php';
 require_once __DIR__ . '/people.common.php';
 require_once __DIR__ . '/../../../common/libs/Booking/Crewmail.php';
+require_once __DIR__ . '/../../../common/libs/Booking/Vacancies.php';
 use Money\Currencies\ISOCurrencies;
 use Money\Parser\DecimalMoneyParser;
 
@@ -220,6 +221,7 @@ if (!$existing and $vehicleId and $status !== 'cancelled' and ($_POST['bookDrive
 }
 JobTotals::refresh((int) $project['projects_id']);
 if (in_array($type['resourceTypes_kind'], ['crew', 'vehicle'], true)) Crewmail::changed((int) $project['projects_id']);
+Vacancies::release((int) $project['projects_id']);
 $DBLIB->commit();
 $bCMS->auditLog($existing ? "EDIT-RESOURCE" : "ADD-RESOURCE", "projectsResources", ($existing ? "Changed " : "Added ") . ($title !== '' ? $title : $type['resourceTypes_name']) . ": " . date("D jS M Y H:i", strtotime($start)) . " - " . date("D jS M Y H:i", strtotime($end)), $AUTH->data['users_userid'], null, $project['projects_id'], $id);
 

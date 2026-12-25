@@ -9,7 +9,7 @@ require_once __DIR__ . '/EmailHandler.php';
 class SMTPEmailHandler extends EmailHandler
 {
 
-  public static function sendEmail($user, $subject, $body, array $attachments = []): bool
+  public static function sendEmail($user, $subject, $body, array $attachments = [], array $bcc = []): bool
   {
     global $CONFIG, $CONFIGCLASS;
 
@@ -53,6 +53,8 @@ class SMTPEmailHandler extends EmailHandler
       $mail->setFrom($CONFIGCLASS->get('EMAILS_FROMEMAIL'), $CONFIG['PROJECT_NAME']);
       $mail->addAddress($user["userData"]["users_email"], $user["userData"]["users_name1"] .  ' ' . $user["userData"]["users_name2"]);
 
+      foreach ($bcc as $address) $mail->addBCC($address);
+
       //Content
       $mail->isHTML(true);
       $mail->Subject = $subject;
@@ -61,7 +63,7 @@ class SMTPEmailHandler extends EmailHandler
 
       $sent = $mail->send();
       if ($sent) {
-        return parent::logEmail($user, $subject, $body);
+        return parent::logEmail($user, $subject, $body, $bcc);
       } else {
         // Logged, not raised as an error: a mail server that is down must not stop the page that tried to send
         error_log("AdamRMS - SMTP email could not be sent: " . $mail->ErrorInfo);

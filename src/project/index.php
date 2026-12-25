@@ -42,6 +42,9 @@ if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_PAYMENTS:CREATE")) {
 }
 // Resources (fork): this project's bookings, each with its own time, with any clash of the same person or vehicle
 $PAGEDATA['RESOURCES'] = [];
+require_once __DIR__ . '/../common/libs/Booking/JobMaterialEditor.php';
+require_once __DIR__ . '/../common/libs/Booking/Crewmail.php';
+require_once __DIR__ . '/../common/libs/Booking/Vacancies.php';
 if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
     $DBLIB->where("projectsResources.projects_id", $PAGEDATA['project']['projects_id']);
     $DBLIB->where("projectsResources.projectsResources_deleted", 0);
@@ -61,6 +64,7 @@ if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
         $PAGEDATA['RESOURCES'][$index]['price'] = projectFinance::crewResourcePrice($resource, $AUTH->data['instance']['instances_config_currency']);
         $PAGEDATA['RESOURCES'][$index]['conflicts'] = $resource['projectsResources_status'] === 'cancelled' ? [] : $bCMS->resourceConflicts($AUTH->data['instance']['instances_id'], array_column($people, 'key'), $resource['vehicles_id'], $resource['projectsResources_start'], $resource['projectsResources_end'], $resource['projectsResources_id']);
     }
+    $PAGEDATA['PERIODS'] = Crewmail::periods((int) $PAGEDATA['project']['projects_id']);
     $PAGEDATA['CREWBOOKINGS'] = array_values(array_filter($PAGEDATA['RESOURCES'], fn($resource) => $resource['resourceTypes_kind'] === 'crew'));
     if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:EDIT")) {
         $PAGEDATA['CREWROLES'] = $bCMS->crewRoles($AUTH->data['instance']['instances_id']);
@@ -105,15 +109,17 @@ if ($AUTH->instancePermissionCheck("PROJECTS:EDIT:ADDRESS")) {
     }
 }
 
-//Crew Recruitment
-if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES")) {
+//Crew Recruitment: the visible vacancies, closed ones saying why, and per crew booking the one looking to fill it
+$PAGEDATA['VACANCYBOOKINGS'] = [];
+if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES") or $AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT")) {
     $DBLIB->where("projectsVacantRoles.projectsVacantRoles_deleted",0);
-    $DBLIB->where("projectsVacantRoles.projectsVacantRoles_open",1);
-    $DBLIB->where("(projectsVacantRoles.projectsVacantRoles_deadline IS NULL OR projectsVacantRoles.projectsVacantRoles_deadline >= '" . date("Y-m-d H:i:s") . "')");
-    $DBLIB->where("(projectsVacantRoles.projectsVacantRoles_slots > projectsVacantRoles.projectsVacantRoles_slotsFilled)");
     $DBLIB->where("projectsVacantRoles.projects_id", $PAGEDATA['project']['projects_id']);
-    if ($AUTH->data['instance']["instancePositions_id"]) $DBLIB->where("(projectsVacantRoles.projectsVacantRoles_visibleToGroups IS NULL OR (FIND_IN_SET(" . $AUTH->data['instance']["instancePositions_id"] . ", projectsVacantRoles.projectsVacantRoles_visibleToGroups) > 0))"); //If the user doesn't have a position - they're server admins
-    $PAGEDATA['crewRecruitment'] = $DBLIB->get("projectsVacantRoles");
+    foreach ($DBLIB->get("projectsVacantRoles") as $vacancy) {
+        $vacancy['state'] = Vacancies::describe($vacancy);
+        if ($vacancy['projectsResources_id']) $PAGEDATA['VACANCYBOOKINGS'][$vacancy['projectsResources_id']] = $vacancy;
+        $visible = (!$AUTH->data['instance']["instancePositions_id"] or $vacancy['projectsVacantRoles_visibleToGroups'] === null or in_array($AUTH->data['instance']["instancePositions_id"], explode(",", $vacancy['projectsVacantRoles_visibleToGroups'])));
+        if ($vacancy['projectsVacantRoles_open'] and $visible and $AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES")) $PAGEDATA['crewRecruitment'][] = $vacancy;
+    }
 }
 
 // What the warehouse still has to do for this job

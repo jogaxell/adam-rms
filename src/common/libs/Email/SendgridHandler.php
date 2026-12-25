@@ -6,7 +6,7 @@ require_once __DIR__ . '/EmailHandler.php';
  */
 class SendgridEmailHandler extends EmailHandler
 {
-  public static function sendEmail($user, $subject, $body, array $attachments = []): bool
+  public static function sendEmail($user, $subject, $body, array $attachments = [], array $bcc = []): bool
   {
     global $CONFIG, $bCMS, $CONFIGCLASS;
 
@@ -19,12 +19,13 @@ class SendgridEmailHandler extends EmailHandler
     $email->setFrom($CONFIGCLASS->get('EMAILS_FROMEMAIL'), $CONFIG['PROJECT_NAME']);
     $email->setSubject($bCMS->cleanString($subject));  //Subject should be escaped
     $email->addTo($user["userData"]["users_email"], $user["userData"]["users_name1"] .  ' ' . $user["userData"]["users_name2"]);
+    foreach ($bcc as $address) $email->addBcc($address);
     $email->addContent("text/html", $body);
     foreach ($attachments as $file) $email->addAttachment(base64_encode(file_get_contents($file['path'])), $file['mime'], $file['name'], "attachment");
     $sendgrid = new \SendGrid($CONFIGCLASS->get('EMAILS_PROVIDERS_APIKEY'));
     $response = $sendgrid->send($email);
     if ($response->statusCode() == 202) {
-      return parent::logEmail($user, $subject, $body);
+      return parent::logEmail($user, $subject, $body, $bcc);
     }
     return false;
   }

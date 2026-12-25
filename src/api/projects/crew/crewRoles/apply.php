@@ -1,15 +1,19 @@
 <?php
 require_once __DIR__ . '/../../../apiHeadSecure.php';
+require_once __DIR__ . '/../../../../common/libs/Booking/Vacancies.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES")) die("404");
 
+if (!Vacancies::applicationsOn($AUTH->data['instance'])) finish(false, ["code" => "MODULE-OFF", "message" => "Crew applications are switched off"]);
+// Only what an applicant may say about themselves: status and booking are decided here
 $array = [];
 foreach ($_POST['formData'] as $item) {
+    if (!in_array($item['name'], ['projectsVacantRoles_id', 'projectsVacantRolesApplications_phone', 'projectsVacantRolesApplications_applicantComment', 'projectsVacantRolesApplications_files', 'projectsVacantRolesApplications_questionAnswers'], true)) continue;
     if ($item['value'] == '') $item['value'] = null;
     $array[$item['name']] = $item['value'];
 }
 
-if (strlen($array['projectsVacantRoles_id']) <1) finish(false, ["code" => "PARAM-ERROR", "message"=> "No data for action"]);
+if (strlen($array['projectsVacantRoles_id'] ?? '') <1) finish(false, ["code" => "PARAM-ERROR", "message"=> "No data for action"]);
 
 $DBLIB->where("projectsVacantRoles_deleted",0);
 if ($AUTH->data['instance']["instancePositions_id"]) $DBLIB->where("(projectsVacantRoles_visibleToGroups IS NULL OR (FIND_IN_SET(" . $AUTH->data['instance']["instancePositions_id"] . ", projectsVacantRoles_visibleToGroups) > 0))"); //If the user doesn't have a position - they're server admins
@@ -22,10 +26,11 @@ $DBLIB->join("users", "projects.projects_manager=users.users_userid", "LEFT");
 $DBLIB->where("projectsVacantRoles_open",1);
 $DBLIB->where("(projectsVacantRoles.projectsVacantRoles_deadline IS NULL OR projectsVacantRoles.projectsVacantRoles_deadline >= '" . date("Y-m-d H:i:s") . "')");
 $DBLIB->where("projectsVacantRoles_id",$array['projectsVacantRoles_id']);
-$role = $DBLIB->getOne("projectsVacantRoles",['projectsVacantRoles_id','projectsVacantRoles.projects_id','projects_manager','projects_name','projectsVacantRoles_name',"users.users_userid", "users.users_name1", "users.users_name2", "users.users_email","projectsVacantRoles_firstComeFirstServed","projectsVacantRoles_slots","projectsVacantRoles_slotsFilled","projects.projects_dates_use_end","projects.projects_dates_use_start"]);
+$role = $DBLIB->getOne("projectsVacantRoles",['projectsVacantRoles.*','projects_manager','projects_name',"users.users_userid", "users.users_name1", "users.users_name2", "users.users_email","projects.projects_dates_use_end","projects.projects_dates_use_start"]);
 if (!$role) finish(false, ['message' => "Sorry, this role is not available"]);
 
-if ($role['projectsVacantRoles_firstComeFirstServed'] == 1 and $role['projectsVacantRoles_slotsFilled'] >= $role['projectsVacantRoles_slots']) finish(false, ["message" => "Sorry this role is fully subscribed"]);
+// Closed once every place is taken (on the vacancy or on its crew booking)
+if (in_array(Vacancies::describe($role)['closed'], ['full', 'removed'], true)) finish(false, ["message" => "Sorry this role is fully subscribed"]);
 
 $DBLIB->where("projectsVacantRoles_id",$role['projectsVacantRoles_id']);
 $DBLIB->where("users_userid", $AUTH->data['users_userid']);
@@ -37,26 +42,26 @@ $array['projectsVacantRolesApplications_submitted'] = date("Y-m-d H:i:s");
 if ($role['projectsVacantRoles_firstComeFirstServed']) {
     $array['projectsVacantRolesApplications_status'] = 1;
 }
+$DBLIB->startTransaction(); // Rolled back by MysqliDb's shutdown handler if anything below finishes early
 $insert = $DBLIB->insert("projectsVacantRolesApplications", $array);
 if (!$insert) finish(false);
+$booked = null;
+if ($role['projectsVacantRoles_firstComeFirstServed']) {
+    $booked = Vacancies::book($role, (int) $AUTH->data['users_userid'], (int) $insert, $AUTH->data['instance'], (int) $AUTH->data['users_userid']);
+    if (isset($booked['error'])) finish(false, ["message" => $booked['error']]);
+    $DBLIB->where("projectsVacantRolesApplications_id", $insert);
+    $DBLIB->update("projectsVacantRolesApplications", ["projectsResources_id" => $booked['resource']]);
+    $DBLIB->where("projectsVacantRoles_id",$role['projectsVacantRoles_id']);
+    $DBLIB->update("projectsVacantRoles",["projectsVacantRoles_slotsFilled"=>$DBLIB->inc(1)],1);
+}
+$DBLIB->commit();
 
 $bCMS->auditLog("INSERT", "projectsVacantRolesApplications", json_encode($array), $AUTH->data['users_userid']);
 
 if ($role['projects_manager'] and $role['projects_manager'] != $AUTH->data['users_userid']) notify(40,$role['projects_manager'], $AUTH->data['instance']['instances_id'], "New application to role on " . $role['projects_name'], $AUTH->data['users_name1'] . " " . $AUTH->data['users_name2'] . " has applied for the role of " . $role['projectsVacantRoles_name'] . " on " . $role['projects_name'] . " (" . date("d M Y h:ia",strtotime($role['projects_dates_use_start'])) . " - " . date("d M Y h:ia",strtotime($role['projects_dates_use_end'])) . ")");
 
 if ($role['projectsVacantRoles_firstComeFirstServed']) {
-    $insert = $DBLIB->insert("crewAssignments", [
-        "projects_id" => $role["projects_id"],
-        "users_userid" => $AUTH->data['users_userid'],
-        "crewAssignments_role" => $role['projectsVacantRoles_name'],
-        "projectsVacantRolesApplications_id" => $insert
-    ]);
-    if (!$insert) finish(false, ["message"=>"Application received, but there was a problem assigning you to the project - please contact the project manager"]);
-
-    $DBLIB->where("projectsVacantRoles_id",$role['projectsVacantRoles_id']);
-    $DBLIB->update("projectsVacantRoles",["projectsVacantRoles_slotsFilled"=>$DBLIB->inc(1)],1);
-
-    $bCMS->auditLog("ASSIGN-CREW", "crewAssignments", "Self assign via vacancy application", $AUTH->data['users_userid'],null, $role['projects_id']);
+    $bCMS->auditLog("ASSIGN-CREW", $booked['resource'] ? "projectsResources" : "crewAssignments", "Self assign via vacancy application", $AUTH->data['users_userid'],null, $role['projects_id'], $booked['resource']);
     notify(41,$AUTH->data['users_userid'], $AUTH->data['instance']['instances_id'], "Application successful for " . $role['projects_name'], "You have now been assigned the role of " . $role['projectsVacantRoles_name'] . " on " . $role['projects_name'] . " (" . date("d M Y h:ia",strtotime($role['projects_dates_use_start'])) . " - " . date("d M Y h:ia",strtotime($role['projects_dates_use_end'])) . "). If you have any queries please contact the project manager " . $role['users_name1'] . " " .  $role['users_name2'] . " (" . $role['users_email'] . ")");
 } else notify(41,$AUTH->data['users_userid'], $AUTH->data['instance']['instances_id'], "Application submitted for " . $role['projects_name'], $role['users_name1'] . " " . $role['users_name2'] . " has received your application for the role of " . $role['projectsVacantRoles_name'] . " on " . $role['projects_name'] . " (" . date("d M Y h:ia",strtotime($role['projects_dates_use_start'])) . " - " . date("d M Y h:ia",strtotime($role['projects_dates_use_end'])) . "). If you have any queries, you would like to change your application, or you would like to withdraw it please contact the project manager " . $role['users_name1'] . " " .  $role['users_name2'] ." (" . $role['users_email'] . ")");
 

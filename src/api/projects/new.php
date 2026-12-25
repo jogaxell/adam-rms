@@ -2,6 +2,8 @@
 require_once __DIR__ . '/../apiHeadSecure.php';
 require_once __DIR__ . '/../../common/libs/Booking/BookingAvailability.php';
 require_once __DIR__ . '/../../common/libs/bCMS/jobNumbers.php';
+require_once __DIR__ . '/../../common/libs/Booking/JobMaterialEditor.php';
+require_once __DIR__ . '/../../common/libs/Booking/Crewmail.php';
 require_once __DIR__ . '/../../common/libs/bCMS/projectStatusHistory.php';
 
 if (!$AUTH->instancePermissionCheck("PROJECTS:CREATE") or !isset($_POST['projects_name'])) die("404");
@@ -82,6 +84,9 @@ ProjectStatusHistory::record($project, $AUTH->data['instance']['instances_id'], 
 $cacheZeroes = ["projects_id" => $project, "projectsFinanceCache_timestamp" => date("Y-m-d H:i:s"), "projectsFinanceCache_timestampUpdated" => date("Y-m-d H:i:s"), "projectsFinanceCache_mass" => 0];
 foreach (["equipmentSubTotal", "equiptmentDiscounts", "equiptmentTotal", "salesTotal", "staffTotal", "externalHiresTotal", "transportTotal", "subJobsTotal", "paymentsReceived", "grandTotal", "value"] as $cacheField) $cacheZeroes["projectsFinanceCache_" . $cacheField] = 0;
 if (!$DBLIB->insert("projectsFinanceCache", $cacheZeroes)) finish(false, ["code" => "CREATE-PROJECT-FAIL", "message" => "Could not set up the new project's finances"]);
+// The periods every new job of the business starts with (v2), with times as far as its dates give them
+Crewmail::addDefaultPeriods((int) $project, $AUTH->data['instance']);
+Crewmail::prefillPeriods((int) $project);
 $DBLIB->commit();
 $bCMS->auditLog("INSERT", "projects",null, $AUTH->data['users_userid'],null, $project);
 $bCMS->auditLog("UPDATE-NAME", "projects", "Set the name to ". $_POST['projects_name'], $AUTH->data['users_userid'],null, $project);
