@@ -279,14 +279,14 @@
                     function fill(text, title) {
                         var now = new Date();
                         return text.replace(/\{job_number\}/g, "2026-042").replace(/\{project\}/g, "Stadtfest").replace(/\{client\}/g, "Example Client").replace(/\{business\}/g, business)
-                            .replace(/\{date\}/g, now.getDate() + " " + ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][now.getMonth()] + " " + now.getFullYear())
+                            .replace(/\{date\}/g, moment(now).format("DD.MM.YYYY"))
                             .replace(/\{document\}/g, title).replace(/\{page\}/g, "2").replace(/\{pages\}/g, "3");
                     }
                     function esc(text) { return $("<div>").text(text).html().replace(/\n/g, "<br>"); }
                     function preview($pane) {
                         var title = value($pane, "title");
                         var t = function (field) { return esc(fill(value($pane, field), title)); };
-                        var rows = [["reference", "2026-042"], ["deliver", "12 Jun 2027 08:00am"], ["start", "12 Jun 2027 10:00am"], ["finish", "14 Jun 2027 10:00pm"], ["collect", "15 Jun 2027 09:00am"]];
+                        var rows = [["reference", "2026-042"], ["deliver", "12.06.2027 08:00"], ["start", "12.06.2027 10:00"], ["finish", "14.06.2027 22:00"], ["collect", "15.06.2027 09:00"]];
                         var totals = [["equipmentSubTotal", "1,200.00"], ["discounts", "-120.00"], ["equipmentTotal", "1,080.00"], ["transportTotal", "144.38"], ["subJobsTotal", "2,500.00"], ["subTotal", "3,724.38"], ["paymentsReceived", "-0.00"], ["grandTotal", "3,724.38"]];
                         var type = $pane.data("document");
                         var ticked = function (option) { return $('#documentDefaults input[data-document="' + type + '"][data-option="' + option + '"]').prop("checked"); };

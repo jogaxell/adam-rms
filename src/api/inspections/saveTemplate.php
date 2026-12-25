@@ -33,14 +33,16 @@ foreach ($checks as $check) {
         }
         if ($row["inspectionChecks_min"] !== null and $row["inspectionChecks_max"] !== null and (float) $row["inspectionChecks_min"] > (float) $row["inspectionChecks_max"]) inspectionFail("Min is above max for " . $label);
     }
-    if ($kind === 'choice') {
+    if ($kind === 'choice' or $kind === 'dropdown') {
         $choices = [];
         foreach ((array) ($check['choices'] ?? []) as $choice) {
             $text = trim((string) ($choice['label'] ?? ''));
             if ($text === '') continue;
             $choices[] = ["label" => mb_substr($text, 0, 100), "pass" => (bool) ($choice['pass'] ?? true)];
         }
-        if (count($choices) < 2) inspectionFail("A choice needs at least two options: " . $label);
+        if ($kind === 'choice' and count($choices) < 2) inspectionFail("A choice needs at least two options: " . $label);
+        if (!$choices) inspectionFail("A dropdown needs at least one option: " . $label);
+        if (count($choices) > 500) inspectionFail("Up to 500 options: " . $label);
         if (!array_filter(array_column($choices, 'pass'))) inspectionFail("At least one option has to pass: " . $label);
         $row["inspectionChecks_choices"] = json_encode($choices, JSON_UNESCAPED_UNICODE);
     }

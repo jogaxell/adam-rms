@@ -55,7 +55,7 @@
                                     <td class="text-right text-nowrap">
                                         {% if vehicle.usage.jobs > 0 %}
                                             {{ (vehicle.usage.km + 0)|number_format(1, '.', ',') }} km
-                                            <br/><small class="text-muted">{{ vehicle.usage.jobs }} line{{ vehicle.usage.jobs != 1 ? 's' }}, last {{ vehicle.usage.lastUsed|date("j M Y") }}</small>
+                                            <br/><small class="text-muted">{{ vehicle.usage.jobs }} line{{ vehicle.usage.jobs != 1 ? 's' }}, last {{ vehicle.usage.lastUsed|userDate }}</small>
                                         {% else %}<span class="text-muted">–</span>{% endif %}
                                     </td>
                                     {% if canEdit %}

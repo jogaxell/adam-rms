@@ -54,7 +54,7 @@
                                     <td>{{ item.auditLog_id }}</td>
                                     <td>{{ item.auditLog_actionType }}</td>
                                     <td>{{ item.auditLog_actionTable }}</td>
-                                    <td>{{ item.auditLog_timestamp|date("d M Y H:i:s") }}</td>
+                                    <td>{{ item.auditLog_timestamp|userDateTime(false, true) }}</td>
                                     <td>
                                         {% if item.users_userid != null %}
                                         <a href="?userby={{ item.users_userid }}">{{ item.users_name1 ~ ' ' ~ item.users_name2 }}</a>

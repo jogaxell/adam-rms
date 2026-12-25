@@ -42,7 +42,6 @@
         var params = {{ (TIMELINE_PARAMS ?? {})|json_encode|raw }};
         var rootUrl = {{ CONFIG.ROOTURL|json_encode|raw }};
         var dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-        var monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
         // Dates come as the server's wall-clock time, "Y-m-d H:i:s", and are read as such
         function parse(value) {
@@ -51,7 +50,7 @@
         }
         function ymd(date) { return date.getFullYear() + "-" + ("0" + (date.getMonth() + 1)).slice(-2) + "-" + ("0" + date.getDate()).slice(-2); }
         function hm(date) { return ("0" + date.getHours()).slice(-2) + ":" + ("0" + date.getMinutes()).slice(-2); }
-        function shortDate(date) { return dayNames[date.getDay()] + " " + date.getDate() + " " + monthNames[date.getMonth()]; }
+        function shortDate(date) { return Dates.dayMonth(date, true); }
         function esc(text) { return $("<div>").text(text === null || text === undefined ? "" : String(text)).html().replace(/"/g, "&quot;"); }
         function jobLabel(item) { return "#" + (item.projects_number || item.projects_id) + " " + item.projects_name; }
         function textColour(hex) {
@@ -91,7 +90,7 @@
                     (narrow ? '<a class="tl-beside" style="left:calc(' + (pos.left + pos.width) + '% + 3px)" title="' + esc(title) + '"' + (href ? ' href="' + href + '"' : "") + '>' + esc(label) + '</a>' : "");
             }
             // Status changes (v2): a diamond on the job's lane when each happened; ones too close to tell apart share it
-            function stamp(at) { var d = parse(at); return d.getDate() + " " + monthNames[d.getMonth()] + " " + hm(d); }
+            function stamp(at) { return Dates.dayMonthTime(parse(at)); }
             function changeText(change) { return change.name + " · " + stamp(change.at) + (change.who ? " · " + change.who : ""); }
             function marks(changes) {
                 var groups = [];
@@ -108,7 +107,7 @@
             }
             function range(start, end) {
                 var s = parse(start), e = parse(end);
-                return shortDate(s) + " " + hm(s) + " – " + (ymd(s) === ymd(e) ? "" : shortDate(e) + " ") + hm(e);
+                return shortDate(s) + " " + Dates.time(s) + " – " + (ymd(s) === ymd(e) ? "" : shortDate(e) + " ") + Dates.time(e);
             }
             // Items into as few lanes as they fit without overlapping
             // (a short item takes up the room its label needs beside it)
@@ -127,7 +126,7 @@
             var nowLine = (now >= from && now < to) ? '<div class="tl-now" style="left:' + ((now - from) / span * 100) + '%"></div>' : "";
 
             var html = '<div class="tl-row tl-head"><div class="tl-label"><b>' + (mode === "jobs" ? "Job" : "Person / vehicle") + '</b></div><div class="tl-track">' +
-                days.map(function (day) { return '<div class="tl-day' + (day.getDay() % 6 === 0 ? " is-weekend" : "") + (ymd(day) === ymd(now) ? " is-today" : "") + '">' + (month ? dayNames[day.getDay()].charAt(0) + '<br>' + day.getDate() : dayNames[day.getDay()] + '<br>' + day.getDate() + '.' + (day.getMonth() + 1) + '.') + '</div>'; }).join("") + '</div></div>';
+                days.map(function (day) { return '<div class="tl-day' + (day.getDay() % 6 === 0 ? " is-weekend" : "") + (ymd(day) === ymd(now) ? " is-today" : "") + '">' + (month ? dayNames[day.getDay()].charAt(0) + '<br>' + day.getDate() : dayNames[day.getDay()] + '<br>' + Dates.dayMonth(day)) + '</div>'; }).join("") + '</div></div>';
             var rows = 0;
             if (mode === "jobs") {
                 data.projects.forEach(function (project) {
@@ -180,14 +179,14 @@
                 data.projects.forEach(function (project) {
                     var url = rootUrl + "/project/?id=" + project.projects_id;
                     var s = parse(project.slotStart), e = parse(project.slotEnd);
-                    if (s && e && s < dayEnd && e > dayStart) items.push({sort: s < dayStart ? "" : hm(s), colour: project.projectsStatuses_backgroundColour || "var(--hb-accent)", text: jobLabel(project), time: (s >= dayStart ? hm(s) : "…") + "–" + (e <= dayEnd ? hm(e) : "…"), url: url});
+                    if (s && e && s < dayEnd && e > dayStart) items.push({sort: s < dayStart ? "" : hm(s), colour: project.projectsStatuses_backgroundColour || "var(--hb-accent)", text: jobLabel(project), time: (s >= dayStart ? Dates.time(s) : "…") + "–" + (e <= dayEnd ? Dates.time(e) : "…"), url: url});
                     (project.statusChanges || []).forEach(function (change) {
                         var at = parse(change.at);
-                        if (at >= dayStart && at < dayEnd) items.push({sort: hm(at), colour: change.colour || "#6c757d", text: jobLabel(project) + " → " + change.name, time: hm(at), url: url});
+                        if (at >= dayStart && at < dayEnd) items.push({sort: hm(at), colour: change.colour || "#6c757d", text: jobLabel(project) + " → " + change.name, time: Dates.time(at), url: url});
                     });
                     project.resources.forEach(function (r) {
                         var rs = parse(r.start), re = parse(r.end);
-                        if (rs < dayEnd && re > dayStart) items.push({sort: rs < dayStart ? "" : hm(rs), colour: r.resourceTypes_colour, text: (r.projectsResources_title || r.resourceTypes_name) + (r.who ? " · " + r.who : "") + " — #" + (project.projects_number || project.projects_id), time: (rs >= dayStart ? hm(rs) : "…") + "–" + (re <= dayEnd ? hm(re) : "…"), url: url + "#resources-view"});
+                        if (rs < dayEnd && re > dayStart) items.push({sort: rs < dayStart ? "" : hm(rs), colour: r.resourceTypes_colour, text: (r.projectsResources_title || r.resourceTypes_name) + (r.who ? " · " + r.who : "") + " — #" + (project.projects_number || project.projects_id), time: (rs >= dayStart ? Dates.time(rs) : "…") + "–" + (re <= dayEnd ? Dates.time(re) : "…"), url: url + "#resources-view"});
                     });
                 });
                 items.sort(function (a, b) { return a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0; });

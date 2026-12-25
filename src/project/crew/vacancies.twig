@@ -40,7 +40,7 @@
                 <tr>
                     <td>
                         <b>{{ role.projectsVacantRoles_name }}</b>
-                        {% if role.projectsVacantRoles_deadline and not role.state.closed %}<span class="d-block small text-muted">{{ applications ? "Apply by" : "Deadline" }} {{ role.projectsVacantRoles_deadline|date("d M Y H:i") }}</span>{% endif %}
+                        {% if role.projectsVacantRoles_deadline and not role.state.closed %}<span class="d-block small text-muted">{{ applications ? "Apply by" : "Deadline" }} {{ role.projectsVacantRoles_deadline|userDateTime }}</span>{% endif %}
                     </td>
                     <td>
                         {% if role.parentProject %}{{ role.parentProject.projects_name }} &rarr; {% endif %}{{ role.projects_name }}
@@ -48,7 +48,7 @@
                     </td>
                     <td>
                         {% if role.state.period %}<span class="d-block small"><i class="far fa-clock fa-fw"></i> {{ role.state.period }}</span>{% endif %}
-                        {% if role.state.start %}{{ role.state.start|date("D d M Y H:i") }}{% if role.state.end %} &ndash;<br>{{ role.state.end|date("D d M Y H:i") }}{% endif %}{% else %}<span class="text-muted">No dates yet</span>{% endif %}
+                        {% if role.state.start %}{{ role.state.start|userDateTime(true) }}{% if role.state.end %} &ndash;<br>{{ role.state.end|userDateTime(true) }}{% endif %}{% else %}<span class="text-muted">No dates yet</span>{% endif %}
                         {% if role.state.venue %}<span class="d-block small text-muted"><i class="fas fa-map-marker-alt fa-fw"></i> {{ role.state.venue }}</span>{% endif %}
                     </td>
                     <td class="text-nowrap">

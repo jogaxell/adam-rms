@@ -9,7 +9,7 @@ if (!$record) die($TWIG->render('404.twig', $PAGEDATA));
 // What the PDF is made from
 if (isset($_GET['json'])) {
     header("Content-Type: application/json");
-    die(json_encode(inspectionRecordData($record)));
+    die(json_encode(inspectionRecordData($record, true)));
 }
 
 $PAGEDATA['record'] = $record;

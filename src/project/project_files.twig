@@ -57,7 +57,7 @@
 									<span class="text">
 										{{ file.s3files_name }}
 									</span>
-									<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|date("d M Y G:i") }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
+									<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|userDateTime }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
 									<div class="tools">
 										<a href="{{ file.s3files_id|s3URL }}" style="color: #495057;" target="_blank" title="Download File">
 											<i class="fas fa-cloud-download-alt"></i>
@@ -95,9 +95,9 @@
 							<span class="text">
 								{{ file.s3files_name }}
 								-
-								{{ file.s3files_meta_uploaded|date("d M Y G:i") }}
+								{{ file.s3files_meta_uploaded|userDateTime }}
 							</span>
-							<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|date("d M Y G:i") }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
+							<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|userDateTime }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
 							<div class="tools">
 								<a href="{{ file.s3files_id|s3URL }}" style="color: #495057;" target="_blank" title="Download File">
 									<i class="fas fa-cloud-download-alt"></i>
@@ -136,10 +136,10 @@
 							<span class="text">
 								{{ file.s3files_name }}
 								-
-								{{ file.s3files_meta_uploaded|date("d M Y G:i") }}
+								{{ file.s3files_meta_uploaded|userDateTime }}
 								{% if project.projects_changed and file.s3files_meta_uploaded|date('U') < project.projects_changed|date('U') %}<span class="badge badge-warning ml-1" title="The material, dates or prices changed after this quote was made">Job changed since</span>{% endif %}
 							</span>
-							<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|date("d M Y G:i") }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
+							<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|userDateTime }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
 							<div class="tools">
 								<a href="{{ file.s3files_id|s3URL }}" style="color: #495057;" target="_blank" title="Download File">
 									<i class="fas fa-cloud-download-alt"></i>
@@ -179,9 +179,9 @@
 							<span class="text">
 								{{ file.s3files_name }}
 								-
-								{{ file.s3files_meta_uploaded|date("d M Y G:i") }}
+								{{ file.s3files_meta_uploaded|userDateTime }}
 							</span>
-							<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|date("d M Y G:i") }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
+							<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|userDateTime }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
 							<div class="tools">
 								<a href="{{ file.s3files_id|s3URL }}" style="color: #495057;" target="_blank" title="Download File">
 									<i class="fas fa-cloud-download-alt"></i>
@@ -214,7 +214,7 @@
 							<span class="text">
 								{{ label }} {{ file.s3files_name }}
 								-
-								{{ file.s3files_meta_uploaded|date("d M Y G:i") }}
+								{{ file.s3files_meta_uploaded|userDateTime }}
 							</span>
 							<div class="tools">
 								<a href="{{ file.s3files_id|s3URL }}" style="color: #495057;" target="_blank" title="Download File">

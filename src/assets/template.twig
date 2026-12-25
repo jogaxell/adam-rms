@@ -85,6 +85,9 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 
 		<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/pickers.css'|withFileVersion }}">
 		<script>window.PICKERS_ROOT = {{ CONFIG.ROOTURL|json_encode|raw }};</script>
+		{# Dates and times in the user's format (fork) #}
+		<script>window.DATE_PREFS = {{ datePreferences()|json_encode|raw }};</script>
+		<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/dates.js'|withFileVersion }}"></script>
 		<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/pickers.js'|withFileVersion }}"></script>
 		<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/fork-modern.css'|withFileVersion }}">
 		<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/hb-theme.css'|withFileVersion }}">

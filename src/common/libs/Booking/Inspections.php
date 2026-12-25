@@ -10,7 +10,7 @@ require_once __DIR__ . '/../Auth/Modules.php';
  */
 class Inspections
 {
-    public const KINDS = ['yesno', 'choice', 'text', 'reading'];
+    public const KINDS = ['yesno', 'choice', 'dropdown', 'text', 'reading'];
 
     /** The sample DGUV V3 checks for portable equipment: label, kind, unit, choices. The same as in migration 20261221170000 */
     public const DGUV_V3 = [
@@ -157,6 +157,7 @@ class Inspections
             $answer = isset($answers[$id]) && is_scalar($answers[$id]) ? trim((string) $answers[$id]) : '';
             $label = $check['inspectionChecks_label'];
             $na = false;
+            $recordOnly = false;
             switch ($check['inspectionChecks_kind']) {
                 case 'yesno':
                     $na = $answer === 'na' && !empty($check['inspectionChecks_allowNa']);
@@ -164,6 +165,9 @@ class Inspections
                     $ok = $na || $answer === 'yes'; // Not applicable counts neither way
                     $shown = $na ? "N/A" : ($ok ? "Yes" : "No");
                     break;
+                case 'dropdown':
+                    // With no option that fails there is nothing to judge: the value is only recorded
+                    $recordOnly = !array_filter($check['choices'], fn($choice) => !($choice['pass'] ?? true));
                 case 'choice':
                     $choice = ctype_digit($answer) ? ($check['choices'][(int) $answer] ?? null) : null;
                     if (!$choice) throw new BookingException("Choose: " . $label);
@@ -184,7 +188,7 @@ class Inspections
             }
             $passed = $passed && $ok;
             $result[] = ["id" => (int) $id, "label" => $label, "kind" => $check['inspectionChecks_kind'], "unit" => $check['inspectionChecks_unit'],
-                "min" => $check['inspectionChecks_min'], "max" => $check['inspectionChecks_max'], "answer" => $shown, "passed" => $ok] + ($na ? ["na" => true] : []);
+                "min" => $check['inspectionChecks_min'], "max" => $check['inspectionChecks_max'], "answer" => $shown, "passed" => $ok] + ($na ? ["na" => true] : []) + ($recordOnly ? ["record" => true] : []);
         }
         if (!$result) throw new BookingException("This template has no checks yet");
         return ["passed" => $passed, "checks" => $result];
@@ -192,11 +196,12 @@ class Inspections
 
     /**
      * The inspections units have failed and not passed since: only the newest record of a unit and template counts, and
-     * only while the template is still used for the unit's type. These block the unit, whatever its maintenance jobs say.
+     * only while the template is still used for the unit's type. What a failure does is the template's setting as it is
+     * now ("effect"): "block" blocks the unit, whatever its maintenance jobs say; "warn" only shows a warning.
      * A business with the Inspections module off has none.
      * @param int[]|null $assetIds These units, or null for all units of the businesses
      * @param int[]|null $instanceIds
-     * @return array<int, array<int, array{templates_id: int, name: string, records_id: int, timestamp: string, job: ?int, failed: string[]}>> by asset, then template
+     * @return array<int, array<int, array{templates_id: int, name: string, effect: string, records_id: int, timestamp: string, job: ?int, failed: string[]}>> by asset, then template
      */
     public static function failures(?array $assetIds, ?array $instanceIds = null): array
     {
@@ -205,7 +210,7 @@ class Inspections
         if (!$ids) return [];
         $scope = ($assetIds !== null ? "assets_id" : "instances_id") . " IN (" . implode(",", $ids) . ")";
         $rows = $DBLIB->rawQuery("SELECT r.assets_id, r.inspectionTemplates_id, r.inspectionRecords_id, r.inspectionRecords_timestamp, r.inspectionRecords_answers, r.maintenanceJobs_id,
-                t.inspectionTemplates_name, i.instances_modules
+                t.inspectionTemplates_name, t.inspectionTemplates_dueEffect, i.instances_modules
             FROM (SELECT inspectionRecords.*, ROW_NUMBER() OVER (PARTITION BY assets_id, inspectionTemplates_id ORDER BY inspectionRecords_timestamp DESC, inspectionRecords_id DESC) AS position
                 FROM inspectionRecords WHERE $scope) AS r
             INNER JOIN assets a ON a.assets_id = r.assets_id AND a.instances_id = r.instances_id
@@ -218,7 +223,7 @@ class Inspections
             if (!Modules::enabled($row)['inspections']) continue;
             $checks = array_filter(json_decode($row['inspectionRecords_answers'], true) ?: [], fn($check) => !$check['passed']);
             $failures[(int) $row['assets_id']][(int) $row['inspectionTemplates_id']] = ["templates_id" => (int) $row['inspectionTemplates_id'], "name" => $row['inspectionTemplates_name'],
-                "records_id" => (int) $row['inspectionRecords_id'], "timestamp" => $row['inspectionRecords_timestamp'],
+                "effect" => $row['inspectionTemplates_dueEffect'], "records_id" => (int) $row['inspectionRecords_id'], "timestamp" => $row['inspectionRecords_timestamp'],
                 "job" => $row['maintenanceJobs_id'] === null ? null : (int) $row['maintenanceJobs_id'], "failed" => array_values(array_column($checks, 'label'))];
         }
         return $failures;
@@ -262,19 +267,19 @@ class Inspections
      * What a maintenance job's units owe it: the inspections they failed on this job. Each needs a passed re-inspection
      * before the unit can be completed. When the unit has failed again since and that went on another job which is still
      * open, it is that job's to see to. Archived units owe nothing.
-     * @return array<int, array<int, array{templates_id: int, name: string, records_id: int, required: bool}>> by asset, then template
+     * @return array<int, array<int, array{templates_id: int, name: string, effect: string, records_id: int, required: bool}>> by asset, then template
      */
     public static function jobReinspections(int $jobId, array $assetIds, int $instanceId): array
     {
         global $DBLIB;
         $assetIds = array_values(array_unique(array_map('intval', $assetIds)));
         if (!$assetIds) return [];
-        $rows = $DBLIB->rawQuery("SELECT r.assets_id, r.inspectionTemplates_id, t.inspectionTemplates_name, MAX(r.inspectionRecords_id) AS inspectionRecords_id,
+        $rows = $DBLIB->rawQuery("SELECT r.assets_id, r.inspectionTemplates_id, t.inspectionTemplates_name, t.inspectionTemplates_dueEffect, MAX(r.inspectionRecords_id) AS inspectionRecords_id,
                 (a.assets_deleted = 0 AND (a.assets_endDate IS NULL OR a.assets_endDate > NOW())) AS inUse
             FROM inspectionRecords r INNER JOIN assets a ON a.assets_id = r.assets_id
             INNER JOIN inspectionTemplates t ON t.inspectionTemplates_id = r.inspectionTemplates_id
             WHERE r.maintenanceJobs_id = ? AND r.instances_id = ? AND r.inspectionRecords_passed = 0 AND r.assets_id IN (" . implode(",", $assetIds) . ")
-            GROUP BY r.assets_id, r.inspectionTemplates_id, t.inspectionTemplates_name, inUse ORDER BY t.inspectionTemplates_name", [$jobId, $instanceId]) ?: [];
+            GROUP BY r.assets_id, r.inspectionTemplates_id, t.inspectionTemplates_name, t.inspectionTemplates_dueEffect, inUse ORDER BY t.inspectionTemplates_name", [$jobId, $instanceId]) ?: [];
         if (!$rows) return [];
         $failures = self::failures(array_column($rows, 'assets_id'));
         $open = array_map('intval', array_column(self::openJobRows($instanceId), 'maintenanceJobs_id'));
@@ -282,7 +287,7 @@ class Inspections
         foreach ($rows as $row) {
             $failure = $failures[(int) $row['assets_id']][(int) $row['inspectionTemplates_id']] ?? null;
             $result[(int) $row['assets_id']][(int) $row['inspectionTemplates_id']] = ["templates_id" => (int) $row['inspectionTemplates_id'], "name" => $row['inspectionTemplates_name'],
-                "records_id" => (int) $row['inspectionRecords_id'],
+                "effect" => $row['inspectionTemplates_dueEffect'], "records_id" => (int) $row['inspectionRecords_id'],
                 "required" => $row['inUse'] and $failure !== null and ($failure['job'] === $jobId or !in_array($failure['job'], $open, true))];
         }
         return $result;
@@ -328,8 +333,8 @@ class Inspections
     }
 
     /**
-     * Saves a record for a unit. A failed inspection blocks the unit until a later one passes, and goes on a
-     * maintenance job: a new one, or an open one.
+     * Saves a record for a unit. A failed inspection goes on a maintenance job, a new one or an open one, and until a
+     * later one passes the unit is blocked or shows a warning, as its template says.
      * @param int|string|null $job For a failure: "new", or the id of an open job; null opens a new one unless $askJob.
      *     For a pass made from a job's "Inspect now": that job's id, whose unit is then marked fixed
      * @param bool $askJob Rather than opening a job, hand back the open ones to choose from (when there are any)
@@ -379,7 +384,7 @@ class Inspections
                     && $DBLIB->insert("maintenanceJobsMessages", ["maintenanceJobs_id" => $maintenance, "users_userid" => $userId, "maintenanceJobsMessages_timestamp" => $now,
                         "maintenanceJobsMessages_text" => $heading . "\nFailed checks: " . $failed]);
             } else {
-                // The job doesn't block: the failed record does, until a later inspection passes
+                // The job doesn't block: whether the unit is blocked follows from the failed record and its template
                 $maintenance = $saved = $DBLIB->insert("maintenanceJobs", ["maintenanceJobs_assets" => (string) $assetId, "maintenanceJobs_timestamp_added" => $now, "maintenanceJobs_user_creator" => $userId,
                     "maintenanceJobs_title" => mb_substr($heading, 0, 500), "maintenanceJobs_faultDescription" => "Failed checks: " . $failed,
                     "maintenanceJobs_priority" => 1, "instances_id" => $instanceId, "maintenanceJobs_blockAssets" => 0, "maintenanceJobs_flagAssets" => 0]);

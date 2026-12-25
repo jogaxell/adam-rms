@@ -42,7 +42,7 @@
                 {% if role.state.start %}
                 <div class="text-muted vacancyWhen">
                     <p class="text-sm">{{ role.state.period ? "When - " ~ role.state.period : "When" }}
-                        <b class="d-block">{{ role.state.start|date("D d M Y H:i") }}{% if role.state.end %} &ndash; {{ role.state.end|date("D d M Y H:i") }}{% endif %}</b>
+                        <b class="d-block">{{ role.state.start|userDateTime(true) }}{% if role.state.end %} &ndash; {{ role.state.end|userDateTime(true) }}{% endif %}</b>
                     </p>
                 </div>
                 {% endif %}
@@ -65,7 +65,7 @@
                 <div class="text-muted">
                     <p class="text-sm">Role Deadline
                         <b class="d-block">
-                            {{ role.projectsVacantRoles_deadline|date("d M Y h:ia") }}
+                            {{ role.projectsVacantRoles_deadline|userDateTime }}
                         </b>
                     </p>
                 </div>

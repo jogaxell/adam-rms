@@ -223,10 +223,10 @@ JobTotals::refresh((int) $project['projects_id']);
 if (in_array($type['resourceTypes_kind'], ['crew', 'vehicle'], true)) Crewmail::changed((int) $project['projects_id']);
 Vacancies::release((int) $project['projects_id']);
 $DBLIB->commit();
-$bCMS->auditLog($existing ? "EDIT-RESOURCE" : "ADD-RESOURCE", "projectsResources", ($existing ? "Changed " : "Added ") . ($title !== '' ? $title : $type['resourceTypes_name']) . ": " . date("D jS M Y H:i", strtotime($start)) . " - " . date("D jS M Y H:i", strtotime($end)), $AUTH->data['users_userid'], null, $project['projects_id'], $id);
+$bCMS->auditLog($existing ? "EDIT-RESOURCE" : "ADD-RESOURCE", "projectsResources", ($existing ? "Changed " : "Added ") . ($title !== '' ? $title : $type['resourceTypes_name']) . ": " . DateFormat::dateTime(strtotime($start), true, false, true) . " - " . DateFormat::dateTime(strtotime($end), true, false, true), $AUTH->data['users_userid'], null, $project['projects_id'], $id);
 
 $conflicts = $status === 'cancelled' ? [] : $bCMS->resourceConflicts($instanceId, $people, $vehicleId, $start, $end, $id);
-if ($driver) $bCMS->auditLog("ADD-RESOURCE", "projectsResources", "Added " . $driver['projectsResources_title'] . ": " . date("D jS M Y H:i", strtotime($start)) . " - " . date("D jS M Y H:i", strtotime($end)), $AUTH->data['users_userid'], null, $project['projects_id'], $driver['projectsResources_id']);
+if ($driver) $bCMS->auditLog("ADD-RESOURCE", "projectsResources", "Added " . $driver['projectsResources_title'] . ": " . DateFormat::dateTime(strtotime($start), true, false, true) . " - " . DateFormat::dateTime(strtotime($end), true, false, true), $AUTH->data['users_userid'], null, $project['projects_id'], $driver['projectsResources_id']);
 finish(true, null, ["projectsResources_id" => (int) $id, "conflicts" => $conflicts, "price" => projectFinance::crewResourcePrice($data, $currencyCode)->getAmount(), "driverResourceId" => $driver ? (int) $driver['projectsResources_id'] : null, "driverSkipped" => $driverSkipped]);
 
 /** @OA\Post(

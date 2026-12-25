@@ -26,7 +26,7 @@ if (!$AUTH->serverPermissionCheck("USERS:VIEW:MAILINGS")) die("Sorry you don't h
 			</tr>
 			<tr>
 				<td><b>Sent:</b></td>
-				<td>' . date("l, F j, Y h:i A", strtotime($email['emailSent_sent'])). ' - Email ID ' . $email['emailSent_id'] . '</td>
+				<td>' . DateFormat::dateTime($email['emailSent_sent'], true). ' - Email ID ' . $email['emailSent_id'] . '</td>
 			</tr>
 			<tr>
 				<td><b>To:</b></td>

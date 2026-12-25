@@ -23,7 +23,7 @@
                         {% if assets[0].assets_endDate is not null and assets[0].assets_endDate|date("U") <= "now"|date("U")  %}
                             <div class="alert alert-danger">
                                 <h5> <i class="fas fa-archive"></i> Asset Archived</h5>
-                                Asset was {{ assets[0].assets_archived }} on {{ assets[0].assets_endDate|date("d/M/Y") }}
+                                Asset was {{ assets[0].assets_archived }} on {{ assets[0].assets_endDate|userDate }}
                             </div>
                         {% endif %}
                         {% if assets[0]['link'] %}
@@ -154,7 +154,7 @@
                         <div class="alert {{ kind == 'BLOCK' ? 'alert-danger' : 'alert-warning' }} d-flex flex-wrap align-items-center py-2 assetMark" style="gap: .5rem;">
                             <i class="{{ kind == 'BLOCK' ? 'fas fa-ban' : 'fas fa-flag' }}"></i>
                             <div class="mr-auto" style="min-width: 0;" title="{{ kind == 'BLOCK' ? "Can't be added to projects" : 'Can still be booked, but check it first' }}">
-                                {% if flag.inspection is defined %}<b>Blocked:</b> failed {{ flag.inspection.name }} on {{ flag.inspection.timestamp|date("d M Y") }}. It has to pass again.
+                                {% if flag.inspection is defined %}<b>{{ kind == 'BLOCK' ? 'Blocked:</b> failed' : 'Inspection failed (warning):</b>' }} {{ flag.inspection.name }} on {{ flag.inspection.timestamp|userDate }}. {{ kind == 'BLOCK' ? 'It has to pass again.' : 'It can still be booked; inspect it again.' }}
                                 {% else %}<b>{{ kind == 'BLOCK' ? 'Blocked' : 'Flagged' }}:</b> {{ flag.maintenanceJobs_title }}{% endif %}
                             </div>
                             {% if flag.inspection is defined and ownUnit and "INSPECTIONS:INSPECT"|instancePermissions %}
@@ -267,7 +267,7 @@
                                     // initialize the external events
                                     // -----------------------------------------------------------------
 
-                                    var calendar = new Calendar(calendarEl, {
+                                    var calendar = new Calendar(calendarEl, Dates.calendar({
                                         themeSystem: 'bootstrap',
                                         buttonText:  {
                                             today:    'Today',
@@ -288,7 +288,7 @@
                                         droppable : false, // this allows things to be dropped onto the calendar !!!
                                         height: 600,
                                         firstDay: 1
-                                    });
+                                    }));
 
                                     calendar.render();
                                 })
@@ -543,7 +543,7 @@
                                 {% for scan in assets[0].locationScans %}
                                     <tr>
                                         <td>
-                                             {{ scan.assetsBarcodesScans_timestamp|date("d/M/Y G:i:s") }}
+                                             {{ scan.assetsBarcodesScans_timestamp|userDateTime(false, true) }}
                                         </td>
                                         <td>
                                             {% if scan.locations_name %}
@@ -628,7 +628,7 @@
                                                 </a>
                                                 <br/>
                                                 <small>
-                                                    Created {{barcode.assetsBarcodes_added|date("d M Y h:i:sa")}}
+                                                    Created {{barcode.assetsBarcodes_added|userDateTime(false, true)}}
                                                 </small>
                                             </td>
                                             <td>
@@ -646,7 +646,7 @@
                                                     {% endif %}
                                                     <br/>
                                                     <small>
-                                                        <a href="{{ CONFIG.ROOTURL }}/user.php?id={{ barcode.latestScan.users_userid }}">{{ barcode.latestScan.users_name1 ~ " " ~ barcode.latestScan.users_name2 }}</a> {{ barcode.latestScan.assetsBarcodesScans_timestamp|date("d/M/Y G:i:s") }}
+                                                        <a href="{{ CONFIG.ROOTURL }}/user.php?id={{ barcode.latestScan.users_userid }}">{{ barcode.latestScan.users_name1 ~ " " ~ barcode.latestScan.users_name2 }}</a> {{ barcode.latestScan.assetsBarcodesScans_timestamp|userDateTime(false, true) }}
                                                     </small>
                                                 {% else %}
                                                     <i>Never scanned</i>
@@ -743,7 +743,7 @@
                                             <tbody>
                                             {% for job in thisAsset.closedJobs %}
                                                 <tr class="assetJobHistoryRow{{ loop.index > 10 ? ' olderJob' }}" data-href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}">
-                                                    <td class="text-nowrap text-muted" style="width: 1%;">{{ job.maintenanceJobs_timestamp_added|date("j M Y") }}</td>
+                                                    <td class="text-nowrap text-muted" style="width: 1%;">{{ job.maintenanceJobs_timestamp_added|userDate }}</td>
                                                     <td class="assetJobHistoryTitle"><a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" title="{{ job.maintenanceJobs_title }}"><span class="text-muted">#{{ job.maintenanceJobs_id }}</span> {{ job.maintenanceJobs_title }}</a></td>
                                                     <td class="text-nowrap text-right" style="width: 1%;">
                                                         {% if job.resolvedHere %}<span class="badge badge-success" title="Marked fixed on this asset; the job is still {{ job.maintenanceJobsStatuses_name ?: 'open' }} for others"><i class="fas fa-check mr-1"></i>Fixed here</span>
@@ -897,7 +897,7 @@
                                     // initialize the external events
                                     // -----------------------------------------------------------------
 
-                                    var calendar = new Calendar(calendarEl, {
+                                    var calendar = new Calendar(calendarEl, Dates.calendar({
                                         themeSystem: 'bootstrap',
                                         buttonText:  {
                                             today:    'Today',
@@ -918,7 +918,7 @@
                                         droppable : false, // this allows things to be dropped onto the calendar !!!
                                         height: 600,
                                         firstDay: 1
-                                    });
+                                    }));
 
                                     calendar.render();
                                 })
@@ -1045,7 +1045,7 @@
                                                 <div class="custom-control custom-checkbox mb-1">
                                                     <input type="checkbox" class="custom-control-input typeInspection" id="typeInspection{{ template.inspectionTemplates_id }}" value="{{ template.inspectionTemplates_id }}"{{ template.inspectionTemplates_id in typeInspections ? ' checked' }}>
                                                     <label class="custom-control-label" for="typeInspection{{ template.inspectionTemplates_id }}">{{ template.inspectionTemplates_name }}
-                                                        <span class="text-muted small">{{ template.inspectionTemplates_intervalMonths ? 'every ' ~ template.inspectionTemplates_intervalMonths ~ ' months' : 'no interval set' }} · {{ template.inspectionTemplates_dueEffect == 'block' ? 'blocks when due' : 'warns when due' }}</span></label>
+                                                        <span class="text-muted small">{{ template.inspectionTemplates_intervalMonths ? 'every ' ~ template.inspectionTemplates_intervalMonths ~ ' months' : 'no interval set' }} · {{ template.inspectionTemplates_dueEffect == 'block' ? 'blocks when due or failed' : 'only warns' }}</span></label>
                                                 </div>
                                             {% endfor %}
                                             <button type="button" class="btn btn-primary mt-2" id="typeInspectionsSave">Save</button>

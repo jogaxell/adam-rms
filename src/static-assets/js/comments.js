@@ -58,7 +58,7 @@ $(function () {
                 var saved = result.response, $all = copies($comment);
                 if (!rich) $all.attr("data-text", saved.text);
                 $all.find(".commentBody").html(rich ? saved.text : asHtml(saved.text));
-                if (saved.edited) $all.find(".commentEdited").prop("hidden", false).attr("title", "Edited " + moment(saved.edited.at, "YYYY-MM-DD HH:mm:ss").format("ddd D MMM YYYY, HH:mm") + " by " + saved.edited.by);
+                if (saved.edited) $all.find(".commentEdited").prop("hidden", false).attr("title", "Edited " + Dates.dateTime(saved.edited.at, true) + " by " + saved.edited.by);
             }, false);
         });
     });

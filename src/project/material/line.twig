@@ -86,8 +86,8 @@
 {% for subHire in line.subHires %}
     {# Reference and dates aren't asked for any more: what was entered before shows on hovering #}
     {% set old = [subHire.projectsSubHires_reference ? 'Reference ' ~ subHire.projectsSubHires_reference,
-        subHire.projectsSubHires_pickup ? 'pick-up ' ~ subHire.projectsSubHires_pickup|date('d M H:i'),
-        subHire.projectsSubHires_return ? 'return ' ~ subHire.projectsSubHires_return|date('d M H:i')]|filter(v => v)|join(', ') %}
+        subHire.projectsSubHires_pickup ? 'pick-up ' ~ subHire.projectsSubHires_pickup|userDayMonthTime,
+        subHire.projectsSubHires_return ? 'return ' ~ subHire.projectsSubHires_return|userDayMonthTime]|filter(v => v)|join(', ') %}
     <tr class="materialSubHireRow table-active" data-line="{{ line.id }}" data-quantity="{{ line.quantity + 0 }}" data-subhire="{{ subHire.projectsSubHires_id }}" data-count="{{ subHire.projectsSubHires_quantity }}" data-supplier="{{ subHire.clients_id }}"
         data-cost="{{ can.costs ? subHire.projectsSubHires_cost|moneyDecimal }}" data-comment="{{ subHire.projectsSubHires_comment }}">
         {% if select %}<td></td>{% endif %}
@@ -115,7 +115,7 @@
             <a class="text-nowrap" target="_blank" href="{{ CONFIG.ROOTURL }}/asset.php?id={{ line.assetTypes_id }}&amp;asset={{ unit.assets_id }}&amp;instance={{ unit.instances_id }}">{{ unit.assets_tag }}</a>
             {% for job in module('maintenance') ? unit.flagsblocks.BLOCK : [] %}{% if job.maintenanceJobs_id and "MAINTENANCE_JOBS:VIEW"|instancePermissions %}<a target="_blank" href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="badge badge-danger" title="Blocked: {{ job.maintenanceJobs_title }}"><i class="fas fa-ban"></i> Blocked</a>{% else %}<span class="badge badge-danger" title="Blocked: {{ job.maintenanceJobs_title }}"><i class="fas fa-ban"></i> Blocked</span>{% endif %}{% endfor %}
             {% for job in module('maintenance') ? unit.flagsblocks.FLAG : [] %}{% if job.maintenanceJobs_id and "MAINTENANCE_JOBS:VIEW"|instancePermissions %}<a target="_blank" href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="badge badge-warning" title="Flagged: {{ job.maintenanceJobs_title }}"><i class="far fa-flag"></i> Flagged</a>{% else %}<span class="badge badge-warning" title="Flagged: {{ job.maintenanceJobs_title }}"><i class="far fa-flag"></i> Flagged</span>{% endif %}{% endfor %}
-            {% if unit.inspectionDue and module('inspections') %}<span class="badge {{ unit.inspectionDue.dueEffect == 'block' ? 'badge-danger' : 'badge-warning' }}" title="Inspection due before the job ends"><i class="fas fa-clipboard-check"></i> {{ unit.inspectionDue.name }} due {{ unit.inspectionDue.nextDue|date("d M") }}</span>{% endif %}
+            {% if unit.inspectionDue and module('inspections') %}<span class="badge {{ unit.inspectionDue.dueEffect == 'block' ? 'badge-danger' : 'badge-warning' }}" title="Inspection due before the job ends"><i class="fas fa-clipboard-check"></i> {{ unit.inspectionDue.name }} due {{ unit.inspectionDue.nextDue|userDayMonth }}</span>{% endif %}
             {% if unit.caseWarning and unit.caseWarning.inspectionDue > 0 and module('inspections') %}<span class="badge badge-warning" title="Fixed in this case, with an inspection due"><i class="fas fa-clipboard-check"></i> {{ unit.caseWarning.inspectionDue }} inside due for inspection</span>{% endif %}
             {% if not module('maintenance') %}{% elseif unit.caseWarning and unit.caseWarning.blocked > 0 %}<span class="badge badge-danger" title="Fixed in this case and blocked by maintenance"><i class="fas fa-ban"></i> {{ unit.caseWarning.blocked }} of {{ unit.caseWarning.fixed }} inside blocked</span>{% elseif unit.caseWarning and unit.caseWarning.flagged > 0 %}<span class="badge badge-warning" title="Fixed in this case and flagged by maintenance"><i class="far fa-flag"></i> {{ unit.caseWarning.flagged }} of {{ unit.caseWarning.fixed }} inside flagged</span>{% endif %}
             {% if unit.taken %}<span class="badge badge-danger" title="Chosen on both jobs at the same time">Also on {{ unit.taken.projects_name }}</span>{% endif %}
@@ -126,7 +126,7 @@
         <td colspan="{{ columns - (select ? 4 : 3) }}" class="small">
             {% if unit.assetsAssignmentsStatus_name %}<span class="badge badge-secondary">{{ unit.assetsAssignmentsStatus_name }}</span>{% endif %}
             {% set scan = unit.latestScan %}
-            {% if scan %}<span class="text-muted" title="{{ scan.assetsBarcodesScans_barcodeWasScanned == '1' ? 'Scanned' : 'Set by hand' }} by {{ scan.users_name1 ~ ' ' ~ scan.users_name2 }}, {{ scan.assetsBarcodesScans_timestamp|date('d M Y H:i') }}">{{ scan.locations_name ?: (scan.assetTypes_name ? 'Inside ' ~ scan.assetTypes_name : scan.assetsBarcodes_customLocation) }}</span>{% endif %}
+            {% if scan %}<span class="text-muted" title="{{ scan.assetsBarcodesScans_barcodeWasScanned == '1' ? 'Scanned' : 'Set by hand' }} by {{ scan.users_name1 ~ ' ' ~ scan.users_name2 }}, {{ scan.assetsBarcodesScans_timestamp|userDateTime }}">{{ scan.locations_name ?: (scan.assetTypes_name ? 'Inside ' ~ scan.assetTypes_name : scan.assetsBarcodes_customLocation) }}</span>{% endif %}
             {% if can.book %}<button type="button" class="btn btn-xs btn-link text-muted materialSwap" title="Take another one instead"><i class="fas fa-exchange-alt"></i> Swap</button>{% endif %}
         </td>
     </tr>

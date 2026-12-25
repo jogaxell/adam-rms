@@ -12,10 +12,10 @@
             {% if record.maintenanceJobs_id %} &middot; Maintenance job <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ record.maintenanceJobs_id }}">#{{ record.maintenanceJobs_id }}</a>{% endif %}</div>{% endif %}
         <dl class="row mb-2">
             <dt class="col-sm-3">Inspection</dt><dd class="col-sm-9">{{ record.inspectionTemplates_name }}</dd>
-            <dt class="col-sm-3">Date</dt><dd class="col-sm-9">{{ record.inspectionRecords_timestamp|date("d M Y H:i") }}</dd>
+            <dt class="col-sm-3">Date</dt><dd class="col-sm-9">{{ record.inspectionRecords_timestamp|userDateTime }}</dd>
             <dt class="col-sm-3">Tester</dt><dd class="col-sm-9">{{ tester ?: "Unknown" }}</dd>
-            {% if record.inspectionRecords_nextDue %}<dt class="col-sm-3">Next due</dt><dd class="col-sm-9">{{ record.inspectionRecords_nextDue|date("d M Y") }}</dd>{% endif %}
-            {% if record.inspectionRecords_corrects %}<dt class="col-sm-3">Corrects</dt><dd class="col-sm-9"><a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ record.inspectionRecords_corrects }}">The record of {{ record.correctedTimestamp|date("d M Y H:i") }}</a></dd>{% endif %}
+            {% if record.inspectionRecords_nextDue %}<dt class="col-sm-3">Next due</dt><dd class="col-sm-9">{{ record.inspectionRecords_nextDue|userDate }}</dd>{% endif %}
+            {% if record.inspectionRecords_corrects %}<dt class="col-sm-3">Corrects</dt><dd class="col-sm-9"><a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ record.inspectionRecords_corrects }}">The record of {{ record.correctedTimestamp|userDateTime }}</a></dd>{% endif %}
         </dl>
         <table class="table table-sm">
             <thead><tr><th>Check</th><th>Answer</th><th>Result</th></tr></thead>
@@ -24,7 +24,7 @@
                 <tr>
                     <td>{{ answer.label }}</td>
                     <td>{{ answer.answer }}</td>
-                    <td>{% if answer.na is defined and answer.na %}<span class="badge badge-secondary">N/A</span>{% elseif answer.passed %}<span class="badge badge-success">Passed</span>{% else %}<span class="badge badge-danger">Failed</span>{% endif %}</td>
+                    <td>{% if answer.na is defined and answer.na %}<span class="badge badge-secondary">N/A</span>{% elseif answer.record is defined and answer.record %}<span class="badge badge-secondary">Recorded</span>{% elseif answer.passed %}<span class="badge badge-success">Passed</span>{% else %}<span class="badge badge-danger">Failed</span>{% endif %}</td>
                 </tr>
             {% endfor %}
             </tbody>
@@ -32,7 +32,7 @@
         {% if record.inspectionRecords_comment %}<p><b>Comment</b><br>{{ record.inspectionRecords_comment|nl2br }}</p>{% endif %}
         {% if files %}
             <p class="mb-1"><b>Files</b></p>
-            <ul>{% for file in files %}<li><a href="{{ file.s3files_id|s3URL }}" target="_blank">{{ file.s3files_name }}</a> <span class="text-muted small">{{ file.s3files_meta_uploaded|date("d M Y H:i") }}</span></li>{% endfor %}</ul>
+            <ul>{% for file in files %}<li><a href="{{ file.s3files_id|s3URL }}" target="_blank">{{ file.s3files_name }}</a> <span class="text-muted small">{{ file.s3files_meta_uploaded|userDateTime }}</span></li>{% endfor %}</ul>
         {% endif %}
         <button type="button" class="btn btn-default" id="pdfDownload"><i class="fas fa-file-pdf mr-1"></i>Download PDF</button>
         <button type="button" class="btn btn-default" id="pdfPrint"><i class="fas fa-print mr-1"></i>Print</button>

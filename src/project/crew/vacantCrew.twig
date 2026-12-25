@@ -46,7 +46,7 @@
                             <tr data-vacancy="{{ role.projectsVacantRoles_id }}">
                                 <td>
                                     <b>{{ role.projectsVacantRoles_name }}</b>
-                                    {% if role.projectsVacantRoles_deadline %}<span class="d-block small text-muted">Deadline {{ role.projectsVacantRoles_deadline|date("d M Y H:i") }}</span>{% endif %}
+                                    {% if role.projectsVacantRoles_deadline %}<span class="d-block small text-muted">Deadline {{ role.projectsVacantRoles_deadline|userDateTime }}</span>{% endif %}
                                 </td>
                                 <td>
                                     {% if role.state.closed == "full" %}<span class="badge badge-info">Full</span>
@@ -56,7 +56,7 @@
                                 </td>
                                 <td class="small">
                                     {% if role.state.period %}<b class="d-block">{{ role.state.period }}</b>{% endif %}
-                                    {% if role.state.start %}{{ role.state.start|date("D d M H:i") }}{% if role.state.end %} &ndash; {{ role.state.end|date("D d M H:i") }}{% endif %}{% endif %}
+                                    {% if role.state.start %}{{ role.state.start|userDayMonthTime(true) }}{% if role.state.end %} &ndash; {{ role.state.end|userDayMonthTime(true) }}{% endif %}{% endif %}
                                 </td>
                                 <td class="text-nowrap vacancyFilled">{{ role.state.filledText }}</td>
                                 {% if module('crewApplications') %}
@@ -142,7 +142,7 @@
                                 <div class="input-group-prepend">
                                     <span class="input-group-text">Deadline</span>
                                 </div>
-                                <input type="text" class="form-control float-right deadlineDatePicker" name="projectsVacantRoles_deadline" value="{{ (role.projectsVacantRoles_deadline ? role.projectsVacantRoles_deadline|date("j M Y h:i:sa") : '') }}">
+                                <input type="text" class="form-control float-right deadlineDatePicker" name="projectsVacantRoles_deadline" value="{{ (role.projectsVacantRoles_deadline ? role.projectsVacantRoles_deadline|userDateTime : '') }}">
                             </div>
                             <div class="input-group" style="margin-bottom: 5px;">
                                 <div class="input-group-prepend">
@@ -155,10 +155,10 @@
                                 <select class="form-control" name="bookInto" aria-label="Accepted people are booked into">
                                     <option value="">The earlier crew list (no booking)</option>
                                     {% if bookings %}<optgroup label="Crew booking">
-                                        {% for b in bookings %}<option value="r{{ b.projectsResources_id }}"{{ role.projectsResources_id == b.projectsResources_id ? ' selected' }}>{{ b.projectsResources_quantity }}&times; {{ b.crewRoles_name ?: (b.projectsResources_title ?: 'Crew') }}{{ b.projectsPeriods_name ? ' - ' ~ b.projectsPeriods_name }}, {{ b.projectsResources_start|date("d M H:i") }}</option>{% endfor %}
+                                        {% for b in bookings %}<option value="r{{ b.projectsResources_id }}"{{ role.projectsResources_id == b.projectsResources_id ? ' selected' }}>{{ b.projectsResources_quantity }}&times; {{ b.crewRoles_name ?: (b.projectsResources_title ?: 'Crew') }}{{ b.projectsPeriods_name ? ' - ' ~ b.projectsPeriods_name }}, {{ b.projectsResources_start|userDayMonthTime }}</option>{% endfor %}
                                     </optgroup>{% endif %}
                                     {% if periods %}<optgroup label="Period (a new booking)">
-                                        {% for p in periods %}{% if p.projectsPeriods_start %}<option value="p{{ p.projectsPeriods_id }}"{{ not role.projectsResources_id and role.projectsPeriods_id == p.projectsPeriods_id ? ' selected' }}>{{ p.projectsPeriods_name }}, {{ p.projectsPeriods_start|date("d M H:i") }}</option>{% endif %}{% endfor %}
+                                        {% for p in periods %}{% if p.projectsPeriods_start %}<option value="p{{ p.projectsPeriods_id }}"{{ not role.projectsResources_id and role.projectsPeriods_id == p.projectsPeriods_id ? ' selected' }}>{{ p.projectsPeriods_name }}, {{ p.projectsPeriods_start|userDayMonthTime }}</option>{% endif %}{% endfor %}
                                     </optgroup>{% endif %}
                                 </select>
                             </div>
@@ -325,6 +325,7 @@
 
             $(".editForm").submit(function (event) {
                 var formData = $(".editForm[data-id=" + $(this).data("id") + "]").serializeArray();
+                formData.forEach(function (field) { if (field.name === "projectsVacantRoles_deadline") field.value = Dates.toServer(field.value); });
 
                 var questions = [];
                 $( '.applicationQuestions[data-id="'  + $(this).data("id") +  '"] > .applicationQuestions-group').each(function( index ) {

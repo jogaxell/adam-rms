@@ -23,7 +23,7 @@ if ($corrects) {
         $answer = $old[$check['inspectionChecks_id']]['answer'] ?? null;
         if ($answer === null) continue;
         if ($check['inspectionChecks_kind'] === 'yesno') $answer = $answer === "N/A" ? "na" : strtolower($answer);
-        elseif ($check['inspectionChecks_kind'] === 'choice') $answer = (string) array_search($answer, array_column($check['choices'], 'label'), true);
+        elseif (in_array($check['inspectionChecks_kind'], ['choice', 'dropdown'], true)) $answer = (string) array_search($answer, array_column($check['choices'], 'label'), true);
         elseif ($check['inspectionChecks_kind'] === 'reading' and $check['inspectionChecks_unit'] and str_ends_with($answer, " " . $check['inspectionChecks_unit'])) $answer = substr($answer, 0, -strlen($check['inspectionChecks_unit']) - 1);
         if ($answer !== false and $answer !== "") $prefill[$check['inspectionChecks_id']] = $answer;
     }

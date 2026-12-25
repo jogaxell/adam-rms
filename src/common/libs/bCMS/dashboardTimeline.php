@@ -71,7 +71,7 @@ class dashboardTimeline
             $DBLIB->where(self::SLOT_START . " <= ?", [$now]);
             $DBLIB->where(self::SLOT_END . " > ?", [$now]);
             $ongoing = self::jobList($ongoingTotal);
-            $riders['ongoing'] = ["title" => "Ongoing jobs", "value" => $ongoingTotal, "icon" => "fas fa-play-circle", "colour" => "purple", "items" => array_map(fn($p) => $p + ["detail" => "until " . date("D d M H:i", strtotime($p['slotEnd']))], $ongoing)];
+            $riders['ongoing'] = ["title" => "Ongoing jobs", "value" => $ongoingTotal, "icon" => "fas fa-play-circle", "colour" => "purple", "items" => array_map(fn($p) => $p + ["detail" => "until " . DateFormat::dayMonthTime($p['slotEnd'], true)], $ongoing)];
         }
 
         // Starting in the next days
@@ -80,7 +80,7 @@ class dashboardTimeline
             $DBLIB->where(self::SLOT_START . " > ?", [$now]);
             $DBLIB->where(self::SLOT_START . " <= ?", [$horizon]);
             $upcoming = self::jobList($upcomingTotal);
-            $riders['upcoming'] = ["title" => "Starting in " . (int) $days . " days", "value" => $upcomingTotal, "icon" => "fas fa-calendar-day", "colour" => "blue", "items" => array_map(fn($p) => $p + ["detail" => date("D d M H:i", strtotime($p['slotStart']))], $upcoming)];
+            $riders['upcoming'] = ["title" => "Starting in " . (int) $days . " days", "value" => $upcomingTotal, "icon" => "fas fa-calendar-day", "colour" => "blue", "items" => array_map(fn($p) => $p + ["detail" => DateFormat::dayMonthTime($p['slotStart'], true)], $upcoming)];
         }
 
         // Overdue: the timeslot is over but the job still holds its kit (its status doesn't release the stock)
@@ -90,7 +90,7 @@ class dashboardTimeline
             $DBLIB->where(self::SLOT_END . " <= ?", [$now]);
             $DBLIB->where(self::SLOT_END . " IS NOT NULL");
             $overdue = self::jobList($overdueTotal);
-            $riders['overdue'] = ["title" => "Overdue", "value" => $overdueTotal, "icon" => "fas fa-hourglass-end", "colour" => "pink", "items" => array_map(fn($p) => $p + ["detail" => "ended " . date("D d M", strtotime($p['slotEnd']))], $overdue)];
+            $riders['overdue'] = ["title" => "Overdue", "value" => $overdueTotal, "icon" => "fas fa-hourglass-end", "colour" => "pink", "items" => array_map(fn($p) => $p + ["detail" => "ended " . DateFormat::dayMonth($p['slotEnd'], true)], $overdue)];
         }
 
         // Maintenance: open maintenance jobs, as the maintenance list counts them
@@ -157,7 +157,7 @@ class dashboardTimeline
             foreach (self::bookings($instanceId, $now, $horizon) as $lane) {
                 foreach ($lane['bookings'] as $booking) {
                     if (!$booking['clash']) continue;
-                    $clashes[$booking['projects_id']] = ($clashes[$booking['projects_id']] ?? []) + ["projects_id" => $booking['projects_id'], "projects_number" => $booking['projects_number'], "projects_name" => $booking['projects_name'], "detail" => $lane['label'] . ", " . date("D d M H:i", strtotime($booking['start']))];
+                    $clashes[$booking['projects_id']] = ($clashes[$booking['projects_id']] ?? []) + ["projects_id" => $booking['projects_id'], "projects_number" => $booking['projects_number'], "projects_name" => $booking['projects_name'], "detail" => $lane['label'] . ", " . DateFormat::dayMonthTime($booking['start'], true)];
                 }
             }
             $riders['clashes'] = ["title" => "Resource clashes", "value" => count($clashes), "icon" => "fas fa-exclamation-triangle", "colour" => "red", "items" => array_values($clashes)];

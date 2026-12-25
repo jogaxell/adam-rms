@@ -83,7 +83,7 @@
                             <a href="{{ CONFIG.ROOTURL }}/project/?id={{ project.projects_id }}">
                                 {{ project.projects_name }}
                             </a>
-                            <div class="projectListDates">{% if project.projects_dates_use_start %}<i class="far fa-calendar-alt mr-1"></i>{{ project.projects_dates_use_start|date("D j M Y, H:i") }} &ndash; {{ project.projects_dates_use_end|date("D j M Y, H:i") }}{% else %}<span class="text-muted">No dates yet</span>{% endif %}</div>
+                            <div class="projectListDates">{% if project.projects_dates_use_start %}<i class="far fa-calendar-alt mr-1"></i>{{ project.projects_dates_use_start|userDateTime(true) }} &ndash; {{ project.projects_dates_use_end|userDateTime(true) }}{% else %}<span class="text-muted">No dates yet</span>{% endif %}</div>
                         </td>
                         <td>
                             {{ project.projectsTypes_name }}
@@ -134,7 +134,7 @@
                                     <a href="{{ CONFIG.ROOTURL }}/project/?id={{ subProject.projects_id }}">
                                         {{ subProject.projects_name }}
                                     </a>
-                                    <div class="projectListDates">{% if subProject.projects_dates_use_start %}<i class="far fa-calendar-alt mr-1"></i>{{ subProject.projects_dates_use_start|date("D j M Y, H:i") }} &ndash; {{ subProject.projects_dates_use_end|date("D j M Y, H:i") }}{% else %}<span class="text-muted">No dates yet</span>{% endif %}</div>
+                                    <div class="projectListDates">{% if subProject.projects_dates_use_start %}<i class="far fa-calendar-alt mr-1"></i>{{ subProject.projects_dates_use_start|userDateTime(true) }} &ndash; {{ subProject.projects_dates_use_end|userDateTime(true) }}{% else %}<span class="text-muted">No dates yet</span>{% endif %}</div>
                                 </td>
                                 <td>
                                     {{ subProject.projectsTypes_name }}

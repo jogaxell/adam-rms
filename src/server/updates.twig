@@ -47,7 +47,7 @@
 				});
 				return html + (list ? "</ul>" : "") || "<p class='text-muted mb-0'>No notes.</p>";
 			}
-			function date(release) { return release.published ? moment(release.published).format("D MMM YYYY") : ""; }
+			function date(release) { return release.published ? Dates.date(release.published) : ""; }
 			function card(title, body) {
 				return '<div class="card"><div class="card-header"><h3 class="card-title">' + title + '</h3></div><div class="card-body">' + body + "</div></div>";
 			}

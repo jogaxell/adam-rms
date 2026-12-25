@@ -60,7 +60,7 @@
                                         </td>
                                         <td class="text-nowrap">
                                             {% set sameDay = booking.projectsResources_start|date("Y-m-d") == booking.projectsResources_end|date("Y-m-d") %}
-                                            {{ booking.projectsResources_start|date("D d M H:i") }} &ndash; {% if sameDay %}{{ booking.projectsResources_end|date("H:i") }}{% else %}<br>{{ booking.projectsResources_end|date("D d M H:i") }}{% endif %}
+                                            {{ booking.projectsResources_start|userDayMonthTime(true) }} &ndash; {% if sameDay %}{{ booking.projectsResources_end|userTime }}{% else %}<br>{{ booking.projectsResources_end|userDayMonthTime(true) }}{% endif %}
                                             <span class="d-block small text-muted">{{ booking.days }} day{{ booking.days == 1 ? '' : 's' }}</span>
                                         </td>
                                         <td>
@@ -78,7 +78,7 @@
                                                 {% endif %}
                                             {% endif %}
                                             {% for conflict in booking.conflicts|filter(c => c.with == 'person') %}
-                                                <div class="text-danger small"><i class="fas fa-exclamation-triangle"></i> {{ conflict.who }} also booked on <a href="{{ CONFIG.ROOTURL }}/project/?id={{ conflict.projects_id }}" class="text-danger"><u>#{{ conflict|jobNumber }} {{ conflict.projects_name }}</u></a>, {{ conflict.start|date("d M H:i") }} &ndash; {{ conflict.end|date("d M H:i") }}</div>
+                                                <div class="text-danger small"><i class="fas fa-exclamation-triangle"></i> {{ conflict.who }} also booked on <a href="{{ CONFIG.ROOTURL }}/project/?id={{ conflict.projects_id }}" class="text-danger"><u>#{{ conflict|jobNumber }} {{ conflict.projects_name }}</u></a>, {{ conflict.start|userDayMonthTime }} &ndash; {{ conflict.end|userDayMonthTime }}</div>
                                             {% endfor %}
                                         </td>
                                         {% if showCrewPrices %}
@@ -208,8 +208,8 @@
                             <p>{{ role.projectsVacantRoles_description }}</p>
                             <h5>Person Specification</h5>
                             <p>{{ role.projectsVacantRoles_personSpecification }}</p>
-                            {% if role.state.start %}<p><strong>When: </strong>{{ role.state.period ? role.state.period ~ ", " }}{{ role.state.start|date("d M Y H:i") }}{% if role.state.end %} &ndash; {{ role.state.end|date("d M Y H:i") }}{% endif %}</p>{% endif %}
-                            {% if role.projectsVacantRoles_deadline %}<p><strong>Deadline: </strong>{{ role.projectsVacantRoles_deadline|date("d M Y H:i") }}</p>{% endif %}
+                            {% if role.state.start %}<p><strong>When: </strong>{{ role.state.period ? role.state.period ~ ", " }}{{ role.state.start|userDateTime }}{% if role.state.end %} &ndash; {{ role.state.end|userDateTime }}{% endif %}</p>{% endif %}
+                            {% if role.projectsVacantRoles_deadline %}<p><strong>Deadline: </strong>{{ role.projectsVacantRoles_deadline|userDateTime }}</p>{% endif %}
                             <p><strong>Places: </strong>{{ role.state.filledText }}</p>
                             <div class="project-actions text-center">
                                 <div class="btn-group">
@@ -322,7 +322,7 @@
                 if (conflicts.length === 0) { location.reload(); return; }
                 $("#crewPeopleModal").modal("hide");
                 var list = $.map(conflicts, function (c) {
-                    return "<li>" + $("<div>").text((c.who || "Someone") + " is also booked on " + (c.projects_name || "another project") + ", " + c.start.substr(0, 16) + " – " + c.end.substr(0, 16)).html() + "</li>";
+                    return "<li>" + $("<div>").text((c.who || "Someone") + " is also booked on " + (c.projects_name || "another project") + ", " + Dates.dateTime(c.start) + " – " + Dates.dateTime(c.end)).html() + "</li>";
                 }).join("");
                 bootbox.alert({title: "Saved, but there's a clash", message: "<ul class='mb-0 pl-3'>" + list + "</ul>", callback: function () { location.reload(); }});
             }, false);

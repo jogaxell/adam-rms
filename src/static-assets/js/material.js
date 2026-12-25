@@ -295,7 +295,7 @@ $(function () {
     }
 
     const quantityOf = $input => /^\d{1,5}$/.test(String($input.val()).trim()) ? parseInt($input.val(), 10) : 0;
-    const day = date => new Date(date + "T12:00:00").toLocaleDateString("en-GB", {day: "numeric", month: "short"});
+    const day = date => Dates.dayMonth(date);
 
     /* Free stock on each day around the job, with the number wanted as a line */
     function chart(days, wanted) {

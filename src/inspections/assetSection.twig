@@ -10,9 +10,9 @@
             <li class="list-group-item py-2 px-3 d-flex flex-wrap align-items-center inspectionRow" style="gap: .5rem;">
                 <div class="mr-auto" style="min-width: 0;">
                     <b>{{ inspection.name }}</b>
-                    {% if inspection.failed %}<span class="badge badge-danger ml-1">Failed {{ inspection.last.inspectionRecords_timestamp|date("d M Y") }}</span>
-                    {% elseif inspection.overdue %}<span class="badge {{ inspection.dueEffect == 'block' ? 'badge-danger' : 'badge-warning' }} ml-1">{{ inspection.last ? 'Overdue since ' ~ inspection.nextDue|date("d M Y") : 'Never inspected, due now' }}</span>
-                    {% elseif inspection.last %}<span class="badge badge-success ml-1"><i class="fas fa-check mr-1"></i>Passed{{ inspection.nextDue ? ' · next due ' ~ inspection.nextDue|date("d M Y") }}</span>
+                    {% if inspection.failed %}<span class="badge {{ inspection.dueEffect == 'block' ? 'badge-danger' : 'badge-warning' }} ml-1">Failed {{ inspection.last.inspectionRecords_timestamp|userDate }}{{ inspection.dueEffect == 'block' ? '' : ' (warning)' }}</span>
+                    {% elseif inspection.overdue %}<span class="badge {{ inspection.dueEffect == 'block' ? 'badge-danger' : 'badge-warning' }} ml-1">{{ inspection.last ? 'Overdue since ' ~ inspection.nextDue|userDate : 'Never inspected, due now' }}</span>
+                    {% elseif inspection.last %}<span class="badge badge-success ml-1"><i class="fas fa-check mr-1"></i>Passed{{ inspection.nextDue ? ' · next due ' ~ inspection.nextDue|userDate }}</span>
                     {% else %}<span class="badge badge-secondary ml-1">Not inspected yet</span>{% endif %}
                     {% if failure %}
                         <div class="small">Failed checks: {{ failure.failed|join(', ') }}
@@ -21,7 +21,7 @@
                         </div>
                     {% endif %}
                     <div class="small text-muted">
-                        {{ inspection.last ? 'Last ' ~ inspection.last.inspectionRecords_timestamp|date("d M Y") : 'No record' }}
+                        {{ inspection.last ? 'Last ' ~ inspection.last.inspectionRecords_timestamp|userDate : 'No record' }}
                         &middot; {{ inspection.interval ? 'every ' ~ inspection.interval ~ ' months' : 'no interval set' }}{% if unit.inspectionIntervals[inspection.inspectionTemplates_id] is defined %} (own interval){% endif %}
                     </div>
                 </div>
@@ -37,7 +37,7 @@
         <div class="collapse" id="inspectionRecords">
             <ul class="list-unstyled mb-0 mt-1 small">
                 {% for record in unit.inspectionRecords %}
-                    <li class="py-1"><a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ record.inspectionRecords_id }}">{{ record.inspectionRecords_timestamp|date("d M Y H:i") }}</a>
+                    <li class="py-1"><a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ record.inspectionRecords_id }}">{{ record.inspectionRecords_timestamp|userDateTime }}</a>
                         {{ record.inspectionTemplates_name }} &middot; <span class="{{ record.inspectionRecords_passed ? 'text-success' : 'text-danger' }}">{{ record.inspectionRecords_passed ? 'passed' : 'failed' }}</span>
                         &middot; {{ record.users_name1 }} {{ record.users_name2 }}{% if record.inspectionRecords_corrects %} &middot; correction{% endif %}</li>
                 {% endfor %}

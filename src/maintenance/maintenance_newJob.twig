@@ -107,16 +107,16 @@
         $('#jobDueInput').daterangepicker({
             singleDatePicker: true,
             timePicker: true,
-            timePicker24Hour: true,
+            timePicker24Hour: !Dates.hour12,
             timePickerIncrement: 15,
             autoUpdateInput: false,
             minDate: moment().startOf('day'),
             startDate: moment().add(1, 'week').hour(9).minute(0),
-            locale: {format: 'ddd D MMM YYYY, HH:mm', firstDay: 1}
+            locale: {format: 'ddd ' + Dates.dateTimeFormat, firstDay: 1}
         });
         $('#jobDueInput').on('apply.daterangepicker', function (ev, picker) {
             dueDate = picker.startDate;
-            $(this).val(dueDate.format('ddd D MMM YYYY, HH:mm'));
+            $(this).val(Dates.dateTime(dueDate, true));
             $("#jobDueClear").show();
         });
         $("#jobDueClear").click(function () {

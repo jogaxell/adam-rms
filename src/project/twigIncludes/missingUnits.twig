@@ -6,7 +6,7 @@
     {% for unit in ATTENTION.missing %}
         <tr data-assignment="{{ unit.assetsAssignments_id }}">
             <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ unit.assetTypes_id }}&asset={{ unit.assets_id }}">{{ unit.assets_tag|aTag }}</a> {{ unit.assetTypes_name }}</td>
-            <td>{{ unit.assetsAssignments_missing|date("d M Y") }}</td>
+            <td>{{ unit.assetsAssignments_missing|userDate }}</td>
             {% if module('finance') %}<td class="text-right">{{ unit.replacementValue|money }}</td>{% endif %}
             <td class="text-right text-nowrap">
                 {% if unit.writtenOff %}

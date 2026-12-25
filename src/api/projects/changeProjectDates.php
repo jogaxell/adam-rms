@@ -15,7 +15,7 @@ $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("projects_id", $_POST['projects_id']);
 if ($DBLIB->getValue("projects", "projects_id")) Crewmail::prefillPeriods((int) $_POST['projects_id']);
 
-$bCMS->auditLog("CHANGE-DATE", "projects", "Set the start date to ". date ("D jS M Y h:i:sa", strtotime($_POST['projects_dates_use_start'])) . "\nSet the end date to ". date ("D jS M Y h:i:sa", strtotime($_POST['projects_dates_use_end'])), $AUTH->data['users_userid'],null, $_POST['projects_id']);
+$bCMS->auditLog("CHANGE-DATE", "projects", "Set the start date to ". DateFormat::dateTime(strtotime($_POST['projects_dates_use_start']), true, false, true) . "\nSet the end date to ". DateFormat::dateTime(strtotime($_POST['projects_dates_use_end']), true, false, true), $AUTH->data['users_userid'],null, $_POST['projects_id']);
 finish(true);
 
 /** @OA\Post(

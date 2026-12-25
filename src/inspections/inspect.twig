@@ -25,21 +25,21 @@
     <div class="card-body">
         <p class="mb-2" id="stateLine">
             {% if state.last and not state.failed and not state.overdue %}
-                <span class="text-success"><i class="fas fa-check-circle mr-1"></i>Passed {{ state.last.inspectionRecords_timestamp|date("d M Y") }} &middot; {{ state.nextDue ? 'next due ' ~ state.nextDue|date("d M Y") : 'no due date' }}</span>
+                <span class="text-success"><i class="fas fa-check-circle mr-1"></i>Passed {{ state.last.inspectionRecords_timestamp|userDate }} &middot; {{ state.nextDue ? 'next due ' ~ state.nextDue|userDate : 'no due date' }}</span>
                 <a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ state.last.inspectionRecords_id }}">Record</a>
             {% else %}
                 <span class="text-muted">
                     {% if state.last %}
-                        Last inspected {{ state.last.inspectionRecords_timestamp|date("d M Y") }}:
+                        Last inspected {{ state.last.inspectionRecords_timestamp|userDate }}:
                         {% if state.failed %}<span class="text-danger">failed</span>{% else %}passed{% endif %}
                         (<a href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ state.last.inspectionRecords_id }}">record</a>).
                     {% else %}Never inspected.{% endif %}
-                    {% if state.nextDue %}Next due {{ state.last ? state.nextDue|date("d M Y") : "now" }}.{% else %}No due date.{% endif %}
+                    {% if state.nextDue %}Next due {{ state.last ? state.nextDue|userDate : "now" }}.{% else %}No due date.{% endif %}
                 </span>
             {% endif %}
         </p>
         {% if template.inspectionTemplates_description %}<p class="small text-muted">{{ template.inspectionTemplates_description }}</p>{% endif %}
-        {% if corrects %}<div class="alert alert-info">Correcting the record of {{ corrects.inspectionRecords_timestamp|date("d M Y H:i") }}. The old record stays; this one replaces it as the newest.</div>{% endif %}
+        {% if corrects %}<div class="alert alert-info">Correcting the record of {{ corrects.inspectionRecords_timestamp|userDateTime }}. The old record stays; this one replaces it as the newest.</div>{% endif %}
 
         <div id="inspectForm">
             {% for check in template.checks %}
@@ -57,6 +57,14 @@
                             {% for choice in check.choices %}
                                 <label class="choice-option"><input type="radio" name="check{{ check.inspectionChecks_id }}" value="{{ loop.index0 }}" data-pass="{{ choice.pass is defined and not choice.pass ? 0 : 1 }}"><span>{{ choice.label }}</span></label>
                             {% endfor %}
+                        </div>
+                    {% elseif check.inspectionChecks_kind == "dropdown" %}
+                        <div class="d-flex flex-wrap align-items-center mt-1" style="gap: .25rem .75rem;">
+                            <select class="form-control" style="max-width: 24rem" aria-label="{{ check.inspectionChecks_label }}">
+                                <option value="">Choose…</option>
+                                {% for choice in check.choices %}<option value="{{ loop.index0 }}" data-pass="{{ choice.pass is defined and not choice.pass ? 0 : 1 }}">{{ choice.label }}</option>{% endfor %}
+                            </select>
+                            {% if check.choices|filter(c => c.pass is defined and not c.pass) %}<div class="dropdown-verdict" aria-live="polite"></div>{% endif %}
                         </div>
                     {% elseif check.inspectionChecks_kind == "reading" %}
                         {% if check.minText is not null and check.maxText is not null %}{% set limit = check.minText ~ ' – ' ~ check.maxText ~ ' ' ~ unit %}
@@ -119,7 +127,7 @@
     var recordId = null;
 
     function escapeText(text) { return $("<div>").text(text).html(); }
-    function showDate(value) { return new Date(value.replace(" ", "T")).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}); }
+    function showDate(value) { return Dates.date(value); }
 
     // Where one check stands: "pass", "fail", "na" or "open". Only a guide: the server judges what is saved
     function checkState($row) {
@@ -131,6 +139,10 @@
         if (kind === "choice") {
             var $picked = $row.find("input:checked");
             return $picked.length ? ($picked.data("pass") == 1 ? "pass" : "fail") : "open";
+        }
+        if (kind === "dropdown") {
+            var $option = $row.find("option:selected");
+            return $option.val() === "" ? "open" : ($option.data("pass") == 1 ? "pass" : "fail");
         }
         if (kind === "reading") {
             var text = $row.find("input").val().trim().replace(",", ".");
@@ -149,6 +161,8 @@
             if (state === "open") open++;
             else $row.removeClass("unanswered");
             $row.find(".choice-option").removeClass("active").has("input:checked").addClass("active");
+            var $judged = $row.find(".dropdown-verdict").empty();
+            if ($judged.length && state !== "open") $judged.append($("<b>").addClass(state === "pass" ? "text-success" : "text-danger").append($("<i class='mr-1'>").addClass("fas " + (state === "pass" ? "fa-check" : "fa-times")), state === "pass" ? "Passes" : "Fails"));
             if ($row.data("kind") === "reading") {
                 var $verdict = $row.find(".reading-verdict"), limit = String($verdict.attr("data-limit") || ""), typed = $row.find("input").val().trim() !== "";
                 $row.find(".reading").toggleClass("reading-bad", state === "fail").toggleClass("reading-good", state === "pass" && limit !== "");
@@ -171,14 +185,14 @@
         if (value === undefined) return;
         if (kind === "yesno") $row.find("[data-value='" + value + "']").addClass("active");
         else if (kind === "choice") $row.find("input[value='" + value + "']").prop("checked", true);
-        else $row.find("input").val(value);
+        else $row.find("input, select").val(value);
     });
     // Yes, No and N/A are toggles that act like radio buttons; solid fill shows the choice
     $("#inspectForm").on("click", ".answer-buttons .btn", function () {
         $(this).addClass("active").siblings().removeClass("active");
         update();
     });
-    $("#inspectForm").on("input change", ".check-row input", update);
+    $("#inspectForm").on("input change", ".check-row input, .check-row select", update);
     update();
 
     function fail(message) { $("#save").prop("disabled", false); $("#formError").html(message).removeClass("d-none"); }
@@ -226,6 +240,7 @@
             var $row = $(this), kind = $row.data("kind"), value;
             if (kind === "yesno") value = $row.find(".btn.active").data("value");
             else if (kind === "choice") value = $row.find("input:checked").val();
+            else if (kind === "dropdown") value = $row.find("select").val();
             else value = $row.find("input").val().trim();
             if (kind !== "text" && checkState($row) === "open") { missing++; $row.addClass("unanswered"); return; }
             if (value !== undefined && value !== "") answers[$row.data("id")] = value;
@@ -244,7 +259,7 @@
             if (record.completedJob) $alert.append($("<div>").text("The unit is completed on job #" + jobId + "."));
         } else {
             var job = record.maintenanceJobs_id ? " It is on maintenance job <a class='alert-link' href='{{ CONFIG.ROOTURL }}/maintenance/job.php?id=" + record.maintenanceJobs_id + "'>#" + record.maintenanceJobs_id + "</a>." : "";
-            $alert.html("<h5 class='mb-1'><i class='fas fa-times-circle mr-1'></i>Failed</h5>The unit is now blocked until it passes." + job);
+            $alert.html("<h5 class='mb-1'><i class='fas fa-times-circle mr-1'></i>Failed</h5>{{ template.inspectionTemplates_dueEffect == 'block' ? 'The unit is now blocked until it passes.' : 'This is a warning only: the unit can still be booked.' }}" + job);
         }
         $("#recordLink").attr("href", "{{ CONFIG.ROOTURL }}/inspections/record.php?id=" + recordId);
         sameType(record.sameType, record.sameTypeTotal);

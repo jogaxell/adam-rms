@@ -24,6 +24,16 @@ $TWIG->addFilter(new \Twig\TwigFilter('timeago', function ($datetime) {
             .' '.$val.(($numberOfUnits>1) ? 's' : '').' ago';
     }
 }));
+// Dates and times (fork): user* follow the signed-in user's choice; document* are the same for everyone, for PDFs and messages
+require_once __DIR__ . '/bCMS/dateFormat.php';
+foreach (["user" => false, "document" => true] as $prefix => $standard) {
+    $TWIG->addFilter(new \Twig\TwigFilter($prefix . 'Date', fn($value, $weekday = false) => DateFormat::date($value, $weekday, $standard)));
+    $TWIG->addFilter(new \Twig\TwigFilter($prefix . 'DayMonth', fn($value, $weekday = false) => DateFormat::dayMonth($value, $weekday, $standard)));
+    $TWIG->addFilter(new \Twig\TwigFilter($prefix . 'Time', fn($value, $seconds = false) => DateFormat::time($value, $seconds, $standard)));
+    $TWIG->addFilter(new \Twig\TwigFilter($prefix . 'DateTime', fn($value, $weekday = false, $seconds = false) => DateFormat::dateTime($value, $weekday, $seconds, $standard)));
+    $TWIG->addFilter(new \Twig\TwigFilter($prefix . 'DayMonthTime', fn($value, $weekday = false) => DateFormat::dayMonthTime($value, $weekday, $standard)));
+}
+$TWIG->addFunction(new \Twig\TwigFunction('datePreferences', fn() => DateFormat::preferences()));
 $TWIG->addFilter(new \Twig\TwigFilter('formatsize', function ($var) {
     global $bCMS;
     return $bCMS->formatSize($var);
