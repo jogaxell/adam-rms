@@ -1,0 +1,118 @@
+{# Asset Dispatch: a scan field and the job's lines with their warehouse steps (static-assets/js/dispatch.js) #}
+{% set canStatus = "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS"|instancePermissions %}
+{% set scanning = module('scanning') %}
+<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/dispatch.css'|withFileVersion }}">
+<div id="dispatch" data-project="{{ project.projects_id }}" data-instance="{{ project.instances_id }}" data-api="{{ CONFIG.ROOTURL }}/api/">
+    {% if canStatus %}
+    <div class="card dScanCard">
+        <div class="dScanRow">
+            <div class="dScanField">
+                {% if scanning %}
+                    {% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "dispatchBarcodeScanned", "scannerIdSuffix": "Dispatch"} %}
+                    {% endembed %}
+                {% else %}
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="dTagInput" placeholder="Asset tag…" aria-label="Asset tag" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+                        <div class="input-group-append"><button type="button" class="btn btn-primary" id="dTagGo" title="Submit"><i class="fas fa-arrow-right"></i></button></div>
+                    </div>
+                {% endif %}
+            </div>
+            <button type="button" class="btn btn-default dOptionsToggle" aria-expanded="false" aria-controls="dOptions" title="What a scan does"><i class="fas fa-sliders-h"></i></button>
+        </div>
+        <div class="dOptions" id="dOptions">
+            <div class="input-group input-group-sm">
+                <div class="input-group-prepend"><label class="input-group-text" for="dScanStatus">Scan sets</label></div>
+                <select class="form-control" id="dScanStatus">
+                    <option value="next">Next step</option>
+                    {% for owner, ownerName in DISPATCH.owners %}
+                        {% if ownerName %}<optgroup label="{{ ownerName }}">{% endif %}
+                        {% for status in DISPATCH.statuses[owner] %}<option value="{{ status.assetsAssignmentsStatus_id }}" data-step="{{ status.assetsAssignmentsStatus_step }}">{{ status.assetsAssignmentsStatus_name }}</option>{% endfor %}
+                        {% if ownerName %}</optgroup>{% endif %}
+                    {% endfor %}
+                </select>
+            </div>
+            {% if scanning %}
+                {% import 'common/macros/pickers.twig' as picker %}
+                <div class="input-group input-group-sm">
+                    <div class="input-group-prepend"><label class="input-group-text" for="dScanLocation" title="Where scanned assets are recorded - or scan a location barcode"><i class="fas fa-map-marker-alt"></i><span class="sr-only">Location</span></label></div>
+                    <select class="form-control" id="dScanLocation" data-picker="location">
+                        <option value="none">No location</option>
+                        {% if project.locations_id %}<option value="project">Project venue ({{ project.locations_name }})</option>{% endif %}
+                        <option value="storage">Each asset's storage location</option>
+                        {% if barcodeDispatchLocations|length > 0 %}
+                            <optgroup label="Location">
+                                {% for location in barcodeDispatchLocations|locationTree %}
+                                    {{ picker.locationOption(location, 'barcode:' ~ location.locationsBarcodes_id, null, {name: location.locations_name, locationid: location.locations_id}) }}
+                                {% endfor %}
+                            </optgroup>
+                        {% endif %}
+                    </select>
+                </div>
+                <button type="button" class="btn btn-sm btn-default dSound" data-scan-sound-toggle></button>
+            {% endif %}
+        </div>
+        <div class="dLog d-none" id="dLog" aria-live="polite"></div>
+    </div>
+    {% endif %}
+
+    {% include 'project/dispatch/list.twig' %}
+
+    {% if canStatus %}
+    <div class="dBulk d-none" id="dBulk" role="toolbar" aria-label="Selected">
+        <b id="dBulkCount"></b>
+        <div class="dropup">
+            <button type="button" class="btn btn-primary dropdown-toggle" id="dBulkSet" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Set to</button>
+            <div class="dropdown-menu" aria-labelledby="dBulkSet">
+                {% for owner, ownerName in DISPATCH.owners %}
+                    {% if ownerName %}<h6 class="dropdown-header">{{ ownerName }}</h6>{% endif %}
+                    {% for status in DISPATCH.statuses[owner] %}<button type="button" class="dropdown-item dBulkStatus" data-status="{{ status.assetsAssignmentsStatus_id }}" data-owner="{{ owner }}">{{ status.assetsAssignmentsStatus_name }}</button>{% endfor %}
+                {% endfor %}
+            </div>
+        </div>
+        <button type="button" class="btn btn-default" id="dBulkLocation" title="Record where the selected assets are"><i class="fas fa-map-marker-alt"></i><span class="d-none d-sm-inline ml-1">Location</span></button>
+        <button type="button" class="btn btn-tool" id="dBulkClear" aria-label="Clear the selection"><i class="fas fa-times"></i></button>
+    </div>
+
+    <div class="modal fade" id="locationDispatchModal">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-map-marked-alt mr-2"></i>Set location</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted" id="locationDispatchSelectionCount"></p>
+                    <div class="form-check mb-1" id="locationStrategyProjectGroup">
+                        <input class="form-check-input" type="radio" name="locationStrategy" id="locationStrategyProject" value="project" {{ project.locations_id ? '' : 'disabled' }}>
+                        <label class="form-check-label" for="locationStrategyProject">Project venue {% if project.locations_id %}<strong>{{ project.locations_name }}</strong>{% else %}<span class="text-muted">(the job has none)</span>{% endif %}</label>
+                    </div>
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="radio" name="locationStrategy" id="locationStrategyStorage" value="storage" checked>
+                        <label class="form-check-label" for="locationStrategyStorage">Each asset's storage location <span class="text-muted">(those without are skipped)</span></label>
+                    </div>
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="radio" name="locationStrategy" id="locationStrategyOther" value="other">
+                        <label class="form-check-label" for="locationStrategyOther">Another location</label>
+                    </div>
+                    <div id="locationDispatchOtherLocationGroup" style="display: none;" class="ml-4">
+                        <select class="form-control" id="locationDispatchOtherLocation" data-picker="location" aria-label="Other location"><option value="">Select a location…</option></select>
+                    </div>
+                    <div id="locationDispatchResult"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="locationDispatchConfirm">Set location</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% include 'assets/widgets/warehouseLocationPicker.twig' %}
+    {% endif %}
+</div>
+{% set locations = {(project.instances_id): locationDispatchLocations} %}
+{% for owner, list in locationDispatchSubLocations %}{% set locations = locations|merge({(owner): list}) %}{% endfor %}
+<script type="application/json" id="dispatchData">{{ {statuses: DISPATCH.statuses, owners: DISPATCH.owners, locations: locations,
+    swap: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions, status: canStatus,
+    checkIn: "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"|instancePermissions, writeOff: "ASSETS:EDIT"|instancePermissions}|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/scanFeedback.js'|withFileVersion }}"></script>
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/dispatch.js'|withFileVersion }}"></script>

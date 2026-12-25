@@ -21,6 +21,18 @@ if (($_GET['part'] ?? '') === 'material') { // The material list on its own, fet
     exit;
 }
 
+// Asset Dispatch: the lines with where their units are in the warehouse
+$PAGEDATA['OTHEROWNERS'] = $PAGEDATA['MATERIAL']->otherOwners(); // Businesses whose stock is on this job too: id => name
+$PAGEDATA['DISPATCH'] = null;
+if ($PAGEDATA['project']['projectsTypes_config_assets'] == 1) {
+    require_once __DIR__ . '/../common/libs/Booking/DispatchList.php';
+    $PAGEDATA['DISPATCH'] = DispatchList::build($PAGEDATA['MATERIAL'], $PAGEDATA['project'], $PAGEDATA['ATTENTION'], $AUTH->data['instance']['modules']);
+}
+if (($_GET['part'] ?? '') === 'dispatch') { // Fetched again after each scan or change
+    if ($PAGEDATA['DISPATCH']) echo $TWIG->render('project/dispatch/list.twig', $PAGEDATA);
+    exit;
+}
+
 //AuditLog
 $DBLIB->where("auditLog.auditLog_deleted", 0);
 $DBLIB->where("auditLog.projects_id", $PAGEDATA['project']['projects_id']);
@@ -139,20 +151,6 @@ if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FO
     }
 }
 
-/**
- * Variables for the board view (asset dispatch)
- */
-$PAGEDATA['BOARDASSETS'] = [];
-$PAGEDATA['BOARDSTATUSES'] = []; //A slimmer version of the above for loading into Javascript!
-$otherOwners = $PAGEDATA['MATERIAL']->otherOwners();
-$PAGEDATA['OTHEROWNERS'] = $otherOwners; // Businesses whose stock is on this job too: id => name
-$unitsByOwner = [];
-foreach ($PAGEDATA['MATERIAL']->units() as $unit) $unitsByOwner[$unit['instances_id']][] = $unit;
-foreach ([$AUTH->data['instance']['instances_id'], ...array_keys($otherOwners)] as $owner) {
-    $PAGEDATA['BOARDASSETS'][$owner] = buildAssetsAssignmentsBoard($owner, $unitsByOwner[$owner] ?? []);
-    $PAGEDATA['BOARDSTATUSES'][$owner] = stripBoardAssets($PAGEDATA['BOARDASSETS'][$owner]);
-}
-
 // Locations for Location Dispatch modal "Other Location" dropdown (current instance)
 $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("locations_deleted", 0);
@@ -177,9 +175,9 @@ if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STAT
     $PAGEDATA['barcodeDispatchLocations'] = array_values($barcodeDispatchLocations);
 }
 
-// Locations for each sub-instance present in this project
+// Locations of the other businesses whose assets are on the job, for Location Dispatch
 $PAGEDATA['locationDispatchSubLocations'] = [];
-foreach ($otherOwners as $subInstanceId => $name) {
+foreach (array_keys($PAGEDATA['OTHEROWNERS']) as $subInstanceId) {
     $DBLIB->where("instances_id", $subInstanceId);
     $DBLIB->where("locations_deleted", 0);
     $DBLIB->where("locations_archived", 0);

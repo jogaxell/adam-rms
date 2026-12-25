@@ -144,15 +144,18 @@ class Warehouse
     }
 
     /** Puts back what checkIn() changed, as long as nobody changed the unit since */
-    public static function undo(array $undo, int $instanceId, int $userId): bool
+    public static function undo(array $undo, int $instanceId, int $userId, string $log = "check-in undone"): bool
     {
         global $DBLIB, $bCMS;
-        $unit = $DBLIB->rawQueryOne("SELECT assetsAssignments.assetsAssignments_id, assetsAssignments.projects_id FROM assetsAssignments
+        $unit = $DBLIB->rawQueryOne("SELECT assetsAssignments.assetsAssignments_id, assetsAssignments.projects_id, assets.instances_id FROM assetsAssignments
             INNER JOIN projects ON projects.projects_id = assetsAssignments.projects_id
+            INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id
             WHERE assetsAssignments_id = ? AND assetsAssignmentsStatus_id = ? AND assetsAssignments_deleted = 0 AND projects.instances_id = ? AND projects_deleted = 0",
             [(int) ($undo['assetsAssignments_id'] ?? 0), (int) ($undo['to'] ?? 0), $instanceId]);
         if (!$unit) return false;
-        if ($undo['from'] !== null and !self::status((int) $undo['from'], $instanceId)) return false;
+        // The unit can have had a status of this business or of the one that owns it
+        $known = fn($id) => (bool) (self::status((int) $id, $instanceId) ?? self::status((int) $id, (int) $unit['instances_id']));
+        if ($undo['from'] !== null and !$known($undo['from'])) return false;
         $missing = $undo['missing'] ?? null;
         if ($missing !== null and strtotime($missing) === false) return false;
         $DBLIB->where("assetsAssignments_id", $unit['assetsAssignments_id']);
@@ -161,7 +164,7 @@ class Warehouse
         // What came back in a case goes back to how it was, unless it was changed since
         foreach ((array) ($undo['inside'] ?? []) as $inside) {
             if (!is_array($inside) or !is_numeric($inside['assetsAssignments_id'] ?? null)) continue;
-            if (($inside['from'] ?? null) !== null and !self::status((int) $inside['from'], $instanceId)) continue;
+            if (($inside['from'] ?? null) !== null and !$known($inside['from'])) continue;
             $insideMissing = $inside['missing'] ?? null;
             if ($insideMissing !== null and strtotime($insideMissing) === false) continue;
             $DBLIB->where("assetsAssignments_id", (int) $inside['assetsAssignments_id']);
@@ -169,7 +172,7 @@ class Warehouse
             $DBLIB->where("assetsAssignmentsStatus_id", (int) $undo['to']);
             $DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => ($inside['from'] ?? null) === null ? null : (int) $inside['from'], "assetsAssignments_missing" => $insideMissing]);
         }
-        $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", "check-in undone", $userId, null, $unit['projects_id']);
+        $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", $log, $userId, null, $unit['projects_id']);
         return true;
     }
 

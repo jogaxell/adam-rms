@@ -12,7 +12,7 @@ scanPreferAsset($projectId);
 $DBLIB->join("assetTypes", "assetTypes.assetTypes_id = assets.assetTypes_id", "LEFT");
 $asset = $DBLIB->getOne("assets", ["assets.assets_id", "assets.assets_tag", "assets.instances_id", "assetTypes.assetTypes_name"]);
 if (!$asset) finish(false, ["message" => "Asset not found", "code" => "NOTFOUND"]);
-$status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id']);
+$status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id'], $projectId, (int) $asset['assets_id']);
 
 $assetInfo = ["assets_id" => $asset['assets_id'], "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']];
 scanOtherJob($projectId, (int) $asset['assets_id'], $assetInfo);
@@ -25,12 +25,13 @@ $unit = scanUnit($projectId, $asset['assets_id']);
 if (!$unit) scanNotOnJob($assetInfo);
 $packedInto = scanPackInto($projectId, $unit, (int) $asset['assets_id']);
 $already = ($unit['assetsAssignmentsStatus_id'] == $status['assetsAssignmentsStatus_id'] and !$bound);
+$undo = $already ? null : scanUndo($unit, $projectId, (int) $asset['assets_id'], $status);
 if ($unit['assetsAssignmentsStatus_id'] != $status['assetsAssignmentsStatus_id']) {
     if (!scanSetStatus($unit, $asset['assets_id'], $projectId, $status['assetsAssignmentsStatus_id'], $status['assetsAssignmentsStatus_step'] === 'back')) finish(false, ["message" => "Asset not assigned to project", "code" => "NOTASSIGNED"]);
     $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", $unit['assetsAssignments_id'] . " set from " . $unit['assetsAssignmentsStatus_id'] . " to " . $status['assetsAssignmentsStatus_id'] . " by direct tag entry", $AUTH->data['users_userid'], null, $projectId);
 }
 $inside = scanInside($projectId, (int) $asset['assets_id'], $status);
-finish(true, null, ["assets_id" => $asset['assets_id'], "bound" => $bound, "already" => $already, "inside" => $inside, "packedInto" => $packedInto, "inspection" => $inspection] + $assetInfo);
+finish(true, null, ["assets_id" => $asset['assets_id'], "bound" => $bound, "already" => $already, "inside" => $inside, "packedInto" => $packedInto, "inspection" => $inspection, "undo" => $undo, "assetsAssignmentsStatus_name" => $status['assetsAssignmentsStatus_name']] + $assetInfo);
 
 /**
  *  @OA\Post(

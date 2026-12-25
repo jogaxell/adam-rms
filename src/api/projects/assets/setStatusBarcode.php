@@ -47,7 +47,7 @@ if (!$recordLocationOnly) {
     ]);
 }
 
-$status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id']); // Before choosing the asset, so a bad status doesn't change the job
+$status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id'], $projectId, $assetId); // Before choosing the asset, so a bad status doesn't change the job
 scanOtherJob($projectId, $assetId, $assetInfo);
 scanFixed($projectId, $assetId, $assetInfo);
 $inspection = scanInspection($projectId, $assetId, $status, $assetInfo);
@@ -93,6 +93,7 @@ if ($recordLocationOnly and $locationType != "") {
 $packedInto = scanPackInto($projectId, $unit, $assetId);
 // A scan that finds the status already set is a success too
 $already = ($unit['assetsAssignmentsStatus_id'] == $status['assetsAssignmentsStatus_id'] and !$bound);
+$undo = $already ? null : scanUndo($unit, $projectId, $assetId, $status);
 if (!$already and !scanSetStatus($unit, $assetId, $projectId, $status['assetsAssignmentsStatus_id'], $status['assetsAssignmentsStatus_step'] === 'back')) scanNotOnJob($assetInfo);
 $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", "set to " . $status['assetsAssignmentsStatus_id'] . " by barcode scan", $AUTH->data['users_userid'], null, $projectId);
 $inside = scanInside($projectId, $assetId, $status);
@@ -114,7 +115,7 @@ finish(true, null, $assetInfo + [
     "bound" => $bound,
     "already" => $already,
     "inside" => $inside,
-    "packedInto" => $packedInto, "inspection" => $inspection,
+    "packedInto" => $packedInto, "inspection" => $inspection, "undo" => $undo,
 ]);
 
 /** @OA\Post(
@@ -124,7 +125,7 @@ finish(true, null, $assetInfo + [
 Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS
 If the barcode belongs to a location rather than an asset, fails with code ISLOCATION and returns the location.
 An asset that isn't on the job yet is chosen for an open line of its type first. Fails with CONFLICT if that can't be saved (booked elsewhere, blocked, ...), PACKAGEADDED if the code is a package's (the package is added to the job, nothing else changes), OTHERJOB (with project) if it is prepared for, out on or missing from another job, and NOTASSIGNED (with assetTypes_id and canAdd) if the job has no open line for it.
-A status whose step is back clears a missing mark. A case passes its status on to what is in it (inside: how many; null if it isn't a case); a unit can be packed into a case on the job with case (its assets_id), answered as packedInto. FIXEDINCASE: the unit is fixed in a case that isn't on the job.
+assetsAssignments_status may be next: the first status of the step after the one the unit has (picked, out, back). The response field undo is what undoStatus.php takes. A status whose step is back clears a missing mark. A case passes its status on to what is in it (inside: how many; null if it isn't a case); a unit can be packed into a case on the job with case (its assets_id), answered as packedInto. FIXEDINCASE: the unit is fixed in a case that isn't on the job.
 ",
  *     operationId="setAssetAssignmentStatusBarcode",
  *     tags={"project_assets"},

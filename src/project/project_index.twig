@@ -472,8 +472,7 @@
                         </div>
                         <div class="tab-pane" id="assets-board">
                             {% if MATERIAL.totals.lines > 0 and project.projectsTypes_config_assets == 1 %}
-                                {% include 'project/twigIncludes/dispatchAttention.twig' %}
-                                {% embed 'project/project_assetsBoard.twig' %}{% endembed %}
+                                {% include 'project/dispatch/dispatch.twig' %}
                             {% endif %}
                         </div>
                         <div class="tab-pane" id="file-view">

@@ -7,7 +7,7 @@ import { dbQuery, expect, test, type Tenant } from "../tenants";
 /**
  * Scanning an asset's barcode records where it was scanned: at a location's barcode, next to another asset, or at a
  * place typed in by hand (api/assets/barcodes/search.php, used by the asset page, and setStatusBarcode.php, used by
- * Barcode Dispatch).
+ * Asset Dispatch).
  */
 
 type Scan = { locationsBarcodes_id: number | null; location_assets_id: number | null };
@@ -52,15 +52,15 @@ for (const type of ["UNKNOWN", "CODE_128"]) {
   });
 }
 
-/** Feeds a scan to Barcode Dispatch the way the scanner widget does */
+/** Feeds a scan to Asset Dispatch the way the scanner widget does */
 async function scanOnPage(page: Page, value: string) {
   await page.evaluate((v) => (window as unknown as { dispatchBarcodeScanned: (value: string, type: string, done: () => void) => void })
     .dispatchBarcodeScanned(v, "UNKNOWN", () => {}), value);
 }
 
 // Fork: the Barcode Scanner page is a read-only lookup, and recording where assets are scanned moved to Barcode
-// Dispatch on the project's asset board, which takes a location barcode scanned at any point as the new location.
-test("in Barcode Dispatch, scanning a location barcode mid-way records the new location", async ({ page, asA, tenants: { a, password } }) => {
+// Dispatch on the project's Asset Dispatch list, which takes a location barcode scanned at any point as the new location.
+test("on Asset Dispatch, scanning a location barcode mid-way records the new location", async ({ page, asA, tenants: { a, password } }) => {
   dbQuery("INSERT INTO assetsAssignmentsStatus (instances_id, assetsAssignmentsStatus_name, assetsAssignmentsStatus_order, assetsAssignmentsStatus_deleted) VALUES (?, 'E2E dispatch status', 1, 0)", [a.instanceId]);
   let project = 0;
   try {
@@ -70,13 +70,12 @@ test("in Barcode Dispatch, scanning a location barcode mid-way records the new l
     await login(page, a.users.full.email, password);
     await page.goto(`/project/?id=${project}`);
     await page.locator('a[href="#assets-board"]').click();
-    await page.locator('[data-target="#barcodeDispatchModal"]').click();
-    await expect(page.locator("#barcodeDispatchModal")).toBeVisible();
+    await expect(page.locator("#barcodeScanTextInputDispatch")).toBeVisible();
 
     const [{ id: status }] = dbQuery<{ id: number }>("SELECT MAX(assetsAssignmentsStatus_id) id FROM assetsAssignmentsStatus WHERE instances_id = ? AND assetsAssignmentsStatus_name = 'E2E dispatch status'", [a.instanceId]);
     const statusOf = () => dbQuery<{ s: number }>("SELECT assetsAssignmentsStatus_id s FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0", [project, a.assetId])[0].s;
 
-    await page.locator("#barcodeDispatchModal .tab-pane.active .assetStatusSelectorBarcodeDispatch").selectOption(String(status));
+    await page.locator("#dScanStatus").selectOption(String(status));
 
     // With no location chosen, scanning an asset sets its status but records no scan
     const before = scanCount(a);
@@ -86,7 +85,7 @@ test("in Barcode Dispatch, scanning a location barcode mid-way records the new l
 
     // Scanning the location barcode mid-way makes it the location for the scans that follow
     await scanOnPage(page, a.locationBarcodeValue);
-    await expect(page.locator("#barcodeDispatchLocation")).toHaveValue(`barcode:${a.locationBarcodeId}`);
+    await expect(page.locator("#dScanLocation")).toHaveValue(`barcode:${a.locationBarcodeId}`);
     await scanOnPage(page, a.barcodeValue);
     await expect.poll(() => scanCount(a)).toBe(before + 1);
     expect(latestScan(a)).toEqual({ locationsBarcodes_id: a.locationBarcodeId, location_assets_id: null });
