@@ -58,6 +58,14 @@
                                 <label class="choice-option"><input type="radio" name="check{{ check.inspectionChecks_id }}" value="{{ loop.index0 }}" data-pass="{{ choice.pass is defined and not choice.pass ? 0 : 1 }}"><span>{{ choice.label }}</span></label>
                             {% endfor %}
                         </div>
+                    {% elseif check.inspectionChecks_kind == "dropdown" %}
+                        <div class="d-flex flex-wrap align-items-center mt-1" style="gap: .25rem .75rem;">
+                            <select class="form-control" style="max-width: 24rem" aria-label="{{ check.inspectionChecks_label }}">
+                                <option value="">Choose…</option>
+                                {% for choice in check.choices %}<option value="{{ loop.index0 }}" data-pass="{{ choice.pass is defined and not choice.pass ? 0 : 1 }}">{{ choice.label }}</option>{% endfor %}
+                            </select>
+                            {% if check.choices|filter(c => c.pass is defined and not c.pass) %}<div class="dropdown-verdict" aria-live="polite"></div>{% endif %}
+                        </div>
                     {% elseif check.inspectionChecks_kind == "reading" %}
                         {% if check.minText is not null and check.maxText is not null %}{% set limit = check.minText ~ ' – ' ~ check.maxText ~ ' ' ~ unit %}
                         {% elseif check.minText is not null %}{% set limit = '≥ ' ~ check.minText ~ ' ' ~ unit %}
@@ -132,6 +140,10 @@
             var $picked = $row.find("input:checked");
             return $picked.length ? ($picked.data("pass") == 1 ? "pass" : "fail") : "open";
         }
+        if (kind === "dropdown") {
+            var $option = $row.find("option:selected");
+            return $option.val() === "" ? "open" : ($option.data("pass") == 1 ? "pass" : "fail");
+        }
         if (kind === "reading") {
             var text = $row.find("input").val().trim().replace(",", ".");
             if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) return "open";
@@ -149,6 +161,8 @@
             if (state === "open") open++;
             else $row.removeClass("unanswered");
             $row.find(".choice-option").removeClass("active").has("input:checked").addClass("active");
+            var $judged = $row.find(".dropdown-verdict").empty();
+            if ($judged.length && state !== "open") $judged.append($("<b>").addClass(state === "pass" ? "text-success" : "text-danger").append($("<i class='mr-1'>").addClass("fas " + (state === "pass" ? "fa-check" : "fa-times")), state === "pass" ? "Passes" : "Fails"));
             if ($row.data("kind") === "reading") {
                 var $verdict = $row.find(".reading-verdict"), limit = String($verdict.attr("data-limit") || ""), typed = $row.find("input").val().trim() !== "";
                 $row.find(".reading").toggleClass("reading-bad", state === "fail").toggleClass("reading-good", state === "pass" && limit !== "");
@@ -171,14 +185,14 @@
         if (value === undefined) return;
         if (kind === "yesno") $row.find("[data-value='" + value + "']").addClass("active");
         else if (kind === "choice") $row.find("input[value='" + value + "']").prop("checked", true);
-        else $row.find("input").val(value);
+        else $row.find("input, select").val(value);
     });
     // Yes, No and N/A are toggles that act like radio buttons; solid fill shows the choice
     $("#inspectForm").on("click", ".answer-buttons .btn", function () {
         $(this).addClass("active").siblings().removeClass("active");
         update();
     });
-    $("#inspectForm").on("input change", ".check-row input", update);
+    $("#inspectForm").on("input change", ".check-row input, .check-row select", update);
     update();
 
     function fail(message) { $("#save").prop("disabled", false); $("#formError").html(message).removeClass("d-none"); }
@@ -226,6 +240,7 @@
             var $row = $(this), kind = $row.data("kind"), value;
             if (kind === "yesno") value = $row.find(".btn.active").data("value");
             else if (kind === "choice") value = $row.find("input:checked").val();
+            else if (kind === "dropdown") value = $row.find("select").val();
             else value = $row.find("input").val().trim();
             if (kind !== "text" && checkState($row) === "open") { missing++; $row.addClass("unanswered"); return; }
             if (value !== undefined && value !== "") answers[$row.data("id")] = value;
@@ -244,7 +259,7 @@
             if (record.completedJob) $alert.append($("<div>").text("The unit is completed on job #" + jobId + "."));
         } else {
             var job = record.maintenanceJobs_id ? " It is on maintenance job <a class='alert-link' href='{{ CONFIG.ROOTURL }}/maintenance/job.php?id=" + record.maintenanceJobs_id + "'>#" + record.maintenanceJobs_id + "</a>." : "";
-            $alert.html("<h5 class='mb-1'><i class='fas fa-times-circle mr-1'></i>Failed</h5>The unit is now blocked until it passes." + job);
+            $alert.html("<h5 class='mb-1'><i class='fas fa-times-circle mr-1'></i>Failed</h5>{{ template.inspectionTemplates_dueEffect == 'block' ? 'The unit is now blocked until it passes.' : 'This is a warning only: the unit can still be booked.' }}" + job);
         }
         $("#recordLink").attr("href", "{{ CONFIG.ROOTURL }}/inspections/record.php?id=" + recordId);
         sameType(record.sameType, record.sameTypeTotal);

@@ -24,7 +24,7 @@
                 <tr>
                     <td>{{ answer.label }}</td>
                     <td>{{ answer.answer }}</td>
-                    <td>{% if answer.na is defined and answer.na %}<span class="badge badge-secondary">N/A</span>{% elseif answer.passed %}<span class="badge badge-success">Passed</span>{% else %}<span class="badge badge-danger">Failed</span>{% endif %}</td>
+                    <td>{% if answer.na is defined and answer.na %}<span class="badge badge-secondary">N/A</span>{% elseif answer.record is defined and answer.record %}<span class="badge badge-secondary">Recorded</span>{% elseif answer.passed %}<span class="badge badge-success">Passed</span>{% else %}<span class="badge badge-danger">Failed</span>{% endif %}</td>
                 </tr>
             {% endfor %}
             </tbody>

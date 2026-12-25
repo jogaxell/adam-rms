@@ -5,7 +5,7 @@
     function inspectionPdf(data) {
         var rows = [[{text: "Check", bold: true}, {text: "Answer", bold: true}, {text: "Result", bold: true}]];
         data.answers.forEach(function (answer) {
-            rows.push([answer.label, answer.answer || "-", answer.na ? {text: "N/A", color: "#666666"} : {text: answer.passed ? "Passed" : "Failed", color: answer.passed ? "#1e7e34" : "#c82333", bold: !answer.passed}]);
+            rows.push([answer.label, answer.answer || "-", answer.na ? {text: "N/A", color: "#666666"} : answer.record ? {text: "Recorded", color: "#666666"} : {text: answer.passed ? "Passed" : "Failed", color: answer.passed ? "#1e7e34" : "#c82333", bold: !answer.passed}]);
         });
         var details = [["Unit", data.tag + " (" + data.type + ")"], ["Inspection", data.template], ["Date", data.date], ["Tester", data.tester || "-"]];
         if (data.nextDue) details.push(["Next due", data.nextDue]);

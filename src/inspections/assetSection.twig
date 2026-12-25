@@ -10,7 +10,7 @@
             <li class="list-group-item py-2 px-3 d-flex flex-wrap align-items-center inspectionRow" style="gap: .5rem;">
                 <div class="mr-auto" style="min-width: 0;">
                     <b>{{ inspection.name }}</b>
-                    {% if inspection.failed %}<span class="badge badge-danger ml-1">Failed {{ inspection.last.inspectionRecords_timestamp|date("d M Y") }}</span>
+                    {% if inspection.failed %}<span class="badge {{ inspection.dueEffect == 'block' ? 'badge-danger' : 'badge-warning' }} ml-1">Failed {{ inspection.last.inspectionRecords_timestamp|date("d M Y") }}{{ inspection.dueEffect == 'block' ? '' : ' (warning)' }}</span>
                     {% elseif inspection.overdue %}<span class="badge {{ inspection.dueEffect == 'block' ? 'badge-danger' : 'badge-warning' }} ml-1">{{ inspection.last ? 'Overdue since ' ~ inspection.nextDue|date("d M Y") : 'Never inspected, due now' }}</span>
                     {% elseif inspection.last %}<span class="badge badge-success ml-1"><i class="fas fa-check mr-1"></i>Passed{{ inspection.nextDue ? ' · next due ' ~ inspection.nextDue|date("d M Y") }}</span>
                     {% else %}<span class="badge badge-secondary ml-1">Not inspected yet</span>{% endif %}

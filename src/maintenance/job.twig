@@ -19,6 +19,17 @@
         .jobDetails .custom-switch .custom-control-label { text-transform: none; letter-spacing: 0; font-size: .95rem; color: var(--hb-text); font-weight: 500; }
         .jobDetails .switchHelp { font-size: .8rem; color: var(--hb-text-muted); margin: -.1rem 0 .6rem 2.25rem; }
         .jobAssetRow td { vertical-align: middle; }
+        .reinspectionBadge { white-space: normal; text-align: left; }
+        /* The note takes the width of the buttons above it, without widening them */
+        #closeNeedsNote { width: 0; min-width: 100%; }
+        @media (max-width: 575.98px) {
+            /* The details of an asset on a line of their own, so its buttons stay on the screen */
+            #jobAssetList { display: block; }
+            #jobAssetList > .jobAssetRow { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid rgba(128, 128, 128, .25); }
+            #jobAssetList > .jobAssetRow > td { border: 0; }
+            #jobAssetList > .jobAssetRow > .jobAssetName { order: 1; flex: 1 1 100%; padding-top: 0; }
+            #jobAssetList > .jobAssetRow > .jobAssetActions { margin-left: auto; width: auto !important; }
+        }
         .jobAssetInfo { font-size: .8rem; color: var(--hb-text-muted); }
         .jobAssetResolved > td:not(:last-child) { color: var(--hb-text-muted); }
         .jobAssetResolved b { text-decoration: line-through; }
@@ -77,7 +88,6 @@
                     {% if isClosed and job.maintenanceJobs_outcome %}<span class="badge badge-success" title="How the job ended"><i class="fas fa-flag-checkered mr-1"></i>{{ job.maintenanceJobs_outcome }}</span>{% endif %}
                     <span class="badge badge-danger" id="jobOverdueBadge" {% if not job.overdue %}style="display:none"{% endif %}><i class="fas fa-exclamation-circle mr-1"></i>Overdue</span>
                     <span class="badge badge-danger" id="jobBlockBadge" title="The assets can't be added to projects{{ job.resolvedCount > 0 ? ' - except the ones marked fixed' }}" {% if job.maintenanceJobs_blockAssets != 1 %}style="display:none"{% endif %}><i class="fas fa-ban mr-1"></i>{{ job.resolvedCount > 0 ? 'Unfixed assets' : 'Assets' }} blocked</span>
-                    {% if job.needs %}<span class="badge badge-danger" title="Failed an inspection: blocked until it passes again"><i class="fas fa-clipboard-check mr-1"></i>Blocked until re-inspection</span>{% endif %}
                     <span class="badge badge-warning" id="jobFlagBadge" title="The assets show a warning{{ job.resolvedCount > 0 ? ' - except the ones marked fixed' }}" {% if job.maintenanceJobs_flagAssets != 1 %}style="display:none"{% endif %}><i class="fas fa-flag mr-1"></i>{{ job.resolvedCount > 0 ? 'Unfixed assets' : 'Assets' }} flagged</span>
                 </div>
             </div>
@@ -99,7 +109,7 @@
                     </div>
                     {% if not isClosed %}
                         {% for status in jobStatuses|filter(s => s.maintenanceJobsStatuses_id == 2) %}
-                            <button type="button" class="btn btn-success changeStatus" data-status="2" data-name="{{ status.maintenanceJobsStatuses_name }}" data-done="1"><i class="fas fa-check mr-1"></i>Close job</button>
+                            <button type="button" class="btn btn-success changeStatus" data-status="2" data-name="{{ status.maintenanceJobsStatuses_name }}" data-done="1"{{ job.needs ? ' disabled aria-describedby="closeNeedsNote"' }}><i class="fas fa-check mr-1"></i>Close job</button>
                         {% endfor %}
                     {% endif %}
                 {% endif %}
@@ -114,28 +124,13 @@
                         {% endif %}
                     </div>
                 </div>
+                {% if job.needs and not isClosed and "MAINTENANCE_JOBS:EDIT:STATUS"|instancePermissions %}
+                    <div class="small text-muted text-md-right" id="closeNeedsNote">Close after re-inspecting {{ job.needs|slice(0, 3)|map(a => a.assets_tag|aTag)|join(', ') }}{{ job.needs|length > 3 ? ' and ' ~ (job.needs|length - 3) ~ ' more' }}.</div>
+                {% endif %}
             </div>
         </div>
     </div>
 </div>
-
-{% if job.needs and not isClosed %}
-    <div class="alert alert-warning d-flex align-items-start" id="reinspectionNeeded">
-        <i class="fas fa-clipboard-check fa-lg mr-3 mt-1"></i>
-        <div class="flex-grow-1" style="min-width: 0;">
-            {% for asset in job.needs %}
-                {% for inspection in asset.needs %}
-                    <div class="d-flex flex-wrap align-items-center mb-1" style="gap: .5rem;">
-                        <span><b>Re-inspection needed: {{ inspection.name }}</b> &middot; {{ asset.assets_tag|aTag }} {{ asset.assetTypes_name }}
-                            <a class="alert-link small ml-1" href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ inspection.records_id }}">Failed record</a></span>
-                        {% if "INSPECTIONS:INSPECT"|instancePermissions %}<a class="btn btn-sm btn-primary ml-auto text-nowrap" style="color: #fff; text-decoration: none;" href="{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset={{ asset.assets_id }}&amp;template={{ inspection.templates_id }}&amp;job={{ job.maintenanceJobs_id }}">Inspect now</a>{% endif %}
-                    </div>
-                {% endfor %}
-            {% endfor %}
-            <div class="small">A unit is completed here by passing the inspection again, which also lifts its block. The job can be closed once all have passed.</div>
-        </div>
-    </div>
-{% endif %}
 
 {% if job.nextBooking and not isClosed %}
     {% set booking = job.nextBooking %}
@@ -190,11 +185,11 @@
                             {% endif %}
                             <td style="width: 2rem;" class="text-center text-muted">{% if asset.assetCategories_fontAwesome %}<i class="{{ asset.assetCategories_fontAwesome }}" title="{{ asset.assetCategories_name }}"></i>{% endif %}</td>
                             <td class="text-nowrap"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&asset={{ asset.assets_id }}"><b>{{ asset.assets_tag|aTag }}</b></a></td>
-                            <td>
+                            <td class="jobAssetName">
                                 {{ asset.assetTypes_name }}{% if asset.manufacturers_name and asset.manufacturers_id != 1 %} <span class="text-muted">&middot; {{ asset.manufacturers_name }}</span>{% endif %}
                                 {% if asset.resolved %}<span class="badge badge-success ml-1"><i class="fas fa-check mr-1"></i>Fixed</span>{% endif %}
                                 {% for inspection in asset.inspections %}
-                                    {% if inspection.required and not asset.resolved %}<span class="badge badge-danger ml-1">Re-inspection needed: {{ inspection.name }}</span>
+                                    {% if inspection.required and not asset.resolved %}<a class="badge {{ inspection.effect == 'block' ? 'badge-danger' : 'badge-warning' }} ml-1 reinspectionBadge" href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ inspection.records_id }}" title="{{ inspection.effect == 'block' ? 'Blocked until it passes' : 'Warning only: it can still be booked' }}. Opens the failed record.">{{ inspection.effect == 'block' ? 'Blocked · re-inspection needed' : 'Re-inspection needed' }}: {{ inspection.name }}</a>
                                     {% else %}<a class="badge badge-light border ml-1" href="{{ CONFIG.ROOTURL }}/inspections/record.php?id={{ inspection.records_id }}">From failed {{ inspection.name }}</a>{% endif %}
                                 {% endfor %}
                                 <div class="jobAssetInfo">
@@ -208,13 +203,14 @@
                                     {% endif %}
                                 </div>
                             </td>
-                            <td class="text-right text-nowrap" style="width: 3rem;">
+                            <td class="text-right text-nowrap jobAssetActions" style="width: 3rem;">
+                                {% if asset.needs and not isClosed and "INSPECTIONS:INSPECT"|instancePermissions %}
+                                    <a class="btn btn-primary btn-sm" href="{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset={{ asset.assets_id }}&amp;template={{ asset.needs[0].templates_id }}&amp;job={{ job.maintenanceJobs_id }}" title="Passing the inspection completes this unit">Inspect now</a>
+                                {% endif %}
                                 {% if canResolve %}
                                     {% if asset.resolved %}
                                         <button type="button" class="btn btn-link btn-sm resolveAsset" data-assetid="{{ asset.assets_id }}" data-resolved="0" title="Not fixed after all: flag or block it with the job again">Undo</button>
-                                    {% elseif asset.needs %}
-                                        {% if "INSPECTIONS:INSPECT"|instancePermissions %}<a class="btn btn-primary btn-sm" href="{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset={{ asset.assets_id }}&amp;template={{ asset.needs[0].templates_id }}&amp;job={{ job.maintenanceJobs_id }}" title="Passing the inspection completes this unit">Inspect now</a>{% endif %}
-                                    {% else %}
+                                    {% elseif not asset.needs %}
                                         <button type="button" class="btn btn-outline-success btn-sm resolveAsset" data-assetid="{{ asset.assets_id }}" data-resolved="1" title="This one is fixed: stop flagging or blocking it"><i class="fas fa-check mr-1"></i>Fixed</button>
                                     {% endif %}
                                 {% endif %}
