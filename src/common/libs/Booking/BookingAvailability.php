@@ -117,7 +117,7 @@ class BookingAvailability
     }
 
     /**
-     * Assets of the given businesses that maintenance or a failed inspection blocks. The same rule as AssetInfo::marks()
+     * Assets of the given businesses that maintenance, or a failed inspection of a blocking template, blocks. The same rule as AssetInfo::marks()
      * @return array<int, true>
      */
     public static function blockedAssets(array $instanceIds): array
@@ -132,7 +132,9 @@ class BookingAvailability
             foreach (array_diff(explode(",", (string) $job['maintenanceJobs_assets']), explode(",", (string) $job['maintenanceJobs_assetsResolved'])) as $asset) if ($asset !== '') $blocked[(int) $asset] = true;
         }
         require_once __DIR__ . '/Inspections.php';
-        foreach (Inspections::failures(null, $instanceIds) as $asset => $failures) $blocked[$asset] = true;
+        foreach (Inspections::failures(null, $instanceIds) as $asset => $failures) {
+            if (in_array('block', array_column($failures, 'effect'), true)) $blocked[$asset] = true;
+        }
         return $blocked;
     }
 

@@ -32,7 +32,8 @@ class AssetInfo
                 }
             }
         }
-        // A failed inspection blocks too, until a later one passes. It stands for the job it went on, so it's one block
+        // A failed inspection marks the unit too, until a later one passes: it blocks or only warns, as its template says.
+        // It stands for the job it went on, so it's one mark
         require_once __DIR__ . '/Inspections.php';
         $failures = Inspections::failures(array_keys($marks));
         $jobIds = [];
@@ -46,15 +47,17 @@ class AssetInfo
         }
         foreach ($failures as $assetId => $templates) {
             if (!isset($marks[$assetId])) continue;
-            $own = array_column($templates, 'job');
-            $marks[$assetId]['BLOCK'] = array_values(array_filter($marks[$assetId]['BLOCK'], fn($job) => !in_array((int) $job['maintenanceJobs_id'], $own, true)));
             foreach (array_reverse($templates) as $failure) {
+                $blocks = $failure['effect'] === 'block';
+                $kind = $blocks ? 'BLOCK' : 'FLAG';
+                $marks[$assetId][$kind] = array_values(array_filter($marks[$assetId][$kind], fn($job) => isset($job['inspection']) or (int) $job['maintenanceJobs_id'] !== $failure['job']));
                 $job = $failure['job'] !== null ? ($jobs[$failure['job']] ?? null) : null;
-                array_unshift($marks[$assetId]['BLOCK'], ["maintenanceJobs_id" => $job ? $failure['job'] : null, "maintenanceJobs_title" => "Failed inspection: " . $failure['name'],
-                    "maintenanceJobs_faultDescription" => "", "maintenanceJobs_flagAssets" => 0, "maintenanceJobs_blockAssets" => 1,
+                array_unshift($marks[$assetId][$kind], ["maintenanceJobs_id" => $job ? $failure['job'] : null,
+                    "maintenanceJobs_title" => ($blocks ? "Failed inspection: " : "Inspection failed (warning): ") . $failure['name'],
+                    "maintenanceJobs_faultDescription" => "", "maintenanceJobs_flagAssets" => (int) !$blocks, "maintenanceJobs_blockAssets" => (int) $blocks,
                     "maintenanceJobsStatuses_name" => $job['maintenanceJobsStatuses_name'] ?? null, "inspection" => $failure]);
             }
-            $marks[$assetId]['COUNT']['BLOCK'] = count($marks[$assetId]['BLOCK']);
+            foreach (["BLOCK", "FLAG"] as $kind) $marks[$assetId]['COUNT'][$kind] = count($marks[$assetId][$kind]);
         }
         return $marks;
     }

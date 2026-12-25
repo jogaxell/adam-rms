@@ -154,7 +154,7 @@
                         <div class="alert {{ kind == 'BLOCK' ? 'alert-danger' : 'alert-warning' }} d-flex flex-wrap align-items-center py-2 assetMark" style="gap: .5rem;">
                             <i class="{{ kind == 'BLOCK' ? 'fas fa-ban' : 'fas fa-flag' }}"></i>
                             <div class="mr-auto" style="min-width: 0;" title="{{ kind == 'BLOCK' ? "Can't be added to projects" : 'Can still be booked, but check it first' }}">
-                                {% if flag.inspection is defined %}<b>Blocked:</b> failed {{ flag.inspection.name }} on {{ flag.inspection.timestamp|date("d M Y") }}. It has to pass again.
+                                {% if flag.inspection is defined %}<b>{{ kind == 'BLOCK' ? 'Blocked:</b> failed' : 'Inspection failed (warning):</b>' }} {{ flag.inspection.name }} on {{ flag.inspection.timestamp|date("d M Y") }}. {{ kind == 'BLOCK' ? 'It has to pass again.' : 'It can still be booked; inspect it again.' }}
                                 {% else %}<b>{{ kind == 'BLOCK' ? 'Blocked' : 'Flagged' }}:</b> {{ flag.maintenanceJobs_title }}{% endif %}
                             </div>
                             {% if flag.inspection is defined and ownUnit and "INSPECTIONS:INSPECT"|instancePermissions %}
@@ -1045,7 +1045,7 @@
                                                 <div class="custom-control custom-checkbox mb-1">
                                                     <input type="checkbox" class="custom-control-input typeInspection" id="typeInspection{{ template.inspectionTemplates_id }}" value="{{ template.inspectionTemplates_id }}"{{ template.inspectionTemplates_id in typeInspections ? ' checked' }}>
                                                     <label class="custom-control-label" for="typeInspection{{ template.inspectionTemplates_id }}">{{ template.inspectionTemplates_name }}
-                                                        <span class="text-muted small">{{ template.inspectionTemplates_intervalMonths ? 'every ' ~ template.inspectionTemplates_intervalMonths ~ ' months' : 'no interval set' }} · {{ template.inspectionTemplates_dueEffect == 'block' ? 'blocks when due' : 'warns when due' }}</span></label>
+                                                        <span class="text-muted small">{{ template.inspectionTemplates_intervalMonths ? 'every ' ~ template.inspectionTemplates_intervalMonths ~ ' months' : 'no interval set' }} · {{ template.inspectionTemplates_dueEffect == 'block' ? 'blocks when due or failed' : 'only warns' }}</span></label>
                                                 </div>
                                             {% endfor %}
                                             <button type="button" class="btn btn-primary mt-2" id="typeInspectionsSave">Save</button>
