@@ -8,7 +8,7 @@ require_once __DIR__ . '/common.php';
 materialRequire("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN");
 if (isset($_POST['assets_id'])) {
     $assets = materialIds('assets_id');
-    materialChange(fn($job) => $job->addUnits($assets, materialSection()), "lines");
+    materialChange(fn($job) => $job->addUnits($assets, materialAddSection()), "lines");
 }
 /** A posted JSON list, or null if it wasn't sent */
 function addList(string $field): ?array
@@ -22,10 +22,10 @@ $references = addList('references');
 $alternatives = addList('alternatives') ?? [];
 $quantity = filter_var($_POST['quantity'] ?? 1, FILTER_VALIDATE_INT, ["options" => ["min_range" => $alternatives ? 0 : 1, "max_range" => JobMaterialEditor::MAX_QUANTITY]]);
 if ($quantity === false) materialFail("Please enter a quantity between 1 and " . JobMaterialEditor::MAX_QUANTITY);
-if (is_numeric($_POST['packages_id'] ?? null)) materialChange(fn($job) => [$job->addPackage((int) $_POST['packages_id'], $quantity, materialSection())], "lines");
+if (is_numeric($_POST['packages_id'] ?? null)) materialChange(fn($job) => [$job->addPackage((int) $_POST['packages_id'], $quantity, materialAddSection())], "lines");
 if (!is_numeric($_POST['assetTypes_id'] ?? null)) materialFail("Asset type not found");
-if ($references !== null) materialChange(fn($job) => $job->addChoice((int) $_POST['assetTypes_id'], $quantity, materialSection(), $references, $alternatives, ($_POST['alternativeNote'] ?? '') === '1'), "lines");
+if ($references !== null) materialChange(fn($job) => $job->addChoice((int) $_POST['assetTypes_id'], $quantity, materialAddSection(), $references, $alternatives, ($_POST['alternativeNote'] ?? '') === '1'), "lines");
 if ($quantity === 0 or $alternatives) materialFail("Invalid alternative");
 $owner = is_numeric($_POST['stockInstance'] ?? null) ? (int) $_POST['stockInstance'] : null;
 $extras = array_filter((array) ($_POST['extras'] ?? []), 'is_numeric');
-materialChange(fn($job) => [$job->addType((int) $_POST['assetTypes_id'], $quantity, materialSection(), $owner, $extras)], "lines");
+materialChange(fn($job) => [$job->addType((int) $_POST['assetTypes_id'], $quantity, materialAddSection(), $owner, $extras)], "lines");

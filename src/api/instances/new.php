@@ -46,6 +46,10 @@ try {
     finish(false, ["code" => "CREATE-POSITION-FAIL", "message" => $e->getMessage()]);
 }
 
+// New jobs start with one section (v2); Business settings can change the list
+$DBLIB->where("instances_id", $instance);
+if (!$DBLIB->update("instances", ["instances_defaultSections" => json_encode(["Artikel"])], 1)) finish(false, ["code" => "ADD-DEFAULTS-FAIL", "message" => "Could not create new business"]);
+
 // The standard project types, project statuses, asset statuses and crew roles (v2)
 try {
     Defaults::addProjectTypes((int) $instance);

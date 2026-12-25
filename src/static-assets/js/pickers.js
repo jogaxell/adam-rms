@@ -31,6 +31,7 @@
         crew: {url: "projects/crew/searchUser.php", item: userItem},
         manufacturer: {url: "manufacturer/search.php", item: function (row) { return {id: row.manufacturers_id, text: row.manufacturers_name}; }, delay: 250},
         category: {url: "categories/search.php", item: function (row) { return {id: row.assetCategories_id, text: row.assetCategories_name, group: row.assetCategoriesGroups_name}; }, delay: 250},
+        materialJob: {url: "projects/material/searchJobs.php", item: function (row) { return {id: row.projects_id, text: row.number + " " + row.projects_name, secondary: row.secondary}; }},
         business: {url: "instances/list.php", item: function (row) { return {id: row.instances_id, text: row.instances_name}; }}
     };
 

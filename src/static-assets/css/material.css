@@ -1,29 +1,56 @@
 /* The material list of a job (project/material) */
-.materialTools .btn-tool { font-size: .875rem; }
-.materialAdd { border-bottom: 1px solid var(--hb-border); }
+.materialTools .btn-tool { font-size: .8rem; }
+.materialCard { margin-bottom: .5rem; }
+.materialCard > .card-header .nav-link { padding: .3rem .9rem; }
+/* Adding and the selection's actions share one row above the list */
+.materialToolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; padding: .35rem .5rem; border-bottom: 1px solid var(--hb-border); }
+.materialAdd { display: flex; flex: 1 1 22rem; flex-wrap: wrap; align-items: center; gap: .35rem; }
+/* (the search's basis is small so that the section picker stays beside it on a phone) */
+.materialAdd > .position-relative { flex-basis: 12rem; }
+#materialAddTo { width: auto; max-width: 12rem; }
 #materialAddResults { max-height: 60vh; overflow-y: auto; }
 #materialAddResults .dropdown-item { white-space: normal; }
-#materialSelection { position: sticky; top: 0; z-index: 5; background: var(--hb-surface-2); border-bottom: 1px solid var(--hb-border); }
-.materialTable td, .materialTable th { padding: .45rem .75rem; vertical-align: top; border-color: var(--hb-border); }
-.materialTable thead th { border-top: 0; font-size: .8rem; color: var(--hb-text-muted); white-space: nowrap; }
+#materialSelection { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin-left: auto; }
+#materialSelectionCount:not(:empty) { font-weight: 600; margin-right: .25rem; }
+#materialAttentionNotice { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; padding: .2rem .75rem; font-size: .85rem; background: var(--hb-surface-3); }
+.materialTable { font-size: .875rem; }
+.materialTable td, .materialTable th { padding: .15rem .5rem; vertical-align: middle; border-color: var(--hb-border); }
+.materialTable thead th { border-top: 0; padding-top: .3rem; padding-bottom: .3rem; font-size: .75rem; color: var(--hb-text-muted); white-space: nowrap; }
+/* The list scrolls inside the page (its height is set by material.js on screens wide enough), heading and total stay */
+.materialScroll { overflow: auto; overscroll-behavior: auto; }
+.materialTable { border-collapse: separate; border-spacing: 0; }
+.materialScroll thead th { position: sticky; top: 0; z-index: 3; background: var(--hb-surface-1); box-shadow: 0 1px 0 var(--hb-border-strong); }
+.materialScroll tfoot td { position: sticky; bottom: 0; z-index: 3; background: var(--hb-surface-1); }
+.materialTable .form-control-sm, .materialTable .input-group-sm > .form-control { height: 1.65rem; padding: 0 .35rem; font-size: .875rem; }
+.materialTable .input-group-sm .input-group-text { height: 1.65rem; }
+.materialTable .btn-xs { line-height: 1.4; }
+.materialTable .badge { vertical-align: middle; }
+.materialCell { display: flex; align-items: center; justify-content: space-between; gap: .35rem; }
+.materialCell > .input-group { width: 5.25rem; flex: none; }
 .materialTable .materialCheck { width: 1px; padding-right: 0; }
 .materialQuantity { width: 5.5rem; }
 .materialQuantity .form-control { text-align: right; }
 .materialItem { min-width: 15rem; }
 .materialComment { min-width: 11rem; width: 24%; }
 .materialUnits { width: 1px; }
-.materialMoney { width: 8.5rem; min-width: 8.5rem; }
-.materialPercent { width: 8rem; min-width: 8rem; }
-/* Plain text at the height of the fields next to it */
-.materialLine > .materialItem > a, .materialLine > td.text-right, .materialLine > .materialUnits { line-height: 1.9rem; }
-.materialLine > .materialCheck input { margin-top: .5rem; }
+.materialMoney { width: 11.5rem; min-width: 11.5rem; }
+.materialPercent { width: 10rem; min-width: 10rem; }
+.materialLine > td { height: 2.1rem; }
+.materialLine > .materialCheck input, .materialTable th.materialCheck input { vertical-align: middle; }
+/* The line the arrow keys are on */
+.materialLine.is-current > td { background: rgba(0, 123, 255, .14); }
+.materialLine.is-current > td:first-child { box-shadow: inset 3px 0 0 #007bff; }
+.materialKeys { display: grid; grid-template-columns: auto 1fr; gap: .25rem .75rem; margin: 0; }
+.materialKeys dd { margin: 0; }
+/* Lines a chip above filtered out */
+.notAttention { display: none !important; }
 .materialTable .materialField:not(:focus):not(.is-changed):not(.is-invalid) { background-color: transparent; border-color: transparent; }
 .materialTable tr:hover .materialField:not(:focus):not(.is-changed):not(.is-invalid) { border-color: var(--hb-border-strong); }
 .materialTable .input-group-text { background: transparent; border-color: transparent; color: var(--hb-text-muted); padding: 0 .25rem; }
 .materialTable .materialField.is-changed { border-color: #ffc107; box-shadow: 0 0 0 .15rem rgba(255, 193, 7, .35); }
 .materialTable .materialField.is-invalid { border-color: #dc3545; box-shadow: 0 0 0 .15rem rgba(220, 53, 69, .35); }
 .materialSectionRow td { background: var(--hb-surface-3); border-top-width: 2px; }
-.materialCategoryRow td { background: var(--hb-surface-2); font-size: .8rem; font-weight: 600; color: var(--hb-text-muted); padding-top: .3rem; padding-bottom: .3rem; }
+.materialCategoryRow td { background: var(--hb-surface-2); font-size: .75rem; font-weight: 600; color: var(--hb-text-muted); padding-top: .1rem; padding-bottom: .1rem; }
 .materialUnit td { background: var(--hb-surface-2); border-top-style: dashed; }
 .materialToggle i, .materialTotalsCategory .fa-chevron-right, .materialTotalsType .fa-chevron-right { transition: transform .15s ease-in-out; }
 [aria-expanded="true"] > .fa-chevron-right, .materialTotalsCategory[aria-expanded="true"] .fa-chevron-right, .materialTotalsType[aria-expanded="true"] .fa-chevron-right { transform: rotate(90deg); }
@@ -37,6 +64,21 @@
 .materialTotals .materialTotalsType td, .materialTotals .materialTotalsLine td { font-size: .875rem; border-top-style: dashed; }
 .materialTotals tfoot th { border-top: 2px solid var(--hb-border-strong); }
 .materialUnitsDialog { max-height: 55vh; overflow-y: auto; }
+/* Fingers need more than a mouse does */
+@media (pointer: coarse) {
+    .materialTable .form-control-sm, .materialTable .input-group-sm > .form-control, .materialTable .input-group-sm .input-group-text { height: 2rem; }
+    .materialTable .btn-xs { padding: .25rem .5rem; }
+    .materialTable input[type=checkbox] { width: 1.15rem; height: 1.15rem; }
+    #materialSelection .btn, .materialToolbar .form-control { min-height: 2.25rem; min-width: 2.25rem; }
+}
+/* Phones scroll the page; the toolbar stays under the top bar, with icons only */
+@media (max-width: 767.98px) {
+    .materialToolbar { position: sticky; top: 3.5rem; z-index: 6; background: var(--hb-surface-1); }
+    #materialSelection { margin-left: 0; }
+    #materialAddTo { max-width: 8rem; }
+    .materialTools .btn-tool { padding-left: .35rem; padding-right: .35rem; }
+    .materialActionLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+}
 @media (max-width: 575.98px) { #materialSaveBar { left: .75rem; right: .75rem; bottom: .75rem; justify-content: flex-end; } }
 /* Bootstrap's .small sets a normal weight, which the solid icons don't have */
 #material .fas.small { font-weight: 900; }
@@ -54,3 +96,14 @@
 .materialChartFree { fill: #28a745; }
 .materialChartShort { fill: #dc3545; }
 .materialChartWanted { stroke: currentColor; stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; opacity: .6; }
+
+/* The job's counts that need attention, in its header (also outside the material tab) */
+.jobAttentionBar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; padding: .3rem .75rem 0; }
+.jobAttentionLabel { font-size: .8rem; font-weight: 600; margin-right: .25rem; }
+.jobChip { border: 1px solid; border-radius: 1rem; padding: 0 .6rem; font-size: .8rem; font-weight: 600; line-height: 1.6; cursor: pointer; }
+.jobChip-danger { background: #c21f30; border-color: #c21f30; color: #fff; }
+.jobChip-warning { background: #ffc107; border-color: #d39e00; color: #1f2d3d; }
+.jobChip-secondary { background: var(--hb-surface-3); border-color: var(--hb-border-strong); color: var(--hb-text); }
+.jobChip.active { box-shadow: 0 0 0 .2rem rgba(0, 123, 255, .6); }
+@media (pointer: coarse) { .jobChip { line-height: 2.2; } }
+.jobAttentionPanel { margin: .3rem .75rem 0; padding: .35rem .6rem; border: 1px solid var(--hb-border); border-radius: .4rem; font-size: .875rem; max-height: 12rem; overflow: auto; }

@@ -23,7 +23,7 @@ test("creating a project from the New Project page", async ({ page, tenants: { a
 
   await page.waitForURL(/\/project\/\?id=\d+/);
   const id = Number(new URL(page.url()).searchParams.get("id"));
-  await expect(page.locator('a[href="#details-view"]')).toHaveText(name);
+  await expect(page.locator('.jobHeaderName')).toHaveText(name);
   expect(dbQuery("SELECT projects_name, projects_description, projects_manager, instances_id FROM projects WHERE projects_id = ?", [id])).toEqual([
     { projects_name: name, projects_description: "Made by clicking through", projects_manager: a.users.full.id, instances_id: a.instanceId },
   ]);

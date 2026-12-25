@@ -44,6 +44,12 @@ function materialSection(): ?int
     return is_numeric($_POST['projectsSections_id'] ?? null) && $_POST['projectsSections_id'] > 0 ? (int) $_POST['projectsSections_id'] : null;
 }
 
+/** The section new material is for: 0 when "no section" was chosen, null when nothing was */
+function materialAddSection(): ?int
+{
+    return ($_POST['projectsSections_id'] ?? null) === '0' ? 0 : materialSection();
+}
+
 /**
  * Checks one field typed into the list
  * @return mixed what to store: prices in the currency's smallest unit, null for an empty field

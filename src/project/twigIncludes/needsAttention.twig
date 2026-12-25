@@ -1,28 +1,76 @@
-{# What the warehouse still has to do for this job: shortages, units to choose and pick, units still out or missing #}
-{% set attentionShort = MATERIAL.totals.short %}
-{% set attentionOpen = project.projects_archived != 1 ? MATERIAL.totals.open : 0 %}
-{% set attentionPick = (ATTENTION_SOON and project.projects_archived != 1) ? ATTENTION.toPick : 0 %}
-{% set attentionMissing = ATTENTION.missing|filter(unit => not unit.writtenOff) %}
-{% set attentionReturn = MATERIAL ? MATERIAL.subHires()|filter(subHire => subHire.projectsSubHires_return and not subHire.projectsSubHires_returned and date(subHire.projectsSubHires_return) < date('+1 day')) : [] %}
-{% if ATTENTION and (attentionShort > 0 or attentionOpen > 0 or attentionPick > 0 or ATTENTION.overdue > 0 or ATTENTION.missing|length > 0 or attentionReturn|length > 0) %}
-<div class="card {{ attentionShort > 0 or attentionMissing|length > 0 ? 'card-danger' : 'card-warning' }} card-outline" id="needsAttention">
-    <div class="card-header">
-        <h3 class="card-title"><i class="fas fa-clipboard-check mr-2"></i>Needs attention</h3>
-        <div class="card-tools"><button type="button" class="btn btn-tool" data-card-widget="collapse" title="Collapse"><i class="fas fa-minus"></i></button></div>
-    </div>
-    <div class="card-body py-2">
+{# What still has to be done for this job (v2), as one slim bar of counts. A chip filters the material list to the lines
+   it counts (static-assets/js/material.js), or opens a short list for what isn't on a line. See docs/job-page-warnings.md #}
+{% set chips = [] %}
+{% set open = project.projects_archived != 1 %}
+{% set effect = project.projectsStatuses_stockEffect %}
+{% set units = MATERIAL.units() %}
+{% if effect == 'release' %}
+    {% set chips = chips|merge([{kind: 'released', panel: true, colour: 'danger', icon: 'fa-unlock', text: 'Stock not held', title: "With this status others can book everything on the job"}]) %}
+{% elseif effect == 'hold' and MATERIAL.totals.lines > 0 %}
+    {% set chips = chips|merge([{kind: 'reserved', panel: true, colour: 'secondary', icon: 'fa-hand-paper', text: 'Reserved only', title: "Other jobs can still book this stock"}]) %}
+{% endif %}
+{% if MATERIAL.totals.short > 0 %}
+    {% set chips = chips|merge([{kind: 'short', colour: 'danger', icon: 'fa-exclamation-circle', text: MATERIAL.totals.short ~ ' short', title: "Not enough free stock"}]) %}
+{% endif %}
+{% if open and MATERIAL.totals.open > MATERIAL.totals.short %}
+    {% set chips = chips|merge([{kind: 'choose', colour: 'warning', icon: 'fa-hand-pointer', text: (MATERIAL.totals.open - MATERIAL.totals.short) ~ ' to choose', title: "Units not chosen yet"}]) %}
+{% endif %}
+{% if open and ATTENTION_SOON and ATTENTION.toPick > 0 %}
+    {% set chips = chips|merge([{kind: 'pick', colour: 'warning', icon: 'fa-dolly', text: ATTENTION.toPick ~ ' to pick', title: "Chosen units not picked yet (Asset Dispatch)"}]) %}
+{% endif %}
+{% if ATTENTION.overdue > 0 %}
+    {% set chips = chips|merge([{kind: 'overdue', colour: 'danger', icon: 'fa-clock', text: ATTENTION.overdue ~ ' overdue', title: "Still out although the job has ended: check them in, or mark them missing on the scanner page"}]) %}
+{% endif %}
+{% set missing = ATTENTION.missing %}
+{% set stillMissing = missing|filter(unit => not unit.writtenOff)|length %}
+{% if missing|length > 0 %}
+    {% set chips = chips|merge([{kind: 'missing', panel: true, colour: stillMissing ? 'danger' : 'secondary', icon: 'fa-search', text: stillMissing ? stillMissing ~ ' missing' : missing|length ~ ' written off', title: "Missing units of this job"}]) %}
+{% endif %}
+{% set returns = MATERIAL.subHires()|filter(subHire => subHire.projectsSubHires_return and not subHire.projectsSubHires_returned and date(subHire.projectsSubHires_return) < date('+1 day')) %}
+{% if returns|length > 0 %}
+    {% set chips = chips|merge([{kind: 'returns', panel: true, colour: 'warning', icon: 'fa-truck-loading', text: returns|length ~ ' sub-hire' ~ (returns|length == 1 ? '' : 's') ~ ' due back', title: "To return to the supplier"}]) %}
+{% endif %}
+{% if module('maintenance') %}
+    {% set blocked = units|filter(unit => unit.flagsblocks.COUNT.BLOCK > 0 or (unit.caseWarning and unit.caseWarning.blocked > 0))|length %}
+    {% set flagged = units|filter(unit => not unit.flagsblocks.COUNT.BLOCK and (unit.flagsblocks.COUNT.FLAG > 0 or (unit.caseWarning and unit.caseWarning.flagged > 0)))|length %}
+    {% if blocked > 0 %}{% set chips = chips|merge([{kind: 'blocked', colour: 'danger', icon: 'fa-ban', text: blocked ~ ' blocked', title: "Blocked by maintenance: get them fixed in time or swap them"}]) %}{% endif %}
+    {% if flagged > 0 %}{% set chips = chips|merge([{kind: 'flagged', colour: 'warning', icon: 'fa-flag', text: flagged ~ ' flagged', title: "Open maintenance jobs: they can go out, but check them first"}]) %}{% endif %}
+{% endif %}
+{% if module('inspections') %}
+    {% set due = units|filter(unit => unit.inspectionDue or (unit.caseWarning and unit.caseWarning.inspectionDue > 0))|length %}
+    {% if due > 0 %}{% set chips = chips|merge([{kind: 'inspection', colour: 'warning', icon: 'fa-clipboard-check', text: due ~ ' inspection' ~ (due == 1 ? '' : 's') ~ ' due', title: "Due before the job ends"}]) %}{% endif %}
+{% endif %}
+{% set taken = units|filter(unit => unit.taken)|length %}
+{% if taken > 0 %}{% set chips = chips|merge([{kind: 'taken', colour: 'danger', icon: 'fa-clone', text: taken ~ ' double-booked', title: "Chosen on another job at the same time"}]) %}{% endif %}
+{% if module('finance') and quotes and project.projects_changed and (quotes|first).s3files_meta_uploaded|date('U') < project.projects_changed|date('U') %}
+    {% set chips = chips|merge([{kind: 'quote', tab: '#file-view', colour: 'warning', icon: 'fa-file-invoice', text: 'Quote out of date', title: "The material, dates or prices changed after the last quote was made"}]) %}
+{% endif %}
+{% if chips %}
+<div class="jobAttentionBar" id="needsAttention" role="group" aria-label="Needs attention">
+    <span class="jobAttentionLabel"><i class="fas fa-exclamation-triangle mr-1"></i>Needs attention</span>
+    {% for chip in chips %}
+        <button type="button" class="jobChip jobChip-{{ chip.colour }}" data-attention="{{ chip.kind }}"{% if chip.panel %} data-panel="1" aria-expanded="false" aria-controls="jobPanel-{{ chip.kind }}"{% elseif chip.tab %} data-tab-target="{{ chip.tab }}"{% else %} aria-pressed="false"{% endif %} title="{{ chip.title }}"><i class="fas {{ chip.icon }} mr-1"></i>{{ chip.text }}</button>
+    {% endfor %}
+</div>
+{% if effect == 'release' %}
+    <div class="jobAttentionPanel d-none" id="jobPanel-released">This job doesn't hold any stock. Its status is "{{ project.projectsStatuses_name }}", so everything on it can be booked by others. Change the status before confirming with the client.</div>
+{% elseif effect == 'hold' %}
+    <div class="jobAttentionPanel d-none" id="jobPanel-reserved">Reserved only: with the status "{{ project.projectsStatuses_name }}" other jobs can still book this stock.</div>
+{% endif %}
+{% if returns|length > 0 %}
+    <div class="jobAttentionPanel d-none" id="jobPanel-returns">
         <ul class="list-unstyled mb-0">
-            {% if attentionShort > 0 %}<li><i class="fas fa-fw fa-exclamation-circle text-danger mr-1"></i><b>{{ attentionShort }}</b> {{ attentionShort == 1 ? 'unit is' : 'units are' }} short: not enough free stock. <a href="#assets-view" data-toggle="tab" class="needsAttentionTab">Material</a></li>{% endif %}
-            {% if attentionOpen > attentionShort %}<li><i class="fas fa-fw fa-hand-pointer text-warning mr-1"></i><b>{{ attentionOpen - attentionShort }}</b> {{ attentionOpen - attentionShort == 1 ? 'unit' : 'units' }} still to choose. <a href="#assets-view" data-toggle="tab" class="needsAttentionTab">Material</a></li>{% endif %}
-            {% if attentionPick > 0 %}<li><i class="fas fa-fw fa-dolly text-warning mr-1"></i><b>{{ attentionPick }}</b> chosen {{ attentionPick == 1 ? 'unit' : 'units' }} not picked yet. <a href="#assets-board" data-toggle="tab" class="needsAttentionTab">Asset Dispatch</a></li>{% endif %}
-            {% if ATTENTION.overdue > 0 %}<li><i class="fas fa-fw fa-clock text-warning mr-1"></i><b>{{ ATTENTION.overdue }}</b> {{ ATTENTION.overdue == 1 ? 'unit is' : 'units are' }} still out although the job has ended. Check {{ ATTENTION.overdue == 1 ? 'it' : 'them' }} in, or mark {{ ATTENTION.overdue == 1 ? 'it' : 'them' }} missing on the scanner page.</li>{% endif %}
-            {% for subHire in attentionReturn %}<li><i class="fas fa-fw fa-truck-loading {{ date(subHire.projectsSubHires_return) < date() ? 'text-danger' : 'text-warning' }} mr-1"></i>Sub-hire of <b>{{ subHire.projectsSubHires_quantity }}× {{ subHire.lineName }}</b> is due back {{ subHire.clients_name ? 'at ' ~ subHire.clients_name }} {{ subHire.projectsSubHires_return|date("d M H:i") }}{{ subHire.projectsSubHires_back < subHire.projectsSubHires_quantity ? ' (' ~ subHire.projectsSubHires_back ~ ' of ' ~ subHire.projectsSubHires_quantity ~ ' back here)' }}. <a href="#assets-board" data-toggle="tab" class="needsAttentionTab">Asset Dispatch</a></li>{% endfor %}
+            {% for subHire in returns %}<li><i class="fas fa-fw fa-truck-loading {{ date(subHire.projectsSubHires_return) < date() ? 'text-danger' : '' }} mr-1"></i>Sub-hire of <b>{{ subHire.projectsSubHires_quantity }}× {{ subHire.lineName }}</b> is due back {{ subHire.clients_name ? 'at ' ~ subHire.clients_name }} {{ subHire.projectsSubHires_return|date("d M H:i") }}{{ subHire.projectsSubHires_back < subHire.projectsSubHires_quantity ? ' (' ~ subHire.projectsSubHires_back ~ ' of ' ~ subHire.projectsSubHires_quantity ~ ' back here)' }}. <button type="button" class="btn btn-link btn-sm p-0 align-baseline jobTabLink" data-tab="#assets-board">Asset Dispatch</button></li>{% endfor %}
         </ul>
-        {% if ATTENTION.missing|length > 0 %}
-        <table class="table table-sm mt-2 mb-0">
+    </div>
+{% endif %}
+{% if missing|length > 0 %}
+    <div class="jobAttentionPanel d-none" id="jobPanel-missing">
+        <div class="table-responsive">
+        <table class="table table-sm mb-1">
             <thead><tr><th>Missing</th><th>Since</th>{% if module('finance') %}<th class="text-right">Replacement</th>{% endif %}<th></th></tr></thead>
             <tbody>
-            {% for unit in ATTENTION.missing %}
+            {% for unit in missing %}
                 <tr data-assignment="{{ unit.assetsAssignments_id }}">
                     <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ unit.assetTypes_id }}&asset={{ unit.assets_id }}">{{ unit.assets_tag|aTag }}</a> {{ unit.assetTypes_name }}</td>
                     <td>{{ unit.assetsAssignments_missing|date("d M Y") }}</td>
@@ -32,46 +80,15 @@
                             <span class="badge badge-secondary">Written off</span>
                         {% else %}
                             {% if "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"|instancePermissions %}<button type="button" class="btn btn-xs btn-outline-success needsAttentionFound">Found</button>{% endif %}
-                            {% if "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"|instancePermissions and "ASSETS:EDIT"|instancePermissions %}<button type="button" class="btn btn-xs btn-outline-danger needsAttentionWriteOff" data-value="{{ module('finance') ? unit.replacementValue|money }}" data-name="{{ unit.assets_tag|aTag }} {{ unit.assetTypes_name }}">Write off</button>{% endif %}
+                            {% if "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"|instancePermissions and "ASSETS:EDIT"|instancePermissions %}<button type="button" class="btn btn-xs btn-outline-danger needsAttentionWriteOff" data-value="{{ module('finance') ? unit.replacementValue|money }}" data-charge="{{ module('finance') and "PROJECTS:PROJECT_ASSETS:EDIT:FREE_LINES_AND_GROUPS"|instancePermissions ? 1 : 0 }}" data-name="{{ unit.assets_tag|aTag }} {{ unit.assetTypes_name }}">Write off</button>{% endif %}
                         {% endif %}
                     </td>
                 </tr>
             {% endfor %}
             </tbody>
         </table>
-        <p class="small text-muted mb-0 mt-1">A missing unit can't be booked until it is found or written off. Writing it off retires it.</p>
-        {% endif %}
+        </div>
+        <p class="small text-muted mb-0">A missing unit can't be booked until it is found or written off. Writing it off retires it.</p>
     </div>
-</div>
-<script>
-    $(function () {
-        $(".needsAttentionTab").on("click", function () {
-            $('#nav-bar a[href="' + $(this).attr("href") + '"]').tab("show");
-        });
-        function warehouseCall(path, data, done) {
-            ajaxcall(path, data, function (result) {
-                done(result);
-            });
-        }
-        $(".needsAttentionFound").on("click", function () {
-            var row = $(this).closest("tr");
-            warehouseCall("warehouse/missing.php", {"assignments[]": row.data("assignment"), missing: 0}, function () { location.reload(); });
-        });
-        $(".needsAttentionWriteOff").on("click", function () {
-            var row = $(this).closest("tr");
-            var button = $(this);
-            bootbox.dialog({
-                title: "Write off " + $("<div>").text(button.data("name")).html(),
-                message: "<p>It will be retired from today, so nobody can book it again. This can't be undone here.</p>" +
-                    {% if module('finance') and "PROJECTS:PROJECT_ASSETS:EDIT:FREE_LINES_AND_GROUPS"|instancePermissions %}"<div class=\"custom-control custom-checkbox\"><input type=\"checkbox\" class=\"custom-control-input\" id=\"writeOffCharge\"><label class=\"custom-control-label\" for=\"writeOffCharge\">Add a line charging its replacement value (" + $("<div>").text(button.data("value")).html() + ") to this job</label></div>"{% else %}""{% endif %},
-                buttons: {
-                    cancel: {label: "Cancel", className: "btn-default"},
-                    confirm: {label: "Write off", className: "btn-danger", callback: function () {
-                        warehouseCall("warehouse/writeOff.php", {"assignments[]": row.data("assignment"), charge: $("#writeOffCharge").is(":checked") ? 1 : 0}, function () { location.reload(); });
-                    }}
-                }
-            });
-        });
-    });
-</script>
+{% endif %}
 {% endif %}

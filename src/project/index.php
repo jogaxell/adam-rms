@@ -9,7 +9,14 @@ if (!$AUTH->data['instance']['modules']['finance']) $PAGEDATA['project']['projec
 // Suppliers to sub-hire from: clients with the supplier mark
 $PAGEDATA['SUPPLIERS'] = $DBLIB->rawQuery("SELECT clients_id, clients_name, clients_email FROM clients WHERE instances_id = ? AND clients_deleted = 0 AND clients_supplier = 1 ORDER BY clients_name", [$AUTH->data['instance']['instances_id']]);
 
+// What the warehouse still has to do for this job
+require_once __DIR__ . '/../common/libs/Booking/Warehouse.php';
+$PAGEDATA['ATTENTION'] = $PAGEDATA['project']['projectsTypes_config_assets'] == 1 ? Warehouse::attention((int) $PAGEDATA['project']['projects_id'], $PAGEDATA['project']['projects_dates_deliver_end']) : null;
+$PAGEDATA['ATTENTION_SOON'] = ($PAGEDATA['project']['projects_dates_deliver_start'] and strtotime($PAGEDATA['project']['projects_dates_deliver_start']) < strtotime("+7 days")
+    and (!$PAGEDATA['project']['projects_dates_deliver_end'] or strtotime($PAGEDATA['project']['projects_dates_deliver_end']) > time()));
+
 if (($_GET['part'] ?? '') === 'material') { // The material list on its own, fetched again after each change to it
+    $PAGEDATA['MATERIAL_PART'] = true;
     if ($PAGEDATA['project']['projectsTypes_config_assets'] == 1) echo $TWIG->render('project/material/material.twig', $PAGEDATA);
     exit;
 }
@@ -115,12 +122,6 @@ if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FO
     if ($AUTH->data['instance']["instancePositions_id"]) $DBLIB->where("(projectsVacantRoles.projectsVacantRoles_visibleToGroups IS NULL OR (FIND_IN_SET(" . $AUTH->data['instance']["instancePositions_id"] . ", projectsVacantRoles.projectsVacantRoles_visibleToGroups) > 0))"); //If the user doesn't have a position - they're server admins
     $PAGEDATA['crewRecruitment'] = $DBLIB->get("projectsVacantRoles");
 }
-
-// What the warehouse still has to do for this job
-require_once __DIR__ . '/../common/libs/Booking/Warehouse.php';
-$PAGEDATA['ATTENTION'] = $PAGEDATA['project']['projectsTypes_config_assets'] == 1 ? Warehouse::attention((int) $PAGEDATA['project']['projects_id'], $PAGEDATA['project']['projects_dates_deliver_end']) : null;
-$PAGEDATA['ATTENTION_SOON'] = ($PAGEDATA['project']['projects_dates_deliver_start'] and strtotime($PAGEDATA['project']['projects_dates_deliver_start']) < strtotime("+7 days")
-    and (!$PAGEDATA['project']['projects_dates_deliver_end'] or strtotime($PAGEDATA['project']['projects_dates_deliver_end']) > time()));
 
 /**
  * Variables for the board view (asset dispatch)
