@@ -11,8 +11,8 @@ Each warning is on the page where something can be done about it.
 | Short, to choose, to pick, overdue | Material | Chip that filters the list; badges on the lines |
 | Missing and written-off units | Material and Asset Dispatch | Chip with a panel / table, both with Found and Write off |
 | Blocked, flagged, inspection due, double-booked | Material | Chip that filters; line and asset badges |
-| Units to pick, overdue units | Asset Dispatch | Sentences above the board |
-| Sub-hires due back | Asset Dispatch | Sentences above the board |
+| Units to pick, to check out, to check in | Asset Dispatch | Filter buttons with counts |
+| Overdue units, sub-hires due back | Asset Dispatch | *Problems* and *To return* filters; badges on the lines |
 | Quote out of date | Finance and the documents tab | Notice at the top; the badge on the quote stays |
 | Outstanding money | Finance, overview | "Grand Total Outstanding" and At a glance |
 | Crew places still to assign, clashes of a person | Crew | Notice above the bookings; the rows say which |

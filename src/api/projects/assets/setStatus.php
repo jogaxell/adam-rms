@@ -12,16 +12,40 @@ $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("projects.projects_deleted", 0);
 $DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "INNER");
 $DBLIB->join("assets", "assetsAssignments.assets_id=assets.assets_id", "INNER");
-$units = $DBLIB->get("assetsAssignments", null, ["assetsAssignments.assetsAssignments_id", "assets.instances_id"]);
+$units = $DBLIB->get("assetsAssignments", null, ["assetsAssignments.assetsAssignments_id", "assetsAssignments.assets_id", "assetsAssignments.projects_id", "assetsAssignments.assetsAssignmentsStatus_id", "assets.instances_id", "assets.assets_isCase"]);
 if (!$units) finish(false);
 
 // A status belongs to one business, so a selection of several businesses' assets only changes those it fits
 $DBLIB->where("assetsAssignmentsStatus_id", $_POST['assetsAssignments_status']);
 $DBLIB->where("instances_id", array_unique(array_column($units, 'instances_id')), "IN");
 $DBLIB->where("assetsAssignmentsStatus_deleted", 0);
-$valid = array_column($DBLIB->get("assetsAssignmentsStatus", null, ["instances_id"]), 'instances_id');
-$ids = array_column(array_filter($units, fn($unit) => in_array($unit['instances_id'], $valid)), 'assetsAssignments_id');
-if (!$ids) finish(false, ["message" => "Status not found", "code" => "STATUSNOTFOUND"]);
+$status = $DBLIB->get("assetsAssignmentsStatus", null, ["instances_id", "assetsAssignmentsStatus_step"]);
+$valid = array_column($status, 'instances_id');
+$units = array_filter($units, fn($unit) => in_array($unit['instances_id'], $valid));
+if (!$units) finish(false, ["message" => "Status not found", "code" => "STATUSNOTFOUND"]);
+
+// As when scanned: what failed an inspection that blocks doesn't leave the warehouse
+$skipped = [];
+if (in_array($status[0]['assetsAssignmentsStatus_step'], ['prepared', 'out'], true)) {
+    require_once __DIR__ . '/../../../common/libs/Booking/Inspections.php';
+    $moving = array_filter($units, fn($unit) => $unit['assetsAssignmentsStatus_id'] != $_POST['assetsAssignments_status']);
+    $failures = Inspections::failures(array_column($moving, 'assets_id'));
+    foreach ($moving as $key => $unit) {
+        if (!array_filter($failures[$unit['assets_id']] ?? [], fn($failure) => $failure['effect'] === 'block')) continue;
+        $skipped[] = (int) $unit['assetsAssignments_id'];
+        unset($units[$key]);
+    }
+    if (!$units) finish(false, ["message" => "Not changed: it failed an inspection and has to pass again.", "code" => "INSPECTIONDUE"]);
+}
+$ids = array_column($units, 'assetsAssignments_id');
+// Asked for when a case takes what is in it along, as a scan does
+if (($_POST['withContents'] ?? '') === '1') {
+    require_once __DIR__ . '/../../../common/libs/Booking/Cases.php';
+    foreach ($units as $unit) {
+        if ($unit['assets_isCase']) $ids = array_merge($ids, array_column(Cases::onJob((int) $unit['projects_id'], (int) $unit['assets_id']), 'assetsAssignments_id'));
+    }
+    $ids = array_values(array_diff(array_unique($ids), $skipped));
+}
 
 $DBLIB->where("assetsAssignments_id", $ids, "IN");
 $DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => $_POST['assetsAssignments_status']]);
@@ -30,7 +54,7 @@ $DBLIB->where("assetsAssignments_id", $ids, "IN");
 $DBLIB->where("assetsAssignments_missing IS NOT NULL");
 $DBLIB->where("assetsAssignmentsStatus_id IN (SELECT assetsAssignmentsStatus_id FROM assetsAssignmentsStatus WHERE assetsAssignmentsStatus_step = 'back')");
 $DBLIB->update("assetsAssignments", ["assetsAssignments_missing" => null]);
-finish(true);
+finish(true, null, ["skipped" => $skipped]);
 
 /** @OA\Post(
  *     path="/projects/assets/setStatus.php", 

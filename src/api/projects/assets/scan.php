@@ -24,7 +24,7 @@ function scanUnit(int $projectId, int $assetId): ?array
     $DBLIB->where("assetsAssignments.projectsLines_id IS NOT NULL");
     $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->where("projects.projects_deleted", 0);
-    return $DBLIB->getOne("assetsAssignments", ["assetsAssignments.assetsAssignments_id", "assetsAssignments.assetsAssignmentsStatus_id", "projects.projects_name", "projects.locations_id"]);
+    return $DBLIB->getOne("assetsAssignments", ["assetsAssignments.assetsAssignments_id", "assetsAssignments.assetsAssignmentsStatus_id", "assetsAssignments.assetsAssignments_missing", "projects.projects_name", "projects.locations_id"]);
 }
 
 /** Chooses the asset for an open line of its type if it isn't on the job yet. Finishes with CONFLICT if that can't be saved
@@ -43,14 +43,53 @@ function scanClaim(int $projectId, int $assetId, array $asset, ?int &$short = nu
     }
 }
 
-/** A status of the asset's business, or finishes with STATUSNOTFOUND */
-function scanStatus($statusId, int $instanceId): array
+/**
+ * A status of the asset's business, or finishes with STATUSNOTFOUND. "next" is the business's first status of the step
+ * after the one the asset has on the job (picked, out, back); a unit that is back keeps its status
+ */
+function scanStatus($statusId, int $instanceId, int $projectId = 0, int $assetId = 0): array
 {
     global $DBLIB;
+    if ($statusId === "next") $statusId = scanNextStatus($instanceId, $projectId, $assetId);
     $DBLIB->where("assetsAssignmentsStatus_id", $statusId);
     $DBLIB->where("instances_id", $instanceId);
     $DBLIB->where("assetsAssignmentsStatus_deleted", 0);
     return $DBLIB->getOne("assetsAssignmentsStatus", ["assetsAssignmentsStatus_id", "assetsAssignmentsStatus_name", "assetsAssignmentsStatus_step"]) ?: finish(false, ["message" => "Status not found", "code" => "STATUSNOTFOUND"]);
+}
+
+function scanNextStatus(int $instanceId, int $projectId, int $assetId): int
+{
+    require_once __DIR__ . '/../../../common/libs/Booking/Warehouse.php';
+    require_once __DIR__ . '/../../../common/libs/Booking/DispatchList.php';
+    $statuses = Warehouse::statuses($instanceId)['all'];
+    $unit = scanUnit($projectId, $assetId);
+    $current = $unit['assetsAssignmentsStatus_id'] ?? null;
+    $step = null;
+    if ($current !== null) {
+        global $DBLIB;
+        $step = $DBLIB->rawQueryOne("SELECT assetsAssignmentsStatus_step FROM assetsAssignmentsStatus WHERE assetsAssignmentsStatus_id = ?", [$current])['assetsAssignmentsStatus_step'] ?? null;
+    }
+    $rank = DispatchList::RANKS[$step ?? "pick"];
+    if ($rank === DispatchList::RANKS["back"]) return (int) $current;
+    foreach (["prepared", "out", "back"] as $next) {
+        if (DispatchList::RANKS[$next] <= $rank) continue;
+        foreach ($statuses as $status) if ($status['assetsAssignmentsStatus_step'] === $next) return (int) $status['assetsAssignmentsStatus_id'];
+    }
+    finish(false, ["message" => "No asset status says what comes next. An administrator can give the statuses a warehouse step in the settings.", "code" => "STATUSNOTFOUND"]);
+}
+
+/** What a scan is about to change, for undoStatus.php: the unit and, for a case, what is in it */
+function scanUndo(array $unit, int $projectId, int $assetId, array $status): array
+{
+    global $DBLIB;
+    $state = fn($row) => ["assetsAssignments_id" => (int) $row['assetsAssignments_id'], "from" => $row['assetsAssignmentsStatus_id'] === null ? null : (int) $row['assetsAssignmentsStatus_id'], "missing" => $row['assetsAssignments_missing']];
+    $inside = [];
+    $isCase = $DBLIB->rawQueryOne("SELECT assets_isCase FROM assets WHERE assets_id = ?", [$assetId]);
+    if ($isCase and $isCase['assets_isCase']) {
+        require_once __DIR__ . '/../../../common/libs/Booking/Cases.php';
+        $inside = array_map($state, Cases::onJob($projectId, $assetId));
+    }
+    return $state($unit) + ["to" => (int) $status['assetsAssignmentsStatus_id'], "inside" => $inside];
 }
 
 /** Finishes with OTHERJOB if the asset is prepared for, out on or missing from another job of this business, as it can't be on two at once */
