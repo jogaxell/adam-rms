@@ -12,7 +12,7 @@
     </div>
     <div class="card-body p-0 table-responsive">
         <table class="table table-sm mb-0">
-            <thead><tr><th>Template</th><th>Interval</th><th>When overdue</th><th>Checks</th><th>Asset types</th>{% if canEdit %}<th></th>{% endif %}</tr></thead>
+            <thead><tr><th>Template</th><th>Interval</th><th>Overdue or failed</th><th>Checks</th><th>Asset types</th>{% if canEdit %}<th></th>{% endif %}</tr></thead>
             <tbody>
             {% for template in templates %}
                 <tr>
@@ -55,8 +55,8 @@
                         <input type="number" id="tInterval" class="form-control" min="1" max="240" placeholder="No due date">
                     </div>
                     <div class="form-group col-md-8">
-                        <label for="tEffect">When overdue, or due before a job ends</label>
-                        <select id="tEffect" class="form-control"><option value="warn">Warn</option><option value="block">Block</option></select>
+                        <label for="tEffect">When a unit failed, is overdue or is due before a job ends</label>
+                        <select id="tEffect" class="form-control"><option value="warn">Warn only (can still be booked)</option><option value="block">Block the unit</option></select>
                     </div>
                 </div>
                 <p class="small text-muted">Leave the interval empty for no due date. The sample DGUV V3 template comes without an interval and limits: your electrician sets them for each kind of equipment.</p>
@@ -66,6 +66,7 @@
                     <span class="text-muted small">Add a check:</span>
                     <button type="button" class="btn btn-sm btn-default addCheck" data-kind="yesno"><i class="fas fa-plus mr-1"></i>Yes / no</button>
                     <button type="button" class="btn btn-sm btn-default addCheck" data-kind="choice"><i class="fas fa-plus mr-1"></i>Single choice</button>
+                    <button type="button" class="btn btn-sm btn-default addCheck" data-kind="dropdown"><i class="fas fa-plus mr-1"></i>Dropdown</button>
                     <button type="button" class="btn btn-sm btn-default addCheck" data-kind="reading"><i class="fas fa-plus mr-1"></i>Reading</button>
                     <button type="button" class="btn btn-sm btn-default addCheck" data-kind="text"><i class="fas fa-plus mr-1"></i>Text</button>
                 </div>
@@ -78,14 +79,16 @@
 {% include 'inspections/js.twig' %}
 <script>
     var templates = {{ editJson|raw }};
-    var KINDS = {yesno: "Yes / no", choice: "Single choice", text: "Text", reading: "Reading"};
+    var KINDS = {yesno: "Yes / no", choice: "Single choice", dropdown: "Dropdown", text: "Text", reading: "Reading"};
     var current = null;
 
     function readChecks() {
         return $("#tChecks .check").map(function () {
-            var $row = $(this), kind = $row.find(".kind").val();
-            return {label: $row.find(".label").val(), kind: kind, allowNa: $row.find(".allowNa").prop("checked") === true, unit: $row.find(".unit").val(), min: $row.find(".min").val(), max: $row.find(".max").val(),
-                choices: $row.find(".choice").map(function () { return {label: $(this).find(".choiceLabel").val(), pass: $(this).find(".choicePass").prop("checked")}; }).get()};
+            var $row = $(this), kind = $row.find(".kind").val(), $lines = $row.find(".optionLines");
+            return {record: $row.find(".recordOnly").length ? $row.find(".recordOnly").prop("checked") : undefined, label: $row.find(".label").val(), kind: kind, allowNa: $row.find(".allowNa").prop("checked") === true, unit: $row.find(".unit").val(), min: $row.find(".min").val(), max: $row.find(".max").val(),
+                // A dropdown that only records has its options as lines of text, all of them passing
+                choices: $lines.length ? $lines.val().split("\n").filter(function (line) { return line.trim() !== ""; }).map(function (line) { return {label: line.trim(), pass: true}; })
+                    : $row.find(".choice").map(function () { return {label: $(this).find(".choiceLabel").val(), pass: $(this).find(".choicePass").prop("checked")}; }).get()};
         }).get();
     }
     function button(icon, title, extra) { return $("<button type='button' class='btn btn-sm btn-default'>").addClass(extra || "").attr("title", title).attr("aria-label", title).append($("<i>").addClass("fas " + icon)); }
@@ -111,7 +114,17 @@
                     $("<div class='col-4'>").append($("<input type='text' inputmode='decimal' class='min form-control form-control-sm' placeholder='Min' aria-label='Minimum'>").val(check.min)),
                     $("<div class='col-4'>").append($("<input type='text' inputmode='decimal' class='max form-control form-control-sm' placeholder='Max' aria-label='Maximum'>").val(check.max))));
             }
-            if (check.kind === "choice") {
+            var recordOnly = false;
+            if (check.kind === "dropdown") {
+                // New dropdowns, and those where nothing fails, only record the value
+                recordOnly = check.record !== undefined ? check.record : check.choices.every(function (choice) { return choice.pass !== false; });
+                $row.append($("<label class='mb-0 mt-2 small font-weight-normal'>").append($("<input type='checkbox' class='recordOnly mr-1'>").prop("checked", recordOnly), "Any option is fine, just record it"));
+                if (recordOnly) {
+                    $row.append($("<textarea class='optionLines form-control form-control-sm mt-1' rows='3' aria-label='Options, one per line' placeholder='One option per line, e.g. the serial numbers of your testers'>")
+                        .val(check.choices.map(function (choice) { return choice.label; }).filter(Boolean).join("\n")));
+                }
+            }
+            if (check.kind === "choice" || (check.kind === "dropdown" && !recordOnly)) {
                 var $choices = $("<div class='mt-1'>").append($("<div class='small text-muted mb-1'>").text("Exactly one option is picked. Tick the ones that pass."));
                 (check.choices.length ? check.choices : [{label: "", pass: true}, {label: "", pass: false}]).forEach(function (choice) {
                     $choices.append($("<div class='choice d-flex align-items-center mb-1'>").append(
@@ -142,7 +155,7 @@
                 current.checks[other] = moved;
             }
         });
-    }).on("change", ".kind", function () { structural(function () {}); })
+    }).on("change", ".kind, .recordOnly", function () { structural(function () {}); })
       .on("click", ".addChoice", function () {
         var index = $(this).closest(".check").index();
         structural(function () { current.checks[index].choices.push({label: "", pass: true}); });

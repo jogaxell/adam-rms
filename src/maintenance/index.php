@@ -39,7 +39,7 @@ $quickFilters = [
         $DBLIB->where("maintenanceJobs.maintenanceJobs_user_assignedTo IS NULL");
     },
     "blocking" => function () use ($DBLIB) {
-        // A failed inspection blocks by its record, until a later one of the unit passes
+        // A failed inspection blocks or flags by its record, until a later one of the unit passes
         $DBLIB->where("(maintenanceJobs.maintenanceJobs_blockAssets = 1 OR maintenanceJobs.maintenanceJobs_flagAssets = 1 OR EXISTS (SELECT 1 FROM inspectionRecords failed WHERE failed.maintenanceJobs_id = maintenanceJobs.maintenanceJobs_id
             AND failed.inspectionRecords_passed = 0 AND NOT EXISTS (SELECT 1 FROM inspectionRecords later WHERE later.assets_id = failed.assets_id AND later.inspectionTemplates_id = failed.inspectionTemplates_id AND later.inspectionRecords_id > failed.inspectionRecords_id)))");
     },
@@ -102,7 +102,9 @@ foreach ($PAGEDATA['jobs'] as &$job) {
     $resolvedIds = array_filter(array_map('intval', explode(",", (string)$job['maintenanceJobs_assetsResolved'])));
     $unresolvedIds = array_values(array_diff(array_map('intval', array_column($job['assets'], 'assets_id')), $resolvedIds));
     $job['resolvedCount'] = count($job['assets']) - count($unresolvedIds);
-    $job['reinspect'] = ($job['isOpen'] and in_array($job['maintenanceJobs_id'], $inspected)) ? (bool) Inspections::jobNeeds((int) $job['maintenanceJobs_id'], $unresolvedIds, (int) $instanceId) : false;
+    $needs = ($job['isOpen'] and in_array($job['maintenanceJobs_id'], $inspected)) ? Inspections::jobNeeds((int) $job['maintenanceJobs_id'], $unresolvedIds, (int) $instanceId) : [];
+    // What the failures do meanwhile: "block" if any of them blocks, else "warn"
+    $job['reinspect'] = $needs ? (in_array('block', array_column(array_merge(...array_values($needs)), 'effect'), true) ? 'block' : 'warn') : null;
     $job['overdue'] = ($job['isOpen'] and $job['maintenanceJobs_timestamp_due'] and strtotime($job['maintenanceJobs_timestamp_due']) < time());
     $job['nextBooking'] = $job['isOpen'] ? maintenanceSoonestBooking($bookings, $unresolvedIds) : null;
     if ($job['nextBooking']) $job['nextBooking']['asset'] = $assetsById[$job['nextBooking']['assets_id']];
