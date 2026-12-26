@@ -14,8 +14,11 @@
 {% endblock %}
 {% block content %}
 {% include 'assets/widgets/warehouseLocationPicker.twig' %}
+    {% if not asset.oneasset %}<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/static-assets/css/type-availability.css">{% endif %}
+    {# On the type's page a phone shows availability and units first, the type's details below #}
+    {% set typePage = not asset.oneasset and assets|length != 1 %}
     <div class="row">
-        <div class="col-md-3">
+        <div class="col-md-3{{ typePage ? ' order-2 order-md-1' }}">
             {% if assets|length == 1 %}
                 <div class="card card-secondary card-outline">
                     <div class="card-body box-profile">
@@ -139,12 +142,13 @@
         </div>
 
 
-        <div class="col-md-9">
+        <div class="col-md-9{{ typePage ? ' order-1 order-md-2' }}">
             {% if ASSET_INSTANCE.instances_id != USERDATA.instance.instances_id %}
                 <div class="alert alert-info">
                     <h5>Showing assets from business {{ ASSET_INSTANCE.instances_name }}</h5>
                 </div>
             {% endif %}
+            {% if typePage %}{% include 'assets/templates/typeAvailability.twig' %}{% endif %}
             {# One short warning for each thing that blocks or flags the unit; the details are in its Maintenance tab #}
             {% if assets|length == 1 %}
                 {% set ownUnit = ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
@@ -205,6 +209,7 @@
                     </div>
                 </div>
             {% endif %}
+            {% set referenceItems %}
             {% if typeLinks or typeLinkedFrom or typeLinkedTo %}
                 <div class="card" id="referenceItemsCard">
                     <div class="card-header">
@@ -234,6 +239,25 @@
                     </div>
                 </div>
             {% endif %}
+            {% if typeAlternatives %}
+                <div class="card" id="typeAlternativesCard">
+                    <div class="card-header">
+                        <h3 class="card-title">Alternatives</h3>
+                        <div class="small text-muted" style="clear: both;">Offered first when this type is short</div>
+                    </div>
+                    <div class="card-body p-0">
+                        <table class="table table-sm mb-0">
+                            <tbody>
+                            {% for alternative in typeAlternatives %}
+                                <tr><td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ alternative.assetTypes_id }}">{{ alternative.assetTypes_name }}</a></td></tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            {% endif %}
+            {% endset %}
+            {% if not typePage %}{{ referenceItems }}{% endif %}
             {% if assets|length == 1 and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
             <div class="card card-secondary card-outline">
                 <div class="card-header p-2">
@@ -797,12 +821,8 @@
                     <ul class="nav nav-pills">
                         {% if asset.oneasset %}
                             <li class="nav-item"><a class="nav-link" href="?id={{asset.assetTypes_id}}&instance={{ASSET_INSTANCE.instances_id}}">View All</a></li>
-                        {% elseif assets|length > 1 %}
-                            <li class="nav-item"><a class="nav-link" href="#assets" data-toggle="tab">Assets</a></li>
-                        {% endif %}
-
-                        {% if assets|length > 1 and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
-                        <li class="nav-item"><a class="nav-link active" href="#calendarBox" data-toggle="tab"><i class="far fa-calendar-alt"></i></a></li>
+                        {% elseif assets|length != 1 %}
+                            <li class="nav-item"><a class="nav-link active" href="#assets" data-toggle="tab">Units <span class="badge badge-secondary">{{ assets|length }}</span></a></li>
                         {% endif %}
 
 
@@ -819,7 +839,7 @@
                 </div><!-- /.card-header -->
                 <div class="card-body" style="padding: 0;">
                     <div class="tab-content">
-                        <div class="tab-pane table-responsive p-0" id="assets" style="height: 600px;">
+                        <div class="{{ typePage ? 'active ' }}tab-pane table-responsive p-0" id="assets" style="max-height: 600px;">
                             <table class="table table-head-fixed">
                                 <tr>
                                     <th style="width:70px;">ID</th>
@@ -835,6 +855,7 @@
                                     <th style="width:1%"><i class="fas fa-ban"></i></th>{% endif %}
                                     <th style="width:30px;"></th>
                                 </tr>
+                                {% if not assets %}<tr><td colspan="20" class="text-muted text-center">No units. They may be archived, or deleted.</td></tr>{% endif %}
                                 {% for thisasset in assets %}
                                     <tr>
                                         <td><a href="?id={{ asset.assetTypes_id }}&asset={{ thisasset.assets_id }}&instance={{ASSET_INSTANCE.instances_id}}">{{ thisasset.assets_tag|aTag }}</a></td>
@@ -883,48 +904,6 @@
                             </table>
                         </div>
                         <!-- /.tab-pane -->
-                        {% if assets|length > 1 %}
-                        <div class="active tab-pane" style="padding: 1.25rem" id="calendarBox">
-                            <div id="calendar"></div>
-                            <script>
-                                $(function () {
-                                    /* initialize the calendar
-                                     -----------------------------------------------------------------*/
-                                    var Calendar = FullCalendar.Calendar;
-
-                                    var calendarEl = document.getElementById('calendar');
-
-                                    // initialize the external events
-                                    // -----------------------------------------------------------------
-
-                                    var calendar = new Calendar(calendarEl, Dates.calendar({
-                                        themeSystem: 'bootstrap',
-                                        buttonText:  {
-                                            today:    'Today',
-                                            month:    'Month',
-                                            week:     'Week',
-                                            day:      'Day',
-                                            list:     'List'
-                                        },
-                                        headerToolbar : {
-                                            left  : 'prev,next today',
-                                            center: 'title',
-                                            right : 'dayGridMonth'
-                                        },
-                                        //Random default events
-                                        events: {{ calendarEvents|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-                                        validRange: {{ (calendarRange ?? {})|json_encode|raw }},
-                                        editable  : false,
-                                        droppable : false, // this allows things to be dropped onto the calendar !!!
-                                        height: 600,
-                                        firstDay: 1
-                                    }));
-
-                                    calendar.render();
-                                })
-                            </script>
-                        </div>
-                        {% endif %}
                         {% if "ASSETS:ASSET_TYPES:EDIT"|instancePermissions and (asset.assetInstances_id != null or "ASSETS:EDIT:ANY_ASSET_TYPE"|serverPermissions) and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id  %}
                         <div class="tab-pane" style="padding:0"  id="settings">
                             <div class="card" style="margin-bottom:0;">
@@ -1116,6 +1095,7 @@
                     <!-- /.tab-content -->
                 </div><!-- /.card-body -->
             </div>
+            {% if typePage %}{{ referenceItems }}{% endif %}
         </div>
     </div>
     {% if "LOCATIONS:VIEW"|instancePermissions and "ASSETS:ASSET_BARCODES:VIEW"|instancePermissions and assets[0].barcodes[0] %}

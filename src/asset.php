@@ -46,14 +46,17 @@ $DBLIB->orderby("assets.asset_definableFields_10", "ASC");
 $DBLIB->where("assets.assets_deleted", 0);
 $DBLIB->orderBy("assets.assets_tag", "ASC");
 $assets = $DBLIB->get("assets");
-if (!$assets) die($TWIG->render('404.twig', $PAGEDATA));
+// A type of this business, or a shared one, has a page even without units: jobs may still be waiting for them
+$ownType = ($PAGEDATA['asset']['assetInstances_id'] === null or $PAGEDATA['asset']['assetInstances_id'] == $instanceId);
+if (!$assets and ($PAGEDATA['asset']['oneasset'] or !$ownType)) die($TWIG->render('404.twig', $PAGEDATA));
 $assetIds = array_map('intval', array_column($assets, 'assets_id'));
+$anyAsset = $assetIds ?: [0]; // An "IN ()" would be a syntax error
 $single = count($assets) == 1;
 
 // Everything the list needs, read once for all the assets
 $marks = AssetInfo::marks($assetIds);
 
-$DBLIB->where("assetsAssignments.assets_id", $assetIds, "IN");
+$DBLIB->where("assetsAssignments.assets_id", $anyAsset, "IN");
 $DBLIB->where("assetsAssignments.assetsAssignments_deleted", 0);
 $DBLIB->where("projects.projects_deleted", 0);
 $DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "INNER");
@@ -62,7 +65,7 @@ $assignments = [];
 foreach ($DBLIB->get("assetsAssignments", null, ["assetsAssignments.assets_id", "assetsAssignments.projects_id", "projects.projects_name", "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_foregroundColour", "projectsStatuses.projectsStatuses_backgroundColour"]) as $row) $assignments[$row['assets_id']][] = $row;
 
 $DBLIB->where("s3files_meta_type", 4);
-$DBLIB->where("s3files_meta_subType", $assetIds, "IN");
+$DBLIB->where("s3files_meta_subType", $anyAsset, "IN");
 $DBLIB->where("(s3files_meta_deleteOn >= ? OR s3files_meta_deleteOn IS NULL)", [date("Y-m-d H:i:s")]);
 $DBLIB->where("s3files_meta_physicallyStored", 1);
 $DBLIB->groupBy("s3files_meta_subType");
@@ -100,20 +103,11 @@ foreach ($assets as $asset) {
     $PAGEDATA['assets'][] = $asset;
 }
 
-// The jobs that book the type as lines, current and upcoming ones first: units may not be chosen yet
-$DBLIB->where("projectsLines.assetTypes_id", $typeId);
-$DBLIB->where("projectsLines.projectsLines_deleted", 0);
-$DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
-$DBLIB->where("projects.projects_deleted", 0);
-$DBLIB->where("projects.projects_dates_deliver_start IS NOT NULL");
-$DBLIB->join("projects", "projectsLines.projects_id=projects.projects_id", "INNER");
-$DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
-$DBLIB->groupBy("projects.projects_id");
-$DBLIB->orderBy("(projects.projects_dates_deliver_end < NOW())", "ASC");
-$DBLIB->orderBy("projects.projects_dates_deliver_start", "ASC");
-$PAGEDATA['typeBookings'] = $DBLIB->get("projectsLines", 100, ["projects.projects_id", "projects.projects_name", "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "SUM(projectsLines.projectsLines_quantity) AS quantity", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_foregroundColour", "projectsStatuses.projectsStatuses_backgroundColour"]);
-if (!$single) foreach ($PAGEDATA['typeBookings'] as $row) $PAGEDATA['calendarEvents'][] = $event(intval($row['quantity']) . "×", $row);
-
+// Who has the type when: the type's own page only, not one unit's
+if (!$PAGEDATA['asset']['oneasset']) {
+    require_once __DIR__ . '/common/libs/Booking/TypeAvailability.php';
+    $PAGEDATA['AVAILABILITY'] = TypeAvailability::forType((int) $typeId, (int) $instanceId, $_GET);
+}
 $dates = array_column($PAGEDATA['calendarEvents'], 'start');
 $PAGEDATA['calendarRange'] = $dates ? ["start" => min($dates), "end" => max(array_column($PAGEDATA['calendarEvents'], 'end'))] : null;
 

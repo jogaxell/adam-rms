@@ -3,6 +3,10 @@
 {% set isPackage = line.projectsLines_kind == 'package' %}
 {% set byContents = isPackage and line.projectsLines_dayRate is null and line.projectsLines_weekRate is null and line.projectsLines_customPrice is null %}
 {% set quantityText = line.quantity + 0 %}
+{# Where the type's availability is shown: the stock this line books, on this job's dates #}
+{% set stockParam = line.projectsLines_stockInstance and line.projectsLines_stockInstance != project.instances_id ? '&instance=' ~ line.projectsLines_stockInstance : '' %}
+{% set typeUrl = CONFIG.ROOTURL ~ '/asset.php?id=' ~ line.assetTypes_id ~ stockParam %}
+{% set shortUrl = typeUrl ~ '&focus=' ~ project.projects_id ~ '#availability' %}
 {# What the chips above count, on the line itself: its assets are folded away #}
 {% set blocked = module('maintenance') ? line.units|filter(u => u.flagsblocks.COUNT.BLOCK > 0 or (u.caseWarning and u.caseWarning.blocked > 0)) : [] %}
 {% set flagged = module('maintenance') ? line.units|filter(u => not u.flagsblocks.COUNT.BLOCK and (u.flagsblocks.COUNT.FLAG > 0 or (u.caseWarning and u.caseWarning.flagged > 0))) : [] %}
@@ -27,10 +31,10 @@
         {% elseif isPackage %}
             <i class="fas fa-box-open text-muted mr-1" title="Package"></i><b>{{ line.name }}</b>
         {% else %}
-            <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ line.assetTypes_id }}" class="text-reset"><b>{{ line.name }}</b></a>
+            <a href="{{ typeUrl }}" class="text-reset"><b>{{ line.name }}</b></a>
         {% endif %}
         {% if line.projectsLines_stockInstance and line.projectsLines_stockInstance != project.instances_id %}<span class="badge badge-info" title="Stock of another business">{{ line.owner_name }}</span>{% endif %}
-        {% if line.short > 0 %}<span class="badge badge-danger materialShort" title="Not enough free stock for this job's dates">{{ line.short }} short</span>
+        {% if line.short > 0 %}<a href="{{ shortUrl }}" class="badge badge-danger materialShort materialShortLink" title="Not enough free stock for this job's dates. Show who has it">{{ line.short }} short</a>
             {% if can.book and not isText %}<button type="button" class="btn btn-xs btn-outline-danger materialSubHire" data-short="{{ line.short }}" data-quantity="{{ quantityText }}" title="Cover the missing units from a supplier. Internal: the client doesn't see it">Sub-hire</button>{% endif %}{% endif %}
         {% if line.subHired > 0 %}
             {# Sub-hired units count towards the quantity: enough, too many or still short #}
@@ -42,7 +46,7 @@
         {% if flagged|length %}<span class="badge badge-warning materialMark" tabindex="0" title="{% for u in flagged %}{{ u.assets_tag }}: {% for job in u.flagsblocks.FLAG %}{{ job.maintenanceJobs_title }}{{ job.maintenanceJobsStatuses_name ? ' (' ~ job.maintenanceJobsStatuses_name ~ ')' }}{{ not loop.last ? ', ' }}{% else %}flagged inside the case{% endfor %}{{ not loop.last ? '; ' }}{% endfor %}"><i class="far fa-flag"></i> {{ flagged|length }} flagged</span>{% endif %}
         {% if inspection|length %}<span class="badge badge-warning materialMark" tabindex="0" title="Inspection due before the job ends: {{ inspection|map(u => u.assets_tag)|join(', ') }}"><i class="fas fa-clipboard-check"></i> {{ inspection|length }} due</span>{% endif %}
         {% if taken|length %}<span class="badge badge-danger materialMark" tabindex="0" title="Also chosen on another job at the same time: {{ taken|map(u => u.assets_tag ~ ' on ' ~ u.taken.projects_name)|join(', ') }}"><i class="fas fa-clone"></i> {{ taken|length }} double-booked</span>{% endif %}
-        {% if line.others > 0 %}<span class="badge badge-warning" title="Jobs booked later than this one are missing {{ line.others }} of these on these dates">Others {{ line.others }} short</span>{% endif %}
+        {% if line.others > 0 %}<a href="{{ shortUrl }}" class="badge badge-warning materialShortLink materialOthersShort" title="Jobs booked later than this one are missing {{ line.others }} of these on these dates. Show which">Others {{ line.others }} short</a>{% endif %}
         {% if line.tight %}<span class="badge badge-light border materialTight" title="{{ line.tight.units }} of these come back from another job only {{ line.tight.hours }} hours before this one starts"><i class="far fa-clock"></i> {{ line.tight.hours }} h after return</span>{% endif %}
     </td>
     <td class="materialComment">
