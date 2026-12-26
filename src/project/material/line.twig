@@ -92,15 +92,16 @@
     {# Reference and dates aren't asked for any more: what was entered before shows on hovering #}
     {% set old = [subHire.projectsSubHires_reference ? 'Reference ' ~ subHire.projectsSubHires_reference,
         subHire.projectsSubHires_pickup ? 'pick-up ' ~ subHire.projectsSubHires_pickup|userDayMonthTime,
-        subHire.projectsSubHires_return ? 'return ' ~ subHire.projectsSubHires_return|userDayMonthTime]|filter(v => v)|join(', ') %}
+        ]|filter(v => v)|join(', ') %}
     <tr class="materialSubHireRow table-active" data-line="{{ line.id }}" data-quantity="{{ line.quantity + 0 }}" data-subhire="{{ subHire.projectsSubHires_id }}" data-count="{{ subHire.projectsSubHires_quantity }}" data-supplier="{{ subHire.clients_id }}"
-        data-cost="{{ can.costs ? subHire.projectsSubHires_cost|moneyDecimal }}" data-comment="{{ subHire.projectsSubHires_comment }}">
+        data-cost="{{ can.costs ? subHire.projectsSubHires_cost|moneyDecimal }}" data-comment="{{ subHire.projectsSubHires_comment }}" data-return="{{ subHire.projectsSubHires_return ? subHire.projectsSubHires_return|date('Y-m-d\\TH:i') }}">
         {% if select %}<td></td>{% endif %}
         <td colspan="{{ columns - (select ? 1 : 0) }}" class="small"{% if old %} title="{{ old }}"{% endif %} style="padding-left: {{ 2 + depth * 1.5 }}rem;">
             <div class="materialSubHireText">
             <span class="badge badge-secondary" title="Only you see this. It is not on the client's documents">internal</span>
             <i class="fas fa-truck-loading text-muted mx-1"></i>{{ subHire.projectsSubHires_quantity }}× sub-hired from <b>{{ subHire.clients_name ?: 'no supplier' }}</b>
             {% if can.costs %}· cost {{ subHire.projectsSubHires_cost|money }}{% endif %}
+            {% if subHire.projectsSubHires_return %}· due back {{ subHire.projectsSubHires_return|userDayMonthTime }}{% endif %}
             {% if subHire.projectsSubHires_comment %}<span class="text-muted">· {{ subHire.projectsSubHires_comment }}</span>{% endif %}
             {% if can.book %}
                 <span class="text-nowrap ml-2">

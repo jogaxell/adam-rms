@@ -1,6 +1,27 @@
 <?php
 // What setStatusByTag.php and setStatusBarcode.php share
 require_once __DIR__ . '/../../../common/libs/Booking/JobMaterialEditor.php';
+require_once __DIR__ . '/../../../common/libs/Booking/Warehouse.php';
+
+/**
+ * Limits the asset query of a scan to the user's businesses, plus what is on this job of the current business, so
+ * someone without rights at the owner is told so rather than that the code is unknown
+ */
+function scanWhereAssets(int $projectId): void
+{
+    global $DBLIB, $AUTH;
+    $DBLIB->where("(assets.instances_id IN (" . implode(",", array_map('intval', $AUTH->data['instance_ids'])) . ") OR assets.assets_id IN (
+        SELECT onThis.assets_id FROM assetsAssignments AS onThis INNER JOIN projects AS theJob ON theJob.projects_id = onThis.projects_id
+        WHERE onThis.projects_id = " . $projectId . " AND theJob.instances_id = " . (int) $AUTH->data['instance']['instances_id'] . " AND onThis.assetsAssignments_deleted = 0 AND onThis.projectsLines_id IS NOT NULL))");
+}
+
+/** Finishes with NOPERMISSION if the asset is another business's and the user may not change statuses there too */
+function scanMayHandle(array $asset): void
+{
+    global $bCMS;
+    if (Warehouse::mayHandle((int) $asset['instances_id'])) return;
+    finish(false, ["message" => $bCMS->sanitizeString(Warehouse::refusal((int) $asset['instances_id'])), "code" => "NOPERMISSION", "assets_id" => (int) $asset['assets_id'], "assets_tag" => $asset['assets_tag']]);
+}
 
 /** The asset's place on the job, if it was chosen for a line */
 /**
@@ -100,7 +121,7 @@ function scanOtherJob(int $projectId, int $assetId, array $asset): void
         FROM assetsAssignments INNER JOIN projects ON projects.projects_id = assetsAssignments.projects_id
         LEFT JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
         WHERE assetsAssignments.assets_id = ? AND assetsAssignments.projects_id != ? AND assetsAssignments_deleted = 0 AND assetsAssignments.projectsLines_id IS NOT NULL
-        AND projects.instances_id = ? AND projects_deleted = 0 AND projects_archived = 0
+        AND (projects.instances_id = ? OR projects.instances_id = (SELECT instances_id FROM assets WHERE assets_id = assetsAssignments.assets_id)) AND projects_deleted = 0 AND projects_archived = 0
         AND (assetsAssignmentsStatus.assetsAssignmentsStatus_step IN ('prepared', 'out') OR assetsAssignments.assetsAssignments_missing IS NOT NULL)
         ORDER BY assetsAssignments.assetsAssignments_missing IS NULL, projects.projects_dates_deliver_start DESC LIMIT 1", [$assetId, $projectId, $AUTH->data['instance']['instances_id']]);
     if (!$other) return;

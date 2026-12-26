@@ -722,6 +722,7 @@ $(function () {
             + "<div class='form-row'>" + field("quantity", "Quantity (of " + max + ")", input("quantity", "number", quantity, "min='1' max='" + max + "' required"))
             + field("clients_id", "Supplier", "<select class='form-control' id='materialSubHireclients_id' name='clients_id' data-picker='client'>" + options + "</select>")
             + (costs ? field("cost", "Cost of the whole sub-hire", input("cost", "text", data.cost, "inputmode='decimal' placeholder='0.00'")) : "") + "</div>"
+            + "<div class='form-row'>" + field("return", "Due back <span class='text-muted font-weight-normal'>(optional)</span>", input("return", "datetime-local", data.return || "")) + "</div>"
             + "<div class='form-group mb-0'><label for='materialSubHirecomment'>Comment</label>" + input("comment", "text", data.comment, "maxlength='2000'") + "</div></form>");
         const submit = function () {
             if (!$form[0].reportValidity()) return false;

@@ -110,7 +110,8 @@ test("the list asks for quantity, supplier and cost only, shows icons, and count
   await row.getByRole("button", { name: "Edit sub-hire" }).click();
   const dialog = page.locator(".bootbox");
   for (const name of ["quantity", "clients_id", "cost", "comment"]) await expect(dialog.locator(`[name=${name}]`)).toBeAttached();
-  for (const name of ["reference", "pickup", "return"]) await expect(dialog.locator(`[name=${name}]`)).toHaveCount(0);
+  await expect(dialog.locator("[name=return]")).toHaveValue("2036-08-07T10:00"); // Due back, optional: what was entered is shown
+  for (const name of ["reference", "pickup"]) await expect(dialog.locator(`[name=${name}]`)).toHaveCount(0);
 
   // Without the cost permission: the count stays, the money doesn't. The client's documents have neither
   dbQuery("UPDATE instancePositions SET instancePositions_actions = REPLACE(instancePositions_actions, 'PROJECTS:PROJECT_COSTS:VIEW', 'X') WHERE instances_id = ? AND instancePositions_actions LIKE '%PROJECTS:PROJECT_COSTS:VIEW%'", [a.instanceId]);

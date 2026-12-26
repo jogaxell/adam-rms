@@ -16,6 +16,24 @@ class Warehouse
     public const PROBLEM = "problem";
 
     /**
+     * Whether the user may work with a unit of this business on a job of the current one. Changing what happens to another
+     * business's asset needs the permission there as well; the caller has checked it in the current (the job's) business
+     */
+    public static function mayHandle(int $ownerInstance, string $permission = "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS"): bool
+    {
+        global $AUTH;
+        return $ownerInstance === (int) $AUTH->data['instance']['instances_id'] or $AUTH->instancePermissionCheckIn($ownerInstance, $permission);
+    }
+
+    /** What to say when mayHandle() is false */
+    public static function refusal(int $ownerInstance): string
+    {
+        global $DBLIB;
+        $name = $DBLIB->rawQueryOne("SELECT instances_name FROM instances WHERE instances_id = ?", [$ownerInstance])['instances_name'] ?? "another business";
+        return "It belongs to " . $name . ". You need the permission for this there too.";
+    }
+
+    /**
      * The asset with this barcode or tag, among the businesses the user can see
      * @return array|null assets_id, assets_tag, instances_id, assetTypes_name, assetsBarcodes_id (null for a tag without a barcode)
      */
@@ -84,6 +102,8 @@ class Warehouse
         $name = trim($asset['assetTypes_name'] . " " . $asset['assets_tag']);
         $info = ["assets_id" => (int) $asset['assets_id'], "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']];
 
+        if (!self::mayHandle((int) $asset['instances_id'], "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN")) return ["outcome" => self::PROBLEM, "asset" => $info, "message" => $name . ": " . self::refusal((int) $asset['instances_id'])];
+
         $places = self::places((int) $asset['assets_id'], $instanceId);
         $out = array_values(array_filter($places, fn($place) => $place['assetsAssignmentsStatus_step'] === 'out' or $place['assetsAssignments_missing'] !== null));
         if (count($out) > 1) return ["outcome" => self::PROBLEM, "asset" => $info,
@@ -144,7 +164,7 @@ class Warehouse
     }
 
     /** Puts back what checkIn() changed, as long as nobody changed the unit since */
-    public static function undo(array $undo, int $instanceId, int $userId, string $log = "check-in undone"): bool
+    public static function undo(array $undo, int $instanceId, int $userId, string $log = "check-in undone", string $permission = "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"): bool
     {
         global $DBLIB, $bCMS;
         $unit = $DBLIB->rawQueryOne("SELECT assetsAssignments.assetsAssignments_id, assetsAssignments.projects_id, assets.instances_id FROM assetsAssignments
@@ -152,7 +172,7 @@ class Warehouse
             INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id
             WHERE assetsAssignments_id = ? AND assetsAssignmentsStatus_id = ? AND assetsAssignments_deleted = 0 AND projects.instances_id = ? AND projects_deleted = 0",
             [(int) ($undo['assetsAssignments_id'] ?? 0), (int) ($undo['to'] ?? 0), $instanceId]);
-        if (!$unit) return false;
+        if (!$unit or !self::mayHandle((int) $unit['instances_id'], $permission)) return false;
         // The unit can have had a status of this business or of the one that owns it
         $known = fn($id) => (bool) (self::status((int) $id, $instanceId) ?? self::status((int) $id, (int) $unit['instances_id']));
         if ($undo['from'] !== null and !$known($undo['from'])) return false;
@@ -183,7 +203,7 @@ class Warehouse
         $ids = array_unique(array_map('intval', $assignmentIds));
         if (!$ids) return [];
         $units = $DBLIB->rawQuery("SELECT assetsAssignments.assetsAssignments_id, assetsAssignments.projects_id, assetsAssignments.assetsAssignments_missing, projects.projects_name,
-                assets.assets_id, assets.assets_tag, assets.assets_value, assetTypes.assetTypes_name, assetTypes.assetTypes_value, assetsAssignmentsStatus.assetsAssignmentsStatus_step
+                assets.assets_id, assets.assets_tag, assets.instances_id, assets.assets_value, assetTypes.assetTypes_name, assetTypes.assetTypes_value, assetsAssignmentsStatus.assetsAssignmentsStatus_step
             FROM assetsAssignments INNER JOIN projects ON projects.projects_id = assetsAssignments.projects_id
             INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id INNER JOIN assetTypes ON assetTypes.assetTypes_id = assets.assetTypes_id
             LEFT JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
@@ -201,6 +221,7 @@ class Warehouse
     {
         global $DBLIB, $bCMS;
         $units = self::units($assignmentIds, $instanceId);
+        foreach ($units as $unit) if (!self::mayHandle((int) $unit['instances_id'], "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN")) throw new BookingException(self::refusal((int) $unit['instances_id']));
         $change = [];
         foreach ($units as $unit) {
             if (($unit['assetsAssignments_missing'] !== null) === $missing) continue;
@@ -231,6 +252,8 @@ class Warehouse
     {
         global $DBLIB, $bCMS;
         $unit = self::units([$assignmentId], $instanceId)[0];
+        // Writing off retires the asset, so it takes the right to edit assets in the business that owns it
+        if (!self::mayHandle((int) $unit['instances_id'], "ASSETS:EDIT")) throw new BookingException(self::refusal((int) $unit['instances_id']));
         if ($unit['assetsAssignments_missing'] === null) throw new BookingException("Only a missing asset can be written off.");
         $name = trim($unit['assetTypes_name'] . " " . $unit['assets_tag']);
         $line = null;

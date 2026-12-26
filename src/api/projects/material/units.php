@@ -17,6 +17,8 @@ $DBLIB->join("assetsAssignments", "assetsAssignments.assets_id=assets.assets_id 
 $DBLIB->where("assets.assetTypes_id", $line['assetTypes_id']);
 $DBLIB->where("assets.instances_id", $line['projectsLines_stockInstance']);
 $DBLIB->where("assets.assets_deleted", 0);
+// Someone outside the business whose stock the line books sees only what is chosen, not the rest of it
+if (!in_array((int) $line['projectsLines_stockInstance'], array_map('intval', $AUTH->data['instance_ids']), true)) $DBLIB->where("assetsAssignments.assetsAssignments_id IS NOT NULL");
 $DBLIB->orderBy("assets.assets_tag", "ASC");
 $assets = $DBLIB->get("assets", null, ["assets.assets_id", "assets.assets_tag", "assets.assets_notes", "locations.locations_name", "assetsAssignments.assetsAssignments_id"]);
 $reasons = JobMaterialEditor::unavailable(array_column($assets, 'assets_id'), $line);

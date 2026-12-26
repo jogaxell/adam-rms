@@ -268,6 +268,14 @@ class bID
         if (in_array($permissionKey, $this->data['instance']['permissions'])) return true;
         else return false;
     }
+    /** A permission in one of the user's businesses, without switching to it (fork: material from another business on a job) */
+    public function instancePermissionCheckIn(int $instanceId, string $permissionKey): bool {
+        if (!$this->login) return false;
+        foreach ($this->data['instances'] as $instance) {
+            if ((int) $instance['instances_id'] === $instanceId and in_array($permissionKey, $instance['permissions'] ?? [])) return true;
+        }
+        return false;
+    }
     public function setInstance($instanceId) {
         global $DBLIB;
         if (!$this->login) return false; //Not logged in

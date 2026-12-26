@@ -9,6 +9,8 @@ $(function () {
     const RANKS = {pick: 0, prepared: 1, out: 2, back: 3};
     const storeKey = "adamrms.dispatch." + project;
     const stored = (function () { try { return JSON.parse(localStorage.getItem(storeKey)) || {}; } catch (e) { return {}; } })();
+    // The location chosen for scans is only kept for this visit: the next one starts at the job's venue again
+    const session = (function () { try { return sessionStorage.getItem(storeKey + ".location"); } catch (e) { return null; } })();
     const remember = function (values) { try { localStorage.setItem(storeKey, JSON.stringify(Object.assign(stored, values))); } catch (e) {} };
     const plain = html => $("<div>").html(html || "").text();
     const post = (endpoint, data) => $.ajax({url: api + endpoint, type: "POST", data: data, cache: false, timeout: 20000});
@@ -29,7 +31,7 @@ $(function () {
     /** The line and everything that comes with it */
     const subtree = $line => $line.add(lines().filter((i, el) => String(el.dataset.ancestors).split(" ").includes(String($line.data("line")))));
     const selectable = $lines => ({
-        units: $lines.find(".dUnit[data-unit]").filter((i, el) => matches.unit(el)).map((i, el) => Number(el.dataset.unit)).get(),
+        units: $lines.find(".dUnit[data-unit]").filter((i, el) => matches.unit(el) && $(el).find(".dUnitCheck").length).map((i, el) => Number(el.dataset.unit)).get(),
         subs: $lines.find(".dSubHire").filter((i, el) => matches.sub(el)).map((i, el) => Number(el.dataset.subhire)).get(),
     });
 
@@ -273,10 +275,10 @@ $(function () {
 
     const has = ($select, value) => $select.find("option").filter(function () { return this.value === value; }).length > 0;
     if (stored.mode && has($mode, stored.mode)) $mode.val(stored.mode);
-    if (stored.location && has($location, stored.location)) $location.val(stored.location);
+    if (session && has($location, session)) $location.val(session);
     if ($location.length && window.limitToWarehouseLocations) limitToWarehouseLocations($location, option => parseInt($(option).data("locationid"), 10));
     $mode.on("change", () => remember({mode: $mode.val()}));
-    $location.on("change", () => remember({location: $location.val()}));
+    $location.on("change", () => { try { sessionStorage.setItem(storeKey + ".location", $location.val()); } catch (e) {} });
     $root.on("click", ".dOptionsToggle", function () {
         $(this).attr("aria-expanded", $("#dOptions").toggleClass("is-open").hasClass("is-open") ? "true" : "false");
     });
@@ -296,7 +298,9 @@ $(function () {
     }
     function outcome(answer) {
         if (!answer.result) return void reload({type: "warning", title: errorText(answer, "Not changed")});
-        const skipped = ((answer.response || {}).skipped || []).length;
+        const response = answer.response || {};
+        const skipped = (response.skipped || []).length, denied = (response.denied || []).length;
+        if (denied) return void reload({type: "warning", title: denied + " not changed: another business's, and you may not change them there"});
         reload(skipped ? {type: "warning", title: skipped + " not changed: failed inspection"} : {type: "success", title: "Saved"});
     }
     const failed = () => toast.fire({type: "error", title: "Not saved: no connection"});
@@ -392,6 +396,89 @@ $(function () {
             reload(refused.length ? {type: "warning", title: errorText(refused[0], "Not all changed")}
                 : skipped ? {type: "warning", title: skipped + " not changed"} : {type: "success", title: "Saved"});
         }, failed);
+    });
+
+    /* ---- Picking units from a list, for those without a readable barcode ---- */
+
+    /** Where a scan would record the unit, as setLocation.php takes it. Null for no location */
+    function pickedLocation() {
+        const where = $location.val() || "none";
+        if (where === "project" || where === "storage") return {strategy: where};
+        const id = $location.find("option:selected").data("locationid");
+        return id ? {strategy: "other", locations_id: id} : null;
+    }
+
+    function pick(line, assets) {
+        const where = $location.length ? pickedLocation() : null;
+        post("projects/assets/pickUnits.php", {projects_id: project, projectsLines_id: line, "assets_id": assets}).done(function (answer) {
+            if (!answer.result) {
+                reload();
+                return void log("danger", "Not picked", errorText(answer, ""));
+            }
+            const response = answer.response;
+            const done = note => { log(note ? "warning" : "success", response.tags.map(tag => plain(aTag(tag))).join(", "), "picked from the list → " + response.assetsAssignmentsStatus_name + (note ? " · " + note : "")); reload(); };
+            if (!where) return done(response.warnings.map(plain).join(" "));
+            post("projects/assets/setLocation.php", Object.assign({projects_id: project, "assetsAssignments_id": response.assetsAssignments_id}, where)).done(function (moved) {
+                const skipped = moved.result ? moved.response.skipped : null;
+                const note = response.warnings.map(plain);
+                if (!skipped) note.push("no location recorded: " + errorText(moved, ""));
+                else skipped.forEach(item => note.push((item.assets_tag || "") + " no location recorded: " + item.reason));
+                done(note.join(" · "));
+            }).fail(() => done("no location recorded: no connection"));
+        }).fail(failed);
+    }
+
+    $root.on("click", ".dPick", function () {
+        const $line = $(this).closest(".dLine"), id = $line.data("line"), name = $line.find(".dTitle").first().text().trim();
+        post("projects/assets/pickList.php", {projects_id: project, projectsLines_id: id}).done(function (answer) {
+            if (!answer.result) return void toast.fire({type: "warning", title: errorText(answer, "Not possible")});
+            const open = info.assign ? answer.response.open : 0;
+            const $body = $("<div>");
+            $("<p class='small text-muted mb-2'>").text(answer.response.open
+                ? (info.assign ? answer.response.open + " still to choose." : answer.response.open + " still to choose, which you may not do.")
+                : "All are chosen: tick those you have picked.").appendTo($body);
+            const $search = $("<input type='search' class='form-control form-control-sm mb-2' placeholder='Filter…' aria-label='Filter the units'>");
+            if (answer.response.units.length > 8) $search.appendTo($body);
+            const $list = $("<div class='dPickList'>").appendTo($body);
+            answer.response.units.forEach(function (unit) {
+                const usable = !unit.reason && (unit.assetsAssignments_id || open > 0);
+                const $row = $("<label class='dPickRow'>").toggleClass("is-disabled", !usable).appendTo($list);
+                $("<input type='checkbox'>").val(unit.assets_id).prop("disabled", !usable).data("new", !unit.assetsAssignments_id).appendTo($row);
+                const $text = $("<span>").appendTo($row);
+                $("<b>").text(plain(unit.tag)).appendTo($text);
+                if (unit.assetsAssignments_id && !unit.reason) $("<span class='badge badge-info ml-2'>").text("chosen for this line").appendTo($text);
+                $("<small>").text([plain(unit.location) || "no location", unit.notes ? plain(unit.notes) : ""].filter(v => v).join(" · ")).appendTo($text);
+                if (unit.reason) $("<small class='text-danger'>").text(plain(unit.reason)).appendTo($text);
+                if (unit.warning) $("<small class='text-warning'>").text(plain(unit.warning)).appendTo($text);
+            });
+            if (!answer.response.units.length) $list.text("The business has no assets of this type.");
+            const dialog = bootbox.dialog({
+                title: $("<div>").text("Pick units: " + name).html(), message: $body, onEscape: true, scrollable: true,
+                buttons: {
+                    cancel: {label: "Cancel", className: "btn-default"},
+                    ok: {label: "Pick", className: "btn-primary dPickConfirm", callback: function () {
+                        const assets = $list.find("input:checked").map((i, el) => Number(el.value)).get();
+                        if (!assets.length) return false;
+                        pick(id, assets);
+                    }},
+                },
+            });
+            const update = function () {
+                const $checked = $list.find("input:checked");
+                const chosen = $checked.filter((i, el) => $(el).data("new")).length;
+                // No more new ones than the line still wants
+                $list.find("input").each(function () {
+                    if ($(this).data("new") && !this.checked && !$(this).closest(".dPickRow").hasClass("is-disabled")) this.disabled = chosen >= open;
+                });
+                dialog.find(".dPickConfirm").prop("disabled", !$checked.length).text($checked.length ? "Pick " + $checked.length : "Pick");
+            };
+            $list.on("change", "input", update);
+            $search.on("input", function () {
+                const term = this.value.toLowerCase();
+                $list.children(".dPickRow").each(function () { $(this).toggleClass("d-none", !$(this).text().toLowerCase().includes(term)); });
+            });
+            update();
+        }).fail(failed);
     });
 
     /* ---- Recording where the ticked assets are ---- */

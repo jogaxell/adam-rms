@@ -36,7 +36,7 @@
 .dEmpty { padding: 1rem; text-align: center; }
 .dSectionName { padding: .25rem .75rem; font-weight: 600; font-size: .85rem; background: var(--hb-surface-3); }
 .dLine { border-top: 1px solid var(--hb-border-strong); }
-.dRow { display: grid; grid-template-columns: 1.75rem 1.75rem minmax(0, 1fr) minmax(14rem, 20rem) 7.5rem auto; grid-template-areas: "check toggle name progress status return"; align-items: center; column-gap: .4rem; padding: .3rem .5rem .3rem calc(.5rem + var(--depth, 0) * 1.25rem); }
+.dRow { display: grid; grid-template-columns: 1.75rem 1.75rem minmax(0, 1fr) minmax(14rem, 20rem) 7.5rem auto; grid-template-areas: "check toggle name progress status actions"; align-items: center; column-gap: .4rem; padding: .3rem .5rem .3rem calc(.5rem + var(--depth, 0) * 1.25rem); }
 .dHead { font-size: .8rem; color: var(--hb-text-muted); }
 .dHeadName { grid-column: 2 / -1; }
 .dCheck { grid-area: check; display: flex; align-items: center; justify-content: center; margin: 0; min-height: 2rem; min-width: 1.75rem; cursor: pointer; }
@@ -46,6 +46,7 @@
 .dName { grid-area: name; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
 .dTitle { font-weight: 600; margin-right: .35rem; }
 .dBadges > * { margin-right: .3rem; }
+.dBadges .badge { white-space: normal; text-align: left; }
 .dSplit, .dNote { font-size: .85rem; color: var(--hb-text-muted); }
 .dNote { margin-left: .35rem; }
 .dBadges .dNote { margin-left: 0; }
@@ -62,22 +63,27 @@
 .dStep.is-full .dTrack span { background: #28a745; }
 .dStatus { grid-area: status; text-align: right; }
 .dChip { display: inline-block; padding: 0 .55rem; font-size: .78rem; line-height: 1.6; border: 1px solid var(--hb-border-strong); border-radius: 1rem; background: var(--hb-surface-2); color: var(--hb-text); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
-.dReturn { grid-area: return; }
+.dActions { grid-area: actions; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .3rem; }
+.dActions .btn { white-space: nowrap; }
 .dLine-text .dTitle { font-weight: 400; color: var(--hb-text-muted); }
 .dUnits { background: var(--hb-surface-2); padding-left: calc(2.25rem + var(--depth, 0) * 1.25rem); }
 .dUnit, .dSubHire { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .25rem .5rem .25rem 0; border-top: 1px dashed var(--hb-border-strong); font-size: .875rem; }
 .dUnitName { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
 .dUnitName .badge { margin-left: .3rem; }
 .dOpen { padding-left: 2rem; }
-.dSteppers { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1rem; }
-.dStepper { display: flex; align-items: center; gap: .3rem; white-space: nowrap; }
-.dStepper small { color: var(--hb-text-muted); }
-.dStepper .btn { min-width: 2rem; }
+.dSubHire { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .5rem; row-gap: .4rem; padding-top: .4rem; padding-bottom: .5rem; }
+.dSubHire > .dCheck { grid-area: auto; grid-column: 1; grid-row: 1; }
+.dSubHire > .dUnitName { grid-column: 2; grid-row: 1; align-self: center; }
+.dSteppers { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.5rem; }
+.dStepper { display: flex; align-items: center; gap: .4rem; white-space: nowrap; }
+.dStepper small { color: var(--hb-text-muted); min-width: 2.75rem; }
+.dStepper b { min-width: 2.75rem; text-align: center; }
+.dStepper .btn { min-width: 2.25rem; }
 
-.dBulk { position: fixed; left: 50%; transform: translateX(-50%); bottom: .75rem; z-index: 1030; display: flex; align-items: center; gap: .5rem; padding: .5rem .75rem; max-width: calc(100vw - 1rem); white-space: nowrap; border: 1px solid var(--hb-border-strong); border-radius: 2rem; background: var(--hb-surface-1); color: var(--hb-text); box-shadow: var(--hb-overlay-shadow); }
+/* Sticks to the bottom of the window but keeps its own place below the list, so at the end it covers nothing */
+.dBulk { position: sticky; bottom: .75rem; z-index: 1030; display: flex; align-items: center; gap: .5rem; width: max-content; max-width: 100%; margin: .75rem auto 0; padding: .5rem .75rem; white-space: nowrap; border: 1px solid var(--hb-border-strong); border-radius: 2rem; background: var(--hb-surface-1); color: var(--hb-text); box-shadow: var(--hb-overlay-shadow); }
 .dBulk .dropdown-menu { max-height: 60vh; overflow-y: auto; }
-/* Room below the list, so the bar never hides its last line */
-#dispatch.has-selection { padding-bottom: 4.5rem; }
+#dispatch.has-selection { padding-bottom: 1rem; }
 
 @media (max-width: 767.98px) {
     .dScanCard { top: 3.5rem; }
@@ -88,10 +94,27 @@
     /* The filters scroll sideways in one row */
     .dFilters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .25rem; }
     .dFilter { min-height: 2.25rem; }
-    .dRow { grid-template-columns: 2rem 1.75rem minmax(0, 1fr) auto; grid-template-areas: "check toggle name status" ". . progress progress" ". . return return"; row-gap: .2rem; padding-left: calc(.25rem + var(--depth, 0) * .75rem); padding-right: .5rem; }
+    .dRow { grid-template-columns: 2rem 1.75rem minmax(0, 1fr) auto; grid-template-areas: "check toggle name status" ". . progress progress" ". . actions actions"; row-gap: .2rem; padding-left: calc(.25rem + var(--depth, 0) * .75rem); padding-right: .5rem; }
     .dStatus { align-self: start; max-width: 7rem; }
-    .dReturn .btn { width: 100%; }
+    .dActions { justify-content: flex-start; }
+    .dActions .dReturned { flex: 1 1 100%; }
+    .dActions .btn { min-height: 2.25rem; }
     .dUnits { padding-left: calc(.5rem + var(--depth, 0) * .75rem); }
     .dUnitMenu { min-width: 2.5rem; min-height: 2.25rem; }
+    .dSteppers { flex-direction: column; align-items: flex-start; }
+    .dStepper .btn { min-width: 2.5rem; min-height: 2.25rem; }
     .dCheck { min-width: 2rem; min-height: 2.25rem; }
 }
+
+/* The list of units to pick from */
+.dPickList { max-height: 55vh; overflow-y: auto; border-top: 1px solid var(--hb-border-strong); }
+.dPickRow { display: flex; align-items: flex-start; gap: .6rem; margin: 0; padding: .45rem .25rem; border-bottom: 1px solid var(--hb-border); cursor: pointer; font-weight: 400 !important; overflow-wrap: anywhere; }
+.dPickRow input { width: 1.1rem; height: 1.1rem; margin-top: .2rem; flex: none; }
+.dPickRow > span { flex: 1 1 auto; min-width: 0; }
+.dPickRow small { display: block; color: var(--hb-text-muted); }
+.dPickRow small.text-danger, .dPickRow small.text-warning { color: #c21f30 !important; }
+.dPickRow small.text-warning { color: #8a5700 !important; }
+.dark-mode .dPickRow small.text-danger { color: #ff7b86 !important; }
+.dark-mode .dPickRow small.text-warning { color: #ffc107 !important; }
+.dPickRow.is-disabled { cursor: default; }
+.dPickRow.is-disabled b { color: var(--hb-text-muted); }

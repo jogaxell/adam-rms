@@ -214,8 +214,8 @@ test("sub-hired units count on their line and are returned to the supplier there
   expect(row()).toMatchObject({ prepared: 3, gone: 3, back: 3, returned: 0 });
   await expect.poll(async () => (await counts(page)).return).toBe(3);
 
-  await the.locator(".dReturn .dReturned").click();
-  await expect(the.locator(".dReturn")).toHaveCount(0);
+  await the.locator(".dActions .dReturned").click();
+  await expect(the.locator(".dActions .dReturned")).toHaveCount(0);
   expect(row().returned).toBe(1);
   await expect.poll(async () => (await counts(page)).return).toBe(0);
 });

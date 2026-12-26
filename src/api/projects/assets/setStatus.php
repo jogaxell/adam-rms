@@ -15,6 +15,14 @@ $DBLIB->join("assets", "assetsAssignments.assets_id=assets.assets_id", "INNER");
 $units = $DBLIB->get("assetsAssignments", null, ["assetsAssignments.assetsAssignments_id", "assetsAssignments.assets_id", "assetsAssignments.projects_id", "assetsAssignments.assetsAssignmentsStatus_id", "assets.instances_id", "assets.assets_isCase"]);
 if (!$units) finish(false);
 
+// Another business's assets only for those who may change statuses there too
+require_once __DIR__ . '/../../../common/libs/Booking/Warehouse.php';
+$denied = array_values(array_filter($units, fn($unit) => !Warehouse::mayHandle((int) $unit['instances_id'])));
+if ($denied) {
+    $units = array_values(array_filter($units, fn($unit) => Warehouse::mayHandle((int) $unit['instances_id'])));
+    if (!$units) finish(false, ["message" => $bCMS->sanitizeString(Warehouse::refusal((int) $denied[0]['instances_id'])), "code" => "NOPERMISSION"]);
+}
+
 // A status belongs to one business, so a selection of several businesses' assets only changes those it fits
 $DBLIB->where("assetsAssignmentsStatus_id", $_POST['assetsAssignments_status']);
 $DBLIB->where("instances_id", array_unique(array_column($units, 'instances_id')), "IN");
@@ -54,7 +62,7 @@ $DBLIB->where("assetsAssignments_id", $ids, "IN");
 $DBLIB->where("assetsAssignments_missing IS NOT NULL");
 $DBLIB->where("assetsAssignmentsStatus_id IN (SELECT assetsAssignmentsStatus_id FROM assetsAssignmentsStatus WHERE assetsAssignmentsStatus_step = 'back')");
 $DBLIB->update("assetsAssignments", ["assetsAssignments_missing" => null]);
-finish(true, null, ["skipped" => $skipped]);
+finish(true, null, ["skipped" => $skipped, "denied" => array_map(fn($unit) => (int) $unit['assetsAssignments_id'], $denied)]);
 
 /** @OA\Post(
  *     path="/projects/assets/setStatus.php", 

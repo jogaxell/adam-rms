@@ -198,6 +198,7 @@ if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STAT
 // Locations of the other businesses whose assets are on the job, for Location Dispatch
 $PAGEDATA['locationDispatchSubLocations'] = [];
 foreach (array_keys($PAGEDATA['OTHEROWNERS']) as $subInstanceId) {
+    if (!Warehouse::mayHandle((int) $subInstanceId)) continue;
     $DBLIB->where("instances_id", $subInstanceId);
     $DBLIB->where("locations_deleted", 0);
     $DBLIB->where("locations_archived", 0);

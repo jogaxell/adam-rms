@@ -22,6 +22,11 @@ $DBLIB->where("assetsAssignments.projectsLines_id IS NOT NULL");
 $DBLIB->where("assets.assets_deleted", 0);
 $units = $DBLIB->get("assetsAssignments", null, ["assetsAssignments.assetsAssignments_id", "assets.assets_id", "assets.assets_tag", "assets.assets_storageLocation", "assets.instances_id"]);
 
+// Another business's assets only move for those who may change statuses there too
+require_once __DIR__ . '/../../../common/libs/Booking/Warehouse.php';
+$denied = array_column(array_filter($units, fn($unit) => !Warehouse::mayHandle((int) $unit['instances_id'])), 'assets_tag', 'assetsAssignments_id');
+$units = array_values(array_filter($units, fn($unit) => !isset($denied[$unit['assetsAssignments_id']])));
+
 // The other location must belong to the job's business or one whose asset is selected
 if ($strategy === 'other') {
     $DBLIB->where("locations_id", (int) $_POST['locations_id']);
@@ -48,6 +53,10 @@ $scans = [];
 $found = array_column($units, null, 'assetsAssignments_id');
 foreach (array_map('intval', $_POST['assetsAssignments_id']) as $id) {
     $unit = $found[$id] ?? null;
+    if (isset($denied[$id])) {
+        $skipped[] = ["assetsAssignments_id" => $id, "assets_tag" => $denied[$id], "reason" => "No permission in the business that owns it"];
+        continue;
+    }
     $reason = !$unit ? "Asset not found" : ($strategy === 'storage' && !$unit['assets_storageLocation'] ? "No storage location set" : (!isset($assetBarcodes[$unit['assets_id']]) ? "No barcode registered for asset" : (!isset($locationBarcodes[$target($unit)]) ? "Target location has no barcode" : null)));
     if ($reason) {
         $skipped[] = ["assetsAssignments_id" => $id, "assets_tag" => $unit['assets_tag'] ?? null, "reason" => $reason];

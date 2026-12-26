@@ -12,7 +12,7 @@ if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN")) {
     $undo['missing'] = null;
     foreach ($undo['inside'] ?? [] as $key => $inside) if (is_array($inside)) $undo['inside'][$key]['missing'] = null;
 }
-if (!Warehouse::undo($undo, (int) $AUTH->data['instance']['instances_id'], (int) $AUTH->data['users_userid'], "scan undone")) {
+if (!Warehouse::undo($undo, (int) $AUTH->data['instance']['instances_id'], (int) $AUTH->data['users_userid'], "scan undone", "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS")) {
     finish(false, ["code" => "CONFLICT", "message" => "It was changed again since, so nothing was undone."]);
 }
 finish(true);

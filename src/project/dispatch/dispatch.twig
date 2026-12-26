@@ -25,9 +25,9 @@
                 <select class="form-control" id="dScanStatus">
                     <option value="next">Next step</option>
                     {% for owner, ownerName in DISPATCH.owners %}
-                        {% if ownerName %}<optgroup label="{{ ownerName }}">{% endif %}
+                        {% if ownerName and DISPATCH.statuses[owner] %}<optgroup label="{{ ownerName }}">{% endif %}
                         {% for status in DISPATCH.statuses[owner] %}<option value="{{ status.assetsAssignmentsStatus_id }}" data-step="{{ status.assetsAssignmentsStatus_step }}">{{ status.assetsAssignmentsStatus_name }}</option>{% endfor %}
-                        {% if ownerName %}</optgroup>{% endif %}
+                        {% if ownerName and DISPATCH.statuses[owner] %}</optgroup>{% endif %}
                     {% endfor %}
                 </select>
             </div>
@@ -37,7 +37,8 @@
                     <div class="input-group-prepend"><label class="input-group-text" for="dScanLocation" title="Where scanned assets are recorded - or scan a location barcode"><i class="fas fa-map-marker-alt"></i><span class="sr-only">Location</span></label></div>
                     <select class="form-control" id="dScanLocation" data-picker="location">
                         <option value="none">No location</option>
-                        {% if project.locations_id %}<option value="project">Project venue ({{ project.locations_name }})</option>{% endif %}
+                        {% set venueCode = barcodeDispatchLocations|filter(location => location.locations_id == project.locations_id)|length > 0 %}
+                        {% if project.locations_id %}<option value="project"{{ venueCode ? ' selected' }}>Project venue ({{ project.locations_name }})</option>{% endif %}
                         <option value="storage">Each asset's storage location</option>
                         {% if barcodeDispatchLocations|length > 0 %}
                             <optgroup label="Location">
@@ -64,7 +65,7 @@
             <button type="button" class="btn btn-primary dropdown-toggle" id="dBulkSet" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Set to</button>
             <div class="dropdown-menu" aria-labelledby="dBulkSet">
                 {% for owner, ownerName in DISPATCH.owners %}
-                    {% if ownerName %}<h6 class="dropdown-header">{{ ownerName }}</h6>{% endif %}
+                    {% if ownerName and DISPATCH.statuses[owner] %}<h6 class="dropdown-header">{{ ownerName }}</h6>{% endif %}
                     {% for status in DISPATCH.statuses[owner] %}<button type="button" class="dropdown-item dBulkStatus" data-status="{{ status.assetsAssignmentsStatus_id }}" data-owner="{{ owner }}">{{ status.assetsAssignmentsStatus_name }}</button>{% endfor %}
                 {% endfor %}
             </div>
@@ -83,11 +84,11 @@
                 <div class="modal-body">
                     <p class="small text-muted" id="locationDispatchSelectionCount"></p>
                     <div class="form-check mb-1" id="locationStrategyProjectGroup">
-                        <input class="form-check-input" type="radio" name="locationStrategy" id="locationStrategyProject" value="project" {{ project.locations_id ? '' : 'disabled' }}>
+                        <input class="form-check-input" type="radio" name="locationStrategy" id="locationStrategyProject" value="project" {{ project.locations_id ? 'checked' : 'disabled' }}>
                         <label class="form-check-label" for="locationStrategyProject">Project venue {% if project.locations_id %}<strong>{{ project.locations_name }}</strong>{% else %}<span class="text-muted">(the job has none)</span>{% endif %}</label>
                     </div>
                     <div class="form-check mb-1">
-                        <input class="form-check-input" type="radio" name="locationStrategy" id="locationStrategyStorage" value="storage" checked>
+                        <input class="form-check-input" type="radio" name="locationStrategy" id="locationStrategyStorage" value="storage" {{ project.locations_id ? '' : 'checked' }}>
                         <label class="form-check-label" for="locationStrategyStorage">Each asset's storage location <span class="text-muted">(those without are skipped)</span></label>
                     </div>
                     <div class="form-check mb-2">
@@ -112,7 +113,7 @@
 {% set locations = {(project.instances_id): locationDispatchLocations} %}
 {% for owner, list in locationDispatchSubLocations %}{% set locations = locations|merge({(owner): list}) %}{% endfor %}
 <script type="application/json" id="dispatchData">{{ {statuses: DISPATCH.statuses, owners: DISPATCH.owners, locations: locations,
-    swap: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions, status: canStatus,
+    assign: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions, swap: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions, status: canStatus,
     checkIn: "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"|instancePermissions, writeOff: "ASSETS:EDIT"|instancePermissions}|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/scanFeedback.js'|withFileVersion }}"></script>
 <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/dispatch.js'|withFileVersion }}"></script>

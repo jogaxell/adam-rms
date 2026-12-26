@@ -27,7 +27,6 @@ class DispatchList
             "modules" => $modules,
             "due" => ($end !== null and $end <= $tonight),
             "overdue" => ($end !== null and $end < time()),
-            "end" => $end,
             "writtenOff" => array_column(array_filter($attention['missing'], fn($unit) => $unit['writtenOff']), 'assetsAssignments_id'),
             "cases" => array_column($material->units(), 'assets_tag', 'assets_id'),
         ];
@@ -42,7 +41,8 @@ class DispatchList
 
         $owners = [$instanceId => null] + $material->otherOwners();
         $statuses = [];
-        foreach (array_keys($owners) as $owner) $statuses[$owner] = Warehouse::statuses((int) $owner)['all'];
+        // Nothing to set, or to tick, for another business's assets without the right to change them there
+        foreach (array_keys($owners) as $owner) $statuses[$owner] = Warehouse::mayHandle((int) $owner) ? Warehouse::statuses((int) $owner)['all'] : [];
         return ["sections" => $sections, "counts" => $counts, "owners" => $owners, "statuses" => $statuses];
     }
 
@@ -82,7 +82,7 @@ class DispatchList
             $back = (int) $subHire['projectsSubHires_back'];
             $out = max((int) $subHire['projectsSubHires_out'], $back);
             $prepared = max((int) $subHire['projectsSubHires_prepared'], $out);
-            $due = $subHire['projectsSubHires_return'] ? strtotime($subHire['projectsSubHires_return']) : $context['end'];
+            $due = $subHire['projectsSubHires_return'] ? strtotime($subHire['projectsSubHires_return']) : null; // Only warns when one was entered
             $returned = $subHire['projectsSubHires_returned'] !== null;
             $dueNow = ($due !== null and $due <= strtotime("tomorrow") - 1);
             $toReturn = (!$returned and ($back >= $quantity or $dueNow));
@@ -124,6 +124,8 @@ class DispatchList
         $rows[$index] = [
             "id" => $line['id'], "kind" => $line['projectsLines_kind'], "name" => $line['name'], "quantity" => $line['quantity'], "comment" => $line['projectsLines_comment'],
             "typeId" => $line['assetTypes_id'], "owner" => (int) $line['projectsLines_stockInstance'], "ownerName" => $line['owner_name'],
+            "may" => $line['projectsLines_kind'] !== 'type' || Warehouse::mayHandle((int) $line['projectsLines_stockInstance']),
+            "pickable" => $open > 0 || in_array("pick", array_column($units, 'bucket')),
             "depth" => count($ancestors), "ancestors" => $ancestors, "units" => $units, "subHires" => $subHires, "suppliers" => $suppliers,
             "ownCount" => $line['units'] ? count($line['units']) : 0, "open" => $open, "short" => $short, "status" => $status,
             "own" => $own, "tree" => $tree, "shown" => $shown,
@@ -154,7 +156,8 @@ class DispatchList
         }
         return [
             "id" => (int) $unit['assetsAssignments_id'], "assetId" => (int) $unit['assets_id'], "tag" => $unit['assets_tag'], "typeId" => (int) $unit['assetTypes_id'],
-            "owner" => (int) $unit['instances_id'], "statusId" => (int) $unit['assetsAssignmentsStatus_id'], "statusName" => $unit['assetsAssignmentsStatus_name'] ?? "Not picked",
+            "owner" => (int) $unit['instances_id'], "may" => Warehouse::mayHandle((int) $unit['instances_id']),
+            "member" => in_array((int) $unit['instances_id'], array_map('intval', $GLOBALS['AUTH']->data['instance_ids']), true), "statusId" => (int) $unit['assetsAssignmentsStatus_id'], "statusName" => $unit['assetsAssignmentsStatus_name'] ?? "Not picked",
             "rank" => $rank, "bucket" => $missing ? null : ($rank === 0 ? "pick" : ($rank === 1 ? "checkout" : ($rank === 3 ? "done" : ($context['due'] ? "checkin" : "out")))),
             "missing" => $missing, "writtenOff" => $writtenOff, "problems" => $problems, "notes" => $unit['assets_notes'],
             "isCase" => (bool) $unit['assets_isCase'], "packedIn" => $unit['assetsAssignments_case'] ? ($context['cases'][$unit['assetsAssignments_case']] ?? null) : null,

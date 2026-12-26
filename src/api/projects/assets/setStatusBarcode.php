@@ -14,7 +14,7 @@ $recordLocationOnly = (isset($_POST['recordScan']) && $_POST['recordScan'] === "
 $DBLIB->where("assetsBarcodes.assetsBarcodes_value", $_POST['text']);
 if ($hasType) $DBLIB->where("assetsBarcodes.assetsBarcodes_type", $_POST['type']);
 $DBLIB->where("assetsBarcodes.assetsBarcodes_deleted", 0);
-$DBLIB->where("assets.instances_id", $AUTH->data['instance_ids'], "IN");
+scanWhereAssets($projectId);
 scanPreferAsset($projectId);
 $DBLIB->where("assets.assets_deleted", 0);
 $DBLIB->join("assets", "assets.assets_id=assetsBarcodes.assets_id", "INNER");
@@ -35,6 +35,7 @@ if (!$asset) {
 }
 $assetId = (int) $asset['assets_id'];
 $assetInfo = ["assets_id" => $assetId, "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']];
+scanMayHandle($asset); // Before anything is recorded
 
 if (!$recordLocationOnly) {
     $DBLIB->insert("assetsBarcodesScans", [
@@ -60,9 +61,10 @@ if (!$unit) scanNotOnJob($assetInfo);
 // Work out where the asset is going before touching its status, so a bad location doesn't leave a half-done scan
 $scanLocation = null;
 $locationSkipped = null;
-$locationWithBarcode = function ($locationsId) use ($DBLIB, $AUTH) {
+$locationWithBarcode = function ($locationsId) use ($DBLIB, $AUTH, $asset) {
     $DBLIB->where("locations.locations_id", $locationsId);
-    $DBLIB->where("locations.instances_id", $AUTH->data['instance']['instances_id']);
+    // The job's venue, or where the asset's own business stores it
+    $DBLIB->where("locations.instances_id", [(int) $AUTH->data['instance']['instances_id'], (int) $asset['instances_id']], "IN");
     $DBLIB->where("locations.locations_deleted", 0);
     $DBLIB->where("locationsBarcodes.locationsBarcodes_deleted", 0);
     $DBLIB->join("locations", "locations.locations_id=locationsBarcodes.locations_id", "INNER");
