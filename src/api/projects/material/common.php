@@ -40,6 +40,17 @@ function materialStockInstance(): int
     return (int) $posted;
 }
 
+/** @return array<int, string> the businesses whose stock the user may book: id => name, the job's own first */
+function materialBusinesses(): array
+{
+    global $AUTH;
+    $own = (int) $AUTH->data['instance']['instances_id'];
+    $names = [];
+    foreach ($AUTH->data['instances'] as $business) $names[(int) $business['instances_id']] = $business['instances_name'];
+    uksort($names, fn($a, $b) => [$a !== $own, $names[$a]] <=> [$b !== $own, $names[$b]]);
+    return $names;
+}
+
 /** @return int[] a posted list of ids */
 function materialIds(string $field): array
 {

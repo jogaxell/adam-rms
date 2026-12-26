@@ -197,6 +197,16 @@ class BookingAvailability
     }
 
     /**
+     * All stock of one type of one owning business and every job that holds or books it, with how short each line is
+     * @return array{owned: int, units: array, lines: array, short: array<int, int>} see load()
+     */
+    public static function ofType(int $typeId, int $stockInstance): array
+    {
+        $type = self::load([$typeId], $stockInstance, null, null)[$typeId] ?? ["owned" => 0, "units" => [], "lines" => []];
+        return $type + ["short" => self::shortages($type['units'], $type['lines'])];
+    }
+
+    /**
      * The stock of some asset types for a period, e.g. for the asset search
      * @param int|null $projectId The job to add to: its own lines count as taken, and it isn't listed among the others
      * @return array<int, array{owned: int, free: int, held: int, heldBy: array<int, string>, bookedBy: array<int, string>}> by assetTypes_id.

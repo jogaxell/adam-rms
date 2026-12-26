@@ -17,6 +17,9 @@
 body.dark-mode .materialSupplyOver { color: #ffc107; }
 #materialAddResults { max-height: 60vh; overflow-y: auto; }
 #materialAddResults .dropdown-item { white-space: normal; }
+#materialAddResults .materialAddCategory { white-space: normal; font-weight: 700; color: var(--hb-text); border-top: 1px solid var(--hb-border); }
+#materialAddResults .materialAddCategory:first-child { border-top: 0; }
+a.badge.materialShortLink:hover, a.badge.materialShortLink:focus { text-decoration: underline; }
 #materialAddResults .dropdown-item.active span, #materialAddResults .dropdown-item:active span { color: #fff !important; }
 #materialSelection { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin-left: auto; }
 #materialSelectionCount:not(:empty) { font-weight: 600; margin-right: .25rem; }

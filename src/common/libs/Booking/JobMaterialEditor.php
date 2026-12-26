@@ -225,7 +225,7 @@ class JobMaterialEditor
     /**
      * What a person picked when adding a type: the type with the ticked reference items, and other types booked for what
      * is short of it. Those are normal lines, with a note saying what they stand in for if wanted
-     * @param array $alternatives [["id" => type, "quantity"], ...]
+     * @param array $alternatives [["id" => type, "quantity", "stockInstance" => whose stock, the same as the type's if absent], ...]
      * @return int[] The lines
      */
     public function addChoice(int $typeId, int $quantity, ?int $sectionId, array $references, array $alternatives, bool $note, ?int $stockInstance = null): array
@@ -246,8 +246,10 @@ class JobMaterialEditor
         foreach ($alternatives as $item) {
             $id = is_array($item) ? (int) ($item['id'] ?? 0) : 0;
             $amount = is_array($item) ? filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT) : false;
-            if ($id < 1 or $id === $typeId or $amount === false) throw new BookingException("Invalid alternative");
-            $lines[] = $this->addType($id, $amount, $sectionId, $stockInstance, [], null, $comment);
+            $owner = is_array($item) && ($item['stockInstance'] ?? '') !== '' ? (int) $item['stockInstance'] : $stockInstance;
+            // The same type is only another choice from another business
+            if ($id < 1 or ($id === $typeId and ($owner ?? (int) $this->project['instances_id']) === ($stockInstance ?? (int) $this->project['instances_id'])) or $amount === false) throw new BookingException("Invalid alternative");
+            $lines[] = $this->addType($id, $amount, $sectionId, $owner, [], null, $comment); // putType checks the business
         }
         return $lines;
     }

@@ -1,0 +1,35 @@
+/* The availability of an asset type on its page (asset.php) */
+.typeStock { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.typeStockTile { flex: 1 1 6rem; display: flex; flex-direction: column; padding: .5rem .75rem; border: 1px solid var(--hb-border); border-radius: .35rem; background: var(--hb-surface-1, transparent); }
+.typeStockTile b { font-size: 1.5rem; line-height: 1.2; }
+.typeShortages ul li { margin-top: .15rem; }
+#availability { scroll-margin-top: 4rem; }
+.typeRangeForm { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; margin-bottom: 1rem; }
+.typeRangeForm label { margin: 0 -.25rem 0 0; }
+.typeRangeForm input[type=date], .typeRangeForm select { width: 9.5rem; }
+.typeChartHead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; margin-bottom: .25rem; }
+.typeKey { display: inline-block; width: .75rem; height: .75rem; vertical-align: -1px; margin-right: .25rem; }
+.typeKeyBooked { background: #4c8dd6; }
+.typeKeyOver { background: #dc3545; }
+.typeKeyStock { height: 0; border-top: 2px dashed var(--hb-text-muted); vertical-align: 3px; }
+.typeChart { display: flex; align-items: stretch; height: 7rem; gap: 1px; border-bottom: 1px solid var(--hb-border); }
+.typeBar { position: relative; flex: 1 1 0; min-width: 0; }
+.typeBar i { position: absolute; left: 0; right: 0; }
+.typeBarBooked { bottom: 0; background: #4c8dd6; }
+.typeBarOver { background: #dc3545; }
+.typeBarStock { border-top: 2px dashed var(--hb-text-muted); height: 0; z-index: 1; }
+.typeJob { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 2.4fr); gap: .25rem .75rem; align-items: center; padding: .5rem .25rem .5rem .5rem; border-top: 1px solid var(--hb-border); border-left: 3px solid transparent; }
+.typeJob.is-short { border-left-color: #dc3545; background: rgba(220, 53, 69, .08); }
+.typeJob.is-focus { border-left-color: #4c8dd6; }
+.typeJob.is-short.is-focus { border-left-color: #dc3545; }
+.typeJob.is-done .typeJobTrack i { opacity: .4; }
+.typeJobName { overflow-wrap: anywhere; }
+.typeJobStatus { border: 1px solid var(--hb-border); font-weight: 500; }
+.typeJobQuantity > * { margin-right: .25rem; }
+.typeJobTrack { position: relative; height: .75rem; border-radius: .25rem; background: rgba(128, 128, 128, .15); }
+.typeJobTrack i { position: absolute; top: 0; bottom: 0; border-radius: .25rem; background: #4c8dd6; }
+.typeJob.is-short .typeJobTrack i { background: #dc3545; }
+@media (max-width: 767.98px) {
+    .typeJob { grid-template-columns: minmax(0, 1fr); }
+    .typeRanges { float: none; clear: both; }
+}

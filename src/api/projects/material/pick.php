@@ -104,37 +104,51 @@ $tree = function (int $id, array $path) use (&$tree, &$ids, $instanceId): array 
 };
 $references = $tree($typeId, []);
 
-// Alternatives: the ones named on the type, then others of its category
-$DBLIB->where("assetTypes_id", $typeId);
-$DBLIB->where("instances_id", $instanceId);
-$DBLIB->where("assetTypesAlternatives_deleted", 0);
-$marked = array_map('intval', array_column($DBLIB->get("assetTypesAlternatives", null, ["alternativeAssetTypes_id"]), 'alternativeAssetTypes_id'));
-$sameCategory = [];
-if ($type['category_id'] !== null) {
-    $categories = SharedLists::expand("assetCategories", $instanceId, [$type['category_id']]);
-    $DBLIB->where("assetCategories_id", $categories, "IN");
-    $DBLIB->where("assetTypes_id", $typeId, "!=");
-    $DBLIB->where("assetTypes_deleted", 0);
-    $DBLIB->where("EXISTS (SELECT 1 FROM assets WHERE assets.assetTypes_id = assetTypes.assetTypes_id AND assets_deleted = 0 AND assets.instances_id = " . $owner . ")");
-    $DBLIB->orderBy("assetTypes_name", "ASC");
-    $sameCategory = array_map('intval', array_column($DBLIB->get("assetTypes", 50, ["assetTypes_id"]), 'assetTypes_id'));
-}
-$candidates = array_values(array_unique(array_merge($marked, $sameCategory)));
-$free = $stock(array_values(array_unique(array_merge([$typeId], $ids, $candidates))));
 // Reference items only the job's business has come from its own stock (JobMaterialEditor::linkedStock)
+$free = $stock(array_values(array_unique(array_merge([$typeId], $ids))));
 if ($owner !== $instanceId and $ids) {
     $DBLIB->where("assetTypes_id", $ids, "IN");
     $DBLIB->where("instances_id", $instanceId);
     $ownTypes = array_map('intval', array_column($DBLIB->get("assetTypes", null, ["assetTypes_id"]), 'assetTypes_id'));
     if ($ownTypes) $free = $stock($ownTypes, $instanceId) + $free;
 }
+
+// Alternatives, in every business the user may book from: the ones named on the type, the same type elsewhere, and others
+// of its category (another business's own category counts if it has the same name)
+$DBLIB->where("assetTypes_id", $typeId);
+$DBLIB->where("instances_id", $instanceId);
+$DBLIB->where("assetTypesAlternatives_deleted", 0);
+$marked = array_map('intval', array_column($DBLIB->get("assetTypesAlternatives", null, ["alternativeAssetTypes_id"]), 'alternativeAssetTypes_id'));
+$businesses = materialBusinesses();
 $alternatives = [];
-foreach ($candidates as $id) {
-    if ($id === $typeId or ($free[$id]['free'] ?? 0) < 1) continue;
-    $other = pickType($id, $instanceId, $owner);
-    if ($other) $alternatives[] = ["id" => $id, "name" => JobMaterial::typeName($other), "marked" => in_array($id, $marked)] + $numbers($free[$id]);
+foreach ($businesses as $business => $businessName) {
+    $candidates = array_merge($marked, $business === $owner ? [] : [$typeId]);
+    if ($type['category_id'] !== null) {
+        $categories = SharedLists::expand("assetCategories", $instanceId, [$type['category_id']]);
+        $categories = SharedLists::expand("assetCategories", $business, $categories);
+        $DBLIB->join("assetCategories", "assetCategories.assetCategories_id = assetTypes.assetCategories_id", "LEFT");
+        $DBLIB->where("(assetTypes.assetCategories_id IN (" . implode(",", $categories) . ") OR assetCategories.assetCategories_name = ?)", [$type['assetCategories_name']]);
+        $DBLIB->where("assetTypes.assetTypes_id", $typeId, "!=");
+        $DBLIB->where("assetTypes.assetTypes_deleted", 0);
+        $DBLIB->where("(assetTypes.instances_id IS NULL OR assetTypes.instances_id = ?)", [$business]);
+        $DBLIB->where("EXISTS (SELECT 1 FROM assets WHERE assets.assetTypes_id = assetTypes.assetTypes_id AND assets_deleted = 0 AND assets.instances_id = " . $business . ")");
+        $DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
+        $candidates = array_merge($candidates, array_column($DBLIB->get("assetTypes", 50, ["assetTypes.assetTypes_id"]), 'assetTypes_id'));
+    }
+    $candidates = array_values(array_unique(array_map('intval', $candidates)));
+    $there = $stock($candidates, $business);
+    $found = [];
+    foreach ($candidates as $id) {
+        if (($id === $typeId and $business === $owner) or ($there[$id]['free'] ?? 0) < 1) continue;
+        $other = pickType($id, $instanceId, $business);
+        if ($other) $found[] = ["id" => $id, "name" => JobMaterial::typeName($other), "marked" => in_array($id, $marked) || $id === $typeId,
+            "stockInstance" => $business, "business" => count($businesses) > 1 ? $businessName : null] + $numbers($there[$id]);
+    }
+    usort($found, fn($a, $b) => [$a['id'] !== $typeId, !$a['marked'], $a['name']] <=> [$b['id'] !== $typeId, !$b['marked'], $b['name']]);
+    array_push($alternatives, ...array_slice($found, 0, 8));
 }
-usort($alternatives, fn($a, $b) => [!$a['marked'], $a['name']] <=> [!$b['marked'], $b['name']]);
+// The ones named for the type first, whichever business has them
+usort($alternatives, fn($a, $b) => !$a['marked'] <=> !$b['marked']);
 
 $withStock = function (array $items) use (&$withStock, $free, $numbers): array {
     return array_map(fn($item) => ["items" => $withStock($item['items'])] + $item + $numbers($free[$item['id']]), $items);
@@ -145,5 +159,6 @@ $to = gmdate("Y-m-d", min(strtotime($end . " UTC") + DAYS_AROUND * 86400, strtot
 finish(true, null, [
     "type" => ["id" => $typeId, "name" => JobMaterial::typeName($type), "category" => $type['assetCategories_name']],
     "days" => BookingAvailability::perDay([$typeId], $owner, $from, $to, $start, $end, (int) $project['projects_id'])[$typeId],
-    "references" => $withStock($references), "withUnits" => pickWithUnits($typeId, $owner, $instanceId, $end), "alternatives" => array_slice($alternatives, 0, 8),
+    "references" => $withStock($references), "withUnits" => pickWithUnits($typeId, $owner, $instanceId, $end), "alternatives" => $alternatives,
+    "stockInstance" => $owner,
 ] + $numbers($free[$typeId]));

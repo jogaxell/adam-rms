@@ -1,0 +1,112 @@
+{# Who has this type when, for one business's stock (TypeAvailability). Jobs of other businesses the user can't see are unnamed #}
+{% set a = AVAILABILITY %}
+{% set base = CONFIG.ROOTURL ~ '/asset.php?id=' ~ asset.assetTypes_id ~ (ASSET_INSTANCE.instances_id != USERDATA.instance.instances_id ? '&instance=' ~ ASSET_INSTANCE.instances_id : '') %}
+<div class="typeStock">
+    {% for tile in [
+        {"label": "Units", "value": a.stock.units, "tone": "", "title": "Not archived or deleted"},
+        {"label": "Free now", "value": a.stock.free, "tone": a.stock.free > 0 ? "text-success" : "text-danger", "title": "Usable and not booked at this moment"},
+        {"label": "Out now", "value": a.stock.out, "tone": "", "title": "Dispatched to a job"},
+        {"label": "Blocked", "value": a.stock.blocked, "tone": a.stock.blocked ? "text-danger" : "", "title": "By maintenance or a failed inspection"},
+        {"label": "Missing", "value": a.stock.missing, "tone": a.stock.missing ? "text-danger" : "", "title": "Marked missing on a job"}
+    ] %}
+        {% if tile.label != "Missing" or tile.value %}
+            <div class="typeStockTile" data-stock="{{ tile.label }}" title="{{ tile.title }}"><span class="small text-muted">{{ tile.label }}</span><b class="{{ tile.tone }}">{{ tile.value }}</b></div>
+        {% endif %}
+    {% endfor %}
+</div>
+
+{% if a.upcoming %}
+    <div class="alert alert-danger typeShortages" role="status">
+        <b><i class="fas fa-exclamation-triangle mr-1"></i>Short on {{ a.upcoming|length }} job{{ a.upcoming|length != 1 ? 's' }}</b>
+        <ul class="mb-0 pl-3">
+            {% for job in a.upcoming|slice(0, 8) %}
+                <li><b>{{ job.short }} short</b> on {% if job.link %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}#assets-view" class="alert-link">{{ job.name }}</a>{% else %}{{ job.name }}{% endif %}{% if job.business %} ({{ job.business }}){% endif %},
+                    {{ job.from|userDate }} – {{ job.to|userDate }} ·
+                    <a href="{{ base }}&amp;from={{ job.from|date('Y-m-d') }}&amp;to={{ job.to|date('Y-m-d') }}&amp;show=all#availability" class="alert-link">who has them</a></li>
+            {% endfor %}
+        </ul>
+        {% if a.upcoming|length > 8 %}<div class="small">and {{ a.upcoming|length - 8 }} more</div>{% endif %}
+    </div>
+{% endif %}
+
+<div class="card card-outline card-primary" id="availability">
+    <div class="card-header">
+        <h3 class="card-title">Availability</h3>
+        <div class="card-tools typeRanges">
+            {% for range in [{"label": "30 days", "days": "+30 days"}, {"label": "3 months", "days": "+90 days"}, {"label": "1 year", "days": "+365 days"}] %}
+                <a class="btn btn-tool" href="{{ base }}&amp;from={{ a.today }}&amp;to={{ a.today|date_modify(range.days)|date('Y-m-d') }}#availability">{{ range.label }}</a>
+            {% endfor %}
+        </div>
+    </div>
+    <div class="card-body">
+        {% if a.focus %}
+            <p class="typeFocus"><i class="fas fa-crosshairs mr-1 text-muted"></i>Around <a href="{{ CONFIG.ROOTURL }}/project/?id={{ a.focus.projects_id }}#assets-view">{{ a.focus.projects_name }}</a>: {{ a.focus.projects_dates_deliver_start|userDate }} – {{ a.focus.projects_dates_deliver_end|userDate }}</p>
+        {% endif %}
+        <form class="typeRangeForm" method="get" action="{{ CONFIG.ROOTURL }}/asset.php#availability">
+            <input type="hidden" name="id" value="{{ asset.assetTypes_id }}">
+            {% if ASSET_INSTANCE.instances_id != USERDATA.instance.instances_id %}<input type="hidden" name="instance" value="{{ ASSET_INSTANCE.instances_id }}">{% endif %}
+            {% if a.focus %}<input type="hidden" name="focus" value="{{ a.focus.projects_id }}">{% endif %}
+            <label class="small mr-1" for="typeFrom">From</label><input type="date" class="form-control form-control-sm mr-2" id="typeFrom" name="from" value="{{ a.from }}">
+            <label class="small mr-1" for="typeTo">to</label><input type="date" class="form-control form-control-sm mr-2" id="typeTo" name="to" value="{{ a.to }}">
+            <select class="form-control form-control-sm mr-2" name="show" aria-label="Which jobs">
+                <option value="all"{{ a.onlyShort ? '' : ' selected' }}>All jobs</option>
+                <option value="short"{{ a.onlyShort ? ' selected' }}>Only short{{ a.focus ? ' and this job' }}</option>
+            </select>
+            <button type="submit" class="btn btn-sm btn-primary">Show</button>
+        </form>
+
+        {% if a.chart.bars %}
+            <div class="typeChartHead small text-muted">
+                <span><span class="typeKey typeKeyBooked"></span>Booked <span class="typeKey typeKeyOver ml-2"></span>More than in stock <span class="typeKey typeKeyStock ml-2"></span>Usable stock ({{ a.chart.stock }})</span>
+                {% if a.chart.step > 1 %}<span>each bar {{ a.chart.step }} days</span>{% endif %}
+            </div>
+            <div class="typeChart" role="img" aria-label="Booked against stock from {{ a.from|userDate }} to {{ a.to|userDate }}">
+                {% for bar in a.chart.bars %}
+                    <div class="typeBar{{ bar.over > 0 ? ' is-over' }}" title="{{ bar.from|userDate }}{{ bar.to != bar.from ? ' – ' ~ bar.to|userDate }}: {{ bar.booked }} of {{ bar.stock }} booked">
+                        <i class="typeBarStock" style="bottom: {{ bar.line }}%"></i>
+                        {% if bar.over > 0 %}<i class="typeBarOver" style="bottom: {{ bar.height }}%; height: {{ bar.over }}%"></i>{% endif %}
+                        {% if bar.height > 0 %}<i class="typeBarBooked" style="height: {{ bar.height }}%"></i>{% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="d-flex justify-content-between small text-muted"><span>{{ a.from|userDate }}</span><span>{{ a.to|userDate }}</span></div>
+        {% endif %}
+
+        <div class="typeJobs mt-3">
+            {% for job in a.jobs %}
+                <div class="typeJob{{ job.short ? ' is-short' }}{{ job.focus ? ' is-focus' }}{{ job.effect == 'release' ? ' is-done' }}" data-job="{{ job.projects_id }}">
+                    <div class="typeJobName">
+                        {% if job.link %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}#assets-view"><b>{{ job.name }}</b></a>{% else %}<b>{{ job.name }}</b>{% endif %}
+                        {% if job.business %}<span class="badge badge-info">{{ job.business }}</span>{% endif %}
+                        {% if job.status %}<span class="badge typeJobStatus"{% if job.background and job.background|lower != '#ffffff' %} style="background-color: {{ job.background }}; color: {{ job.foreground }}"{% endif %}>{{ job.status }}</span>{% endif %}
+                        <div class="small text-muted">{{ job.from|userDate }} – {{ job.to|userDate }}</div>
+                    </div>
+                    <div class="typeJobQuantity">
+                        <b>{{ job.quantity }}×</b>
+                        <span class="small text-muted">{% if job.subHired %}{{ job.quantity - job.subHired }} own + {{ job.subHired }} sub-hired{% else %}own stock{% endif %}</span>
+                        {% if job.short %}<span class="badge badge-danger typeJobShort">{{ job.short }} short</span>
+                        {% elseif job.effect == 'hold' %}<span class="badge badge-light border" title="Its status only reserves: it takes nothing from jobs that book">reserved</span>
+                        {% elseif job.effect == 'release' %}<span class="small text-muted">done</span>{% endif %}
+                        {% if job.effect != 'release' and job.chosen %}<span class="small text-muted">{{ job.chosen }} chosen</span>{% endif %}
+                    </div>
+                    <div class="typeJobTrack" aria-hidden="true"><i style="left: {{ job.left }}%; width: {{ job.width }}%"></i></div>
+                </div>
+            {% else %}
+                <p class="text-muted text-center mb-0 py-3">{{ a.onlyShort ? 'No job is short in these dates.' : 'No job has this in these dates.' }}</p>
+            {% endfor %}
+        </div>
+        {% if a.hidden %}<p class="small text-muted mb-0 mt-2">{{ a.hidden }} other job{{ a.hidden != 1 ? 's' }} in these dates hidden. <a href="{{ base }}&amp;from={{ a.from }}&amp;to={{ a.to }}{{ a.focus ? '&focus=' ~ a.focus.projects_id }}&amp;show=all#availability">Show all</a></p>{% endif %}
+
+        {% if a.others %}
+            <h6 class="mt-4 font-weight-bold">Other businesses you can book from</h6>
+            <table class="table table-sm mb-0 typeOthers">
+                <tbody>
+                {% for business in a.others %}
+                    <tr><td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&amp;instance={{ business.id }}&amp;from={{ a.from }}&amp;to={{ a.to }}#availability">{{ business.name }}</a></td>
+                        <td class="text-right"><b class="{{ business.free > 0 ? 'text-success' : 'text-danger' }}">{{ business.free }} of {{ business.owned }} free</b> <span class="small text-muted">in these dates</span></td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        {% endif %}
+    </div>
+</div>
