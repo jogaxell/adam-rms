@@ -7,7 +7,20 @@
  * so the page's scripts and forms keep working with it (add data-native to leave one alone).
  */
 (function ($) {
-    var preferences = window.DATE_PREFS || {date: "DD.MM.YYYY", time: "24"};
+    var preferences = window.DATE_PREFS || {date: "DD.MM.YYYY", time: "24", weekdays: "en"};
+    // Weekday names, Sunday first (the server's half has the same short ones). German is also put into moment, so every
+    // "ddd" format and the pickers' column headers follow
+    var WEEKDAYS = {
+        en: {short: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], long: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]},
+        de: {short: ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"], long: ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"]}
+    };
+    var german = preferences.weekdays === "de", weekdays = WEEKDAYS[german ? "de" : "en"];
+    // Some pages load moment a second time after this file, so it is done again once the page is there
+    function germanMoment() { window.moment.updateLocale("en", {weekdaysShort: weekdays.short, weekdaysMin: weekdays.short, weekdays: weekdays.long}); }
+    if (german) {
+        germanMoment();
+        $(germanMoment);
+    }
     var dateFormat = preferences.date;
     var hour12 = preferences.time === "12";
     var timeFormat = hour12 ? "h:mm a" : "HH:mm";
@@ -23,7 +36,7 @@
     function writer(format) {
         return function (value, weekday) {
             var moment_ = read(value);
-            return moment_ ? moment_.format((weekday ? "ddd " : "") + format) : "";
+            return moment_ ? (weekday ? weekdays.short[moment_.day()] + " " : "") + moment_.format(format) : "";
         };
     }
 
@@ -34,6 +47,11 @@
         dateTimeFormat: dateFormat + " " + timeFormat,
         hour12: hour12,
         SERVER: SERVER,
+        /** The short weekday name of a moment, Date or date as the database writes it */
+        weekday: function (value) {
+            var moment_ = read(value);
+            return moment_ ? weekdays.short[moment_.day()] : "";
+        },
         date: writer(dateFormat),
         dayMonth: writer(dayMonthFormat),
         time: writer(timeFormat),
@@ -52,13 +70,19 @@
         calendar: function (options) {
             var clock = {hour: hour12 ? "numeric" : "2-digit", minute: "2-digit", hour12: hour12};
             var headers = {dayHeaderContent: function (arg) { return Dates.dayMonth(moment(arg.date), true); }};
+            var month = {dayHeaderContent: function (arg) { return Dates.weekday(arg.date); }};
+            var list = {listDaySideFormat: {day: "numeric", month: "short", year: "numeric"}};
+            // The list view's day names come from FullCalendar's own locale, so German ones are written here
+            if (german) list.dayHeaderContent = function (arg) {
+                return {html: '<span class="fc-list-day-text">' + weekdays.long[arg.date.getDay()] + '</span><span class="fc-list-day-side-text">' + Dates.date(arg.date) + '</span>'};
+            };
             return $.extend(true, {
                 firstDay: 1,
                 eventTimeFormat: clock,
                 slotLabelFormat: clock,
                 // Month names and their order follow the date format
                 locale: dateFormat === "MM/DD/YYYY" ? "en" : {code: "en-gb"},
-                views: {timeGridWeek: headers, timeGridDay: headers, listWeek: {listDaySideFormat: {day: "numeric", month: "short", year: "numeric"}}}
+                views: {dayGridMonth: month, timeGridWeek: headers, timeGridDay: headers, listWeek: list}
             }, options);
         }
     };

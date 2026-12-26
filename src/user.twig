@@ -172,6 +172,13 @@
                                                 {% endfor %}
                                             </select>
                                         </div>
+                                        <div class="form-group col-sm-6 order-1">
+                                            <label for="users_weekdayNames">Weekday names:</label>
+                                            <select class="custom-select" id="users_weekdayNames">
+                                                <option value="en"{{ datePreferences().weekdays == "en" ? " selected" }}>English - Mon, Tue, Wed</option>
+                                                <option value="de"{{ datePreferences().weekdays == "de" ? " selected" }}>German - Mo, Di, Mi</option>
+                                            </select>
+                                        </div>
                                         <div class="form-group col-sm-6">
                                             <label for="users_timeFormat">Time format:</label>
                                             <select class="custom-select" id="users_timeFormat">
@@ -180,11 +187,11 @@
                                             </select>
                                         </div>
                                     </div>
-                                    <small class="form-text mt-n2 mb-3">For what you see and pick. Quotes, invoices and other documents always use DD.MM.YYYY and 24 hours. Saved as soon as you choose.</small>
+                                    <small class="form-text mt-n2 mb-3">For what you see and pick. Quotes, invoices and other documents always use DD.MM.YYYY and 24 hours; weekday names (also in the Crewmail you make) are the ones chosen here. Saved as soon as you choose.</small>
                                     <script>
                                         $(function () {
-                                            $("#users_dateFormat, #users_timeFormat").on("change", function () {
-                                                ajaxcall("account/dateFormat.php", {date: $("#users_dateFormat").val(), time: $("#users_timeFormat").val()}, function () { location.reload(); });
+                                            $("#users_dateFormat, #users_timeFormat, #users_weekdayNames").on("change", function () {
+                                                ajaxcall("account/dateFormat.php", {date: $("#users_dateFormat").val(), time: $("#users_timeFormat").val(), weekdays: $("#users_weekdayNames").val()}, function () { location.reload(); });
                                             });
                                         });
                                     </script>
