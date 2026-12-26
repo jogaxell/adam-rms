@@ -514,11 +514,11 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 										</a>
 									</li>
 								{% endif %}
-								{% if module('crew') and "PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES"|instancePermissions %}
+								{% if module('crew') and ("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES"|instancePermissions or "PROJECTS:RESOURCES:VIEW"|instancePermissions) %}
 									<li class="nav-item">
 										<a href="{{ CONFIG.ROOTURL}}/project/crew/vacancies.php" class="nav-link">
 											<i class="nav-icon fas fa-notes-medical"></i>
-											<p>Crew Vacancies</p>
+											<p>Open crew places</p>
 										</a>
 									</li>
 								{% endif %}

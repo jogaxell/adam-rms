@@ -161,7 +161,7 @@ test("a vacancy for a crew booking books the accepted people onto it, closes whe
   expect((await asA.page("/project/crew/vacancies.php")).body).not.toContain(name);
   expect((await asA.page(`/project/crew/vacancy.php?id=${id}`)).body).toContain("All places filled");
   expect((await asA.page(`/project/crew/vacancies.php?show=mine&from=2036-08-01`)).body).toContain(name);
-  expect((await asA.page(`/project/crew/vacancies.php?show=mine&from=2036-08-03`)).body).not.toContain(name);
+  expect((await asA.page(`/project/crew/vacancies.php?show=mine&from=2036-08-03`)).body).not.toContain(`<b>${name}</b>`); // Still among the filter's roles
 
   expect((await asA.api("/api/projects/resources/people.php", { instances_id: a.instanceId, projectsResources_id: booking, people: [String(a.users.full.id)] })).json.result).toBe(true);
   expect(vacancyRow(id).filled).toBe(1);

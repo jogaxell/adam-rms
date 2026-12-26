@@ -3,9 +3,15 @@ require_once __DIR__ . '/../apiHeadSecure.php';
 
 $date = $_POST['date'] ?? null;
 $time = $_POST['time'] ?? null;
+$weekdays = $_POST['weekdays'] ?? null; // Left as it is when not given
 if (!is_string($date) or !isset(DateFormat::DATES[$date]) or !in_array($time, DateFormat::TIMES, true)) finish(false, ["code" => "PARAM-ERROR", "message" => "Choose a date and a time format"]);
+$update = ["users_dateFormat" => $date, "users_timeFormat" => $time];
+if ($weekdays !== null) {
+    if (!is_string($weekdays) or !isset(DateFormat::WEEKDAYS[$weekdays])) finish(false, ["code" => "PARAM-ERROR", "message" => "Choose English or German weekday names"]);
+    $update["users_weekdayNames"] = $weekdays;
+}
 $DBLIB->where("users_userid", $AUTH->data['users_userid']);
-if ($DBLIB->update("users", ["users_dateFormat" => $date, "users_timeFormat" => $time], 1)) finish(true);
+if ($DBLIB->update("users", $update, 1)) finish(true);
 else finish(false, ["code" => null, "message" => "Update error"]);
 
 /** @OA\Post(
@@ -17,5 +23,6 @@ else finish(false, ["code" => null, "message" => "Update error"]);
  *     @OA\Response(response="200", description="Success", @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/SimpleResponse"))),
  *     @OA\Parameter(name="date", in="query", description="DD.MM.YYYY, DD/MM/YYYY, MM/DD/YYYY or YYYY-MM-DD", required="true", @OA\Schema(type="string")),
  *     @OA\Parameter(name="time", in="query", description="24 or 12", required="true", @OA\Schema(type="string")),
+ *     @OA\Parameter(name="weekdays", in="query", description="Weekday names: en or de", required="false", @OA\Schema(type="string")),
  * )
  */

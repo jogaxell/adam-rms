@@ -2,14 +2,13 @@
  * The Crewmail PDF (pdfmake 0.2.6): window.CrewmailPdf.docDefinition(data) lays out the answer of api/projects/crewmail/data.php,
  * CrewmailPdf.sample(settings) gives a made-up job for the preview in the document settings.
  * The schedule is a timeline like the dashboard's, with the sub-jobs' in groups below: CrewmailPdf.layout() places it,
- * timelineHtml() draws it on the job page a month at a time (with the styles of dashboardTimelineStyle.twig) and the PDF
+ * timelineHtml() draws it on the job page over the job's days (with the styles of dashboardTimelineStyle.twig) and the PDF
  * draws it as vectors, zoomed to the job or, when that is longer than a week, a week to a page.
  * All pages are portrait except the schedule's, which are landscape.
  */
 window.CrewmailPdf = (function () {
     var LINE = "#cccccc", ROW = "#f6f6f6", PAGE_WIDTH = 515, LANDSCAPE_WIDTH = 761;
     var BANDS = ["#dbe7f5", "#fbeecb", "#e0f0dc", "#f1e0f2"];
-    var DAY_NAMES = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 
     function pad(n) { return (n < 10 ? "0" : "") + n; }
 
@@ -201,7 +200,7 @@ window.CrewmailPdf = (function () {
         }
         return {
             ticks: marks.slice(0, -1).map(function (d, i) {
-                var day = DAY_NAMES[d.getDay()] + " " + dm(d);
+                var day = Dates.weekday(d) + " " + dm(d);
                 // In a stretch of days, midnight is named by its day
                 if (window_) return { x: (d - start) / span, label: step >= 24 || d.getHours() === 0 ? day : hm(d), day: "", midnight: d.getHours() === 0, weekend: d.getDay() % 6 === 0, width: (next(d) - d) / span };
                 return { x: (d - start) / span, label: step >= 24 ? day : hm(d), day: step < 24 && (i === 0 || !sameDay(d, marks[i - 1])) ? day : "", midnight: d.getHours() === 0 };
@@ -260,7 +259,7 @@ window.CrewmailPdf = (function () {
             html += '<div class="tl-row tl-group"><div class="tl-label" title="Sub-job ' + esc(group.name) + '"><i class="fas fa-level-up-alt fa-rotate-90 fa-fw mr-1"></i>' + name + '</div><div class="tl-track">' + grid + periodLanes(group.bands) + '</div></div>';
             html += personRows(group.rows, group.bands);
         });
-        if (!tl.rows.length && !tl.groups.length) html += '<div class="tl-empty">' + (options.window ? "Nobody and nothing is booked this month." : "Nobody and nothing is booked yet.") + '</div>';
+        if (!tl.rows.length && !tl.groups.length) html += '<div class="tl-empty">' + "Nobody and nothing is booked yet." + '</div>';
         return html;
     }
 

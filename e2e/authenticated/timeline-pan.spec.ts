@@ -6,7 +6,7 @@ import { newProject, type Dates } from "../projects";
 import { dbQuery, expect, newSession, test, type Session, type Tenant } from "../tenants";
 
 /**
- * The timelines show a month, dragged sideways, with arrows for the other months; a parent job's schedule and Crewmail
+ * The dashboard and calendar timelines show a month, dragged sideways, with arrows for the other months; a job's spans its own days; a parent job's schedule and Crewmail
  * include its sub-jobs, and a long schedule goes over several pages.
  */
 
@@ -118,21 +118,14 @@ test("a parent job's schedule and Crewmail include its sub-jobs, which can be le
   page.on("pageerror", (e) => errors.push(e.message));
   await open(page, a.users.full.email, password, `/project/?id=${parent}#crew-view`);
   const tl = page.locator("#cmTimeline");
-  await expect(page.locator("#cmMonth")).toHaveText("May 2035");
+  // The job's own days, not the month, and no arrows
+  await expect(page.locator("#cmSpan")).toHaveText("Mon 07.05. – Tue 08.05.2035");
+  await expect(page.locator("#cmTimelineCard .cmMove")).toHaveCount(0);
   await expect(tl.locator(".tl-group")).toContainText(name);
   await expect(tl.locator(".tl-person")).toHaveCount(2);
-  // The job's start is in view; the month is dragged through and changed with the arrows
   await page.locator("#cmTimelineCard .card-header").evaluate((el) => el.scrollIntoView({ block: "center" }));
   await expect(tl.locator(".tl-bar.tl-period", { hasText: "Main show" })).toBeInViewport();
-  const at = await scrollLeft(page, "#cmTimeline");
-  expect(at).toBeGreaterThan(0);
-  await drag(page, "#cmTimeline", 200);
-  expect(await scrollLeft(page, "#cmTimeline")).toBeLessThan(at - 150);
-  await page.locator("#cmTimelineCard .cmMove[data-move='1']").click();
-  await expect(page.locator("#cmMonth")).toHaveText("June 2035");
-  await expect(tl.locator(".tl-person")).toHaveCount(0);
-  await page.locator("#cmTimelineCard .cmMove[data-move='-1']").click();
-  await expect(tl.locator(".tl-person")).toHaveCount(2);
+  expect(await tl.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(3); // Two days fit
   await page.locator("label[for='cmViewSubJobs']").click();
   await expect(tl.locator(".tl-group")).toHaveCount(0);
   await expect(tl.locator(".tl-person")).toHaveCount(1);
@@ -158,6 +151,10 @@ test("a long schedule goes onto further pages at the same scale, leaving out emp
   const data = (await asA.api("/api/projects/crewmail/data.php", { instances_id: a.instanceId, projects_id: parent })).json.response;
   await open(page, a.users.full.email, password, `/project/?id=${parent}#crew-view`);
   await expect(page.locator("#cmTimeline .tl-person")).toHaveCount(2);
+  await expect(page.locator("#cmSpan")).toHaveText("Sun 01.07. – Mon 30.07.2035");
+  await page.locator("#cmTimelineCard .card-header").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await drag(page, "#cmTimeline", -400);
+  expect(await scrollLeft(page, "#cmTimeline")).toBeGreaterThan(300);
   const pdf = await definition(page, data);
   expect(pdf.svgs).toHaveLength(2); // The first and the last week; nothing happens in between
   expect(pdf.turned).toBe(2);

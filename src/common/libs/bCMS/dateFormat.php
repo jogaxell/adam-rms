@@ -15,6 +15,11 @@ class DateFormat
         "YYYY-MM-DD" => ["Y-m-d", "m-d"],
     ];
     public const TIMES = ["24", "12"];
+    /** Short weekday names, Sunday first. The browser's half has the same lists */
+    public const WEEKDAYS = [
+        "en" => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        "de" => ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"],
+    ];
     private const STANDARD = ["date" => "DD.MM.YYYY", "time" => "24"];
 
     /** The signed-in user's choice, or the standard when nobody is signed in */
@@ -25,7 +30,15 @@ class DateFormat
         return [
             "date" => isset(self::DATES[$user['users_dateFormat'] ?? '']) ? $user['users_dateFormat'] : self::STANDARD['date'],
             "time" => in_array($user['users_timeFormat'] ?? '', self::TIMES, true) ? $user['users_timeFormat'] : self::STANDARD['time'],
+            "weekdays" => isset(self::WEEKDAYS[$user['users_weekdayNames'] ?? '']) ? $user['users_weekdayNames'] : "en",
         ];
+    }
+
+    /** The short name of a date's weekday, in the signed-in user's choice (also where the date itself is standard) */
+    public static function weekday($value): string
+    {
+        $timestamp = self::timestamp($value);
+        return $timestamp === null ? "" : self::WEEKDAYS[self::preferences()['weekdays']][(int) date("w", $timestamp)];
     }
 
     /** @param string|int|\DateTimeInterface|null $value @return int|null Null for no date */
@@ -44,11 +57,10 @@ class DateFormat
         if ($timestamp === null) return "";
         $preferences = $standard ? self::STANDARD : self::preferences();
         $parts = [];
-        if ($weekday) $parts[] = "D";
         if ($date === "full") $parts[] = self::DATES[$preferences['date']][0];
         elseif ($date === "dayMonth") $parts[] = self::DATES[$preferences['date']][1];
         if ($time) $parts[] = $preferences['time'] === "12" ? ($seconds ? "g:i:s a" : "g:i a") : ($seconds ? "H:i:s" : "H:i");
-        return date(implode(" ", $parts), $timestamp);
+        return ($weekday ? self::weekday($timestamp) . " " : "") . date(implode(" ", $parts), $timestamp);
     }
 
     public static function date($value, bool $weekday = false, bool $standard = false): string

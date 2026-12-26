@@ -91,6 +91,11 @@ if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
         $PAGEDATA['RESOURCES'][$index]['conflicts'] = $resource['projectsResources_status'] === 'cancelled' ? [] : $bCMS->resourceConflicts($AUTH->data['instance']['instances_id'], array_column($people, 'key'), $resource['vehicles_id'], ResourcePeriods::times($resource), $resource['projectsResources_id']);
     }
     $PAGEDATA['PERIODS'] = Crewmail::periods((int) $PAGEDATA['project']['projects_id']);
+    // The main job's bookings for this sub-job's periods, and who is on them
+    $PAGEDATA['MAINBOOKINGS'] = $PAGEDATA['project']['projects_parent_project_id']
+        ? array_values(array_filter(ResourcePeriods::fromMainJob((int) $PAGEDATA['project']['projects_id']), fn($booking) => $booking['resourceTypes_kind'] === 'crew')) : [];
+    $mainPeople = $bCMS->resourcePeople(array_column($PAGEDATA['MAINBOOKINGS'], 'projectsResources_id'));
+    foreach ($PAGEDATA['MAINBOOKINGS'] as $index => $booking) $PAGEDATA['MAINBOOKINGS'][$index]['people'] = $mainPeople[$booking['projectsResources_id']] ?? [];
     // Periods of other jobs a booking here can be for: the main job's, or the sub-jobs'
     $PAGEDATA['PERIODGROUPS'] = array_values(array_filter(ResourcePeriods::groups((int) $PAGEDATA['project']['projects_id']), fn($group) => !$group['own']));
     $PAGEDATA['CREWBOOKINGS'] = array_values(array_filter($PAGEDATA['RESOURCES'], fn($resource) => $resource['resourceTypes_kind'] === 'crew'));

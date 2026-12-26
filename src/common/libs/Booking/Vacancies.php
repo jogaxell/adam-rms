@@ -31,6 +31,45 @@ class Vacancies
         return Modules::enabled($instance)['crewApplications'];
     }
 
+    /**
+     * The places nobody fills yet on this business's coming jobs that still count (not deleted, archived, closed or
+     * cancelled): crew bookings with fewer people than booked, and open roles of the earlier crew list
+     * @return array<int, array>
+     */
+    public static function openPlaces(int $instanceId): array
+    {
+        global $DBLIB;
+        $jobs = "projects.instances_id = ? AND projects.projects_deleted = 0 AND projects.projects_archived = 0
+            AND (projectsStatuses.projectsStatuses_assetsReleased = 0 OR projects.projectsStatuses_id IS NULL)";
+        $join = "LEFT JOIN projectsStatuses ON projectsStatuses.projectsStatuses_id = projects.projectsStatuses_id
+            LEFT JOIN clients ON clients.clients_id = projects.clients_id LEFT JOIN locations ON locations.locations_id = projects.locations_id
+            LEFT JOIN projects AS main ON main.projects_id = projects.projects_parent_project_id AND main.projects_deleted = 0";
+        $fields = "projects.projects_id, projects.projects_name, projects.projects_number, main.projects_name AS mainName, clients.clients_name, locations.locations_name";
+        $places = [];
+        $bookings = $DBLIB->rawQuery("SELECT " . $fields . ", r.projectsResources_id, r.projectsResources_start AS start, r.projectsResources_end AS end,
+                COALESCE(crewRoles.crewRoles_name, NULLIF(r.projectsResources_title, ''), resourceTypes.resourceTypes_name) AS role, r.projectsResources_quantity AS quantity,
+                (SELECT COUNT(*) FROM projectsResourcesPeople WHERE projectsResourcesPeople.projectsResources_id = r.projectsResources_id) AS people
+            FROM projectsResources AS r
+            INNER JOIN resourceTypes ON resourceTypes.resourceTypes_id = r.resourceTypes_id AND resourceTypes.resourceTypes_kind = 'crew'
+            INNER JOIN projects ON projects.projects_id = r.projects_id " . $join . " LEFT JOIN crewRoles ON crewRoles.crewRoles_id = r.crewRoles_id
+            WHERE r.instances_id = ? AND r.projectsResources_deleted = 0 AND r.projectsResources_status != 'cancelled' AND r.projectsResources_end >= ? AND " . $jobs . "
+            HAVING quantity > people ORDER BY start, r.projectsResources_id LIMIT 1000", [$instanceId, date("Y-m-d H:i:s"), $instanceId]);
+        $slots = ResourcePeriods::slots(array_column($bookings, 'projectsResources_id'));
+        foreach ($bookings as $booking) {
+            $places[] = $booking + ["open" => $booking['quantity'] - $booking['people'], "slots" => $slots[$booking['projectsResources_id']] ?? []];
+        }
+        // The crew list from before crew roles: a role without a person or a name
+        $end = "COALESCE(projects.projects_dates_deliver_end, projects.projects_dates_use_end)";
+        $listed = $DBLIB->rawQuery("SELECT " . $fields . ", c.crewAssignments_role AS role, COUNT(*) AS open,
+                COALESCE(projects.projects_dates_deliver_start, projects.projects_dates_use_start) AS start, " . $end . " AS end
+            FROM crewAssignments AS c INNER JOIN projects ON projects.projects_id = c.projects_id " . $join . "
+            WHERE c.crewAssignments_deleted = 0 AND c.users_userid IS NULL AND (c.crewAssignments_personName IS NULL OR c.crewAssignments_personName = '')
+                AND (" . $end . " IS NULL OR " . $end . " >= ?) AND " . $jobs . "
+            GROUP BY projects.projects_id, c.crewAssignments_role LIMIT 500", [date("Y-m-d H:i:s"), $instanceId]);
+        foreach ($listed as $row) $places[] = $row + ["projectsResources_id" => null, "quantity" => null, "people" => null, "slots" => []];
+        return $places;
+    }
+
     /** The job's crew booking with this id, unless it was removed or cancelled; "people" is how many are on it */
     public static function booking(int $projectId, $resourceId): ?array
     {

@@ -26,16 +26,11 @@
         {# The job's schedule as it goes into the Crewmail, drawn by crewmail.js #}
         <div class="card" id="cmTimelineCard">
             <div class="card-header d-flex flex-wrap align-items-center" style="gap: .5rem">
-                <h3 class="card-title">Schedule <span class="text-muted ml-2" id="cmMonth"></span></h3>
+                <h3 class="card-title">Schedule <span class="text-muted ml-2 small" id="cmSpan"></span></h3>
                 <div class="d-flex flex-wrap align-items-center ml-auto" style="gap: .75rem">
                     <div class="custom-control custom-checkbox d-none" id="cmViewSubGroup">
                         <input type="checkbox" class="custom-control-input" id="cmViewSubJobs" checked>
                         <label class="custom-control-label font-weight-normal" for="cmViewSubJobs">Show sub-jobs</label>
-                    </div>
-                    <div class="btn-group btn-group-sm" role="group" aria-label="Change the month">
-                        <button type="button" class="btn btn-default cmMove" data-move="-1" title="Previous month" aria-label="Previous month"><i class="fas fa-chevron-left"></i></button>
-                        <button type="button" class="btn btn-default cmMove" data-move="0">Today</button>
-                        <button type="button" class="btn btn-default cmMove" data-move="1" title="Next month" aria-label="Next month"><i class="fas fa-chevron-right"></i></button>
                     </div>
                 </div>
             </div>
@@ -147,63 +142,56 @@ $(function () {
         }
         return pdfLoading;
     }
-    /* ---- Schedule: a month at a time, scrolled sideways; it starts at the job's start ---- */
-    var view = null, month = null, jobStart = null, rootUrl = {{ CONFIG.ROOTURL|json_encode|raw }};
+    /* ---- Schedule: the job's days, from the earliest period, booking or delivery to the latest end, dragged sideways ---- */
+    var view = null, rootUrl = {{ CONFIG.ROOTURL|json_encode|raw }};
     var el = document.getElementById("cmTimeline");
-    var dayPx = 0, atDay = null, keep = null; // Where to scroll to, in days from the month's first
+    var dayPx = 0, keep = 0; // Where the view is, in days from the first
     function parseTime(value) {
         var m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(value || "");
         return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : null;
     }
-    // The day of the shown month to start at: the job's start, today, or the month's first
-    function dayOf(date) {
-        if (!date || date.getFullYear() !== month.getFullYear() || date.getMonth() !== month.getMonth()) return 0;
-        return Math.max(0, date.getDate() - 1 + date.getHours() / 24 - .15);
-    }
-    function scrollToDay(day) {
-        if (!el.clientWidth) { atDay = day; return; } // The Crew tab isn't open yet
-        atDay = null;
-        el.scrollLeft = day * dayPx;
+    // Whole days around everything on the schedule and the job's own dates
+    function jobDays(timeline) {
+        var starts = [], ends = [];
+        $.each([timeline].concat(timeline.groups), function (i, part) {
+            var items = (part.periods || []).concat(part.job ? [part.job] : []);
+            $.each(part.rows || [], function (j, row) { items = items.concat(row.bars); });
+            $.each(items, function (j, item) {
+                if (parseTime(item.start)) starts.push(parseTime(item.start));
+                if (parseTime(item.end)) ends.push(parseTime(item.end));
+            });
+        });
+        var all = starts.concat(ends);
+        if (!all.length) all = [new Date()];
+        var first = new Date(Math.min.apply(null, all)), last = new Date(Math.max.apply(null, all));
+        var from = new Date(first.getFullYear(), first.getMonth(), first.getDate());
+        var to = new Date(last.getFullYear(), last.getMonth(), last.getDate());
+        if (to < last || to <= from) to.setDate(to.getDate() + 1);
+        return {from: from, to: to, days: Math.round((to - from) / 86400000)};
     }
     function showTimeline() {
-        if (!view) return;
+        if (!view || !el.clientWidth) return; // Not there yet, or the Crew tab isn't open
         var timeline = view.timeline;
         if (!$("#cmViewSubJobs").is(":checked")) timeline = $.extend({}, timeline, {groups: []});
-        if (!month) {
-            jobStart = parseTime(view.timeline.from);
-            var first = jobStart || new Date();
-            month = new Date(first.getFullYear(), first.getMonth(), 1);
-            atDay = dayOf(jobStart);
-        }
-        var days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-        // A short job is shown larger: its days and one more, three at least and twelve at most
-        var from = parseTime(view.timeline.from), to = parseTime(view.timeline.to);
-        var long = from && to ? Math.ceil((to - from) / 86400000) + 1 : 12;
-        var sized = TimelinePan.size(el, days, window.matchMedia("(max-width: 575.98px)").matches ? 2 : Math.max(3, Math.min(12, long)), 80, 208);
+        var span = jobDays(timeline);
+        // Up to twelve days fit; a longer job is dragged through
+        var sized = TimelinePan.size(el, span.days, window.matchMedia("(max-width: 575.98px)").matches ? Math.min(2, span.days) : Math.min(12, span.days), 80, 208);
         dayPx = sized.day;
         // Hours between the days where there's room for them
         var step = dayPx >= 420 ? 3 : dayPx >= 210 ? 6 : dayPx >= 110 ? 12 : 24;
-        var left = el.scrollLeft;
-        $("#cmMonth").text(month.toLocaleDateString("en-GB", {month: "long", year: "numeric"}));
+        var last = new Date(span.to.getFullYear(), span.to.getMonth(), span.to.getDate() - 1);
+        $("#cmSpan").text(span.days > 1 ? Dates.dayMonth(span.from, true) + " – " + Dates.date(last, true) : Dates.date(span.from, true));
+        var at = keep * dayPx;
         $(el).html(window.CrewmailPdf.timelineHtml(timeline, {
-            window: {from: month, to: new Date(month.getFullYear(), month.getMonth() + 1, 1), step: step},
-            trackPx: days * dayPx,
+            window: {from: span.from, to: span.to, step: step},
+            trackPx: span.days * dayPx,
             link: function (id) { return rootUrl + "/project/?id=" + id + "#crew-view"; }
         }));
-        if (atDay !== null) scrollToDay(atDay); else el.scrollLeft = left;
+        el.scrollLeft = at;
     }
     TimelinePan.attach(el);
     el.addEventListener("scroll", function () { if (el.clientWidth && dayPx) keep = el.scrollLeft / dayPx; });
-    TimelinePan.onResize(el, function () {
-        if (atDay === null) atDay = keep;
-        showTimeline();
-    });
-    $(".cmMove").on("click", function () {
-        var move = parseInt($(this).data("move"), 10), today = new Date();
-        month = move === 0 ? new Date(today.getFullYear(), today.getMonth(), 1) : new Date(month.getFullYear(), month.getMonth() + move, 1);
-        atDay = move === 0 ? dayOf(today) : dayOf(jobStart);
-        showTimeline();
-    });
+    TimelinePan.onResize(el, showTimeline);
     $("#cmViewSubJobs").on("change", showTimeline);
     // The periods are changed on the project page's card: the schedule follows
     $(document).on("hbPeriodsChanged", function () { markChanged(); load(function () {}); });

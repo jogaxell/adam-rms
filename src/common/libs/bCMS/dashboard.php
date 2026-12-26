@@ -215,7 +215,7 @@ class Dashboard
         if ($this->module("inspections") and $this->can("INSPECTIONS:VIEW")) $pages["inspections"] = ["Inspections", "/inspections/", "fas fa-stethoscope"];
         if ($this->module("finance") and $this->can("FINANCE:PAYMENTS_LEDGER:VIEW")) $pages["payments"] = ["Payments", "/ledger.php", "fas fa-coins"];
         if ($this->module("vehicles") and $this->can("BUSINESS:VEHICLES:VIEW")) $pages["vehicles"] = ["Vehicles", "/vehicles.php", "fas fa-truck"];
-        if ($this->module("crew") and $this->can("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES")) $pages["vacancies"] = ["Crew vacancies", "/project/crew/vacancies.php", "fas fa-notes-medical"];
+        if ($this->module("crew") and ($this->can("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES") or $this->can("PROJECTS:RESOURCES:VIEW"))) $pages["vacancies"] = ["Open crew places", "/project/crew/vacancies.php", "fas fa-notes-medical"];
         if ($this->module("training") and $this->can("TRAINING:VIEW")) $pages["training"] = ["Training", "/training/", "fas fa-graduation-cap"];
         if ($this->can("BUSINESS:USERS:VIEW:LIST")) $pages["users"] = ["Users", "/instances/users.php", "fas fa-users"];
         $pages["account"] = ["My account", "/user.php", "fas fa-user-cog"];
@@ -459,7 +459,7 @@ class Dashboard
             $base = ["id" => $id, "title" => $title, "icon" => $icon, "colour" => $colour, "value" => 0, "format" => null, "sub" => null, "items" => null, "href" => null, "more" => null];
             $data = match ($id) {
                 "ongoing", "upcoming", "overdue", "clashes" => ["value" => $riders[$id]['value'], "items" => $riders[$id]['items']],
-                "crew" => ["value" => $riders[$id]['value'], "items" => $riders[$id]['items'], "more" => isset($this->pages()['vacancies']) ? ["Crew vacancies", $this->pages()['vacancies'][1]] : null],
+                "crew" => ["value" => $riders[$id]['value'], "items" => $riders[$id]['items'], "more" => isset($this->pages()['vacancies']) ? ["Open crew places", $this->pages()['vacancies'][1]] : null],
                 "maintenance" => ["value" => $riders[$id]['value'], "href" => "/maintenance/"],
                 "week" => $this->week(),
                 "quotes" => $this->quotes($tile['settings']['statuses'] ?? []),

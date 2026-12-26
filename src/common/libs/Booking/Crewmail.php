@@ -84,12 +84,17 @@ class Crewmail
         return json_encode(["texts" => $clean, "logo" => $logo], JSON_UNESCAPED_UNICODE);
     }
 
-    /** Notes that a job's crew bookings, periods or Crewmail texts changed */
+    /**
+     * Notes that a job's crew bookings, periods or Crewmail texts changed - also for its sub-jobs that have periods, as
+     * its bookings can be for those
+     */
     public static function changed(int $projectId): void
     {
         global $DBLIB;
         // The database's clock, like the file's upload time it is compared with
         $DBLIB->rawQuery("UPDATE projects SET projects_crewChanged = NOW() WHERE projects_id = ?", [$projectId]);
+        $DBLIB->rawQuery("UPDATE projects SET projects_crewChanged = NOW() WHERE projects_parent_project_id = ? AND projects_deleted = 0
+            AND EXISTS (SELECT 1 FROM projectsPeriods WHERE projectsPeriods.projects_id = projects.projects_id AND projectsPeriods_deleted = 0)", [$projectId]);
     }
 
     /** The job's periods, in the order they were put in. One may not have its times yet */
@@ -229,7 +234,14 @@ class Crewmail
             $periods = array_values(array_filter(self::periods((int) $project['projects_parent_project_id']), fn($period) => in_array($period['projectsPeriods_id'], $booked) and $period['projectsPeriods_start'] and $period['projectsPeriods_end']));
         }
         $periods = $timedPeriods($periods);
-        $rows = self::scheduleRows($projectId, $instance, $texts, $showOpen, $recipients);
+        // A sub-job's schedule also has the main job's bookings for its periods
+        $rows = self::scheduleRows($projectId, $instance, $texts, $showOpen, $recipients, $project['projects_parent_project_id'] ? $projectId : null);
+        // When the job itself is on: delivery and use, whichever starts earlier and ends later
+        $onSite = fn(array $dates) => ($starts = array_filter($dates)) ? $starts : [];
+        $jobSpan = fn(array $row) => [
+            "start" => ($from = $onSite([$row['projects_dates_deliver_start'], $row['projects_dates_use_start']])) ? min($from) : null,
+            "end" => ($to = $onSite([$row['projects_dates_deliver_end'], $row['projects_dates_use_end']])) ? max($to) : null,
+        ];
 
         $subJobs = self::subJobs($projectId, (int) $instance['instances_id']);
         $groups = [];
@@ -240,8 +252,9 @@ class Crewmail
             $sections[] = self::section((int) $subJob['projects_id']);
             $subNumber = $subJob['projects_number'] ?: (string) $subJob['projects_id'];
             $group = ["projects_id" => (int) $subJob['projects_id'], "name" => $subNumber . " | " . $subJob['projects_name'],
+                "job" => $jobSpan($DBLIB->rawQueryOne("SELECT projects_dates_use_start, projects_dates_use_end, projects_dates_deliver_start, projects_dates_deliver_end FROM projects WHERE projects_id = ?", [$subJob['projects_id']])),
                 "periods" => $timedPeriods(array_values(array_filter(self::periods((int) $subJob['projects_id']), fn($period) => $period['projectsPeriods_start'] and $period['projectsPeriods_end']))),
-                "rows" => self::scheduleRows((int) $subJob['projects_id'], $instance, $texts, $showOpen, $recipients)];
+                "rows" => self::scheduleRows((int) $subJob['projects_id'], $instance, $texts, $showOpen, $recipients, (int) $subJob['projects_id'])];
             if ($group['rows'] or $group['periods']) $groups[] = $group;
             $crewChanged = max((string) $crewChanged, (string) $subJob['projects_crewChanged']);
         }
@@ -253,6 +266,7 @@ class Crewmail
         }
         if (!$spans and $job['start'] and $job['end']) $spans = [["start" => $job['start'], "end" => $job['end']]];
         $timeline = [
+            "job" => $jobSpan($project),
             "from" => $spans ? min(array_column($spans, "start")) : null,
             "to" => $spans ? max(array_column($spans, "end")) : null,
             "periods" => $periods,
@@ -274,18 +288,25 @@ class Crewmail
 
     /**
      * A job's schedule: a row for each person, open place and vehicle booked, with a bar for each time they are there.
-     * Those who can be emailed are added to $recipients
+     * Those who can be emailed are added to $recipients. For a sub-job ($subJobId) the main job's bookings for its
+     * periods are in it too, marked as such, on the same rows as its own
      */
-    private static function scheduleRows(int $projectId, array $instance, array $texts, bool $showOpen, array &$recipients): array
+    private static function scheduleRows(int $projectId, array $instance, array $texts, bool $showOpen, array &$recipients, ?int $subJobId = null): array
     {
         global $DBLIB;
+        require_once __DIR__ . '/ResourcePeriods.php';
         // Crew and vehicle bookings that aren't cancelled, with the people on them. Day rates are never read
         $resources = $DBLIB->rawQuery("SELECT projectsResources.projectsResources_id, projectsResources_title, projectsResources_start, projectsResources_end, projectsResources_status,
                 projectsResources_quantity, resourceTypes.resourceTypes_kind, resourceTypes.resourceTypes_name, resourceTypes.resourceTypes_colour, crewRoles.crewRoles_name, vehicles.vehicles_id, vehicles.vehicles_name, vehicles.vehicles_licensePlate
             FROM projectsResources INNER JOIN resourceTypes ON resourceTypes.resourceTypes_id = projectsResources.resourceTypes_id
             LEFT JOIN crewRoles ON crewRoles.crewRoles_id = projectsResources.crewRoles_id LEFT JOIN vehicles ON vehicles.vehicles_id = projectsResources.vehicles_id
-            WHERE projectsResources.projects_id = ? AND projectsResources_deleted = 0 AND projectsResources_status != 'cancelled' AND resourceTypes.resourceTypes_kind IN (" . (Modules::enabled($instance)['vehicles'] ? "'crew', 'vehicle'" : "'crew'") . ")
+            WHERE projectsResources.projects_id = ? AND projectsResources_deleted = 0 AND projectsResources_status != 'cancelled'
             ORDER BY projectsResources_start, projectsResources_id", [$projectId]);
+        $slots = ResourcePeriods::slots(array_column($resources, 'projectsResources_id'));
+        foreach ($resources as $index => $resource) $resources[$index]['slots'] = $slots[$resource['projectsResources_id']] ?? [];
+        if ($subJobId) $resources = array_merge($resources, ResourcePeriods::fromMainJob($subJobId));
+        $kinds = Modules::enabled($instance)['vehicles'] ? ['crew', 'vehicle'] : ['crew'];
+        $resources = array_values(array_filter($resources, fn($resource) => in_array($resource['resourceTypes_kind'], $kinds, true)));
         $people = [];
         if ($resources) {
             foreach ($DBLIB->rawQuery("SELECT projectsResourcesPeople.projectsResources_id, projectsResourcesPeople.users_userid, projectsResourcesPeople.crewExternal_id,
@@ -296,13 +317,12 @@ class Crewmail
                 ORDER BY projectsResourcesPeople_id") as $person) $people[$person['projectsResources_id']][] = $person;
         }
 
-        require_once __DIR__ . '/ResourcePeriods.php';
-        $slots = ResourcePeriods::slots(array_column($resources, 'projectsResources_id'));
         $rows = [];
         $open = 0;
         foreach ($resources as $resource) {
             $isVehicle = $resource['resourceTypes_kind'] === 'vehicle';
             $label = $isVehicle ? ($resource['projectsResources_title'] ?: $texts['vehicle']) : ($resource['crewRoles_name'] ?: ($resource['projectsResources_title'] ?: $resource['resourceTypes_name']));
+            if (isset($resource['main'])) $label .= " · from main job " . $resource['main'];
             $who = [];
             if ($isVehicle) {
                 if ($resource['vehicles_id']) $who[] = ["key" => "v" . $resource['vehicles_id'], "name" => trim($resource['vehicles_name'] . ($resource['vehicles_licensePlate'] ? " (" . $resource['vehicles_licensePlate'] . ")" : "")), "vehicle" => true];
@@ -320,7 +340,7 @@ class Crewmail
             // One bar for each period it is booked for, so the gaps between them show
             $bars = array_map(fn($time) => ["start" => $time['start'], "end" => $time['end'], "label" => $label,
                 "colour" => $resource['resourceTypes_colour'], "planned" => $resource['projectsResources_status'] === 'planned'],
-                ResourcePeriods::times($resource + ["slots" => $slots[$resource['projectsResources_id']] ?? []]));
+                ResourcePeriods::times($resource));
             foreach ($who as $person) {
                 $rows[$person['key']] ??= ["name" => $person['name'], "vehicle" => $person['vehicle'], "open" => $person['open'] ?? false, "bars" => []];
                 array_push($rows[$person['key']]['bars'], ...$bars);
@@ -328,11 +348,6 @@ class Crewmail
         }
         // People first, then open places, then vehicles
         uasort($rows, fn($a, $b) => [$a['vehicle'], $a['open']] <=> [$b['vehicle'], $b['open']]);
-
-        $periods = [];
-        foreach (self::periods($projectId) as $period) {
-            if ($period['projectsPeriods_start'] and $period['projectsPeriods_end']) $periods[] = ["name" => $period['projectsPeriods_name'], "start" => $period['projectsPeriods_start'], "end" => $period['projectsPeriods_end']];
-        }
         return array_values($rows);
     }
 

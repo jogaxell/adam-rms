@@ -58,6 +58,35 @@ class ResourcePeriods
         return $groups;
     }
 
+    /**
+     * The main job's bookings for a sub-job's own periods: each with only those slots, and the main job's number
+     * ("main") and id ("mainId"). Cancelled ones are left out
+     * @return array<int, array> projectsResources rows with resource type, role and vehicle
+     */
+    public static function fromMainJob(int $subJobId): array
+    {
+        global $DBLIB;
+        $rows = $DBLIB->rawQuery("SELECT s.projectsResourcesPeriods_id, s.projectsPeriods_id, s.projectsResourcesPeriods_start, s.projectsResourcesPeriods_end, p.projectsPeriods_name,
+                r.*, t.resourceTypes_kind, t.resourceTypes_name, t.resourceTypes_colour, c.crewRoles_name, v.vehicles_name, v.vehicles_licensePlate,
+                main.projects_id AS mainId, main.projects_number AS mainNumber
+            FROM projects AS sub
+            INNER JOIN projects AS main ON main.projects_id = sub.projects_parent_project_id AND main.instances_id = sub.instances_id AND main.projects_deleted = 0
+            INNER JOIN projectsPeriods AS p ON p.projects_id = sub.projects_id AND p.projectsPeriods_deleted = 0
+            INNER JOIN projectsResourcesPeriods AS s ON s.projectsPeriods_id = p.projectsPeriods_id
+            INNER JOIN projectsResources AS r ON r.projectsResources_id = s.projectsResources_id AND r.projects_id = main.projects_id AND r.projectsResources_deleted = 0 AND r.projectsResources_status != 'cancelled'
+            INNER JOIN resourceTypes AS t ON t.resourceTypes_id = r.resourceTypes_id
+            LEFT JOIN crewRoles AS c ON c.crewRoles_id = r.crewRoles_id
+            LEFT JOIN vehicles AS v ON v.vehicles_id = r.vehicles_id
+            WHERE sub.projects_id = ? ORDER BY s.projectsResourcesPeriods_start, s.projectsResourcesPeriods_id", [$subJobId]);
+        $bookings = [];
+        foreach ($rows as $row) {
+            $id = (int) $row['projectsResources_id'];
+            $bookings[$id] ??= $row + ["slots" => [], "main" => $row['mainNumber'] ?: "#" . $row['mainId']];
+            $bookings[$id]['slots'][] = self::slot($row);
+        }
+        return array_values($bookings);
+    }
+
     /** Every slot of this job's bookings, by slot id */
     public static function ofProject(int $projectId): array
     {
