@@ -727,6 +727,14 @@ class bCMS
   }
   /** Resource management (fork): the kinds of resource type and the presets a business starts with */
   const RESOURCE_KINDS = ["crew" => "Crew (a person)", "vehicle" => "Vehicle", "appointment" => "Appointment", "delivery" => "Delivery / pick-up", "other" => "Other"];
+  /** What each kind of resource is for (v2), as the Resources tab and the resource types explain it */
+  const RESOURCE_KIND_HELP = [
+    "crew" => "A role and the people filling it, priced by the role's day rate. Handled on the job's Crew tab.",
+    "vehicle" => "Which vehicle is needed when, e.g. the truck to the venue. A vehicle booked twice is flagged, and it can bring its driver.",
+    "appointment" => "A time to be somewhere or talk to someone, e.g. a site visit, a planning meeting or a hand-over. Say where with Location, and keep the meeting link, contact name or phone number in Link or contact.",
+    "delivery" => "When material is brought or fetched, e.g. a supplier's delivery slot or the client picking up. Say where with Location and who to call in Link or contact.",
+    "other" => "Anything else with a time, e.g. a power connection, catering or a permit.",
+  ];
   const RESOURCE_TYPE_DEFAULTS = [
     ["Crew", "crew", "fas fa-user", "#3498db", 480],
     ["Vehicle", "vehicle", "fas fa-truck", "#e67e22", 240],
@@ -947,6 +955,8 @@ class bCMS
     "staff" => ["Headings and text", "Staff heading", "Staff", false, 60],
     "transport" => ["Headings and text", "Transport heading", "Transport", false, 60],
     "subJobs" => ["Headings and text", "Jobs heading (sub-jobs)", "Jobs", false, 60],
+    "services" => ["Headings and text", "Services heading (priced resources)", "Services", false, 60],
+    "paymentDetails" => ["Headings and text", "Payment details heading", "Payment details", false, 60],
     "total" => ["Headings and text", "Total of a list", "Total:", false, 60],
     "reference" => ["Details", "Reference", "Our Reference:", false, 60],
     "deliver" => ["Details", "Delivery", "Deliver:", false, 60],
@@ -973,7 +983,9 @@ class bCMS
     "staffing" => ["Totals", "Staffing", "Staffing", false, 60],
     "subHires" => ["Totals", "Sub hires", "Sub Hires", false, 60],
     "transportTotal" => ["Totals", "Transport", "Transport", false, 60],
+    "servicesTotal" => ["Totals", "Services", "Services", false, 60],
     "subJobsTotal" => ["Totals", "Jobs (sub-jobs)", "Jobs", false, 60],
+    "paidViaParent" => ["Totals", "Paid via the main job (on a sub-job)", "Paid via main job", false, 60],
     "subTotal" => ["Totals", "Subtotal", "SubTotal", false, 60],
     "paymentsReceived" => ["Totals", "Payments received", "Payments Received to Date", false, 60],
     "grandTotal" => ["Totals", "Grand total", ["invoice" => "Grand Total Outstanding", "quote" => "Grand Total", "deliveryNote" => "Grand Total Outstanding", "pickingList" => "Grand Total", "returnNote" => "Grand Total"], false, 60],
@@ -982,12 +994,12 @@ class bCMS
   const PROJECT_DOCUMENT_TEXT_TYPES = [
     "notes" => ["invoice", "quote", "deliveryNote"], "deliveryNotes" => ["deliveryNote"], "outByCase" => ["deliveryNote"], "notInCase" => ["deliveryNote"],
     "back" => ["returnNote"], "missing" => ["returnNote"], "stillOut" => ["returnNote"],
-    "additionalHires" => ["invoice", "quote"], "sales" => ["invoice", "quote"], "staff" => ["invoice", "quote"], "transport" => ["invoice", "quote"], "subJobs" => ["invoice", "quote"], "total" => ["invoice", "quote"],
+    "additionalHires" => ["invoice", "quote"], "sales" => ["invoice", "quote"], "staff" => ["invoice", "quote"], "transport" => ["invoice", "quote"], "subJobs" => ["invoice", "quote"], "total" => ["invoice", "quote"], "services" => ["invoice", "quote"], "paymentDetails" => ["invoice"],
     "hireLength" => ["invoice", "quote"], "mass" => ["invoice", "quote", "deliveryNote"], "value" => ["invoice", "quote", "deliveryNote"],
     "date" => ["invoice", "quote", "deliveryNote"], "invoiceNumber" => ["invoice"], "dueDate" => ["invoice"], "validUntil" => ["quote"],
     "vatId" => ["invoice", "quote", "deliveryNote"], "taxNumber" => ["invoice", "quote", "deliveryNote"], "managingDirector" => ["invoice", "quote", "deliveryNote"], "register" => ["invoice", "quote", "deliveryNote"],
     "equipmentSubTotal" => ["invoice", "quote"], "discounts" => ["invoice", "quote"], "adjustments" => ["invoice", "quote"], "equipmentTotal" => ["invoice", "quote"], "salesTotal" => ["invoice", "quote"],
-    "staffing" => ["invoice", "quote"], "subHires" => ["invoice", "quote"], "transportTotal" => ["invoice", "quote"], "subJobsTotal" => ["invoice", "quote"], "subTotal" => ["invoice"], "paymentsReceived" => ["invoice"], "grandTotal" => ["invoice", "quote"],
+    "staffing" => ["invoice", "quote"], "subHires" => ["invoice", "quote"], "transportTotal" => ["invoice", "quote"], "subJobsTotal" => ["invoice", "quote"], "servicesTotal" => ["invoice", "quote"], "paidViaParent" => ["invoice"], "subTotal" => ["invoice"], "paymentsReceived" => ["invoice"], "grandTotal" => ["invoice", "quote"],
   ];
   const PROJECT_DOCUMENT_PLACEHOLDERS = ["{job_number}" => "Job number", "{project}" => "Project name", "{client}" => "Client", "{business}" => "Business name", "{date}" => "Today's date", "{document}" => "Document title", "{page}" => "Page (page footer only)", "{pages}" => "Number of pages (page footer only)"];
   /**
@@ -1069,7 +1081,7 @@ class bCMS
       "subHires" => ["label" => "Additional Hires", "defaults" => $money(true)],
       "sales" => ["label" => "Sales", "defaults" => $money(true)],
       "staff" => ["label" => "Staff", "defaults" => $money(true)],
-      "transport" => ["label" => "Transport", "defaults" => $money(true)], // fork
+      "transport" => ["label" => "Transport and services", "defaults" => $money(true)], // fork
       "subJobs" => ["label" => "Jobs (sub-jobs)", "defaults" => $money(true)], // fork
       "paymentTerms" => ["label" => "Invoice/Quotation Footer", "defaults" => $money(true)],
     ];

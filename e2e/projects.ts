@@ -152,7 +152,7 @@ export async function documentSummary(session: Session, projectId: number, type:
   const page = await session.page(`/project/projectInvoice.php?id=${projectId}&type=${type}&finance=1`);
   expect(page.status, `opening the ${type}`).toBe(200);
   const summary: Record<string, string> = {};
-  const row = /\{ text: "([^"]+)"(?:, style: \{[^}]*\})? \},\s*\{ text: "([^"]*)", style: \{ alignment: 'right' \} \}/g;
+  const row = /\{ text: "([^"]+)"(?:, style: \{[^}]*\})? \},\s*\{ text: "([^"]*)", style: \{ alignment: 'right'[^}]*\} \}/g;
   for (const [, label, value] of page.body.matchAll(row)) summary[label] = JSON.parse(`"${value}"`);
   return summary;
 }

@@ -87,12 +87,14 @@ if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
         $PAGEDATA['RESOURCES'][$index]['slots'] = $resource['slots'] = $resourceSlots[$resource['projectsResources_id']] ?? [];
         $PAGEDATA['RESOURCES'][$index]['coveredDays'] = projectFinance::coveredDays(ResourcePeriods::times($resource));
         $PAGEDATA['RESOURCES'][$index]['days'] = count($PAGEDATA['RESOURCES'][$index]['coveredDays']);
-        $PAGEDATA['RESOURCES'][$index]['price'] = projectFinance::crewResourcePrice($resource, $AUTH->data['instance']['instances_config_currency']);
+        $PAGEDATA['RESOURCES'][$index]['units'] = $resource['crewRoles_id'] ? null : projectFinance::resourceUnits($resource);
+        $PAGEDATA['RESOURCES'][$index]['price'] = projectFinance::resourcePrice($resource, $AUTH->data['instance']['instances_config_currency']);
         $PAGEDATA['RESOURCES'][$index]['conflicts'] = $resource['projectsResources_status'] === 'cancelled' ? [] : $bCMS->resourceConflicts($AUTH->data['instance']['instances_id'], array_column($people, 'key'), $resource['vehicles_id'], ResourcePeriods::times($resource), $resource['projectsResources_id']);
     }
     $PAGEDATA['PERIODS'] = Crewmail::periods((int) $PAGEDATA['project']['projects_id']);
     // Periods of other jobs a booking here can be for: the main job's, or the sub-jobs'
     $PAGEDATA['PERIODGROUPS'] = array_values(array_filter(ResourcePeriods::groups((int) $PAGEDATA['project']['projects_id']), fn($group) => !$group['own']));
+    $PAGEDATA['KINDHELP'] = bCMS::RESOURCE_KIND_HELP;
     $PAGEDATA['CREWBOOKINGS'] = array_values(array_filter($PAGEDATA['RESOURCES'], fn($resource) => $resource['resourceTypes_kind'] === 'crew'));
     if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:EDIT")) {
         $PAGEDATA['CREWROLES'] = $bCMS->crewRoles($AUTH->data['instance']['instances_id']);
@@ -105,7 +107,7 @@ if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
             $DBLIB->where("vehicles.vehicles_archived", 0);
             $DBLIB->join("crewRoles", "vehicles.crewRoles_id=crewRoles.crewRoles_id AND crewRoles.crewRoles_deleted=0", "LEFT"); // Its driver role (fork)
             $DBLIB->orderBy("vehicles.vehicles_name", "ASC");
-            $PAGEDATA['RESOURCEVEHICLES'] = $DBLIB->get("vehicles", null, ["vehicles.vehicles_id", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate", "crewRoles.crewRoles_name AS driverRole"]);
+            $PAGEDATA['RESOURCEVEHICLES'] = $DBLIB->get("vehicles", null, ["vehicles.vehicles_id", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate", "vehicles.vehicles_pricePerKm", "crewRoles.crewRoles_name AS driverRole"]);
         }
         $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
         $DBLIB->where("locations_deleted", 0);
@@ -153,7 +155,7 @@ if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FO
     }
 }
 
-// The overview's list of dates (v2), with the main job of a sub-job above it
+// The overview's Schedule (v2), with the main job of a sub-job above it
 require_once __DIR__ . '/../common/libs/bCMS/jobDates.php';
 $PAGEDATA['PARENTJOB'] = null;
 if ($PAGEDATA['project']['projects_parent_project_id']) {
@@ -164,7 +166,13 @@ if ($PAGEDATA['project']['projects_parent_project_id']) {
     $PAGEDATA['PARENTJOB'] = $DBLIB->getOne("projects", ["projects.projects_id", "projects.projects_name", "projects_dates_use_start", "projects_dates_use_end", "projects_dates_deliver_start", "projects_dates_deliver_end",
         "projectsStatuses_name", "projectsStatuses_backgroundColour", "projectsStatuses_foregroundColour"]);
 }
-$PAGEDATA['JOBDATES'] = JobDates::entries($PAGEDATA['project'], $PAGEDATA['PERIODS'] ?? null, $PAGEDATA['RESOURCES'],
+// The periods the overview's Schedule lists: the job's own, and the main job's where a sub-job uses them
+$listedPeriods = array_column($PAGEDATA['PERIODS'] ?? [], 'projectsPeriods_id');
+if ($PAGEDATA['project']['projects_parent_project_id']) {
+    foreach ($PAGEDATA['PERIODGROUPS'] ?? [] as $group) $listedPeriods = array_merge($listedPeriods, array_column($group['periods'], 'projectsPeriods_id'));
+}
+$PAGEDATA['PERIODBOOKINGS'] = JobDates::periodSummaries($PAGEDATA['RESOURCES']);
+$PAGEDATA['OTHERBOOKINGS'] = JobDates::otherBookings($PAGEDATA['RESOURCES'], array_map('intval', $listedPeriods),
     $AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW") and $PAGEDATA['project']['projectsTypes_config_crew'] == 1);
 if (($_GET['part'] ?? '') === 'dates') { // The list on its own, after periods change on the page
     echo $TWIG->render('project/twigIncludes/dates.twig', $PAGEDATA);

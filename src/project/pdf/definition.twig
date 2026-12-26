@@ -1,191 +1,134 @@
 {# The pdfmake document definition of a job's document (needs documentPrepare.php). Also the preview in the document settings #}
 {# SUMS: the job's money, or with sections for sub-jobs, theirs added #}
 {% set SUMS = COMBINED is defined ? COMBINED : FINANCIALS %}
+{# The look of every document: headings and rules in the business's accent colour (else near black) #}
+{% set ink = DOCUMENT.accent ?: '#1F2933' %}
 {% set accent = DOCUMENT.accent ? ", color: '" ~ DOCUMENT.accent ~ "'" : '' %}
+{# Every table of lines: a rule under the heading row, hairlines between the rows, nothing upright #}
+{% set tableLayout %}{
+    hLineWidth: function (i, node) { return i === 0 ? 0 : (i === node.table.headerRows || i === node.table.body.length ? 0.8 : 0.4); },
+    hLineColor: function (i, node) { return i === node.table.headerRows ? '{{ ink }}' : '#D9DDE1'; },
+    vLineWidth: function () { return 0; },
+    paddingLeft: function (i) { return i === 0 ? 0 : 5; },
+    paddingRight: function (i, node) { return i === node.table.widths.length - 1 ? 0 : 5; },
+    paddingTop: function () { return 3; },
+    paddingBottom: function () { return 3; }
+}{% endset %}
+{% set clientFacing = GET.type == 'invoice' or GET.type == 'quote' or GET.type == 'deliveryNote' %}
+{% set showMoney = GET['finance'] and "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 %}
 {
             content: [
-                {% if INSTANCELOGO %}
-                {
-                    image: "{{ INSTANCELOGO|escape("js") }}",
-                    width: 200,
-                    margin: [157, 0, 0, 20]
-                },
-                {% endif %}
+                {# Letterhead: the logo (at most 22 mm high, its shape kept) and who the document is from #}
                 {
                     columns: [
+                        {% if INSTANCELOGO %}
+                        { width: 200, image: "{{ INSTANCELOGO|escape("js") }}", fit: [ 190, 62 ] },
+                        {% else %}
+                        { width: 200, text: "{{ USERDATA['instance']['instances_name']|escape("js") }}", fontSize: 18, bold: true{{ accent|raw }} },
+                        {% endif %}
                         {
+                            width: '*',
+                            alignment: 'right',
+                            fontSize: 8.5,
+                            color: '#4B5563',
                             stack: [
-                                {% if project.projectsTypes_config_client == 1 %}
-                                    {
-                                        text: "{{ project.clients_name|escape("js") }}",
-                                        style: { bold: true}
-                                    },
-                                    {% if GET['addresses'] %}
-                                        "{{ project.clients_address|escape("js") }}",
-                                        " ",
-                                        "{{ project.clients_website|escape("js") }}",
-                                        "{{ project.clients_email|escape("js") }}",
-                                        "{{ project.clients_phone|escape("js") }}"
-                                    {% endif %}
-                                {% endif %}
-                            ],
-                            width: "50%"
-                        },
-                        {
-                            stack: [
-                                {
-                                    text: "{{ USERDATA['instance']['instances_name']|escape("js") }}",
-                                    style: { bold: true}
-                                },
+                                {% if INSTANCELOGO %}{ text: "{{ USERDATA['instance']['instances_name']|escape("js") }}", bold: true, fontSize: 10, color: '#1F2933' },{% endif %}
                                 {% if GET['addresses'] %}
                                     "{{ USERDATA.instance.instances_address|escape("js") }}",
-                                    " ",
-                                    "{{ USERDATA.instance.instances_website|escape("js") }}",
                                     "{{ USERDATA.instance.instances_phone|escape("js") }}",
                                     "{{ USERDATA.instance.instances_email|escape("js") }}",
+                                    "{{ USERDATA.instance.instances_website|escape("js") }}",
                                 {% endif %}
-                            ],
-                            style: { alignment: "right" },
-                            width: "50%"
+                            ]
                         }
                     ],
                 },
-                " ",
-                {% if GET['pmdetails'] %}
-                    { text: "{{ project.users_name1|escape("js") ~ " " ~ project.users_name2|escape("js")  }}", style: { bold: true, alignment: "right" } },
-                    {text: "{{ project.users_email|escape("js") }}", style: { alignment: "right" } },
-                {% endif %}
-                {% if fileNumber %}
-                    {text: "v{{ fileNumber|escape("js") }}", style: { alignment: "right" } },
-                {% endif %}
-                " ",
-                { text: "{{ project.projects_name|escape("js") }}", style: { bold: true, fontSize: 25 }{{ accent|raw }} },
-                { text: "{{ GET['fileType']|escape("js") }}", style: { fontSize: 16 }{{ accent|raw }} },
+                { table: { widths: [ '*' ], body: [ [ '' ] ] }, layout: { hLineWidth: function (i) { return i === 0 ? 1.5 : 0; }, hLineColor: function () { return '{{ ink }}'; }, vLineWidth: function () { return 0; }, paddingTop: function () { return 0; }, paddingBottom: function () { return 0; } }, fontSize: 1, margin: [ 0, 10, 0, 14 ] },
+                {# The client on the left, the document's number and dates on the right #}
+                {
+                    columns: [
+                        {
+                            width: '*',
+                            stack: [
+                                {% if project.projectsTypes_config_client == 1 and project.clients_name %}
+                                    {% if GET['addresses'] and USERDATA.instance.instances_address %}
+                                    { text: "{{ (USERDATA['instance']['instances_name'] ~ ' · ' ~ USERDATA.instance.instances_address|replace({"\r": "", "\n": ", "}))|escape("js") }}", fontSize: 7, color: '#6B7280', margin: [ 0, 0, 0, 5 ] },
+                                    {% endif %}
+                                    { text: "{{ project.clients_name|escape("js") }}", bold: true, fontSize: 11 },
+                                    {% if GET['addresses'] %}
+                                        "{{ project.clients_address|escape("js") }}",
+                                        { text: "{{ [project.clients_email, project.clients_phone, project.clients_website]|filter(v => v)|join(' · ')|escape("js") }}", fontSize: 8, color: '#6B7280', margin: [ 0, 4, 0, 0 ] },
+                                    {% endif %}
+                                {% endif %}
+                            ]
+                        },
+                        {
+                            width: 'auto',
+                            table: {
+                                widths: [ 'auto', 'auto' ],
+                                body: [
+                                    {% for row in DOCUMENT.rows %}[ { text: {{ row.0|json_encode(constant('JSON_HEX_TAG'))|raw }}, color: '#6B7280' }, { text: {{ row.1|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' } ],{% endfor %}
+                                    [ { text: {{ TEXTS.reference|json_encode(constant('JSON_HEX_TAG'))|raw }}, color: '#6B7280' }, { text: "{{ (project|jobNumber)|escape("js") }}", alignment: 'right' } ],
+                                    {% if GET['pmdetails'] %}
+                                        [ { text: 'Contact:', color: '#6B7280' }, { text: "{{ project.users_name1|escape("js") ~ " " ~ project.users_name2|escape("js") }}", alignment: 'right' } ],
+                                        [ '', { text: "{{ project.users_email|escape("js") }}", alignment: 'right', fontSize: 8 } ],
+                                    {% endif %}
+                                ]
+                            },
+                            layout: 'noBorders',
+                        }
+                    ],
+                    columnGap: 30,
+                },
+                { text: "{{ GET['fileType']|escape("js") }}{% if DOCUMENT.number %}\u0020{{ DOCUMENT.number|escape("js") }}{% endif %}", style: { fontSize: 22, bold: true }{{ accent|raw }}, margin: [ 0, 22, 0, 0 ] },
+                { text: [ { text: "{{ project.projects_name|escape("js") }}", bold: true }{% if fileNumber %}, { text: "   v{{ fileNumber|escape("js") }}", color: '#6B7280', fontSize: 8 }{% endif %} ], fontSize: 13 },
                 {% if TEXTS.intro %}{ text: {{ TEXTS.intro|json_encode(constant('JSON_HEX_TAG'))|raw }}, margin: [ 0, 8, 0, 0 ] },{% endif %}
+                {# The job: its dates and place, in a tinted band #}
                 {
                     table: {
-                        widths: [ "50%", "50%"],
+                        widths: [ '*', {% if GET['venue'] and project.projectsTypes_config_venue == 1 %}'40%'{% else %}1{% endif %} ],
                         body: [[
                             {
                                 table: {
                                     widths: [ 'auto', '*' ],
                                     body: [
-                                        {% for row in DOCUMENT.rows %}[{{ row.0|json_encode(constant('JSON_HEX_TAG'))|raw }}, {{ row.1|json_encode(constant('JSON_HEX_TAG'))|raw }}],{% endfor %}
-                                        [{{ TEXTS.reference|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ (project|jobNumber)|escape("js") }}"],
-                                        {% if project.projects_dates_deliver_start %}
-                                            [{{ TEXTS.deliver|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ project.projects_dates_deliver_start|documentDateTime|escape("js")}}"],
-                                        {% endif %}
-                                        {% if project.projects_dates_use_start %}
-                                            [{{ TEXTS.start|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ project.projects_dates_use_start|documentDateTime|escape("js")}}"],
-                                        {% endif %}
-                                        {% if project.projects_dates_use_end %}
-                                            [{{ TEXTS.finish|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ project.projects_dates_use_end|documentDateTime|escape("js") }}"],
-                                        {% endif %}
-                                        {% if project.projects_dates_deliver_end %}
-                                            [{{ TEXTS.collect|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ project.projects_dates_deliver_end|documentDateTime|escape("js") }}"],
-                                        {% endif %}
-                                        {% if GET['finance'] and "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 and SUMS.priceMaths.dayRateMultiplier is defined %}
+                                        {% set facts = [] %}
+                                        {% if project.projects_dates_deliver_start %}{% set facts = facts|merge([[TEXTS.deliver, project.projects_dates_deliver_start|documentDateTime]]) %}{% endif %}
+                                        {% if project.projects_dates_use_start %}{% set facts = facts|merge([[TEXTS.start, project.projects_dates_use_start|documentDateTime]]) %}{% endif %}
+                                        {% if project.projects_dates_use_end %}{% set facts = facts|merge([[TEXTS.finish, project.projects_dates_use_end|documentDateTime]]) %}{% endif %}
+                                        {% if project.projects_dates_deliver_end %}{% set facts = facts|merge([[TEXTS.collect, project.projects_dates_deliver_end|documentDateTime]]) %}{% endif %}
+                                        {% if showMoney and SUMS.priceMaths.dayRateMultiplier is defined %}
                                             {% set hireLength %}{{ SUMS.priceMaths.durationDays }} day{{ SUMS.priceMaths.durationDays != 1 ? 's' }}, charged as {{ SUMS.priceMaths.dayRateMultiplier }} day rate{{ SUMS.priceMaths.dayRateMultiplier != 1 ? 's' }}{% endset %}
-                                            [{{ TEXTS.hireLength|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{ hireLength|escape("js") }}"],
+                                            {% set facts = facts|merge([[TEXTS.hireLength, hireLength ~ '']]) %}
                                         {% endif %}
-                                        {% if GET['totalmass'] and project.projectsTypes_config_assets == 1 %}
-                                            [{{ TEXTS.mass|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{SUMS.mass|mass|escape("js") }}"],
-                                        {% endif %}
-                                        {% if GET['totalvalue'] and project.projectsTypes_config_assets == 1 %}
-                                            [{{ TEXTS.value|json_encode(constant('JSON_HEX_TAG'))|raw }},"{{SUMS.value|money|escape("js") }}"],
-                                        {% endif %}
+                                        {% if GET['totalmass'] and project.projectsTypes_config_assets == 1 %}{% set facts = facts|merge([[TEXTS.mass, SUMS.mass|mass]]) %}{% endif %}
+                                        {% if GET['totalvalue'] and project.projectsTypes_config_assets == 1 %}{% set facts = facts|merge([[TEXTS.value, SUMS.value|money]]) %}{% endif %}
+                                        {% for fact in facts %}[ { text: {{ fact.0|json_encode(constant('JSON_HEX_TAG'))|raw }}, color: '#6B7280' }, "{{ fact.1|escape("js") }}" ],{% else %}[ '', '' ],{% endfor %}
                                     ],
                                 },
                                 layout: 'noBorders',
-                                margin: 10
+                                margin: [ 6, 4, 6, 4 ]
                             },
                             {% if GET['venue'] and project.projectsTypes_config_venue == 1 %}
                             {
                                 stack: [
-                                    { text: {{ TEXTS.venue|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: {bold: true}},
-                                    "{{ project.locations_name|escape("js") }}",
+                                    { text: {{ TEXTS.venue|json_encode(constant('JSON_HEX_TAG'))|raw }}, color: '#6B7280' },
+                                    { text: "{{ project.locations_name|escape("js") }}", bold: true },
                                     "{{ project.locations_address|escape("js") }}"
                                 ],
-                                style: { alignment: "right" },
-                                margin: 10
+                                margin: [ 6, 4, 6, 4 ]
                             },
+                            {% else %}
+                            '',
                             {% endif %}
                         ]],
                     },
-                    fillColor: '#F5F5F5',
+                    fillColor: '#F4F5F7',
                     layout: 'noBorders',
-                    margin: [ 0, 10, 0, 10 ]
+                    margin: [ 0, 12, 0, 4 ]
                 },
-                {% if GET['finance'] and "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 %}
-                {
-                    table: {
-                        widths: [ "35%", "15%", "35%", "15%"],
-                        body: [
-                            [
-                                { text: {{ TEXTS.equipmentSubTotal|json_encode(constant('JSON_HEX_TAG'))|raw }} },
-                                { text: "{{ SUMS.prices.subTotal|money|escape("js") }}", style: { alignment: 'right' } },
-                                { text: {{ TEXTS.salesTotal|json_encode(constant('JSON_HEX_TAG'))|raw }} },
-                                { text: "{{ SUMS.payments.sales.total|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                            [
-                                { text: {% if SUMS.prices.discounts|moneyPositive %}{{ TEXTS.discounts|json_encode(constant('JSON_HEX_TAG'))|raw }}{% else %}{{ TEXTS.adjustments|json_encode(constant('JSON_HEX_TAG'))|raw }}{% endif %} },
-                                { text: "{% if SUMS.prices.discounts|moneyPositive %}-{{ SUMS.prices.discounts|money|escape("js") }}{% else %}None{% endif %}", style: { alignment: 'right' } },
-                                { text: {{ TEXTS.staffing|json_encode(constant('JSON_HEX_TAG'))|raw }} },
-                                { text: "{{ SUMS.payments.staff.total|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                            [
-                                { text: {{ TEXTS.equipmentTotal|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { bold: true } },
-                                { text: "{{ SUMS.prices.total|money|escape("js") }}", style: { alignment: 'right' } },
-                                { text: {{ TEXTS.subHires|json_encode(constant('JSON_HEX_TAG'))|raw }} },
-                                { text: "{{ SUMS.payments.subHire.total|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                            {% if not SUMS.payments.transport.total.isZero %}
-                            [
-                                { text: "" },
-                                { text: "" },
-                                { text: {{ TEXTS.transportTotal|json_encode(constant('JSON_HEX_TAG'))|raw }} },
-                                { text: "{{ SUMS.payments.transport.total|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                            {% endif %}
-                            {% if not SUMS.payments.subJobs.total.isZero %}
-                            [
-                                { text: "" },
-                                { text: "" },
-                                { text: {{ TEXTS.subJobsTotal|json_encode(constant('JSON_HEX_TAG'))|raw }} },
-                                { text: "{{ SUMS.payments.subJobs.total|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                            {% endif %}
-                            {% if GET['type'] == "invoice" %}
-                            [
-                                { text: "" },
-                                { text: "" },
-                                { text: {{ TEXTS.subTotal|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { bold: true } },
-                                { text: "{{ SUMS.payments.subTotal|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                            [
-                                { text: "" },
-                                { text: "" },
-                                { text: {{ TEXTS.paymentsReceived|json_encode(constant('JSON_HEX_TAG'))|raw }} },
-                                { text: "-{{ SUMS.payments.received.total.add(SUMS.payments.subJobs.paid)|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                            {% endif %}
-                            [
-                                { text: "" },
-                                { text: "" },
-                                { text: {{ TEXTS.grandTotal|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { bold: true } },
-                                { text: "{{ SUMS.payments.total|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                        ],
-                    },
-                    layout: 'noBorders',
-                },
-                {% endif %}
-                {% if project.projects_invoiceNotes|length > 0 and GET['invoiceNotes'] %}
-                    { text: {{ TEXTS.notes|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 20, bold: true }{{ accent|raw }} },
-                    "{{ project.projects_invoiceNotes|escape("js") }}",
-                {% endif %}
                 {% if project.projects_deliveryNotes|length > 0 and GET['type'] == 'deliveryNote' %}
-                    { text: {{ TEXTS.deliveryNotes|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 20, bold: true }{{ accent|raw }}, margin: [ 0, 20, 0, 0 ] },
+                    { text: {{ TEXTS.deliveryNotes|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: 'heading'{{ accent|raw }}, headlineLevel: 1 },
                     "{{ project.projects_deliveryNotes|escape("js") }}",
                 {% endif %}
                 {% if SECTIONS is not defined %}
@@ -194,10 +137,10 @@
                     {# A section for the job itself and one for each sub-job, each with its own lists #}
                     {% set parts = [{"project": project, "MATERIAL": MATERIAL, "FINANCIALS": FINANCIALS, "PICKORDER": PICKORDER|default([]), "CONTENTSUMS": CONTENTSUMS|default([])}]|merge(SECTIONS) %}
                     {% for part in parts %}
-                        { text: {{ ('#' ~ (part.project|jobNumber) ~ ' ' ~ part.project.projects_name)|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 18, bold: true }{{ accent|raw }}, pageBreak: 'before' },
+                        { text: {{ ('#' ~ (part.project|jobNumber) ~ ' ' ~ part.project.projects_name)|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 16, bold: true }{{ accent|raw }}, margin: [ 0, 16, 0, 0 ]{% if not loop.first %}, pageBreak: 'before'{% endif %} },
                         {% set from = part.project.projects_dates_deliver_start ?: part.project.projects_dates_use_start %}
                         {% set to = part.project.projects_dates_deliver_end ?: part.project.projects_dates_use_end %}
-                        {% if from %}{ text: {{ (from|documentDateTime ~ (to ? ' - ' ~ to|documentDateTime : ''))|json_encode(constant('JSON_HEX_TAG'))|raw }}, margin: [ 0, 0, 0, 6 ] },{% endif %}
+                        {% if from %}{ text: {{ (from|documentDateTime ~ (to ? ' - ' ~ to|documentDateTime : ''))|json_encode(constant('JSON_HEX_TAG'))|raw }}, color: '#6B7280', margin: [ 0, 0, 0, 2 ] },{% endif %}
                         {% include 'project/pdf/body.twig' with {"project": part.project, "MATERIAL": part.MATERIAL, "FINANCIALS": part.FINANCIALS, "PICKORDER": part.PICKORDER, "CONTENTSUMS": part.CONTENTSUMS, "inSection": true} %}
                         {% if GET['finance'] and "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and part.project.projectsTypes_config_finance == 1 %}
                             {# The job's own total: what its sub-jobs add is in their sections #}
@@ -206,40 +149,112 @@
                         {% endif %}
                     {% endfor %}
                 {% endif %}
-                {% if DOCUMENT.taxNote %}{ text: {{ DOCUMENT.taxNote|json_encode(constant('JSON_HEX_TAG'))|raw }}, margin: [ 0, 10, 0, 0 ] },{% endif %}
+                {% if showMoney %}
+                {# The totals, on the right. Rows without an amount are left out #}
+                {% set totals = [] %}
+                {% set totals = totals|merge([[TEXTS.equipmentSubTotal, SUMS.prices.subTotal|money, '']]) %}
+                {% if SUMS.prices.discounts|moneyPositive %}{% set totals = totals|merge([[TEXTS.discounts, '-' ~ SUMS.prices.discounts|money, '']]) %}{% endif %}
+                {% set totals = totals|merge([[TEXTS.equipmentTotal, SUMS.prices.total|money, 'bold']]) %}
+                {% for row in [[TEXTS.salesTotal, SUMS.payments.sales.total], [TEXTS.subHires, SUMS.payments.subHire.total], [TEXTS.staffing, SUMS.payments.staff.total], [TEXTS.transportTotal, SUMS.payments.transport.total], [TEXTS.servicesTotal, SUMS.payments.services.total], [TEXTS.subJobsTotal, SUMS.payments.subJobs.total]] %}
+                    {% if not row.1.isZero %}{% set totals = totals|merge([[row.0, row.1|money, '']]) %}{% endif %}
+                {% endfor %}
+                {% if GET['type'] == "invoice" %}
+                    {% set totals = totals|merge([[TEXTS.subTotal, SUMS.payments.subTotal|money, 'sum']]) %}
+                    {% set received = SUMS.payments.received.total.add(SUMS.payments.subJobs.paid) %}
+                    {# A sub-job paid through its main job has only that row #}
+                    {% if not received.isZero or SUMS.payments.viaParent.total.isZero %}
+                        {% set totals = totals|merge([[TEXTS.paymentsReceived, '-' ~ received|money, '']]) %}
+                    {% endif %}
+                    {% if not SUMS.payments.viaParent.total.isZero %}
+                        {% set totals = totals|merge([[TEXTS.paidViaParent, '-' ~ SUMS.payments.viaParent.total|money, '']]) %}
+                    {% endif %}
+                {% endif %}
+                {
+                    columns: [
+                        { width: '*', text: '' },
+                        {
+                            width: 265,
+                            table: {
+                                headerRows: 0,
+                                widths: [ '*', 'auto' ],
+                                body: [
+                                    {% for row in totals %}
+                                    [ { text: {{ row.0|json_encode(constant('JSON_HEX_TAG'))|raw }}{% if row.2 %}, style: { bold: true }{% endif %} }, { text: "{{ row.1|escape("js") }}", style: { alignment: 'right' } } ],
+                                    {% endfor %}
+                                    [ { text: {{ TEXTS.grandTotal|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { bold: true, fontSize: 12 } }, { text: "{{ SUMS.payments.total|money|escape("js") }}", style: { alignment: 'right', bold: true, fontSize: 12 } } ],
+                                ],
+                            },
+                            layout: {
+                                hLineWidth: function (i, node) { return i === node.table.body.length - 1 || i === node.table.body.length ? 1.2 : 0; },
+                                hLineColor: function () { return '{{ ink }}'; },
+                                vLineWidth: function () { return 0; },
+                                paddingLeft: function () { return 0; },
+                                paddingRight: function () { return 0; },
+                                paddingTop: function (i, node) { return i === node.table.body.length - 1 ? 5 : 2; },
+                                paddingBottom: function (i, node) { return i === node.table.body.length - 1 ? 5 : 2; }
+                            },
+                        }
+                    ],
+                    margin: [ 0, 16, 0, 0 ],
+                    unbreakable: true
+                },
+                {% endif %}
+                {% if DOCUMENT.taxNote %}{ text: {{ DOCUMENT.taxNote|json_encode(constant('JSON_HEX_TAG'))|raw }}, fontSize: 8.5, color: '#4B5563', alignment: 'right', margin: [ 0, 6, 0, 0 ] },{% endif %}
+                {% if project.projects_invoiceNotes|length > 0 and GET['invoiceNotes'] %}
+                    { text: {{ TEXTS.notes|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: 'heading'{{ accent|raw }}, headlineLevel: 1 },
+                    "{{ project.projects_invoiceNotes|escape("js") }}",
+                {% endif %}
+                {% if DOCUMENT.payment %}
+                { text: {{ TEXTS.paymentDetails|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: 'heading'{{ accent|raw }}, headlineLevel: 1 },
+                {
+                    table: {
+                        widths: [ 'auto', '*' ],
+                        body: [ {% for row in DOCUMENT.payment %}[ { text: {{ row.0|json_encode(constant('JSON_HEX_TAG'))|raw }}, color: '#6B7280' }, {{ row.1|json_encode(constant('JSON_HEX_TAG'))|raw }} ],{% endfor %} ]
+                    },
+                    layout: 'noBorders',
+                    unbreakable: true
+                },
+                {% endif %}
                 {% if DOCUMENT.terms %}
                 {
                     table: {
                         widths: [ "100%"],
                         body: [[
-                            { text: {{ DOCUMENT.terms|json_encode(constant('JSON_HEX_TAG'))|raw }}, margin: 5 }
+                            { text: {{ DOCUMENT.terms|json_encode(constant('JSON_HEX_TAG'))|raw }}, margin: [ 6, 5, 6, 5 ] }
                         ]],
                     },
-                    fillColor: '#F5F5F5',
+                    fillColor: '#F4F5F7',
                     layout: 'noBorders',
-                    margin: [ 0, 10, 0, 0 ]
+                    margin: [ 0, 12, 0, 0 ]
                 },
                 {% endif %}
                 {% if TEXTS.closing %}{ text: {{ TEXTS.closing|json_encode(constant('JSON_HEX_TAG'))|raw }}, margin: [ 0, 15, 0, 0 ] },{% endif %}
             ],
+            styles: {
+                heading: { fontSize: {{ inSection is defined ? 12 : 13 }}, bold: true, margin: [ 0, 16, 0, 6 ] },
+                columnHead: { fontSize: 8, bold: true, color: '#4B5563' }
+            },
+            // A heading never stays alone at the foot of a page: one in the last part of it starts the next page
+            pageBreakBefore: function (node, following) { return node.headlineLevel === 1 && (following.length === 0 || node.startPosition.verticalRatio > 0.85); },
+            defaultStyle: { fontSize: 9.5, color: '#1F2933', lineHeight: 1.1 },
             header: function(currentPage) { 
                 if (currentPage === 1) return null;
                 return {
                     columns: [
                         {text: "{{ USERDATA['instance']['instances_name']|escape("js") }}", width: "40%"},
-                        {text: "{{ GET['fileType']|escape("js") }}", alignment: 'center', width: "20%"},
+                        {text: "{{ GET['fileType']|escape("js") }}{% if DOCUMENT.number %}\u0020{{ DOCUMENT.number|escape("js") }}{% endif %}", alignment: 'center', width: "20%"},
                         { text: "{% if project.projectsTypes_config_client == 1 and project['clients_name'] %}{{  project['clients_name']|escape("js") }} - {% endif %}{{ project['projects_name']|escape("js") }}", alignment: 'right', width: "40%"}
                     ]
-                    , margin: [40, 20, 40, 20]
+                    , margin: [40, 20, 40, 20], fontSize: 8, color: '#6B7280'
                 };           
             },
             footer: function(currentPage, pageCount) { 
-                var page = currentPage === 1 ? null : {
+                var page = pageCount < 2 ? null : {
                     columns: [
                         {text: "{{ "now"|documentDateTime|escape("js") }}", width: "40%"},
                         {text: currentPage.toString() + '/' + pageCount, alignment: 'center', width: "20%"},
-                        {text: {{ TEXTS.pageFooter|json_encode(constant('JSON_HEX_TAG'))|raw }}.replace(/\{page\}/g, currentPage).replace(/\{pages\}/g, pageCount), alignment: 'right', width: "40%" }]
-                    , margin: [40, {{ DOCUMENT.company ? 4 : 20 }}, 40, {{ DOCUMENT.company ? 0 : 20 }}]
+                        {text: currentPage === 1 ? '' : {{ TEXTS.pageFooter|json_encode(constant('JSON_HEX_TAG'))|raw }}.replace(/\{page\}/g, currentPage).replace(/\{pages\}/g, pageCount), alignment: 'right', width: "40%" }]
+                    , margin: [40, {{ DOCUMENT.company ? 4 : 14 }}, 40, 0], fontSize: 7.5, color: '#6B7280'
                 };
                 {% if DOCUMENT.company %}
                 var company = {

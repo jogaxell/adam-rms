@@ -25,7 +25,8 @@ class projectFinance
   {
     if (!$cache) return 0;
     return (int) $cache['projectsFinanceCache_equipmentSubTotal'] - (int) $cache['projectsFinanceCache_equiptmentDiscounts'] + (int) $cache['projectsFinanceCache_salesTotal']
-      + (int) $cache['projectsFinanceCache_staffTotal'] + (int) $cache['projectsFinanceCache_externalHiresTotal'] + (int) $cache['projectsFinanceCache_transportTotal'];
+      + (int) $cache['projectsFinanceCache_staffTotal'] + (int) $cache['projectsFinanceCache_externalHiresTotal'] + (int) $cache['projectsFinanceCache_transportTotal']
+      + (int) ($cache['projectsFinanceCache_servicesTotal'] ?? 0);
   }
   /** A job's latest finance cache row (fork), or null */
   public static function latestCache($projectId)
@@ -38,9 +39,10 @@ class projectFinance
   }
   /**
    * A job's sub-jobs with what each adds to its finances (fork): those not deleted whose type has finance switched
-   * on, each with "contribution" (its total) and "paid" (payments received on it), in minor units. They count towards
-   * the main job: its outstanding amount is what they have left to pay, on top of its own.
-   * @return array{jobs: array, total: int, paid: int}
+   * on, in the order they start, each with "contribution" (its total), "paid" (payments recorded on it) and
+   * "viaParent" (what it was paid through the main job, see allocation()), in minor units. They count towards the
+   * main job: its outstanding amount is what they have left to pay, on top of its own.
+   * @return array{jobs: array, total: int, paid: int, viaParent: int}
    */
   public static function subJobs($parentId)
   {
@@ -53,32 +55,70 @@ class projectFinance
     $DBLIB->orderBy("projects.projects_dates_deliver_start", "ASC");
     $DBLIB->orderBy("projects.projects_id", "ASC");
     $jobs = $DBLIB->get("projects", null, ["projects.projects_id", "projects.projects_number", "projects.projects_name", "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_foregroundColour", "projectsStatuses.projectsStatuses_backgroundColour"]);
-    $total = 0;
-    $paid = 0;
+    $sums = ["total" => 0, "paid" => 0, "viaParent" => 0];
     foreach ($jobs as $index => $job) {
       $cache = self::latestCache($job['projects_id']);
       $jobs[$index]['contribution'] = self::subJobContribution($cache);
       $jobs[$index]['paid'] = $cache ? (int) $cache['projectsFinanceCache_paymentsReceived'] : 0;
-      $total += $jobs[$index]['contribution'];
-      $paid += $jobs[$index]['paid'];
+      $jobs[$index]['viaParent'] = $cache ? max(0, (int) $cache['projectsFinanceCache_allocated']) : 0;
+      $sums['total'] += $jobs[$index]['contribution'];
+      $sums['paid'] += $jobs[$index]['paid'];
+      $sums['viaParent'] += $jobs[$index]['viaParent'];
     }
-    return ["jobs" => $jobs, "total" => $total, "paid" => $paid];
+    return ["jobs" => $jobs] + $sums;
   }
   /**
-   * Brings what a job's sub-jobs have outstanding (projectsFinanceCache_subJobsTotal) in its latest cache row up to date
-   * (fork), moving its grand total by the same amount. Called whenever a sub-job's totals or the set of sub-jobs may have changed.
+   * What of a main job's payments counts as paid on its sub-jobs: whatever is left after its own total, given to the
+   * sub-jobs in the order they start (oldest first), each up to what it has outstanding - so they are settled one
+   * after the other rather than all being left partly paid.
+   * @param array $subJobs subJobs()['jobs']
+   * @return array<int, int> sub-job id => minor units, only those that get something
    */
-  public static function refreshSubJobsTotal($parentId)
+  public static function allocation(int $ownTotal, int $received, array $subJobs): array
+  {
+    $surplus = $received - max(0, $ownTotal);
+    $allocation = [];
+    foreach ($subJobs as $job) {
+      $take = min($surplus, $job['contribution'] - $job['paid']);
+      if ($take <= 0) continue;
+      $allocation[(int) $job['projects_id']] = $take;
+      $surplus -= $take;
+    }
+    return $allocation;
+  }
+  /**
+   * Brings a main job and its sub-jobs up to date with each other (fork): how much of the main job's payments goes to
+   * which sub-job (projectsFinanceCache_allocated), and what the sub-jobs then have left to pay
+   * (projectsFinanceCache_subJobsTotal), with each grand total. Called whenever a job's totals or the set of sub-jobs
+   * may have changed; given a sub-job it does its main job.
+   */
+  public static function refreshSubJobsTotal($jobId)
   {
     global $DBLIB;
-    if (!$parentId) return true;
-    $cache = self::latestCache($parentId);
+    if (!$jobId) return true;
+    $jobId = self::parentOf($jobId) ?: $jobId;
+    $cache = self::latestCache($jobId);
     if (!$cache) return true; // Worked out when the job is first opened
-    $subJobs = self::subJobs($parentId);
-    $difference = $subJobs['total'] - $subJobs['paid'] - (int) $cache['projectsFinanceCache_subJobsTotal'];
-    if ($difference === 0) return true;
+    $allocation = self::allocation(self::subJobContribution($cache), (int) $cache['projectsFinanceCache_paymentsReceived'], self::subJobs($jobId)['jobs']);
+    // All of them, so one that has left the sum (deleted, a type without finance) keeps nothing
+    $DBLIB->where("projects_parent_project_id", $jobId);
+    foreach (array_column($DBLIB->get("projects", null, ["projects_id"]), 'projects_id') as $subId) {
+      $row = self::latestCache($subId);
+      if ($row and !self::saveAllocation($row, $allocation[$subId] ?? 0, (int) $row['projectsFinanceCache_subJobsTotal'])) return false;
+    }
+    $subJobs = self::subJobs($jobId);
+    return self::saveAllocation($cache, -array_sum($allocation), $subJobs['total'] - $subJobs['paid'] - $subJobs['viaParent']);
+  }
+  private static function saveAllocation(array $cache, int $allocated, int $subJobsTotal)
+  {
+    global $DBLIB;
+    if ($allocated === (int) $cache['projectsFinanceCache_allocated'] and $subJobsTotal === (int) $cache['projectsFinanceCache_subJobsTotal']) return true;
     $DBLIB->where("projectsFinanceCache_id", $cache['projectsFinanceCache_id']);
-    return $DBLIB->update("projectsFinanceCache", ["projectsFinanceCache_subJobsTotal" => $DBLIB->inc($difference), "projectsFinanceCache_grandTotal" => $DBLIB->inc($difference)]);
+    return $DBLIB->update("projectsFinanceCache", [
+      "projectsFinanceCache_allocated" => $allocated,
+      "projectsFinanceCache_subJobsTotal" => $subJobsTotal,
+      "projectsFinanceCache_grandTotal" => self::subJobContribution($cache) + $subJobsTotal - (int) $cache['projectsFinanceCache_paymentsReceived'] - $allocated,
+    ]);
   }
   /** The parent of a job (fork), or null */
   public static function parentOf($projectId)
@@ -133,6 +173,40 @@ class projectFinance
     if (($resource['projectsResources_status'] ?? '') === 'cancelled' or !empty($resource['projectsResources_deleted'])) return $zero;
     $units = max(1, (int) $resource['projectsResources_quantity']) * self::bookingDays($resource);
     return (new Money((int) $resource['projectsResources_dayRate'], new Currency($currencyCode)))->multiply($units);
+  }
+  /** The ways a resource other than crew can be priced (v2), and what each is called */
+  const PRICE_METHODS = ["none" => "No price", "flat" => "Flat amount", "hour" => "Per hour", "day" => "Per day", "km" => "Per km"];
+  /**
+   * What a resource booking costs the client: crew by its day rate (crewResourcePrice), anything else by its price
+   * method and rate - once (flat), per hour or per day it is there, or per km. Nothing when cancelled or deleted.
+   */
+  public static function resourcePrice($resource, $currencyCode)
+  {
+    if (!empty($resource['crewRoles_id'])) return self::crewResourcePrice($resource, $currencyCode);
+    $zero = new Money(0, new Currency($currencyCode));
+    if (($resource['projectsResources_status'] ?? '') === 'cancelled' or !empty($resource['projectsResources_deleted'])) return $zero;
+    $rate = $resource['projectsResources_rate'] ?? null;
+    if ($rate === null) return $zero;
+    $units = self::resourceUnits($resource);
+    return $units === null ? $zero : (new Money((int) $rate, new Currency($currencyCode)))->multiply($units);
+  }
+  /** How many of its rate a priced booking is charged (v2): 1, the hours, the days or the km; null without a price */
+  public static function resourceUnits($resource)
+  {
+    require_once __DIR__ . '/../Booking/ResourcePeriods.php';
+    switch ($resource['projectsResources_priceMethod'] ?? null) {
+      case 'flat':
+        return "1";
+      case 'hour':
+        $seconds = 0;
+        foreach (ResourcePeriods::times($resource) as $time) $seconds += max(0, strtotime($time['end']) - strtotime($time['start']));
+        return number_format($seconds / 3600, 2, '.', '');
+      case 'day':
+        return (string) self::bookingDays($resource);
+      case 'km':
+        return number_format((float) ($resource['projectsResources_km'] ?? 0), 1, '.', '');
+    }
+    return null;
   }
   /**
    * Parses a business's instances_dayRateMultipliers JSON into a list of ["from" => int, "to" => int, "multiplier" => numeric string]

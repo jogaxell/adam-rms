@@ -1,4 +1,4 @@
-{# The job's periods (load-in, show, load-out ...), changed in place. Crew and vehicle bookings pick one, and the Crewmail's
+{# The job's periods (load-in, show, load-out ...), changed in place in the overview's Schedule, each with what is booked for it. Crew and vehicle bookings pick one, and the Crewmail's
    timeline shows them. PERIODS is Crewmail::periods() #}
 {% set canEditPeriods = "PROJECTS:RESOURCES:EDIT"|instancePermissions %}
 <style>
@@ -15,14 +15,14 @@
         #periodsTable td[data-label]::before { content: attr(data-label); display: block; font-size: .75rem; opacity: .7; }
     }
 </style>
-<div class="card" id="periodsCard">
-    <div class="card-header d-flex align-items-center">
-        <h3 class="card-title">Periods</h3>
+<div class="border-top" id="periodsCard">
+    <div class="d-flex align-items-center px-3 pt-3">
+        <h6 class="scheduleHeading mb-0">Periods</h6>
         {% if canEditPeriods %}<button type="button" class="btn btn-default btn-sm ml-auto" id="periodAdd"><i class="fas fa-plus mr-1"></i>Add period</button>{% endif %}
     </div>
     {# A sub-job can book for the main job's periods as well #}
     {% if project.projects_parent_project_id %}
-        <div class="card-body py-2 border-bottom">
+        <div class="px-3 py-2 border-bottom">
             <div class="custom-control custom-switch">
                 <input type="checkbox" class="custom-control-input" id="useParentPeriods" {{ project.projects_useParentPeriods ? 'checked' }} {{ canEditPeriods ? '' : 'disabled' }}>
                 <label class="custom-control-label font-weight-normal" for="useParentPeriods">Use the main job's periods</label>
@@ -30,7 +30,7 @@
             {% for group in PERIODGROUPS|default([]) %}
                 <ul class="list-unstyled small mb-0 mt-1" id="parentPeriods">
                     {% for period in group.periods %}
-                        <li class="d-flex flex-wrap justify-content-between"><span class="mr-2">{{ period.projectsPeriods_name }}</span><span class="text-muted">{% if period.projectsPeriods_start %}{{ period.projectsPeriods_start|userDayMonthTime(true) }} &ndash; {{ period.projectsPeriods_start|date("Y-m-d") == period.projectsPeriods_end|date("Y-m-d") ? period.projectsPeriods_end|userTime : period.projectsPeriods_end|userDayMonthTime(true) }}{% else %}no times yet{% endif %}</span></li>
+                        <li class="d-flex flex-wrap justify-content-between"><span class="mr-2">{{ period.projectsPeriods_name }}{% if PERIODBOOKINGS[period.projectsPeriods_id] is defined %} <span class="text-muted periodBookings">&middot; {{ PERIODBOOKINGS[period.projectsPeriods_id] }}</span>{% endif %}</span><span class="text-muted">{% if period.projectsPeriods_start %}{{ period.projectsPeriods_start|userDayMonthTime(true) }} &ndash; {{ period.projectsPeriods_start|date("Y-m-d") == period.projectsPeriods_end|date("Y-m-d") ? period.projectsPeriods_end|userTime : period.projectsPeriods_end|userDayMonthTime(true) }}{% else %}no times yet{% endif %}</span></li>
                     {% else %}
                         <li class="text-muted">The main job ({{ group.name }}) has no periods yet.</li>
                     {% endfor %}
@@ -38,18 +38,17 @@
             {% endfor %}
         </div>
     {% endif %}
-    <div class="card-body p-0">
-        <p class="text-muted p-3 mb-0 d-none" id="periodsEmpty">No {{ project.projects_parent_project_id ? "periods of its own" : "periods" }} yet.{% if canEditPeriods %} Add the load-in, show and load-out times, then book crew and vehicles for them.{% endif %}</p>
-        <table class="table table-sm mb-0 d-none" id="periodsTable">
-            <thead><tr><th>Name</th><th>From</th><th>To</th>{% if canEditPeriods %}<th></th>{% endif %}</tr></thead>
-            <tbody></tbody>
-        </table>
-    </div>
-    <div class="card-footer small text-muted py-1" id="periodsStatus" role="status">&nbsp;</div>
+    <p class="text-muted px-3 py-2 mb-0 d-none" id="periodsEmpty">No {{ project.projects_parent_project_id ? "periods of its own" : "periods" }} yet.{% if canEditPeriods %} Add the load-in, show and load-out times, then book crew and vehicles for them.{% endif %}</p>
+    <table class="table table-sm mb-0 d-none" id="periodsTable">
+        <thead><tr><th>Name</th><th>From</th><th>To</th>{% if canEditPeriods %}<th></th>{% endif %}</tr></thead>
+        <tbody></tbody>
+    </table>
+    <div class="small text-muted px-3 py-1" id="periodsStatus" role="status">&nbsp;</div>
 </div>
 <script>
 (function () {
     var list = {{ PERIODS|default([])|json_encode|raw }};
+    var booked = {{ PERIODBOOKINGS|default({})|json_encode(constant('JSON_FORCE_OBJECT') b-or constant('JSON_HEX_TAG'))|raw }};
     window.hbPeriodCache = list; // The booking dialog reads it
     window.hbPeriodGroups = {{ PERIODGROUPS|default([])|json_encode|raw }}; // The main job's or the sub-jobs' periods, for it too
     $(function () {
@@ -70,7 +69,10 @@
                 var $input = $("<input>").attr({type: type, "aria-label": label}).addClass("form-control form-control-sm " + extra).val(value).prop("disabled", !canEdit);
                 if (type === "text") $input.attr("maxlength", 100);
                 var $td = $("<td>").append($input);
-                if (type === "text") $td.addClass("periodNameCell"); else $td.attr("data-label", label);
+                if (type === "text") {
+                    $td.addClass("periodNameCell");
+                    if (booked[p.projectsPeriods_id]) $td.append($("<div>").addClass("small text-muted periodBookings").text(booked[p.projectsPeriods_id]));
+                } else $td.attr("data-label", label);
                 return $td;
             }
             $row.append(cell("text", p.projectsPeriods_name || "", "Name", "periodName-input"), cell("datetime-local", toInput(p.projectsPeriods_start), "From", ""), cell("datetime-local", toInput(p.projectsPeriods_end), "To", ""));

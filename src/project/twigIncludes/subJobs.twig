@@ -57,7 +57,7 @@
                         {% endif %}
                         {% if showMoney %}
                             <td data-label="Total" class="text-right text-nowrap subJobsTotal">{% if job.money %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}#payments-view" class="text-reset">{{ job.money.total|money }}</a>{% endif %}</td>
-                            <td data-label="Outstanding" class="text-right text-nowrap subJobsOutstanding">{% if job.money %}{{ job.money.outstanding|money }}{% endif %}</td>
+                            <td data-label="Outstanding" class="text-right text-nowrap subJobsOutstanding">{% if job.money %}{{ job.money.outstanding|money }}{% if not job.money.viaParent.isZero %}<div class="small text-muted subJobsViaParent">{{ job.money.viaParent|money }} paid via this job</div>{% endif %}{% endif %}</td>
                         {% endif %}
                     </tr>
                 {% endfor %}

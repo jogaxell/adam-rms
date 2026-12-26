@@ -67,6 +67,7 @@ function prepareProjectDocument(string $documentType, int $fileNumber, ?array $s
 
     // The company details at the foot of every page a client gets, once any of them is filled in
     $company = [];
+    $payment = []; // An invoice's payment details: label => value, in a block of their own instead of the footer
     if ($isClient) {
         $labelled = function (string $key) use ($settings, $texts) {
             return $settings[$key] === '' ? null : trim($texts[$key] . " " . $settings[$key]);
@@ -76,13 +77,16 @@ function prepareProjectDocument(string $documentType, int $fileNumber, ?array $s
         if ($documentType != "deliveryNote" and $settings['iban'] !== '') {
             $bank = array_values(array_filter([$settings['bankHolder'], $settings['bankName'], "IBAN: " . $settings['iban'], $settings['bic'] === '' ? null : "BIC: " . $settings['bic']]));
         }
+        if ($documentType == "invoice" and $settings['iban'] !== '') {
+            $payment = array_filter(["Account holder" => $settings['bankHolder'], "Bank" => $settings['bankName'], "IBAN" => $settings['iban'], "BIC" => $settings['bic'], "Reference" => $number . "-" . $fileNumber], fn($value) => $value !== '');
+        }
         if ($legal or $bank) {
             $instance = $AUTH->data['instance'];
             $company = array_values(array_filter([
                 array_values(array_filter([$instance['instances_name'], trim((string) $instance['instances_address'])])),
                 array_values(array_filter([$instance['instances_phone'], $instance['instances_email'], $instance['instances_website']])),
                 $legal,
-                $bank,
+                $documentType == "invoice" ? [] : $bank,
             ]));
         }
     }
@@ -92,6 +96,8 @@ function prepareProjectDocument(string $documentType, int $fileNumber, ?array $s
         "terms" => $terms,
         "taxNote" => ($documentType == "invoice" or $documentType == "quote") ? $settings['taxNote'] : "",
         "company" => array_map(fn($column) => implode("\n", $column), $company),
+        "payment" => array_map(null, array_keys($payment), array_values($payment)),
+        "number" => $documentType == "invoice" && $settings['invoiceNumber'] ? $number . "-" . $fileNumber : "",
         "accent" => $settings['accent'] ? DocumentSettings::ink($settings['accent']) : null,
     ];
 }
@@ -143,7 +149,11 @@ function prepareSubJobSections(string $documentType, array $chosen): void
     $combined = $PAGEDATA['FINANCIALS'];
     $zero = $combined['payments']['subJobs']['total']->multiply(0);
     // The sub-jobs left out don't count
-    $combined['payments']['subJobs'] = ["ledger" => [], "total" => $zero, "paid" => $zero, "outstanding" => $zero];
+    // What this job's payments pay of a sub-job that is left out isn't this document's to take off
+    foreach ($PAGEDATA['FINANCIALS']['payments']['subJobs']['ledger'] as $job) {
+        if (!in_array((int) $job['projects_id'], $chosen)) $combined['payments']['received']['total'] = $combined['payments']['received']['total']->subtract($job['viaParent']);
+    }
+    $combined['payments']['subJobs'] = ["ledger" => [], "total" => $zero, "paid" => $zero, "viaParent" => $zero, "outstanding" => $zero];
     $combined['payments']['subTotal'] = $combined['payments']['subTotal']->subtract($PAGEDATA['FINANCIALS']['payments']['subJobs']['total']);
 
     $PAGEDATA['SECTIONS'] = [];
@@ -159,7 +169,7 @@ function prepareSubJobSections(string $documentType, array $chosen): void
         $combined['value'] = $combined['value']->add($financials['value']);
         if ($project['projectsTypes_config_finance'] != 1) continue;
         foreach (["subTotal", "discounts", "total"] as $key) $combined['prices'][$key] = $combined['prices'][$key]->add($financials['prices'][$key]);
-        foreach (["received", "sales", "subHire", "staff", "transport"] as $key) $combined['payments'][$key]['total'] = $combined['payments'][$key]['total']->add($financials['payments'][$key]['total']);
+        foreach (["received", "sales", "subHire", "staff", "transport", "services"] as $key) $combined['payments'][$key]['total'] = $combined['payments'][$key]['total']->add($financials['payments'][$key]['total']);
         $combined['payments']['subTotal'] = $combined['payments']['subTotal']->add($financials['payments']['subTotal']);
     }
     $combined['payments']['total'] = $combined['payments']['subTotal']->subtract($combined['payments']['received']['total']);

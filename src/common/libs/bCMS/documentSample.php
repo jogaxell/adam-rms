@@ -70,12 +70,15 @@ function sampleDocumentData(array $instance): void
         "subHire" => $ledger([$entry(1, "Generator", 15000)]),
         "staff" => $ledger([]),
         "transport" => $ledger([$entry(1, "There and back", 9000, ["vehicles_name" => "Van", "vehicles_licensePlate" => "B AB 123", "payments_distanceKm" => 75.0])]),
-        "subJobs" => ["ledger" => [], "total" => $money(0), "paid" => $money(0)],
+        "services" => ["ledger" => [], "total" => $money(4000)],
+        "subJobs" => ["ledger" => [], "total" => $money(0), "paid" => $money(0), "viaParent" => $money(0)],
+        "viaParent" => ["total" => $money(0), "parent" => null],
     ];
     $crew = ["projectsResources_status" => "confirmed", "projectsResources_quantity" => 2, "crewRoles_name" => "Technician", "days" => 3, "projectsResources_start" => $day(14, "08:00:00"), "projectsResources_end" => $day(16, "23:00:00"), "dayRate" => $money(25000), "price" => $money(150000)];
     $payments["staff"]["total"] = $crew['price'];
-    $payments["subTotal"] = $totals['total']->add($payments['sales']['total'], $payments['subHire']['total'], $payments['staff']['total'], $payments['transport']['total']);
+    $payments["subTotal"] = $totals['total']->add($payments['sales']['total'], $payments['subHire']['total'], $payments['staff']['total'], $payments['transport']['total'], $payments['services']['total']);
     $payments["total"] = $payments['subTotal']->subtract($payments['received']['total']);
     $PAGEDATA['FINANCIALS'] = ["priceMaths" => ["durationDays" => 4, "dayRateMultiplier" => 2.5], "mass" => $totals['mass'], "value" => $totals['value'],
-        "prices" => ["subTotal" => $totals['subTotal'], "discounts" => $totals['discounts'], "total" => $totals['total']], "payments" => $payments, "crew" => [$crew]];
+        "prices" => ["subTotal" => $totals['subTotal'], "discounts" => $totals['discounts'], "total" => $totals['total']], "payments" => $payments, "crew" => [$crew], "transportBookings" => [],
+        "services" => [["name" => "Site visit", "resourceTypes_name" => "Appointment", "projectsResources_status" => "confirmed", "projectsResources_priceMethod" => "hour", "projectsResources_start" => $day(7, "10:00:00"), "units" => 1, "rate" => $money(4000), "price" => $money(4000)]]];
 }

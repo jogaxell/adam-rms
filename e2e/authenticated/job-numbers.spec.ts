@@ -64,7 +64,7 @@ test("the invoice shows the job number as its reference, and the ID until one is
   const id = (await newProject(asA, a, "Invoice reference")).response.projects_id as number;
   const reference = async () => {
     const page = await asA.page(`/project/projectInvoice.php?id=${id}&type=invoice`);
-    const raw = /\[["']Our Reference:["'],"([^"]*)"\]/.exec(page.body)?.[1];
+    const raw = /text: ["']Our Reference:["'][^}]*\}, \{ text: "([^"]*)"/.exec(page.body)?.[1];
     return raw === undefined ? undefined : JSON.parse(`"${raw}"`); // escape("js") writes - as \u002D
   };
   expect(await reference()).toBe(String(id));

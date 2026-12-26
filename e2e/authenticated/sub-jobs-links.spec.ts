@@ -215,8 +215,7 @@ async function definition(session: Session, query: string) {
   const walk = (node: any) => {
     if (typeof node === "string") texts.push(node);
     else if (Array.isArray(node)) {
-      if (node.length === 4 && typeof node[2]?.text === "string" && node[3]?.style?.alignment === "right") amounts[node[2].text] = node[3].text;
-      if (node.length === 4 && typeof node[0]?.text === "string" && node[1]?.style?.alignment === "right") amounts[node[0].text] = node[1].text;
+      if (node.length === 2 && typeof node[0]?.text === "string" && node[1]?.style?.alignment === "right") amounts[node[0].text] = node[1].text;
       node.forEach(walk);
     } else if (node && typeof node === "object") Object.values(node).forEach(walk);
   };
@@ -317,7 +316,9 @@ test("a sub-job books for its main job's periods, and the main job for its sub-j
   expect(column(one, "projects_useParentPeriods")).toBe(0);
   await page.goto(`/project/?id=${one}#resources-view`);
   await page.reload();
-  await page.locator(".editResourceButton").click();
+  // Crew is handled on the Crew tab: on the Resources tab it's one line, its rows kept hidden
+  await expect(page.locator("#resourcesCrew")).toContainText("1 booking");
+  await page.locator(".editResourceButton").dispatchEvent("click");
   await expect(modal.getByText("Main show", { exact: true })).toBeVisible();
   await Promise.all([page.waitForEvent("load"), page.locator("#resourceSave").click()]);
   expect(dbQuery("SELECT s.projectsPeriods_id p, s.projectsResourcesPeriods_start s FROM projectsResourcesPeriods s JOIN projectsResources r USING (projectsResources_id) WHERE r.projects_id = ?", [one])).toEqual([{ p: main, s: "2037-03-01 10:00:00" }]);

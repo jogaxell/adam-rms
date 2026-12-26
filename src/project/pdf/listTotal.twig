@@ -1,0 +1,2 @@
+{# The total under one of a document's lists. Needs amount #}
+{ columns: [ { width: '*', text: {{ (TEXTS.total ~ ' ')|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { bold: true, alignment: 'right' }, margin: [ 0, 0, 5, 0 ] }, { width: 'auto', text: "{{ amount|money|escape("js") }}", bold: true } ], margin: [ 0, 4, 0, 0 ] },
