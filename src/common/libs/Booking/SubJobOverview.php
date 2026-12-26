@@ -52,7 +52,8 @@ class SubJobOverview
                 }
                 $total = projectFinance::subJobContribution($cache);
                 $currency = new Currency($instance['instances_config_currency']);
-                $money = ["total" => new Money($total, $currency), "outstanding" => new Money($total - (int) $cache['projectsFinanceCache_paymentsReceived'], $currency)];
+                $via = max(0, (int) $cache['projectsFinanceCache_allocated']);
+                $money = ["total" => new Money($total, $currency), "outstanding" => new Money($total - (int) $cache['projectsFinanceCache_paymentsReceived'] - $via, $currency), "viaParent" => new Money($via, $currency)];
             }
             $subJobs[$index] = $job + ["material" => $material, "crew" => $crew, "money" => $money];
         }

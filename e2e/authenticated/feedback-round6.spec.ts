@@ -188,7 +188,7 @@ test("default periods are a list like the default sections", async ({ page, tena
   }
 });
 
-test("the overview lists the job's dates in order, with sub-jobs, and a sub-job shows its main job", async ({ page, asA, tenants: { a, password } }) => {
+test("the overview lists each period once, and a sub-job shows its main job", async ({ page, asA, tenants: { a, password } }) => {
   const project = await newProject(asA, a, a.users.full.id, DATES);
   dbQuery("UPDATE projects SET projects_name = 'Main festival', projects_dates_use_start = '2036-03-02 12:00:00', projects_dates_use_end = '2036-03-03 23:00:00' WHERE projects_id = ?", [project]);
   const sub = await newProject(asA, a, a.users.full.id, { start: "2036-03-03 08:00:00", end: "2036-03-03 20:00:00" });
@@ -205,27 +205,30 @@ test("the overview lists the job's dates in order, with sub-jobs, and a sub-job 
   expect(booked.result).toBe(true);
 
   await open(page, a.users.full.email, password, `/project/?id=${project}#calendar-view`);
-  const dates = page.locator("#jobDates");
-  await expect(dates).toBeVisible();
+  const schedule = page.locator("#jobSchedule");
+  await expect(schedule).toBeVisible();
   await expect(page.locator('#nav-bar a[href="#calendar-view"]')).toHaveCount(0);
-  const names = await dates.locator(".jobDatesWhat a").allTextContents();
-  expect(names.indexOf("Rigging")).toBeLessThan(names.indexOf("Assets in use"));
-  expect(names.indexOf("Assets in use")).toBeLessThan(names.indexOf("Event"));
-  expect(names.indexOf("Event")).toBeLessThan(names.indexOf("Side stage"));
-  const stagehand = dates.locator('.jobDatesRow[data-kind="resource"]');
-  await expect(stagehand).toHaveCount(2);
-  await expect(stagehand.first()).toContainText("Rigging");
-  await expect(stagehand.last()).toContainText("Get-out");
-  // A period added on the page appears without reloading
+  // Each period once, with what is booked for it; nothing listed a second time
+  const periods = schedule.locator("#periodsTable tbody tr");
+  await expect(periods).toHaveCount(2);
+  await expect(periods.locator(".periodBookings")).toHaveText(["1 crew", "1 crew"]);
+  await expect(schedule.locator(".jobDatesRow")).toHaveCount(0);
+  // A period added on the page stays in the one list
   await page.locator("#periodAdd").click();
-  const inputs = page.locator("#periodsTable tbody tr").last().locator("input:not(.datesShown)");
+  const inputs = periods.last().locator("input:not(.datesShown)");
   await inputs.nth(1).fill("2036-03-04T08:00");
   await inputs.nth(2).fill("2036-03-04T12:00");
   await inputs.nth(0).fill("Strike");
   await expect(page.locator("#periodsStatus")).toHaveText("Saved.");
-  await expect(dates).toContainText("Strike");
+  await expect(periods).toHaveCount(3);
+  // A booking outside the periods is listed on its own
+  const appointment = dbQuery<{ id: number }>("SELECT resourceTypes_id id FROM resourceTypes WHERE instances_id = ? AND resourceTypes_kind = 'appointment' AND resourceTypes_deleted = 0 LIMIT 1", [a.instanceId])[0].id;
+  await asA.api("/api/projects/resources/save.php", { instances_id: a.instanceId, projects_id: project, resourceTypes_id: appointment,
+    projectsResources_title: "Site visit", projectsResources_start: "2036-02-20 10:00", projectsResources_end: "2036-02-20 11:00" } as any);
+  await page.reload();
+  await expect(schedule.locator(".jobDatesRow")).toHaveText([/Site visit/]);
 
-  await dates.getByRole("link", { name: "Side stage" }).click();
+  await page.locator("#subJobsOverview").getByRole("link", { name: /Side stage/ }).click();
   await expect(page.locator(".jobDatesParent")).toContainText("Main job: Main festival");
   await page.locator(".jobDatesParent a").click();
   await page.waitForURL(new RegExp(`id=${project}$`));
@@ -248,9 +251,9 @@ test("the overview's dates and the material marks are readable in light and dark
     await open(page, a.users.full.email, password, "/");
     for (const dark of [0, 1]) {
       dbQuery("UPDATE users SET users_dark_mode = ? WHERE users_userid = ?", [dark, a.users.full.id]);
-      for (const [id, root] of [[project, "#jobDates"], [sub, "#jobDates"]] as const) {
+      for (const [id, root] of [[project, "#jobSchedule"], [sub, "#jobSchedule"]] as const) {
         await page.goto(`/project/?id=${id}`);
-        await expect(page.locator("#jobDates li").first()).toBeVisible();
+        await expect(page.locator(root)).toBeVisible();
         expect(summarise(await auditOpen(page, "job", "dates", root)), `dark=${dark}`).toEqual([]);
       }
       await page.goto(`/project/?id=${project}#assets-view`);

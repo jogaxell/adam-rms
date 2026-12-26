@@ -9,16 +9,26 @@
         #resourcesTable td:empty { display: none; }
     }
 </style>
+{# Crew is handled on the Crew tab: here just how far it is, and the way there. Without that tab it's listed like the rest #}
+{% set crewTab = "PROJECTS:PROJECT_CREW:VIEW"|instancePermissions and project.projectsTypes_config_crew == 1 %}
+{% set crewBookings = RESOURCES|filter(r => r.resourceTypes_kind == 'crew') %}
+{% set otherBookings = RESOURCES|filter(r => r.resourceTypes_kind != 'crew') %}
+{% set offeredTypes = RESOURCETYPES|default([])|filter(t => not crewTab or t.resourceTypes_kind != 'crew') %}
+{% set showPrices = project.projectsTypes_config_finance == 1 %}
+{# The periods this job's bookings can be for: its own and the other jobs' #}
+{% set offered = [] %}
+{% for period in PERIODS %}{% set offered = offered|merge([period.projectsPeriods_id]) %}{% endfor %}
+{% for group in PERIODGROUPS|default([]) %}{% for period in group.periods %}{% set offered = offered|merge([period.projectsPeriods_id]) %}{% endfor %}{% endfor %}
 <div class="card" id="resourcesCard">
     <div class="card-header">
         <h3 class="card-title">Resources</h3>
         {% if canEditResources %}
             <div class="card-tools">
                 <div class="btn-group">
-                    <button type="button" class="btn btn-primary btn-sm" id="newResourceButton"><i class="fas fa-plus mr-1"></i>Add resource</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="newResourceButton" data-typeid="{{ (offeredTypes|first).resourceTypes_id|default('') }}"><i class="fas fa-plus mr-1"></i>Add resource</button>
                     <button type="button" class="btn btn-primary btn-sm dropdown-toggle dropdown-toggle-split" data-toggle="dropdown" aria-label="Choose a resource type"></button>
                     <div class="dropdown-menu dropdown-menu-right">
-                        {% for type in RESOURCETYPES %}
+                        {% for type in offeredTypes %}
                             <a class="dropdown-item newResourceOfType" href="#" data-typeid="{{ type.resourceTypes_id }}"><i class="{{ type.resourceTypes_icon }} fa-fw mr-1" style="color: {{ type.resourceTypes_colour }}"></i>{{ type.resourceTypes_name }}</a>
                         {% endfor %}
                         {% if "BUSINESS:RESOURCE_TYPES:EDIT"|instancePermissions %}
@@ -31,32 +41,55 @@
         {% endif %}
     </div>
     <div class="card-body p-0">
-        {% if RESOURCES|length == 0 %}
-            <p class="text-muted p-3 mb-0" id="resourcesEmpty">No resources booked yet.{% if canEditResources %} Add crew, {% if module('vehicles') %}vehicles, {% endif %}appointments or delivery slots, each with its own time.{% endif %}</p>
-        {% else %}
-            <div class="table-responsive">
+        <p class="small text-muted px-3 py-2 mb-0 border-bottom" id="resourcesIntro">What this job needs at a certain time besides its material: {% if module('vehicles') %}vehicles, {% endif %}appointments, deliveries and pick-ups.{% if showPrices and module('finance') %} One with a price is added to the job's totals, quote and invoice.{% endif %}</p>
+        {% if crewTab and crewBookings|length > 0 %}
+            {% set live = crewBookings|filter(b => b.projectsResources_status != 'cancelled') %}
+            {% set places = live|reduce((sum, b) => sum + b.projectsResources_quantity, 0) %}
+            {% set stillOpen = live|reduce((sum, b) => sum + max(0, b.projectsResources_quantity - b.people|length), 0) %}
+            {% set clashes = live|reduce((sum, b) => sum + b.conflicts|length, 0) %}
+            <div class="d-flex flex-wrap align-items-center px-3 py-2 border-bottom" id="resourcesCrew">
+                <i class="fas fa-users fa-fw text-muted mr-2" aria-hidden="true"></i>
+                <b class="mr-2">Crew</b>
+                <span class="mr-2">{{ live|length }} booking{{ live|length == 1 ? '' : 's' }} &middot; {{ places - stillOpen }} of {{ places }} place{{ places == 1 ? '' : 's' }} filled</span>
+                {% if stillOpen > 0 %}<span class="badge badge-warning mr-2">{{ stillOpen }} to assign</span>{% endif %}
+                {% if clashes > 0 %}<span class="badge badge-danger mr-2">{{ clashes }} clash{{ clashes == 1 ? '' : 'es' }}</span>{% endif %}
+                <a href="#crew-view" class="ml-sm-auto resourcesCrewLink">Manage crew on the Crew tab <i class="fas fa-arrow-right ml-1"></i></a>
+            </div>
+        {% endif %}
+        {% if (crewTab ? otherBookings : RESOURCES)|length == 0 %}
+            <div class="text-muted p-3" id="resourcesEmpty">
+                <p class="mb-2">{{ RESOURCES|length == 0 ? 'No resources booked yet.' : 'Nothing but crew booked yet.' }}{% if canEditResources %} Each resource has its own date and time:{% endif %}</p>
+                {% if canEditResources %}
+                    <ul class="pl-3 mb-0">
+                        {% for type in offeredTypes %}
+                            <li class="mb-1"><a href="#" class="newResourceOfType" data-typeid="{{ type.resourceTypes_id }}"><i class="{{ type.resourceTypes_icon }} fa-fw mr-1" style="color: {{ type.resourceTypes_colour }}"></i>{{ type.resourceTypes_name }}</a><span class="small">: {{ KINDHELP[type.resourceTypes_kind] }}</span></li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </div>
+        {% endif %}
+        {% if RESOURCES|length > 0 %}
+            <div class="table-responsive{{ crewTab and otherBookings|length == 0 ? ' d-none' }}">
                 <table class="table table-sm table-hover mb-0" id="resourcesTable">
                     <thead>
                         <tr>
                             <th>Resource</th>
                             <th>When</th>
                             <th>Linked to</th>
+                            {% if showPrices %}<th class="text-right">Price</th>{% endif %}
                             <th>Status</th>
                             {% if canEditResources %}<th></th>{% endif %}
                         </tr>
                     </thead>
                     <tbody>
-                        {# The periods this job's bookings can be for: its own and the other jobs' #}
-                        {% set offered = [] %}
-                        {% for period in PERIODS %}{% set offered = offered|merge([period.projectsPeriods_id]) %}{% endfor %}
-                        {% for group in PERIODGROUPS|default([]) %}{% for period in group.periods %}{% set offered = offered|merge([period.projectsPeriods_id]) %}{% endfor %}{% endfor %}
-                        {% for resource in RESOURCES %}
-                            <tr data-resourceid="{{ resource.projectsResources_id }}" class="{{ resource.projectsResources_status == 'cancelled' ? 'text-muted' : '' }}">
+                        {# By kind, each type explained once. Crew rows stay in the page when the Crew tab shows them: its edit button opens them from here #}
+                        {% for resource in otherBookings|merge(crewBookings) %}
+                            <tr data-resourceid="{{ resource.projectsResources_id }}" data-kind="{{ resource.resourceTypes_kind }}" class="{{ resource.projectsResources_status == 'cancelled' ? 'text-muted' : '' }}{{ crewTab and resource.resourceTypes_kind == 'crew' ? ' d-none' }}">
                                 <td>
                                     <i class="{{ resource.resourceTypes_icon }} fa-fw mr-1" style="color: {{ resource.resourceTypes_colour }}"></i>
                                     <span class="resourceTitle">{{ resource.projectsResources_title ?: (resource.crewRoles_name ? resource.projectsResources_quantity ~ '× ' ~ resource.crewRoles_name : resource.resourceTypes_name) }}</span>
                                     {% if resource.projectsResources_title %}<span class="text-muted small d-block ml-4">{{ resource.crewRoles_name ? resource.projectsResources_quantity ~ '× ' ~ resource.crewRoles_name : resource.resourceTypes_name }}</span>{% endif %}
-                                    {% if resource.crewRoles_id and project.projectsTypes_config_finance == 1 %}<span class="text-muted small d-block ml-4 resourcePrice">{{ resource.projectsResources_quantity }} &times; {{ resource.days }} day{{ resource.days == 1 ? '' : 's' }} &times; {{ resource.projectsResources_dayRate|money }} = {{ resource.price|money }}</span>{% endif %}
+                                    {% if resource.crewRoles_id and showPrices %}<span class="text-muted small d-block ml-4 resourcePrice">{{ resource.projectsResources_quantity }} &times; {{ resource.days }} day{{ resource.days == 1 ? '' : 's' }} &times; {{ resource.projectsResources_dayRate|money }} = {{ resource.price|money }}</span>{% endif %}
                                     {% set named = resource.slots|filter(s => s.name) %}
                                     {% if named %}<span class="text-muted small d-block ml-4 resourcePeriods"><i class="far fa-clock fa-fw"></i>{% for slot in named %}<span class="periodName" data-period="{{ slot.periodId }}">{{ slot.name }}</span>{{ not loop.last ? ', ' }}{% endfor %}</span>{% endif %}
                                     {% if resource.projectsResources_notes %}<span class="text-muted small d-block ml-4" style="white-space: pre-line">{{ resource.projectsResources_notes }}</span>{% endif %}
@@ -75,11 +108,20 @@
                                     {% for person in resource.people %}<i class="fas {{ person.external ? 'fa-user-tag' : 'fa-user' }} fa-fw text-muted"></i> {{ person.users_name1 }} {{ person.users_name2 }}{% if person.company %} <span class="text-muted small">&middot; {{ person.company }}</span>{% endif %}<br>{% endfor %}
                                     {% if resource.resourceTypes_kind == 'crew' and resource.people|length < resource.projectsResources_quantity %}<span class="text-warning small d-block">{{ resource.projectsResources_quantity - resource.people|length }} still to assign</span>{% endif %}
                                     {% if resource.vehicles_id %}<i class="fas fa-truck fa-fw text-muted"></i> {{ resource.vehicles_name }}{% if resource.vehicles_licensePlate %} <span class="badge badge-light border">{{ resource.vehicles_licensePlate }}</span>{% endif %}<br>{% endif %}
-                                    {% if resource.locations_id %}<i class="fas fa-map-marker-alt fa-fw text-muted"></i> {{ resource.locations_name }}{% endif %}
+                                    {% if resource.locations_id %}<i class="fas fa-map-marker-alt fa-fw text-muted"></i> {{ resource.locations_name }}{% if resource.projectsResources_link %}<br>{% endif %}{% endif %}
+                                    {% if resource.projectsResources_link %}<span class="resourceLink" style="overflow-wrap: anywhere">{% if resource.projectsResources_link|lower starts with 'https://' or resource.projectsResources_link|lower starts with 'http://' %}<i class="fas fa-link fa-fw text-muted"></i> <a href="{{ resource.projectsResources_link }}" target="_blank" rel="noopener noreferrer">{{ resource.projectsResources_link }}</a>{% else %}<i class="fas fa-address-book fa-fw text-muted"></i> {{ resource.projectsResources_link }}{% endif %}</span>{% endif %}
                                     {% for conflict in resource.conflicts %}
                                         <div class="text-danger small resourceConflict"><i class="fas fa-exclamation-triangle"></i> {{ conflict.with == 'person' ? (conflict.who ?: 'Person') ~ ' also booked' : 'Vehicle also booked' }} on <a href="{{ CONFIG.ROOTURL }}/project/?id={{ conflict.projects_id }}" class="text-danger"><u>#{{ conflict|jobNumber }} {{ conflict.projects_name }}</u></a>, {{ conflict.start|userDayMonthTime }} &ndash; {{ conflict.end|userDayMonthTime }}</div>
                                     {% endfor %}
                                 </td>
+                                {% if showPrices %}
+                                    <td class="text-right resourceCharge">
+                                        {% if not resource.crewRoles_id and resource.projectsResources_rate is not null %}
+                                            <span class="text-nowrap">{{ resource.price|money }}</span>
+                                            <span class="small text-muted d-block">{% if resource.projectsResources_priceMethod == 'flat' %}flat{% elseif resource.projectsResources_priceMethod == 'km' %}{% if resource.projectsResources_km is null %}<span class="text-warning">km to enter</span>{% else %}{{ resource.units + 0 }} km &times; {{ resource.projectsResources_rate|money }}{% endif %}{% else %}{{ resource.units + 0 }} {{ resource.projectsResources_priceMethod == 'hour' ? 'h' : (resource.days == 1 ? 'day' : 'days') }} &times; {{ resource.projectsResources_rate|money }}{% endif %}</span>
+                                        {% elseif resource.crewRoles_id %}<span class="text-nowrap">{{ resource.price|money }}</span>{% endif %}
+                                    </td>
+                                {% endif %}
                                 <td>
                                     {% if resource.projectsResources_status == 'confirmed' %}<span class="badge badge-success">Confirmed</span>
                                     {% elseif resource.projectsResources_status == 'cancelled' %}<span class="badge badge-secondary">Cancelled</span>
@@ -87,7 +129,7 @@
                                 </td>
                                 {% if canEditResources %}
                                     <td class="text-right text-nowrap">
-                                        <button type="button" class="btn btn-default btn-sm editResourceButton" title="Edit" data-resource='{{ {"projectsResources_id": resource.projectsResources_id, "resourceTypes_id": resource.resourceTypes_id, "projectsResources_title": resource.projectsResources_title, "projectsResources_start": resource.projectsResources_start|date("Y-m-d\\TH:i"), "projectsResources_end": resource.projectsResources_end|date("Y-m-d\\TH:i"), "crewRoles_id": resource.crewRoles_id, "projectsResources_quantity": resource.projectsResources_quantity, "projectsResources_dayRate": resource.projectsResources_dayRate is null ? '' : resource.projectsResources_dayRate|moneyDecimal, "people": resource.people|map(p => p.key), "vehicles_id": resource.vehicles_id, "locations_id": resource.locations_id, "projectsResources_notes": resource.projectsResources_notes, "projectsResources_status": resource.projectsResources_status, "periods": resource.slots|map(s => s.periodId in offered and s.name ? s.periodId : 's' ~ s.id), "slots": resource.slots|map(s => {value: s.periodId in offered and s.name ? s.periodId : 's' ~ s.id, name: s.name, start: s.start, end: s.end})}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
+                                        <button type="button" class="btn btn-default btn-sm editResourceButton" title="Edit" data-resource='{{ {"projectsResources_id": resource.projectsResources_id, "resourceTypes_id": resource.resourceTypes_id, "projectsResources_title": resource.projectsResources_title, "projectsResources_start": resource.projectsResources_start|date("Y-m-d\\TH:i"), "projectsResources_end": resource.projectsResources_end|date("Y-m-d\\TH:i"), "crewRoles_id": resource.crewRoles_id, "projectsResources_quantity": resource.projectsResources_quantity, "projectsResources_dayRate": resource.projectsResources_dayRate is null ? '' : resource.projectsResources_dayRate|moneyDecimal, "people": resource.people|map(p => p.key), "vehicles_id": resource.vehicles_id, "locations_id": resource.locations_id, "projectsResources_notes": resource.projectsResources_notes, "projectsResources_status": resource.projectsResources_status, "projectsResources_priceMethod": resource.projectsResources_priceMethod, "projectsResources_rate": resource.projectsResources_rate is null ? '' : resource.projectsResources_rate|moneyDecimal, "projectsResources_km": resource.projectsResources_km, "projectsResources_link": resource.projectsResources_link, "periods": resource.slots|map(s => s.periodId in offered and s.name ? s.periodId : 's' ~ s.id), "slots": resource.slots|map(s => {value: s.periodId in offered and s.name ? s.periodId : 's' ~ s.id, name: s.name, start: s.start, end: s.end})}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
                                         <button type="button" class="btn btn-default btn-sm duplicateResourceButton" title="Duplicate"><i class="far fa-copy"></i></button>
                                         <button type="button" class="btn btn-danger btn-sm deleteResourceButton" title="Remove"><i class="fas fa-trash"></i></button>
                                     </td>
@@ -114,8 +156,9 @@
                         <label for="resourceType">Type</label>
                         {% import 'common/macros/pickers.twig' as picker %}
                         {% set resourceTypeItems = [] %}
-                        {% for type in RESOURCETYPES %}{% set resourceTypeItems = resourceTypeItems|merge([{id: type.resourceTypes_id, text: type.resourceTypes_name, data: {kind: type.resourceTypes_kind, minutes: type.resourceTypes_defaultMinutes}}]) %}{% endfor %}
+                        {% for type in RESOURCETYPES %}{% set resourceTypeItems = resourceTypeItems|merge([{id: type.resourceTypes_id, text: type.resourceTypes_name, data: {kind: type.resourceTypes_kind, minutes: type.resourceTypes_defaultMinutes, help: KINDHELP[type.resourceTypes_kind], pricemethod: type.resourceTypes_priceMethod, rate: type.resourceTypes_rate is null ? '' : type.resourceTypes_rate|moneyDecimal}}]) %}{% endfor %}
                         {{ picker.list('resourceType', resourceTypeItems, null, {name: 'resourceTypes_id', id: 'resourceType', required: true}) }}
+                        <small class="form-text text-muted" id="resourceTypeHelp"></small>
                     </div>
                     <div class="form-group">
                         <label for="resourceTitle">Title <span class="text-muted font-weight-normal">(optional)</span></label>
@@ -184,7 +227,7 @@
                     <div class="form-group resourceKind" data-kind="vehicle">
                         <label for="resourceVehicle">Vehicle <span class="text-muted font-weight-normal">(optional)</span></label>
                         {% set vehicleRows = [] %}
-                        {% for vehicle in RESOURCEVEHICLES %}{% set vehicleRows = vehicleRows|merge([vehicle|merge({data: {driverrole: vehicle.driverRole}})]) %}{% endfor %}
+                        {% for vehicle in RESOURCEVEHICLES %}{% set vehicleRows = vehicleRows|merge([vehicle|merge({data: {driverrole: vehicle.driverRole, perkm: vehicle.vehicles_pricePerKm > 0 ? vehicle.vehicles_pricePerKm|moneyDecimal : ''}})]) %}{% endfor %}
                         {{ picker.vehicle(vehicleRows, null, {name: 'vehicles_id', id: 'resourceVehicle', empty: 'Not chosen yet'}) }}
                     </div>
                     {# Driver (fork): booking a vehicle can book a vacant driver in its driver role at the same times #}
@@ -196,9 +239,41 @@
                         <small class="form-text text-muted" id="resourceDriverHint"></small>
                     </div>
                     {% endif %}
+                    {# Price (v2): anything but crew, from the type's unless changed #}
+                    {% if module('finance') and project.projectsTypes_config_finance == 1 %}
+                    <div id="resourcePriceGroup">
+                        <div class="form-row">
+                            <div class="form-group col-sm-4">
+                                <label for="resourcePriceMethod">Price</label>
+                                <select class="form-control" name="projectsResources_priceMethod" id="resourcePriceMethod">
+                                    <option value="none">No price</option><option value="flat">Flat amount</option><option value="hour">Per hour</option><option value="day">Per day</option><option value="km">Per km</option>
+                                </select>
+                            </div>
+                            <div class="form-group col-6 col-sm-4" id="resourceRateGroup">
+                                <label for="resourceRate">Rate</label>
+                                <div class="input-group">
+                                    <div class="input-group-prepend"><span class="input-group-text">{{ moneySymbol() }}</span></div>
+                                    <input type="text" inputmode="decimal" class="form-control" name="projectsResources_rate" id="resourceRate">
+                                </div>
+                            </div>
+                            <div class="form-group col-6 col-sm-4" id="resourceKmGroup">
+                                <label for="resourceKm">Distance</label>
+                                <div class="input-group">
+                                    <input type="text" inputmode="decimal" class="form-control" name="projectsResources_km" id="resourceKm">
+                                    <div class="input-group-append"><span class="input-group-text">km</span></div>
+                                </div>
+                            </div>
+                        </div>
+                        <p class="small text-muted mt-n2" id="resourcePriceTotal"></p>
+                    </div>
+                    {% endif %}
                     <div class="form-group">
                         <label for="resourceLocation">Location <span class="text-muted font-weight-normal">(optional)</span></label>
                         {{ picker.location(RESOURCELOCATIONS, null, {name: 'locations_id', id: 'resourceLocation', empty: 'None'}) }}
+                    </div>
+                    <div class="form-group" id="resourceLinkGroup">
+                        <label for="resourceLink">Link or contact <span class="text-muted font-weight-normal">(optional)</span></label>
+                        <input type="text" class="form-control" name="projectsResources_link" id="resourceLink" maxlength="500" placeholder="Meeting link, name or phone number">
                     </div>
                     <div class="form-group">
                         <label for="resourceStatus">Status</label>
@@ -235,6 +310,10 @@
             function showKind() {
                 var kind = $("#resourceType option:selected").data("kind");
                 $form.find(".resourceKind").each(function () { $(this).toggle($(this).data("kind") === kind); });
+                $("#resourceLinkGroup").toggle(kind !== "crew");
+                $("#resourcePriceGroup").toggle(!!kind && kind !== "crew");
+                $("#resourceTypeHelp").text($("#resourceType option:selected").data("help") || "");
+                priceState();
                 crewState();
                 periodState();
             }
@@ -327,6 +406,51 @@
                 var priced = $("#resourceRole").val() && !isNaN(rate) && days;
                 $("#resourceCrewPrice").text(priced ? quantity + " × " + counted + " × " + currencyFormat.format(rate) + " = " + currencyFormat.format(Math.round(quantity * days * rate * 100) / 100) : (days ? counted : ""));
             }
+            // Price (v2), for anything but crew: a new booking starts with its type's
+            function applyTypePrice() {
+                var $type = $("#resourceType option:selected"), method = $type.data("pricemethod") || "none";
+                $("#resourcePriceMethod").val(method);
+                $("#resourceRate").val(method === "km" || method === "none" ? "" : decimal($type.data("rate")));
+                $("#resourceKm").val("");
+            }
+            function decimal(value) { return value === undefined || value === "" ? "" : Number(value).toFixed(2); }
+            // Per km without a rate of its own: the vehicle's, else the type's
+            function perKmDefault() {
+                var vehicle = $("#resourceVehicle option:selected").data("perkm"), $type = $("#resourceType option:selected");
+                return decimal(vehicle || ($type.data("pricemethod") === "km" ? $type.data("rate") : ""));
+            }
+            function priceState() {
+                var kind = $("#resourceType option:selected").data("kind"), $method = $("#resourcePriceMethod");
+                if (!$method.length) return;
+                $method.find("option[value=km]").prop("disabled", kind !== "vehicle");
+                if ($method.val() === "km" && kind !== "vehicle") $method.val("none");
+                var method = $method.val();
+                $("#resourceRateGroup").toggle(method !== "none");
+                $("#resourceKmGroup").toggle(method === "km");
+                $("#resourceRate").attr("placeholder", method === "km" ? perKmDefault() : "");
+                var rate = parseFloat(String($("#resourceRate").val() || (method === "km" ? perKmDefault() : "")).replace(",", ".")), units = null, what = "";
+                if (method === "flat") units = 1;
+                if (method === "km") {
+                    var km = parseFloat(String($("#resourceKm").val()).replace(",", "."));
+                    if (!isNaN(km)) { units = Math.round(km * 10) / 10; what = units + " km × "; } else what = "Enter the distance to price it.";
+                }
+                if (method === "day") { units = crewDays().length; what = units + " day" + (units === 1 ? "" : "s") + " × "; }
+                if (method === "hour") {
+                    var chosen = chosenPeriods(), times = chosen.length > 1 ? chosen : [{start: $("#resourceStart").val(), end: $("#resourceEnd").val()}], ms = 0;
+                    $.each(times, function (i, t) { var start = parseLocal(t.start), end = parseLocal(t.end); if (start && end && end > start) ms += end - start; });
+                    units = Math.round(ms / 36000) / 100;
+                    what = units + " h × ";
+                }
+                $("#resourcePriceTotal").text(method === "none" ? "" : (units !== null && !isNaN(rate) ? what + (method === "flat" ? "" : currencyFormat.format(rate) + " = ") + currencyFormat.format(Math.round(units * rate * 100) / 100) : (method === "km" && units === null ? what : "")));
+            }
+            $("#resourcePriceMethod").on("change", function () {
+                var $type = $("#resourceType option:selected");
+                $("#resourceRate").val(this.value === $type.data("pricemethod") && this.value !== "km" ? decimal($type.data("rate")) : "");
+                priceState();
+            });
+            $("#resourceRate, #resourceKm, #resourceStart, #resourceEnd").on("input change", priceState);
+            $("#resourceVehicle").on("change", function () { if ($("#resourcePriceMethod").val() === "km") $("#resourceRate").val(""); priceState(); });
+            $(document).on("change", ".resourcePeriodCheck", priceState);
             // Driver (fork): only when adding a vehicle booking, and only for a vehicle with a driver role
             var editingResource = false;
             function driverState() {
@@ -355,7 +479,7 @@
                 if (resource.crewRoles_id && !$('#resourceRole option[value="' + resource.crewRoles_id + '"]').length) {
                     $("#resourceRole").append($("<option>").val(resource.crewRoles_id).text("(deleted role)")); // A deleted role stays on its bookings
                 }
-                $.each(["projectsResources_id", "resourceTypes_id", "projectsResources_title", "projectsResources_start", "projectsResources_end", "crewRoles_id", "projectsResources_quantity", "projectsResources_dayRate", "vehicles_id", "locations_id", "projectsResources_notes", "projectsResources_status"], function (i, key) {
+                $.each(["projectsResources_id", "resourceTypes_id", "projectsResources_title", "projectsResources_start", "projectsResources_end", "crewRoles_id", "projectsResources_quantity", "projectsResources_dayRate", "vehicles_id", "locations_id", "projectsResources_notes", "projectsResources_link", "projectsResources_km", "projectsResources_rate", "projectsResources_status"], function (i, key) {
                     if (resource[key] !== undefined && resource[key] !== null) $form.find('[name="' + key + '"]').val(resource[key]);
                     else if (key !== "resourceTypes_id" && key !== "projectsResources_status") $form.find('[name="' + key + '"]').val("");
                 });
@@ -367,6 +491,9 @@
                 userChoseEnd = !!resource.projectsResources_end;
                 defaultEnd();
                 bookedSlots = resource.slots || [];
+                if (resource.projectsResources_priceMethod) $("#resourcePriceMethod").val(resource.projectsResources_priceMethod);
+                else if (resource.resourceTypes_id) $("#resourcePriceMethod").val("none"); // Booked before there were prices
+                else applyTypePrice();
                 $("#resourcePeriodList").empty();
                 periodState();
                 $.each(resource.periods || [], function (i, value) { $("#resourcePeriod" + value).prop("checked", true); });
@@ -377,10 +504,10 @@
                 $("#resourceModalTitle").text(title || (resource.projectsResources_id ? "Edit resource" : "Add resource"));
                 $("#resourceModal").modal("show");
             }
-            $("#resourceType").on("change", function () { showKind(); defaultEnd(); });
+            $("#resourceType").on("change", function () { applyTypePrice(); showKind(); defaultEnd(); priceState(); });
             $("#resourceStart").on("change", defaultEnd);
             $("#resourceEnd").on("change", function () { userChoseEnd = true; });
-            $("#newResourceButton").on("click", function () { open(); });
+            $("#newResourceButton").on("click", function () { open(null, $(this).data("typeid")); });
             $(".newResourceOfType").on("click", function (event) { event.preventDefault(); open(null, $(this).data("typeid")); });
             window.hbOpenResource = open; // The Crew tab books and edits crew in this dialog
             $(".editResourceButton").on("click", function () { open(JSON.parse($(this).attr("data-resource"))); });

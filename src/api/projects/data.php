@@ -119,13 +119,44 @@ function projectFinancials($project, JobMaterial $material) {
     }
     $return['payments']['staff']['total'] = $return['payments']['staff']['total']->add($return['payments']['staff']['crewTotal']);
 
+    // Priced resources other than crew (v2): vehicles count towards transport, the rest are services
+    $currency = new Currency($AUTH->data['instance']['instances_config_currency']);
+    $return['transportBookings'] = [];
+    $return['services'] = [];
+    $return['payments']['services'] = ["ledger" => [], "total" => new Money(0, $currency)];
+    $DBLIB->where("projectsResources.projects_id", $project['projects_id']);
+    $DBLIB->where("projectsResources.projectsResources_deleted", 0);
+    $DBLIB->where("projectsResources.crewRoles_id IS NULL");
+    $DBLIB->where("projectsResources.projectsResources_rate IS NOT NULL");
+    $DBLIB->where("projectsResources.projectsResources_priceMethod", ["flat", "hour", "day", "km"], "IN");
+    $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
+    $DBLIB->join("vehicles", "projectsResources.vehicles_id=vehicles.vehicles_id", "LEFT");
+    $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
+    $DBLIB->orderBy("projectsResources.projectsResources_id", "ASC");
+    foreach ($DBLIB->get("projectsResources", null, ["projectsResources.*", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_kind", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate"]) as $booking) {
+        $booking['price'] = projectFinance::resourcePrice($booking, $currency->getCode());
+        $booking['rate'] = new Money((int) $booking['projectsResources_rate'], $currency);
+        $booking['units'] = projectFinance::resourceUnits($booking) + 0;
+        $booking['name'] = $booking['projectsResources_title'] ?: ($booking['vehicles_name'] ?: $booking['resourceTypes_name']);
+        $booking['formattedPrice'] = $moneyFormatter->format($booking['price']);
+        if ($booking['resourceTypes_kind'] === 'vehicle') {
+            $return['transportBookings'][] = $booking;
+            $return['payments']['transport']['total'] = $return['payments']['transport']['total']->add($booking['price']);
+        } else {
+            $return['services'][] = $booking;
+            $return['payments']['services']['total'] = $return['payments']['services']['total']->add($booking['price']);
+        }
+    }
+
     // Sub-jobs (fork): each counts towards this job with its total and with what was paid on it
     $subJobs = projectFinance::subJobs($project['projects_id']);
-    $currency = new Currency($AUTH->data['instance']['instances_config_currency']);
-    $return['payments']['subJobs'] = ["ledger" => [], "total" => new Money($subJobs['total'], $currency), "paid" => new Money($subJobs['paid'], $currency), "outstanding" => new Money($subJobs['total'] - $subJobs['paid'], $currency)];
+    $return['payments']['subJobs'] = ["ledger" => [], "total" => new Money($subJobs['total'], $currency), "paid" => new Money($subJobs['paid'], $currency), "viaParent" => new Money($subJobs['viaParent'], $currency),
+        "paidAltogether" => new Money($subJobs['paid'] + $subJobs['viaParent'], $currency), "outstanding" => new Money($subJobs['total'] - $subJobs['paid'] - $subJobs['viaParent'], $currency)];
     foreach ($subJobs['jobs'] as $job) {
         $job['total'] = new Money($job['contribution'], $currency);
-        $job['outstanding'] = new Money($job['contribution'] - $job['paid'], $currency);
+        $job['outstanding'] = new Money($job['contribution'] - $job['paid'] - $job['viaParent'], $currency);
+        $job['paidAltogether'] = new Money($job['paid'] + $job['viaParent'], $currency);
+        $job['viaParent'] = new Money($job['viaParent'], $currency);
         $job['paid'] = new Money($job['paid'], $currency);
         $job['formattedTotal'] = $moneyFormatter->format($job['total']);
         $job['formattedPaid'] = $moneyFormatter->format($job['paid']);
@@ -140,8 +171,17 @@ function projectFinancials($project, JobMaterial $material) {
         $return['payments']['subJobs']['ledger'][] = $job;
     }
 
-    $return['payments']['subTotal'] = $return['prices']['total']->add($return['payments']['sales']['total'],$return['payments']['subHire']['total'],$return['payments']['staff']['total'],$return['payments']['transport']['total'],$return['payments']['subJobs']['total']);
-    $return['payments']['total'] = $return['payments']['subTotal']->subtract($return['payments']['received']['total'], $return['payments']['subJobs']['paid']);
+    // A sub-job: what it was paid through its main job's payments
+    $cache = projectFinance::latestCache($project['projects_id']);
+    $return['payments']['viaParent'] = ["total" => new Money($project['projects_parent_project_id'] ? max(0, (int) ($cache['projectsFinanceCache_allocated'] ?? 0)) : 0, $currency), "parent" => null];
+    if ($project['projects_parent_project_id']) {
+        $DBLIB->where("projects_id", $project['projects_parent_project_id']);
+        $DBLIB->where("instances_id", $project['instances_id']);
+        $return['payments']['viaParent']['parent'] = $DBLIB->getOne("projects", ["projects_id", "projects_number", "projects_name"]);
+    }
+
+    $return['payments']['subTotal'] = $return['prices']['total']->add($return['payments']['sales']['total'],$return['payments']['subHire']['total'],$return['payments']['staff']['total'],$return['payments']['transport']['total'],$return['payments']['services']['total'],$return['payments']['subJobs']['total']);
+    $return['payments']['total'] = $return['payments']['subTotal']->subtract($return['payments']['received']['total'], $return['payments']['subJobs']['paid'], $return['payments']['viaParent']['total']);
 
     //add formatted values to everything
     $return['formattedValue'] = $moneyFormatter->format($return['value']);

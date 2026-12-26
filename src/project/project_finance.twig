@@ -51,7 +51,7 @@
 							{{ FINANCIALS.payments.subHire.total|money }}
 						</td>
 					</tr>
-					{% if module('vehicles') or FINANCIALS.payments.transport.ledger %}
+					{% if module('vehicles') or FINANCIALS.payments.transport.ledger or FINANCIALS.transportBookings %}
 					<tr>
 						<td style="width: 35%;"></td>
 						<td style="width: 15%;text-align: right;"></td>
@@ -61,6 +61,14 @@
 						<td style="width: 15%;text-align: right;" id="financeTransportTotal">
 							{{ FINANCIALS.payments.transport.total|money }}
 						</td>
+					</tr>
+					{% endif %}
+					{% if FINANCIALS.services %}
+					<tr>
+						<td style="width: 35%;"></td>
+						<td style="width: 15%;text-align: right;"></td>
+						<td style="width: 35%;">Services</td>
+						<td style="width: 15%;text-align: right;" id="financeServicesTotal">{{ FINANCIALS.payments.services.total|money }}</td>
 					</tr>
 					{% endif %}
 					{# Sub-jobs (fork): a line each, with its total before payments #}
@@ -92,12 +100,23 @@
 						<td style="width: 40%;">
 							Payments Received to Date
 							{% if not FINANCIALS.payments.subJobs.paid.isZero %}<br><small class="text-muted">{{ FINANCIALS.payments.subJobs.paid|money }} of it on sub-jobs</small>{% endif %}
+							{% if not FINANCIALS.payments.subJobs.viaParent.isZero %}<br><small class="text-muted" id="financePassedOn">{{ FINANCIALS.payments.subJobs.viaParent|money }} of it pays sub-jobs</small>{% endif %}
 						</td>
 						<td style="width: 15%;text-align: right;" id="financePaidTotal">
 							{% set paid = FINANCIALS.payments.received.total.add(FINANCIALS.payments.subJobs.paid) %}
 							{{ paid.isZero ? '' : '‑' }}{{ paid|money }}
 						</td>
 					</tr>
+					{% set via = FINANCIALS.payments.viaParent %}
+					{% if not via.total.isZero %}
+					<tr id="financeViaParent">
+						<td style="width: 35%;"></td>
+						<td style="width: 15%;"></td>
+						<td style="width: 35%;">Paid via main job <a href="{{ CONFIG.ROOTURL }}/project/?id={{ via.parent.projects_id }}#payments-view">#{{ via.parent|jobNumber }}</a>
+							<br><small class="text-muted">from the payments recorded on {{ via.parent.projects_name }}</small></td>
+						<td style="width: 15%;text-align: right;">&#8209;{{ via.total|money }}</td>
+					</tr>
+					{% endif %}
 					<tr>
 						<td style="width: 35%;"></td>
 						<td style="width: 15%;text-align: right;"></td>
@@ -224,13 +243,14 @@
 							<td class="subJobName">
 								<a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}#payments-view">#{{ job|jobNumber }} {{ job.projects_name }}</a>
 								{% if job.projects_dates_deliver_start %}<div class="small text-muted">{{ job.projects_dates_deliver_start|userDate }}{% if job.projects_dates_deliver_end and job.projects_dates_deliver_end|date("Y-m-d") != job.projects_dates_deliver_start|date("Y-m-d") %} &ndash; {{ job.projects_dates_deliver_end|userDate }}{% endif %}</div>{% endif %}
+								{% if not job.viaParent.isZero %}<div class="small text-muted subJobViaParent">{{ job.viaParent|money }} paid via this job</div>{% endif %}
 								{% for payment in job.payments %}
 									<div class="small text-muted subJobPayment">Paid {{ payment.payments_date|userDate }}: {{ payment.payments_amount|money }}{% if payment.payments_method %} &middot; {{ payment.payments_method }}{% endif %}{% if payment.payments_reference %} &middot; {{ payment.payments_reference }}{% endif %}{% if payment.payments_comment %} &middot; {{ payment.payments_comment }}{% endif %}</div>
 								{% endfor %}
 							</td>
 							<td data-label="Status"><span class="badge" style="background-color: {{ job.projectsStatuses_backgroundColour }}; color: {{ job.projectsStatuses_foregroundColour }};">{{ job.projectsStatuses_name }}</span></td>
 							<td class="text-right text-nowrap subJobTotal" data-label="Total">{{ job.total|money }}</td>
-							<td class="text-right text-nowrap subJobPaid" data-label="Paid">{{ job.paid|money }}</td>
+							<td class="text-right text-nowrap subJobPaid" data-label="Paid">{{ job.paidAltogether|money }}</td>
 							<td class="text-right text-nowrap subJobOutstanding" data-label="Outstanding">{{ job.outstanding|money }}</td>
 						</tr>
 					{% endfor %}
@@ -239,12 +259,12 @@
 					<tr>
 						<th colspan="2" class="text-right d-none d-sm-table-cell">Sub-jobs together</th>
 						<th class="text-right text-nowrap" data-label="Total">{{ FINANCIALS.payments.subJobs.total|money }}</th>
-						<th class="text-right text-nowrap" data-label="Paid">{{ FINANCIALS.payments.subJobs.paid|money }}</th>
+						<th class="text-right text-nowrap" data-label="Paid">{{ FINANCIALS.payments.subJobs.paidAltogether|money }}</th>
 						<th class="text-right text-nowrap" data-label="Outstanding" id="subJobsOutstanding">{{ FINANCIALS.payments.subJobs.outstanding|money }}</th>
 					</tr>
 				</tfoot>
 			</table>
-			<p class="small text-muted px-3 py-2 mb-0">Totals and payments of sub-jobs are part of this job's totals above. A payment is recorded on the job it was made for.</p>
+			<p class="small text-muted px-3 py-2 mb-0">Totals and payments of sub-jobs are part of this job's totals above. A payment is recorded on the job it was made for. What is paid here beyond this job's own total counts as paid on the sub-jobs, the earliest first.</p>
 		</div>
 	</div>
 {% endif %}
@@ -375,7 +395,7 @@
 				<div class="card-header">
 					<h3 class="card-title">Staff</h3>
 				</div>
-				<div class="card-body p-0">
+				<div class="card-body p-0 table-responsive">
 					<table class="table table-bordered">
 						<thead>
 							<tr>
@@ -436,8 +456,30 @@
 				</div>
 			</div>
 		{% endif %}
+		{# Services (v2): priced resources that are neither crew nor vehicles #}
+		{% if FINANCIALS.services %}
+			<div class="card" id="servicesCard">
+				<div class="card-header"><h3 class="card-title">Services</h3></div>
+				<div class="card-body p-0 table-responsive">
+					<table class="table table-bordered">
+						<thead><tr><th style="width: 100%;">Description</th><th class="text-right">Quantity</th><th class="text-right">Amount</th><th class="text-right">Total</th><th></th></tr></thead>
+						<tbody>
+							{% for booking in FINANCIALS.services %}
+								<tr class="resourceFinanceRow{{ booking.projectsResources_status == 'cancelled' ? ' text-muted' }}" data-resourceid="{{ booking.projectsResources_id }}">
+									<td>{{ booking.name }}<div class="small text-muted">{{ booking.resourceTypes_name }} &middot; {{ booking.projectsResources_start|userDayMonthTime }}</div>{% if booking.projectsResources_status == 'cancelled' %}<span class="badge badge-secondary">Cancelled</span>{% endif %}</td>
+									<td class="text-right text-nowrap">{% if booking.projectsResources_priceMethod == 'hour' %}{{ booking.units }} h{% elseif booking.projectsResources_priceMethod == 'day' %}{{ booking.units }} day{{ booking.units == 1 ? '' : 's' }}{% else %}1{% endif %}</td>
+									<td class="text-right text-nowrap">{{ booking.rate|money }}</td>
+									<td class="text-right text-nowrap">{{ booking.price|money }}</td>
+									<td><a href="#resources-view" class="btn btn-sm btn-default projectGlanceTab" title="Change on the Resources tab"><i class="fas fa-stream"></i></a></td>
+								</tr>
+							{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		{% endif %}
 		{# Transport (fork): a vehicle's price per km x the km driven #}
-		{% if FINANCIALS.payments.transport.ledger %}
+		{% if FINANCIALS.payments.transport.ledger or FINANCIALS.transportBookings %}
 			<div class="card" id="transportCard">
 				<div class="card-header">
 					<h3 class="card-title">Transport</h3>
@@ -455,6 +497,17 @@
 							</tr>
 						</thead>
 						<tbody>
+							{# Priced vehicle bookings, changed on the Resources tab #}
+							{% for booking in FINANCIALS.transportBookings %}
+								<tr class="resourceFinanceRow{{ booking.projectsResources_status == 'cancelled' ? ' text-muted' }}" data-resourceid="{{ booking.projectsResources_id }}">
+									<td class="text-nowrap">{{ booking.vehicles_name ?: booking.resourceTypes_name }}{% if booking.vehicles_licensePlate %}<br/><small class="text-muted">{{ booking.vehicles_licensePlate }}</small>{% endif %}</td>
+									<td>{% if booking.projectsResources_title %}{{ booking.projectsResources_title }} &middot; {% endif %}{{ booking.projectsResources_start|userDayMonthTime }}{% if booking.projectsResources_priceMethod != 'km' %} <span class="small text-muted d-block">{% if booking.projectsResources_priceMethod == 'flat' %}flat amount{% else %}{{ booking.units }} {{ booking.projectsResources_priceMethod == 'hour' ? 'h' : 'days' }}{% endif %}</span>{% endif %}{% if booking.projectsResources_status == 'cancelled' %} <span class="badge badge-secondary">Cancelled</span>{% endif %}</td>
+									<td class="text-right text-nowrap">{% if booking.projectsResources_priceMethod == 'km' %}{% if booking.projectsResources_km is null %}<span class="text-warning">to enter</span>{% else %}{{ booking.projectsResources_km|number_format(1, '.', ',') }}&nbsp;km{% endif %}{% endif %}</td>
+									<td class="text-right text-nowrap">{{ booking.rate|money }}<div class="small text-muted">{{ {'flat': 'flat', 'hour': 'per hour', 'day': 'per day', 'km': 'per km'}[booking.projectsResources_priceMethod] }}</div></td>
+									<td class="text-right text-nowrap">{{ booking.price|money }}</td>
+									<td><a href="#resources-view" class="btn btn-sm btn-default projectGlanceTab" title="Change on the Resources tab"><i class="fas fa-stream"></i></a></td>
+								</tr>
+							{% endfor %}
 							{% for payment in FINANCIALS.payments.transport.ledger %}
 								<tr class="transportRow" data-paymentid="{{ payment.payments_id }}">
 									<td class="text-nowrap">{{ payment.vehicles_name ?: payment.payments_supplier }}{% if payment.vehicles_licensePlate %}<br/><small class="text-muted">{{ payment.vehicles_licensePlate }}</small>{% endif %}</td>

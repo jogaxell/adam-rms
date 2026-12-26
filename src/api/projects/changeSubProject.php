@@ -26,7 +26,7 @@ $DBLIB->startTransaction();
 $DBLIB->where("projects.projects_id", $current['projects_id']);
 $project = $DBLIB->update("projects", ["projects.projects_parent_project_id" => $parent_id]);
 // The old and new parent's "Jobs" totals (fork)
-if (!$project or !projectFinance::refreshSubJobsTotal($current['projects_parent_project_id']) or !projectFinance::refreshSubJobsTotal($parent_id)) {
+if (!$project or !projectFinance::refreshSubJobsTotal($current['projects_parent_project_id']) or !projectFinance::refreshSubJobsTotal($parent_id) or !projectFinance::refreshSubJobsTotal($current['projects_id'])) {
     $DBLIB->rollback();
     finish(false);
 }

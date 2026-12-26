@@ -20,13 +20,13 @@
             headerRows: 1,
             widths: [ '*', 'auto' ],
             body: [
-                [ 'Item', { text: 'Back', alignment: 'right' } ],
+                [ { text: 'Item', style: 'columnHead' }, { text: 'Back', style: 'columnHead', alignment: 'right' } ],
                 {% for line in subHired %}
                 [ {{ line.name|json_encode(constant('JSON_HEX_TAG'))|raw }}, { text: {{ (line.subHires|map(s => s.projectsSubHires_back)|reduce((sum, n) => sum + n, 0) ~ ' of ' ~ line.subHired ~ ' back')|json_encode(constant('JSON_HEX_TAG'))|raw }}, alignment: 'right' } ],
                 {% endfor %}
             ],
         },
-        layout: 'lightHorizontalLines',
+        layout: {{ tableLayout|raw }},
         margin: [ 0, 0, 0, 10 ]
     },
 {% endif %}

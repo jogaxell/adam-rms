@@ -48,7 +48,7 @@ if (isset($_POST['projectsResources_id']) and $_POST['projectsResources_id'] !==
 // The type: one of this business's. A deleted type can stay on a resource that already has it, but not be chosen anew
 $DBLIB->where("instances_id", $instanceId);
 $DBLIB->where("resourceTypes_id", $_POST['resourceTypes_id'] ?? 0);
-$type = $DBLIB->getOne("resourceTypes", ["resourceTypes_id", "resourceTypes_name", "resourceTypes_kind", "resourceTypes_deleted"]);
+$type = $DBLIB->getOne("resourceTypes", ["resourceTypes_id", "resourceTypes_name", "resourceTypes_kind", "resourceTypes_deleted", "resourceTypes_priceMethod", "resourceTypes_rate"]);
 if (!$type or ($type['resourceTypes_deleted'] and (!$existing or $existing['resourceTypes_id'] != $type['resourceTypes_id']))) finish(false, ["code" => "PARAM-ERROR", "message" => "Please choose a resource type"]);
 
 // Vehicles module off: no vehicle is booked, and a stored vehicle booking stays as it is
@@ -99,6 +99,9 @@ $title = trim((string) ($_POST['projectsResources_title'] ?? ''));
 if (mb_strlen($title) > 200) finish(false, ["code" => "PARAM-ERROR", "message" => "The title can be up to 200 characters"]);
 $notes = trim((string) ($_POST['projectsResources_notes'] ?? ''));
 if (mb_strlen($notes) > 2000) finish(false, ["code" => "PARAM-ERROR", "message" => "The notes can be up to 2000 characters"]);
+// A meeting link or a contact (v2); a form without the field keeps it
+$link = trim((string) ($_POST['projectsResources_link'] ?? ($existing['projectsResources_link'] ?? '')));
+if (mb_strlen($link) > 500) finish(false, ["code" => "PARAM-ERROR", "message" => "The link or contact can be up to 500 characters"]);
 $status = (string) ($_POST['projectsResources_status'] ?? 'planned');
 if (!in_array($status, ['planned', 'confirmed', 'cancelled'], true)) finish(false, ["code" => "PARAM-ERROR", "message" => "Please choose a status"]);
 
@@ -150,7 +153,7 @@ if ($type['resourceTypes_kind'] === 'crew') {
         $DBLIB->where("instances_id", $instanceId);
         $DBLIB->where("vehicles_deleted", 0);
         $DBLIB->where("vehicles_id", $_POST['vehicles_id']);
-        $vehicle = $DBLIB->getOne("vehicles", ["vehicles_id", "vehicles_name", "crewRoles_id"]);
+        $vehicle = $DBLIB->getOne("vehicles", ["vehicles_id", "vehicles_name", "crewRoles_id", "vehicles_pricePerKm"]);
         if (!$vehicle) finish(false, ["code" => "PARAM-ERROR", "message" => "Please choose one of this business's vehicles"]);
         $vehicleId = (int) $vehicle['vehicles_id'];
     }
@@ -164,8 +167,42 @@ if (isset($_POST['locations_id']) and $_POST['locations_id'] !== '') {
     $locationId = (int) $location['locations_id'];
 }
 
+// Price (v2), for anything but crew: as given, else what it was booked at while the type stays, else the type's
+$priceMethod = null;
+$rate = null;
+$km = null;
+if ($type['resourceTypes_kind'] !== 'crew') {
+    $kept = ($existing and $existing['resourceTypes_id'] == $type['resourceTypes_id']) ? $existing : null;
+    // Without the Finance module there are no prices to see or change
+    $given = $AUTH->data['instance']['modules']['finance'] ? $_POST : [];
+    $priceMethod = trim((string) ($given['projectsResources_priceMethod'] ?? ''));
+    if ($priceMethod === '') $priceMethod = $kept ? ($kept['projectsResources_priceMethod'] ?? 'none') : $type['resourceTypes_priceMethod'];
+    if (!array_key_exists($priceMethod, projectFinance::PRICE_METHODS)) finish(false, ["code" => "PARAM-ERROR", "message" => "Please choose how it is priced"]);
+    if ($priceMethod === 'km' and $type['resourceTypes_kind'] !== 'vehicle') finish(false, ["code" => "PARAM-ERROR", "message" => "Only vehicles are priced per km"]);
+    $rateInput = trim(str_replace(',', '.', (string) ($given['projectsResources_rate'] ?? '')));
+    if ($priceMethod !== 'none') {
+        if ($rateInput !== '') {
+            if (!preg_match('/^\d{1,7}(\.\d{1,2})?$/', $rateInput)) finish(false, ["code" => "PARAM-ERROR", "message" => "The rate must be an amount, e.g. 40 or 0.85"]);
+            $rate = (int) (new DecimalMoneyParser(new ISOCurrencies()))->parse($rateInput, $currencyCode)->getAmount();
+        } elseif ($kept and $kept['projectsResources_priceMethod'] === $priceMethod and $kept['projectsResources_rate'] !== null and $kept['vehicles_id'] == $vehicleId) $rate = (int) $kept['projectsResources_rate'];
+        elseif ($priceMethod === 'km' and $vehicleId and (int) $vehicle['vehicles_pricePerKm'] > 0) $rate = (int) $vehicle['vehicles_pricePerKm'];
+        elseif ($type['resourceTypes_priceMethod'] === $priceMethod and $type['resourceTypes_rate'] !== null) $rate = (int) $type['resourceTypes_rate'];
+        else finish(false, ["code" => "PARAM-ERROR", "message" => "Please give the rate"]);
+    }
+    if ($priceMethod === 'km') {
+        $kmInput = array_key_exists('projectsResources_km', $given) ? trim(str_replace(',', '.', (string) $given['projectsResources_km'])) : (string) ($kept['projectsResources_km'] ?? '');
+        if ($kmInput !== '') {
+            if (!preg_match('/^\d{1,6}(\.\d)?$/', $kmInput)) finish(false, ["code" => "PARAM-ERROR", "message" => "The distance must be in km, with at most one decimal"]);
+            $km = $kmInput;
+        }
+    }
+}
+
 $data = [
     "resourceTypes_id" => $type['resourceTypes_id'],
+    "projectsResources_priceMethod" => $priceMethod,
+    "projectsResources_rate" => $rate,
+    "projectsResources_km" => $km,
     "projectsResources_title" => $title === '' ? null : $title,
     "projectsResources_start" => $start,
     "projectsResources_end" => $end,
@@ -176,6 +213,7 @@ $data = [
     "vehicles_id" => $vehicleId,
     "locations_id" => $locationId,
     "projectsResources_notes" => $notes === '' ? null : $notes,
+    "projectsResources_link" => ($link === '' or $type['resourceTypes_kind'] === 'crew') ? null : $link,
     "projectsResources_status" => $status,
 ];
 $DBLIB->startTransaction();
@@ -252,7 +290,7 @@ $bCMS->auditLog($existing ? "EDIT-RESOURCE" : "ADD-RESOURCE", "projectsResources
 $times = $slots ?: [["start" => $start, "end" => $end]];
 $conflicts = $status === 'cancelled' ? [] : $bCMS->resourceConflicts($instanceId, $people, $vehicleId, $times, $id);
 if ($driver) $bCMS->auditLog("ADD-RESOURCE", "projectsResources", "Added " . $driver['projectsResources_title'] . ": " . DateFormat::dateTime(strtotime($start), true, false, true) . " - " . DateFormat::dateTime(strtotime($end), true, false, true), $AUTH->data['users_userid'], null, $project['projects_id'], $driver['projectsResources_id']);
-finish(true, null, ["projectsResources_id" => (int) $id, "conflicts" => $conflicts, "price" => projectFinance::crewResourcePrice($data + ["slots" => $slots], $currencyCode)->getAmount(), "driverResourceId" => $driver ? (int) $driver['projectsResources_id'] : null, "driverSkipped" => $driverSkipped]);
+finish(true, null, ["projectsResources_id" => (int) $id, "conflicts" => $conflicts, "price" => projectFinance::resourcePrice($data + ["slots" => $slots], $currencyCode)->getAmount(), "driverResourceId" => $driver ? (int) $driver['projectsResources_id'] : null, "driverSkipped" => $driverSkipped]);
 
 /** @OA\Post(
  *     path="/projects/resources/save.php",
@@ -277,8 +315,12 @@ Requires Instance Permission PROJECTS:RESOURCES:EDIT
  *     @OA\Parameter(name="bookDriver", in="query", description="1: when booking a vehicle, also book a vacant driver in its driver role", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="projectsResources_quantity", in="query", description="Number of people (crew types)", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="projectsResources_dayRate", in="query", description="Price per person per day (crew types); empty: the role's", required="false", @OA\Schema(type="string")),
+ *     @OA\Parameter(name="projectsResources_priceMethod", in="query", description="Not for crew: none, flat, hour, day or km (vehicles); empty: as booked, else the type's", required="false", @OA\Schema(type="string")),
+ *     @OA\Parameter(name="projectsResources_rate", in="query", description="Amount for the price method; empty: as booked, else the vehicle's per km price or the type's", required="false", @OA\Schema(type="string")),
+ *     @OA\Parameter(name="projectsResources_km", in="query", description="Distance, when priced per km", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="vehicles_id", in="query", description="Vehicle (vehicle types)", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="locations_id", in="query", description="Location", required="false", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="projectsResources_link", in="query", description="Not for crew: a meeting link or contact", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="projectsResources_notes", in="query", description="Notes", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="projectsResources_status", in="query", description="planned, confirmed or cancelled", required="false", @OA\Schema(type="string")),
  * )

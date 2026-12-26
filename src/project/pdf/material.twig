@@ -12,36 +12,35 @@
         body: [
             [
                 {% if GET.checkboxes and not GET.showAll %}' ',{% endif %}
-                ' ', 'Item',
-                {% if GET.comments %}'Comment',{% endif %}
-                {% if GET.masses %}'Mass',{% endif %}
-                {% if prices %}{ text: 'Each {{ moneySymbol() }}', alignment: 'right' }, { text: 'Price {{ moneySymbol() }}', alignment: 'right' },{% endif %}
-                {% if discounts %}{ text: 'Disc', alignment: 'right' }, { text: 'After disc {{ moneySymbol() }}', alignment: 'right' },{% endif %}
+                { text: 'Qty', style: 'columnHead', alignment: 'right' }, { text: 'Item', style: 'columnHead' },
+                {% if GET.comments %}{ text: 'Comment', style: 'columnHead' },{% endif %}
+                {% if GET.masses %}{ text: 'Mass', style: 'columnHead', alignment: 'right' },{% endif %}
+                {% if prices %}{ text: 'Each {{ moneySymbol() }}', style: 'columnHead', alignment: 'right' }, { text: 'Price {{ moneySymbol() }}', style: 'columnHead', alignment: 'right' },{% endif %}
+                {% if discounts %}{ text: 'Discount', style: 'columnHead', alignment: 'right' }, { text: 'Net {{ moneySymbol() }}', style: 'columnHead', alignment: 'right' },{% endif %}
             ],
             {% for section in MATERIAL.sections|filter(s => s.lines|length > 0) %}
                 {% if sectioned %}
                     {% set span = lead + (prices ? 1 : 0) %}
                     [
-                        { text: {{ (section.name ?? 'Not in a section')|json_encode(constant('JSON_HEX_TAG'))|raw }}, bold: true, fontSize: 12, fillColor: '#E0E0E0', colSpan: {{ span }}, margin: [ 3, 5, 3, 3 ] },
+                        { text: {{ (section.name ?? 'Not in a section')|json_encode(constant('JSON_HEX_TAG'))|raw }}, bold: true, fontSize: 10.5, fillColor: '#E9ECEF', colSpan: {{ span }}, margin: [ 3, 3, 3, 1 ] },
                         {% for i in range(2, span) %}{},{% endfor %}
-                        {% if prices %}{ text: {{ section.totals.price|money|json_encode(constant('JSON_HEX_TAG'))|raw }}, bold: true, alignment: 'right', fillColor: '#E0E0E0', margin: [ 0, 5, 0, 3 ] },{% endif %}
-                        {% if discounts %}{ text: '', fillColor: '#E0E0E0' }, { text: {{ section.totals.discountPrice|money|json_encode(constant('JSON_HEX_TAG'))|raw }}, bold: true, alignment: 'right', fillColor: '#E0E0E0', margin: [ 0, 5, 0, 3 ] },{% endif %}
+                        {% if prices %}{ text: {{ section.totals.price|money|json_encode(constant('JSON_HEX_TAG'))|raw }}, bold: true, alignment: 'right', fillColor: '#E9ECEF', margin: [ 0, 3, 0, 1 ] },{% endif %}
+                        {% if discounts %}{ text: '', fillColor: '#E9ECEF' }, { text: {{ section.totals.discountPrice|money|json_encode(constant('JSON_HEX_TAG'))|raw }}, bold: true, alignment: 'right', fillColor: '#E9ECEF', margin: [ 0, 3, 0, 1 ] },{% endif %}
                     ],
                 {% endif %}
                 {% set category = null %}
                 {% for line in section.lines %}
                     {% if line.projectsLines_kind == 'type' and line.assetCategories_name != category %}
                         {% set category = line.assetCategories_name %}
-                        [ { text: {{ (category ?? '')|json_encode(constant('JSON_HEX_TAG'))|raw }}, bold: true, fillColor: '#F5F5F5', colSpan: {{ cols }}, margin: 3 }, {% for i in range(2, cols) %}{},{% endfor %} ],
+                        [ { text: {{ (category ?? '')|json_encode(constant('JSON_HEX_TAG'))|raw }}, bold: true, fontSize: 8, color: '#4B5563', colSpan: {{ cols }} }, {% for i in range(2, cols) %}{},{% endfor %} ],
                     {% endif %}
                     {% include 'project/pdf/line.twig' with {"line": line, "depth": 0} %}
                 {% endfor %}
             {% endfor %}
         ],
     },
-    layout: 'lightHorizontalLines',
-    margin: [ 0, 10, 0, 10 ]
+    layout: {{ tableLayout|raw }},
 },
 {% endif %}
 {% if GET.flagsBlocks and MATERIAL.units()|filter(unit => unit.flagsblocks.FLAG|length or unit.flagsblocks.BLOCK|length)|length > 0 %}{ text: "[F] indicates asset flagged, [B] indicates asset blocked" },{% endif %}
-{ text: {{ (MATERIAL.totals.units ~ ' Total Item' ~ (MATERIAL.totals.units != 1 ? 's'))|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 16, bold: true, alignment: 'right' } },
+{ text: {{ (MATERIAL.totals.units ~ ' Total Item' ~ (MATERIAL.totals.units != 1 ? 's'))|json_encode(constant('JSON_HEX_TAG'))|raw }}, style: { fontSize: 9, bold: true, alignment: 'right' }, margin: [ 0, 4, 0, 0 ] },
