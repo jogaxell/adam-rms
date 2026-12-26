@@ -47,8 +47,10 @@
         function esc(text) { return $("<div>").text(text === null || text === undefined ? "" : String(text)).html().replace(/"/g, "&quot;"); }
         function jobLabel(item) { return "#" + (item.projects_number || item.projects_id) + " " + item.projects_name; }
         function textColour(hex) {
+            var short = /^#?([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(hex || "");
+            if (short) hex = short[1] + short[1] + short[2] + short[2] + short[3] + short[3];
             var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || "");
-            if (!m) return "#fff";
+            if (!m) return ""; // No usable colour: the bar keeps the stylesheet's own readable pair
             // Black or white, whichever has more contrast (WCAG), as for the branding accent
             var luminance = [0.2126, 0.7152, 0.0722].reduce(function (sum, weight, i) {
                 var c = parseInt(m[i + 1], 16) / 255;
