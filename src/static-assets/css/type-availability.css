@@ -5,8 +5,8 @@
 .typeShortages ul li { margin-top: .15rem; }
 #availability { scroll-margin-top: 4rem; }
 .typeRangeForm { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; margin-bottom: 1rem; }
-.typeRangeForm label { margin: 0 -.25rem 0 0; }
-.typeRangeForm input[type=date], .typeRangeForm select { width: 9.5rem; }
+.typeRangeForm label { margin: 0; }
+.typeRangeForm input.form-control, .typeRangeForm select { width: 9.5rem; }
 .typeChartHead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; margin-bottom: .25rem; }
 .typeKey { display: inline-block; width: .75rem; height: .75rem; vertical-align: -1px; margin-right: .25rem; }
 .typeKeyBooked { background: #4c8dd6; }

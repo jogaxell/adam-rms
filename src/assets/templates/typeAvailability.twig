@@ -46,9 +46,9 @@
             <input type="hidden" name="id" value="{{ asset.assetTypes_id }}">
             {% if ASSET_INSTANCE.instances_id != USERDATA.instance.instances_id %}<input type="hidden" name="instance" value="{{ ASSET_INSTANCE.instances_id }}">{% endif %}
             {% if a.focus %}<input type="hidden" name="focus" value="{{ a.focus.projects_id }}">{% endif %}
-            <label class="small mr-1" for="typeFrom">From</label><input type="date" class="form-control form-control-sm mr-2" id="typeFrom" name="from" value="{{ a.from }}">
-            <label class="small mr-1" for="typeTo">to</label><input type="date" class="form-control form-control-sm mr-2" id="typeTo" name="to" value="{{ a.to }}">
-            <select class="form-control form-control-sm mr-2" name="show" aria-label="Which jobs">
+            <span class="text-nowrap"><label class="small mr-2" for="typeFrom">From</label><input type="date" class="form-control form-control-sm d-inline-block" id="typeFrom" name="from" value="{{ a.from }}"></span>
+            <span class="text-nowrap"><label class="small mr-2" for="typeTo">to</label><input type="date" class="form-control form-control-sm d-inline-block" id="typeTo" name="to" value="{{ a.to }}"></span>
+            <select class="form-control form-control-sm d-inline-block" name="show" aria-label="Which jobs">
                 <option value="all"{{ a.onlyShort ? '' : ' selected' }}>All jobs</option>
                 <option value="short"{{ a.onlyShort ? ' selected' }}>Only short{{ a.focus ? ' and this job' }}</option>
             </select>
