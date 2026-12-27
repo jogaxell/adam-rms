@@ -134,7 +134,7 @@ test("booking a type, a package and a case from the asset list is the same as on
       return text;
     };
     await onJob(page, viaJob);
-    await page.locator("#materialAddSearch").fill(`Eqrack-${run}-1`);
+    await page.locator("#materialAddSearch").fill(dbQuery<{ t: string }>("SELECT assets_tag t FROM assets WHERE assets_id = ?", [rack.assets[0]])[0].t);
     await page.locator("#materialAddResults .dropdown-item", { hasText: "this asset" }).click();
     const saidOnJob = await came();
     expect(saidOnJob).toContain(nameOf(inside.id));
@@ -154,6 +154,81 @@ test("booking a type, a package and a case from the asset list is the same as on
   } finally {
     dbQuery("UPDATE instances SET instances_defaultSections = ? WHERE instances_id = ?", [sections, a.instanceId]);
   }
+});
+
+test("case types and assets inside cases are booked from the list as on the job", async ({ page, asA, tenants: { a, password } }) => {
+  test.setTimeout(150000);
+  const rack = newType(a, "Cqrack", 2);
+  const receiver = newType(a, "Cqreceiver", 5);
+  const tag = (asset: number) => dbQuery<{ t: string }>("SELECT assets_tag t FROM assets WHERE assets_id = ?", [asset])[0].t;
+  await post(asA, a, "assets/caseType", { assetTypes_id: rack.id, isCase: 1, contents: JSON.stringify([{ id: receiver.id, quantity: 2 }]) });
+  for (const i of [0, 1, 2, 3]) await post(asA, a, "assets/linkAsset", { assets_id: receiver.assets[i], assets_linkedTo: rack.assets[i < 2 ? 0 : 1] });
+  const viaJob = await newProject(asA, a, a.users.full.id, dates("10"));
+  const viaList = await newProject(asA, a, a.users.full.id, dates("11"));
+  await cacheCdn(page.context());
+  await login(page, a.users.full.email, password);
+  const same = () => expect.poll(() => booked(viaList)).toEqual(booked(viaJob));
+
+  /* The case type: both dialogs list what is in it */
+  const contents = async () => {
+    await expect(page.locator(".bootbox #materialPickCase")).toContainText(`2× ${nameOf(receiver.id)}`);
+    await dialogAdd(page);
+  };
+  await onJob(page, viaJob);
+  await findOnJob(page, nameOf(rack.id));
+  await contents();
+  await expect.poll(() => linesOf(viaJob).length).toBe(2);
+  await onList(page, viaList, nameOf(rack.id));
+  await quantityBox(page, rack.id).locator(".assetQuantityAdd").click();
+  await contents();
+  await same();
+
+  /* An asset inside a case: the same question on both */
+  const question = page.locator(".caseQuestion");
+  const askOnJob = async (asset: number) => {
+    await onJob(page, viaJob);
+    await page.locator("#materialAddSearch").fill(tag(asset));
+    await page.locator("#materialAddResults .dropdown-item", { hasText: "this asset" }).click();
+  };
+  const askOnList = async (asset: number) => {
+    await onList(page, viaList, nameOf(receiver.id));
+    // Several assets of a type are listed in a dialog of their own
+    await page.locator("#assetSearchResults [data-toggle='modal']:has(.fa-list)").click();
+    const listed = page.locator(".modal.show");
+    await expect(listed).toBeVisible();
+    await listed.locator(`.assetAdd[data-asset="${asset}"]`).click();
+  };
+  const answer = async (asset: number, rackUnit: number, button: string) => {
+    await expect(question).toContainText(`In case ${tag(rackUnit)}`);
+    await question.getByRole("button", { name: button }).click();
+    await expect(question).toHaveCount(0);
+  };
+
+  // Closed unanswered: nothing is booked and nothing else is said
+  await askOnList(receiver.assets[0]);
+  await expect(question).toBeVisible();
+  await question.locator(".bootbox-close-button").click();
+  await expect(question).toHaveCount(0);
+  await expect(page.locator(".swal2-title")).toHaveCount(0);
+  expect(booked(viaList)).toEqual(booked(viaJob));
+
+  // Book case: the case is added as adding the asset itself would, so one more on the line
+  await askOnJob(receiver.assets[0]);
+  await answer(receiver.assets[0], rack.assets[0], "Book case");
+  await expect.poll(() => booked(viaJob).flatMap((line) => line.units).length).toBe(3);
+  await askOnList(receiver.assets[0]);
+  await answer(receiver.assets[0], rack.assets[0], "Book case");
+  await same();
+  expect(booked(viaList).map((line) => [line.type, line.quantity, line.parent])).toEqual([[rack.id, 2, null], [receiver.id, 4, rack.id]]);
+
+  // Take out: the asset alone, on a line of its own
+  await askOnJob(receiver.assets[2]);
+  await answer(receiver.assets[2], rack.assets[1], "Take out for this job");
+  await expect.poll(() => booked(viaJob).flatMap((line) => line.units).length).toBe(4);
+  await askOnList(receiver.assets[2]);
+  await answer(receiver.assets[2], rack.assets[1], "Take out for this job");
+  await same();
+  expect(dbQuery<any>("SELECT assetsAssignments_takenOut c FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0", [viaList, receiver.assets[2]])[0].c).toBe(rack.assets[1]);
 });
 
 test("another business's stock is booked from the list as on the job", async ({ page, playwright, tenants: { a, b, sharedUser, password } }) => {
@@ -213,10 +288,10 @@ test("the table view lists packages, types without assets and assets in cases, a
     await expect(table.locator(`.assetListUnit[data-of="${inside.id}"]`)).toHaveCount(2);
     await expect(table.locator(`.assetListUnit[data-of="${inside.id}"]`).first()).toContainText("in ");
 
-    // For a job: the asset fixed in a case can't be added on its own, and types without assets have nothing to add
+    // For a job: the asset inside a case can be added too (the question comes then), and types without assets have nothing to add
     await page.goto(`/assets.php?project=${project}&simple_keyword=Lv&resultsperpage=100`);
     await table.locator(`.assetListToggle[data-type="${inside.id}"]`).click();
-    await expect(table.locator(`.assetAdd[data-asset="${inside.assets[0]}"]`)).toHaveCount(0);
+    await expect(table.locator(`.assetAdd[data-asset="${inside.assets[0]}"]`)).toBeVisible();
     await expect(table.locator(`.assetAdd[data-asset="${inside.assets[1]}"]`)).toBeVisible();
     await expect(table.locator(`.assetListType[data-type="${none.id}"] .assetQuantity`)).toHaveCount(0);
     await table.locator(`.assetListType[data-type="${inside.id}"] .assetQuantityAdd`).click();
