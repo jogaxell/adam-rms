@@ -41,14 +41,20 @@
                                 <span class="dBadges">
                                     {% if row.subHires %}
                                         {% set subHired = row.subHires|reduce((sum, subHire) => sum + subHire.quantity, 0) %}
-                                        <span class="dSplit">{% if row.quantity > subHired %}{{ row.quantity - subHired }} own + {% endif %}{% for supplier, quantity in row.suppliers %}{{ quantity }} from <span class="badge dSupplier" title="Sub-hired. Only you see this"><i class="fas fa-truck-loading mr-1"></i>{{ supplier }}</span>{{ loop.last ? '' : ' + ' }}{% endfor %}</span>
+                                        {% set own = row.own.total - subHired %}
+                                        {% set split = [] %}{% for supplier, quantity in row.suppliers %}{% set split = split|merge([quantity ~ ' from ' ~ supplier]) %}{% endfor %}
+                                        <span class="dSplit" title="Sub-hired: {{ split|join(', ') }}. Only you see this">{% if row.own.total != row.quantity %}{{ row.own.total }} · {% endif %}{% if own > 0 %}{{ own }} own + {% endif %}{% if row.suppliers|length == 1 %}{{ subHired }} from <span class="badge dSupplier"><i class="fas fa-truck-loading mr-1"></i>{{ row.suppliers|keys|first }}</span>{% else %}{{ subHired }} sub-hired from {{ row.suppliers|length }} suppliers{% endif %}</span>
                                     {% endif %}
                                     {% if row.open %}<span class="dNote" title="Scanning an asset of this type chooses it">{{ row.open }} not chosen</span>{% endif %}
                                     {% if row.short %}<span class="badge badge-danger">{{ row.short }} short</span>{% endif %}
                                     {% set problems = {} %}
                                     {% for unit in row.units %}{% for problem in unit.problems %}{% set problems = problems|merge({(problem): (problems[problem] ?? 0) + 1}) %}{% endfor %}{% endfor %}
                                     {% for problem, number in problems %}<span class="badge {{ problem in ['Missing', 'Overdue', 'Blocked', 'Double-booked'] ? 'badge-danger' : (problem == 'Written off' ? 'badge-secondary' : 'badge-warning') }}">{{ number }} {{ problem|lower }}</span>{% endfor %}
-                                    {% for subHire in row.subHires %}{% if subHire.overdue %}<span class="badge badge-danger">Due back at {{ subHire.supplier }} {{ subHire.due|userDayMonthTime }}</span>{% elseif subHire.toReturn %}<span class="badge badge-warning">Return to {{ subHire.supplier }}{% if subHire.due %} by {{ subHire.due|userDayMonthTime }}{% endif %}</span>{% endif %}{% endfor %}
+                                    {% if row.return %}
+                                        {% set list = [] %}{% for subHire in row.return.list %}{% set list = list|merge([subHire.supplier ~ (subHire.due ? ' ' ~ subHire.due|userDayMonthTime : '')]) %}{% endfor %}
+                                        {% set at = row.return.list|length == 1 ? row.return.list[0].supplier %}
+                                        <span class="badge {{ row.return.overdue ? 'badge-danger' : 'badge-warning' }} dDue" title="{{ list|join(', ') }}">{% if row.return.overdue %}Due back{{ at ? ' at ' ~ at }} {{ row.return.due|userDayMonthTime }}{% else %}Return{{ at ? ' to ' ~ at : ' to ' ~ (row.return.list|length) ~ ' suppliers' }}{% if row.return.due %} by {{ row.return.due|userDayMonthTime }}{% endif %}{% endif %}</span>
+                                    {% endif %}
                                 </span>
                                 {% if row.comment %}<span class="dComment">{{ row.comment }}</span>{% endif %}
                             </div>
@@ -63,11 +69,14 @@
                                 </div>
                                 <div class="dStatus"><span class="dChip">{{ row.status }}</span></div>
                             {% else %}<div class="dProgress"></div><div class="dStatus"></div>{% endif %}
-                            {% set toReturn = row.subHires|filter(subHire => subHire.toReturn) %}
                             {% set canPick = canStatus and row.kind == 'type' and row.may and row.pickable %}
-                            {% if canPick or (toReturn and canStatus) %}
-                                <div class="dActions">{% if canPick %}<button type="button" class="btn btn-sm btn-default dPick"><i class="fas fa-list-ul mr-1"></i>Pick units…</button>{% endif %}{% for subHire in toReturn %}<button type="button" class="btn btn-sm btn-outline-primary dReturned" data-subhire="{{ subHire.id }}" data-returned="0"><i class="fas fa-undo-alt mr-1"></i>Return to supplier{{ toReturn|length > 1 ? ' (' ~ subHire.supplier ~ ')' }}</button>{% endfor %}</div>
-                            {% endif %}
+                            {% set canCheckIn = canStatus and row.may and row.units|filter(unit => unit.may and not unit.missing and unit.rank == 2)|length > 0
+                                and DISPATCH.statuses[row.owner]|default([])|filter(status => status.assetsAssignmentsStatus_step == 'back')|length > 0 %}
+                            <div class="dActions">
+                                {% if canPick %}<button type="button" class="btn btn-sm btn-default dPick"><i class="fas fa-list-ul fa-fw mr-1"></i>Pick units…</button>{% endif %}
+                                {% if canCheckIn %}<button type="button" class="btn btn-sm btn-default dCheckIn"><i class="fas fa-undo-alt fa-fw mr-1"></i>Check in…</button>{% endif %}
+                                {% if expandable and not canPick and not canCheckIn %}<button type="button" class="btn btn-sm btn-default dShow"><i class="fas fa-eye fa-fw mr-1"></i>{{ row.units ? 'Show units' : 'Show sub-hire' }}</button>{% endif %}
+                            </div>
                         </div>
                         {% if expandable %}
                             <div class="dUnits d-none" style="--depth: {{ row.depth }}">
@@ -100,18 +109,25 @@
                                             {% for step, label in {prepared: "Picked", out: "Out", back: "Back"} %}
                                                 <div class="dStepper">
                                                     <small>{{ label }}</small>
-                                                    {% if canStatus %}<button type="button" class="btn btn-sm btn-default dSubStep" data-step="{{ step }}" data-change="-1" aria-label="One less {{ label|lower }}"><i class="fas fa-minus"></i></button>{% endif %}
-                                                    <b><span class="dSubCount" data-step="{{ step }}">{{ attribute(subHire, step) }}</span>/{{ subHire.quantity }}</b>
-                                                    {% if canStatus %}<button type="button" class="btn btn-sm btn-default dSubStep" data-step="{{ step }}" data-change="1" aria-label="One more {{ label|lower }}"><i class="fas fa-plus"></i></button>{% endif %}
+                                                    <div class="dStepperRow">
+                                                        {% if canStatus %}
+                                                            <button type="button" class="btn btn-sm btn-default dSubStep" data-step="{{ step }}" data-change="-1" aria-label="One less {{ label|lower }}"><i class="fas fa-minus"></i></button>
+                                                            <label class="dSubBox"><input type="text" inputmode="numeric" class="dSubCount" data-step="{{ step }}" value="{{ attribute(subHire, step) }}" style="width: {{ (subHire.quantity ~ '')|length + 1 }}ch" autocomplete="off" aria-label="{{ label }} from {{ subHire.supplier }}">/{{ subHire.quantity }}</label>
+                                                            <button type="button" class="btn btn-sm btn-default dSubStep" data-step="{{ step }}" data-change="1" aria-label="One more {{ label|lower }}"><i class="fas fa-plus"></i></button>
+                                                        {% else %}<b>{{ attribute(subHire, step) }}/{{ subHire.quantity }}</b>{% endif %}
+                                                    </div>
                                                 </div>
                                             {% endfor %}
+                                        </div>
+                                        <div class="dSubStatus"><span class="dChip">{{ subHire.returned ? 'Returned' : (subHire.back >= subHire.quantity ? 'Back' : (subHire.out >= subHire.quantity ? 'Out' : (subHire.out ? 'Partly out' : (subHire.prepared >= subHire.quantity ? 'Picked' : (subHire.prepared ? 'Partly picked' : 'To pick'))))) }}</span></div>
+                                        <div class="dActions">
                                             {% if canStatus %}
-                                                <button type="button" class="btn btn-sm dReturned {{ subHire.returned ? 'btn-success' : 'btn-default' }}" data-subhire="{{ subHire.id }}" data-returned="{{ subHire.returned ? 1 : 0 }}"><i class="fas fa-check mr-1"></i>{{ subHire.returned ? 'Returned to supplier' : 'Return to supplier' }}</button>
-                                            {% elseif subHire.returned %}<span class="badge badge-success">Returned to supplier</span>{% endif %}
+                                                <button type="button" class="btn btn-sm dReturned {{ subHire.returned ? 'btn-success' : 'btn-default' }}" data-subhire="{{ subHire.id }}" data-returned="{{ subHire.returned ? 1 : 0 }}" title="{{ subHire.returned ? 'Undo' : '' }}"><i class="fas {{ subHire.returned ? 'fa-check' : 'fa-truck' }} fa-fw mr-1"></i>{{ subHire.returned ? 'Returned to supplier' : 'Return to supplier' }}</button>
+                                            {% endif %}
                                         </div>
                                     </div>
                                 {% endfor %}
-                                {% if row.open %}<div class="dUnit dOpen text-muted">{{ row.open }} still to choose: scanning an asset of this type chooses it.</div>{% endif %}
+                                {% if row.open %}<div class="dUnit dOpen text-muted"><span class="dOpenText">{{ row.open }} still to choose</span></div>{% endif %}
                             </div>
                         {% endif %}
                     </div>

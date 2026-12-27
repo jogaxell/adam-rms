@@ -42,7 +42,7 @@
                     <td><i class="{{ category.assetCategories_fontAwesome }} fa-fw mr-2"></i>{{ category.assetCategories_name }}</td>
                     <td class="text-right text-nowrap">
                         <div class="btn-group row-actions">
-                            <a class="btn btn-outline-secondary btn-sm" title="View assets" href="{{ CONFIG.ROOTURL }}/assets.php?category%5B%5D={{ category.assetCategories_id }}&showlinked=1&showarchived=1"><i class="fas fa-warehouse"></i></a>
+                            <a class="btn btn-outline-secondary btn-sm" title="View assets" href="{{ CONFIG.ROOTURL }}/assets.php?category%5B%5D={{ category.assetCategories_id }}&showarchived=1"><i class="fas fa-warehouse"></i></a>
                             {% if canEdit %}
                             <button type="button" class="btn btn-outline-secondary btn-sm editCategory" title="Edit" data-kind="category" data-id="{{ category.assetCategories_id }}" data-name="{{ category.assetCategories_name }}" data-icon="{{ category.assetCategories_fontAwesome }}" data-group="{{ category.assetCategoriesGroups_id }}" data-shared="{{ sharedCategory ? 1 : 0 }}"><i class="fas fa-edit"></i></button>
                             {% endif %}

@@ -16,13 +16,15 @@ Next to the keyword box are options that apply to every search:
 - Sort by and the number of results per page
 - Hide asset images
 
+The results show as cards or as a table without images (the two buttons above them); your choice is remembered. Both list packages, every asset type of the business and assets that are in cases. With a project chosen, **Add** opens the same dialog as the project's Material tab.
+
 Click **Advanced filters** to narrow the search further. These filters combine with the keyword:
 
 - Tags - Asset ID (A-XXXX) or custom barcode value (eg T-3214)
 - Manufacturers - eg. ‘ETC’
 - Groups - Business asset groups
 - Categories - eg. ‘Lighting - Conventionals’
-- Show assets linked to others, and show archived assets
+- Show archived assets
 
 Hiding the advanced filters clears them, so a filter you can't see never narrows your search.
 

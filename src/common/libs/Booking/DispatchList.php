@@ -121,12 +121,17 @@ class DispatchList
         elseif ($shown['picked']) $status = "Partly picked";
         else $status = "To pick";
 
+        // One badge for all of the line's sub-hires: what is overdue or ready to go back, the earliest date first
+        $back = array_values(array_filter($subHires, fn($subHire) => $subHire['toReturn'] or $subHire['overdue']));
+        usort($back, fn($a, $b) => [$a['due'] === null, $a['due']] <=> [$b['due'] === null, $b['due']]);
+        $return = $back ? ["due" => $back[0]['due'], "overdue" => in_array(true, array_column($back, 'overdue'), true), "list" => $back] : null;
+
         $rows[$index] = [
             "id" => $line['id'], "kind" => $line['projectsLines_kind'], "name" => $line['name'], "quantity" => $line['quantity'], "comment" => $line['projectsLines_comment'],
             "typeId" => $line['assetTypes_id'], "owner" => (int) $line['projectsLines_stockInstance'], "ownerName" => $line['owner_name'],
             "may" => $line['projectsLines_kind'] !== 'type' || Warehouse::mayHandle((int) $line['projectsLines_stockInstance']),
             "pickable" => $open > 0 || in_array("pick", array_column($units, 'bucket')),
-            "depth" => count($ancestors), "ancestors" => $ancestors, "units" => $units, "subHires" => $subHires, "suppliers" => $suppliers,
+            "depth" => count($ancestors), "ancestors" => $ancestors, "units" => $units, "subHires" => $subHires, "suppliers" => $suppliers, "return" => $return,
             "ownCount" => $line['units'] ? count($line['units']) : 0, "open" => $open, "short" => $short, "status" => $status,
             "own" => $own, "tree" => $tree, "shown" => $shown,
         ];
