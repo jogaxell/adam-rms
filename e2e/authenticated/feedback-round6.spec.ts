@@ -208,11 +208,10 @@ test("the overview lists each period once, and a sub-job shows its main job", as
   const schedule = page.locator("#jobSchedule");
   await expect(schedule).toBeVisible();
   await expect(page.locator('#nav-bar a[href="#calendar-view"]')).toHaveCount(0);
-  // Each period once, with what is booked for it; nothing listed a second time
+  // Each period once, with what is booked for it
   const periods = schedule.locator("#periodsTable tbody tr");
   await expect(periods).toHaveCount(2);
   await expect(periods.locator(".periodBookings")).toHaveText(["1 crew", "1 crew"]);
-  await expect(schedule.locator(".jobDatesRow")).toHaveCount(0);
   // A period added on the page stays in the one list
   await page.locator("#periodAdd").click();
   const inputs = periods.last().locator("input:not(.datesShown)");
@@ -221,12 +220,13 @@ test("the overview lists each period once, and a sub-job shows its main job", as
   await inputs.nth(0).fill("Strike");
   await expect(page.locator("#periodsStatus")).toHaveText("Saved.");
   await expect(periods).toHaveCount(3);
-  // A booking outside the periods is listed on its own
+  // Bookings outside the periods stay on the Crew and Resources tabs
   const appointment = dbQuery<{ id: number }>("SELECT resourceTypes_id id FROM resourceTypes WHERE instances_id = ? AND resourceTypes_kind = 'appointment' AND resourceTypes_deleted = 0 LIMIT 1", [a.instanceId])[0].id;
   await asA.api("/api/projects/resources/save.php", { instances_id: a.instanceId, projects_id: project, resourceTypes_id: appointment,
     projectsResources_title: "Site visit", projectsResources_start: "2036-02-20 10:00", projectsResources_end: "2036-02-20 11:00" } as any);
   await page.reload();
-  await expect(schedule.locator(".jobDatesRow")).toHaveText([/Site visit/]);
+  await expect(schedule.locator("#periodsTable tbody tr")).toHaveCount(3);
+  await expect(schedule).not.toContainText("Site visit");
 
   await page.locator("#subJobsOverview").getByRole("link", { name: /Side stage/ }).click();
   await expect(page.locator(".jobDatesParent")).toContainText("Main job: Main festival");

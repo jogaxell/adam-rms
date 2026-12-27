@@ -3,8 +3,8 @@ require_once __DIR__ . '/../apiHeadSecure.php';
 require_once __DIR__ . '/../../common/libs/bCMS/dashboardTimeline.php';
 
 /*
- * The dashboard timeline (fork) for the days from start: live jobs with their resources, and the people and
- * vehicles booked (with PROJECTS:RESOURCES:VIEW).
+ * The dashboard timeline (fork) for the days from start: live jobs with their periods, and the people and
+ * vehicles booked (both with PROJECTS:RESOURCES:VIEW).
  */
 if (!$AUTH->instancePermissionCheck("PROJECTS:VIEW")) finish(false, ["code" => "AUTH-ERROR", "message" => "No auth for action"]);
 $start = (string) ($_POST['start'] ?? date("Y-m-d"));
@@ -20,8 +20,8 @@ finish(true, null, dashboardTimeline::timeline($AUTH->data['instance']['instance
 /** @OA\Post(
  *     path="/dashboard/timeline.php",
  *     summary="Dashboard Timeline",
- *     description="Live jobs, their resources and the people and vehicles booked, for days from start.
-Requires Instance Permission PROJECTS:VIEW (resources: PROJECTS:RESOURCES:VIEW)
+ *     description="Live jobs, their periods and the people and vehicles booked, for days from start.
+Requires Instance Permission PROJECTS:VIEW (periods and bookings: PROJECTS:RESOURCES:VIEW)
 ",
  *     operationId="dashboardTimeline",
  *     tags={"resources"},

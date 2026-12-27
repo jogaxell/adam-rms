@@ -279,24 +279,22 @@ test("a sub-job books for its main job's periods, and the main job for its sub-j
   const periods = async (project: number, name: string, day: string) =>
     (await api(asA, a)("/api/projects/crewmail/periods.php", { projects_id: project, periods: [{ id: "", name, start: `${day} 10:00`, end: `${day} 18:00` }] })).periods[0].projectsPeriods_id as number;
   const main = await periods(parent, "Main show", "2037-03-01");
-  expect(column(one, "projects_useParentPeriods")).toBe(1);
   expect(dbQuery<{ n: number }>("SELECT COUNT(*) n FROM projectsPeriods WHERE projects_id = ?", [one])[0].n).toBe(0);
   const party = await periods(two, "Party", "2037-03-02");
   const save = (project: number, chosen: number | string) =>
     asA.api("/api/projects/resources/save.php", { instances_id: a.instanceId, projects_id: project, resourceTypes_id: crewType, periods: String(chosen) } as any).then((r) => r.json);
 
-  // A sub-job that was made one later keeps its own periods until switched on
+  // A job made a sub-job later has them too
   const later = await newProject(asA, a, a.users.full.id, DATES);
   await api(asA, a)("/api/projects/changeSubProject.php", { projects_id: later, projects_parent_project_id: parent });
-  expect(column(later, "projects_useParentPeriods")).toBe(0);
-  expect((await save(later, main)).result).toBe(false);
+  expect((await save(later, main)).result).toBe(true);
   // A sub-job can't have another sub-job's
   expect((await save(one, party)).result).toBe(false);
 
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await open(page, a.users.full.email, password, `/project/?id=${one}`);
-  await expect(page.locator("#useParentPeriods")).toBeChecked();
+  await expect(page.locator("#useParentPeriods")).toHaveCount(0);
   await expect(page.locator("#parentPeriods")).toContainText("Main show");
   await page.goto(`/project/?id=${one}#resources-view`);
   await page.reload(); // Only the hash differs
@@ -310,17 +308,19 @@ test("a sub-job books for its main job's periods, and the main job for its sub-j
   await Promise.all([page.waitForEvent("load"), page.locator("#resourceSave").click()]);
   await expect(page.locator("#resourcesTable .periodName")).toHaveText("Main show");
 
-  // Switched off, the booking keeps its time and can be saved again
+  // Its overview lists the main job's period with what this job has booked for it
   await page.goto(`/project/?id=${one}`);
-  await Promise.all([page.waitForEvent("load"), page.locator('label[for="useParentPeriods"]').click()]);
-  expect(column(one, "projects_useParentPeriods")).toBe(0);
+  await expect(page.locator("#parentPeriods .periodBookings")).toHaveText("1 crew");
+  await page.screenshot({ path: `/tmp/w21a_shots/sub_job_schedule.png`, fullPage: true });
+  // The sub-job's own period comes first, grouped by job
+  await periods(one, "Setup", "2037-03-01");
   await page.goto(`/project/?id=${one}#resources-view`);
   await page.reload();
-  // Crew is handled on the Crew tab: on the Resources tab it's one line, its rows kept hidden
-  await expect(page.locator("#resourcesCrew")).toContainText("1 booking");
-  await page.locator(".editResourceButton").dispatchEvent("click");
-  await expect(modal.getByText("Main show", { exact: true })).toBeVisible();
-  await Promise.all([page.waitForEvent("load"), page.locator("#resourceSave").click()]);
+  await page.locator("#newResourceButton").dispatchEvent("click");
+  await page.evaluate((type) => (window as any).jQuery("#resourceType").val(String(type)).trigger("change"), crewType);
+  await expect(modal.locator(".resourcePeriodJob")).toContainText(["This job", "Festival"]);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `/tmp/w21a_shots/sub_job_booking_dialog.png` });
   expect(dbQuery("SELECT s.projectsPeriods_id p, s.projectsResourcesPeriods_start s FROM projectsResourcesPeriods s JOIN projectsResources r USING (projectsResources_id) WHERE r.projects_id = ?", [one])).toEqual([{ p: main, s: "2037-03-01 10:00:00" }]);
 
   // On the main job, its own and its sub-jobs' periods by job
