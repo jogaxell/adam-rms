@@ -58,6 +58,11 @@ class SettingsMenu
     public static function build(bID $auth, array $config, string $requestUri): array
     {
         $path = (string) parse_url($requestUri, PHP_URL_PATH);
+        // Somebody else's account page belongs to the list of users
+        parse_str((string) parse_url($requestUri, PHP_URL_QUERY), $query);
+        if (str_ends_with($path, "/user.php") and isset($query['id']) and $query['id'] != $auth->data['users_userid'] and $auth->instancePermissionCheck("BUSINESS:USERS:VIEW:LIST")) {
+            $path = "/instances/users.php";
+        }
         $filesOn = ($config['FILES_ENABLED'] ?? null) === "Enabled" and ($auth->data['instance']['instances_storageEnabled'] ?? 0) == 1;
         $modules = Modules::enabled($auth->data['instance']);
         $open = false;
@@ -69,7 +74,7 @@ class SettingsMenu
                 if (in_array($group, self::SHORTCUTS)) $current = false;
                 if ($current) $open = true;
                 if ($module !== null and !$modules[$module]) continue;
-                if ($page === "instances/configuration/logo.php" and !$filesOn) continue;
+                if ($page === "instances/configuration/logo.php" and !$filesOn and !$current) continue; // Listed while on it
                 if ($permissions and !array_filter($permissions, fn($permission) => $auth->instancePermissionCheck($permission))) continue;
                 $groups[$group][] = ["label" => $label, "url" => $config['ROOTURL'] . "/" . $page, "icon" => $icon, "current" => $current];
             }

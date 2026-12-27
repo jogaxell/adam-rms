@@ -67,8 +67,7 @@
         <div class="d-flex flex-wrap align-items-start">
             <div class="flex-grow-1 mr-3" style="min-width: 15rem;">
                 <div class="text-muted small">
-                    <a href="{{ CONFIG.ROOTURL }}/maintenance/" class="text-muted"><i class="fas fa-arrow-left mr-1"></i>Maintenance jobs</a>
-                    &middot; Job #{{ job.maintenanceJobs_id }}
+                    Job #{{ job.maintenanceJobs_id }}
                     &middot; Reported {{ job.maintenanceJobs_timestamp_added|userDateTime(true) }}
                     {% if job.userCreatorUserName1 %}by {% if canViewUsers %}<a class="text-muted" href="{{ CONFIG.ROOTURL }}/user.php?id={{ job.userCreatorUserID }}">{% endif %}{{ job.userCreatorUserName1 ~ " " ~ job.userCreatorUserName2 }}{% if canViewUsers %}</a>{% endif %}{% endif %}
                 </div>

@@ -1,20 +1,6 @@
 {% extends "assets/template.twig" %}
 {% block content %}
 <div class="row">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-header">
-                <ul class="nav nav-pills">
-                    {% if referringPage != "project" %}
-                        <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/project/crew/vacancies.php"><i class="fas fa-arrow-left"></i> Back to <span style="font-weight:bold;">Open crew places</span></a></li>
-                    {% endif %}
-                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/project/?id={{ role.projects_id }}#crew-view">{% if referringPage =="project" %}<i class="fas fa-arrow-left"></i> Back to {% endif %}Project <span style="font-weight:bold;">{{ role.projects_name }}</span></a></li>
-                </ul>
-            </div>
-        </div>
-    </div>
-</div>
-<div class="row">
     <div class="col-12 col-md-6">
         <div class="card">
             <div class="card-header">
@@ -26,7 +12,7 @@
                 <div class="text-muted">
                     <p class="text-sm">Project
                         <b class="d-block">
-                            {{ role.projects_name }}
+                            <a style="color: inherit; text-decoration: inherit;" href="{{ CONFIG.ROOTURL }}/project/?id={{ role.projects_id }}#crew-view">{{ role.projects_name }}</a>
                         </b>
                     </p>
                 </div>
