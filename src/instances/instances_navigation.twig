@@ -2,7 +2,7 @@
 
 {% block content %}
     {% for group, items in settingsMenu().groups %}
-        <h2 class="h5 mt-2">{{ group }}</h2>
+        <h2 class="h5 mt-2" id="settings-{{ group|lower }}" style="scroll-margin-top: 4rem;">{{ group }}</h2>
         <div class="row">
             {% for item in items|filter(i => not i.current) %}
                 <div class="col-6 col-md-4 col-xl-3 d-flex">

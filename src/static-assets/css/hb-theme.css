@@ -366,3 +366,20 @@ body .uppy-Dashboard-browse, [data-uppy-theme="dark"] .uppy-Dashboard-browse { c
 
 /* Native date inputs keep their value but sit behind the box with the picker (static-assets/js/dates.js) */
 .datesMachine.datesMachine { position: absolute !important; opacity: 0; width: 1px !important; min-width: 0 !important; height: 1px !important; padding: 0 !important; border: 0 !important; margin: 0; pointer-events: none; }
+
+/* Breadcrumbs (fork): the path to the page, top left of every page */
+.content-header:has(#breadcrumbs) { padding-top: .5rem; padding-bottom: .5rem; }
+#breadcrumbs .breadcrumb { margin: 0 0 .25rem; padding: 0; background: transparent; font-size: .9rem; line-height: 1.5rem; }
+#breadcrumbs .breadcrumb-item { min-width: 0; overflow-wrap: anywhere; }
+#breadcrumbs .breadcrumb-item a { color: #0062cc; }
+.dark-mode #breadcrumbs .breadcrumb-item a { color: #6cb2ff; }
+#breadcrumbs .breadcrumb-item.active, #breadcrumbs .breadcrumb-item + .breadcrumb-item::before { color: var(--hb-text-muted); }
+@media (max-width: 575.98px) {
+	/* Only the way up: "‹ Parent" */
+	#breadcrumbs .breadcrumb:has(.crumbParent) .breadcrumb-item:not(.crumbParent) { display: none; }
+	#breadcrumbs .crumbParent { padding-left: 0; }
+	#breadcrumbs .crumbParent::before { content: "\2039"; font-size: 1.25rem; line-height: 1.4rem; padding-right: .4rem; }
+	#breadcrumbs .crumbParent a { display: inline-block; min-height: 2rem; line-height: 2rem; }
+}
+/* The sidebar's marker on the account page */
+.main-sidebar .user-panel a.active { background: rgba(255, 255, 255, .12); border-radius: .25rem; }

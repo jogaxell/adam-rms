@@ -4,7 +4,6 @@
 <div class="card insp">
     <div class="card-header">
         <h3 class="card-title">Inspection record <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ record.assetTypes_id }}&amp;asset={{ record.assets_id }}"><b>{{ record.assets_tag }}</b></a> {{ record.assetTypes_name }}</h3>
-        <div class="card-tools"><a href="{{ CONFIG.ROOTURL }}/inspections/" class="btn btn-default btn-sm">Inspections</a></div>
     </div>
     <div class="card-body">
         {% if record.inspectionRecords_passed %}<div class="alert alert-success py-2"><b><i class="fas fa-check-circle mr-1"></i>Passed</b></div>

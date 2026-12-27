@@ -34,7 +34,6 @@
     {% if filterAsset %}
     <div class="card-body py-2 border-bottom">
         <span class="mr-2">Jobs about <b>{{ filterAsset.assets_tag|aTag }} {{ filterAsset.assetTypes_name }}</b></span>
-        <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ filterAsset.assetTypes_id }}&amp;asset={{ filterAsset.assets_id }}#maintenance" class="btn btn-default btn-sm"><i class="fas fa-arrow-left mr-1"></i>Back to the asset</a>
         <a href="?{{ setGet({asset: null}) }}" class="btn btn-default btn-sm"><i class="fas fa-times mr-1"></i>Show every asset's jobs</a>
     </div>
     {% endif %}
