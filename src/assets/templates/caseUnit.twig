@@ -16,7 +16,7 @@
             {% include 'assets/templates/caseStatus.twig' with {filling: unit.filling} %}
         </div>
         <div class="card-body p-0">
-            <table class="table table-sm mb-0">
+            <table class="table table-sm w-100 mb-0">
                 <tbody>
                 {% for content in unit.filling.units %}
                     <tr data-unit="{{ content.assets_id }}">
@@ -45,7 +45,7 @@
     <div class="card" id="unitItemsCard">
         <div class="card-header"><h3 class="card-title">Booked with this unit</h3></div>
         <div class="card-body p-0">
-            <table class="table table-sm mb-0">
+            <table class="table table-sm w-100 mb-0">
                 <tbody>
                 {% for linked in unit.linkedTypes %}
                     <tr>
