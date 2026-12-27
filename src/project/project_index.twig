@@ -49,19 +49,9 @@
         .jobHeader { margin-bottom: .5rem; }
         .jobHeader > .card-header { padding: .5rem .75rem; }
         .jobNotice { padding: .4rem .75rem; margin-bottom: .5rem; }
-        .jobDatesRow { display: flex; align-items: baseline; gap: .5rem; padding: .25rem .75rem; font-size: .875rem; border-top: 1px solid var(--hb-border, #dee2e6); }
-        .jobDatesRow:first-child { border-top: 0; }
         .scheduleHeading { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; margin-bottom: .25rem; }
         #jobSchedule .scheduleDates p { margin-bottom: 4px; }
         .jobDatesIcon { flex: none; opacity: .7; }
-        .jobDatesWhen { flex: 0 0 13.5rem; font-variant-numeric: tabular-nums; }
-        .jobDatesWhat { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-        @media (max-width: 575.98px) {
-            .jobDatesRow { flex-wrap: wrap; row-gap: 0; }
-            .jobDatesWhen { flex: 1 1 calc(100% - 2rem); opacity: .8; }
-            .jobDatesWhat { flex-basis: 100%; padding-left: 1.75rem; }
-        }
-        @media (pointer: coarse) { .jobDatesWhat a { display: inline-block; padding: .35rem 0; } }
 
         /* Remove bottom margin from comment cards */
         .timeline-body > p {
@@ -287,7 +277,7 @@
                                     {% set glanceCrew = "PROJECTS:PROJECT_CREW:VIEW"|instancePermissions and project.projectsTypes_config_crew == 1 %}
                                     {% set glanceStart = project.projects_dates_deliver_start ?: project.projects_dates_use_start %}
                                     {% set glanceEnd = project.projects_dates_deliver_end ?: project.projects_dates_use_end %}
-                                    {# Schedule (v2): the job's dates, then its periods with what is booked for each, then other bookings #}
+                                    {# Schedule (v2): the job's dates, then its periods with what is booked for each #}
                                     <div class="card" id="jobSchedule">
                                         <div class="card-header"><h3 class="card-title">Schedule</h3></div>
                                         <div class="card-body p-0">
@@ -375,7 +365,6 @@
                                             {% if "PROJECTS:RESOURCES:VIEW"|instancePermissions %}
                                                 {% include 'project/twigIncludes/periods.twig' %}
                                             {% endif %}
-                                            {% include 'project/twigIncludes/dates.twig' %}
                                         </div>
                                     </div>
                                     {% include 'project/twigIncludes/subJobs.twig' %}
@@ -1857,21 +1846,6 @@
                 event.preventDefault();
                 $('#nav-bar a[href="#crew-view"]').tab("show");
             });
-            // The Schedule's bookings: an entry leads to where it is changed, on another tab or further down this one
-            $(document).on("click", ".jobDatesLink", function (event) {
-                event.preventDefault();
-                var target = $(this).attr("href"), $tab = $('#nav-bar a[href="' + target + '"]');
-                if ($tab.length) return $tab.tab("show");
-                var element = document.querySelector(target);
-                if (!element) return;
-                element.scrollIntoView({block: "center", behavior: "smooth"});
-                $(element).find("input, button").filter(":visible").first().trigger("focus");
-            });
-            // Periods are changed on this page without reloading it, so the bookings outside them are fetched again
-            $(document).on("hbPeriodsChanged", function () {
-                $.get(location.pathname, {id: {{ project.projects_id }}, part: "dates"}, function (html) { $("#jobDates").replaceWith(html); });
-            });
-
             // Show initial Tab
             var hash = location.hash.replace(/^#/, '');
             if (hash) {

@@ -154,11 +154,10 @@
                     } else if (changes) {
                         lanes += '<div class="tl-lane">' + changes + '</div>';
                     }
-                    pack(project.resources).forEach(function (lane) {
-                        lanes += '<div class="tl-lane">' + lane.items.map(function (r) {
-                            var pos = place(r.start, r.end);
-                            var label = (r.projectsResources_title || r.resourceTypes_name) + (r.who ? " · " + r.who : "");
-                            return pos ? bar(pos, r.status === "planned" ? "is-planned" : "", "background:" + r.resourceTypes_colour + ";color:" + textColour(r.resourceTypes_colour), label, label + "\n" + r.resourceTypes_name + " (" + r.status + ")\n" + range(r.start, r.end), url + "#resources-view") : "";
+                    pack(project.periods).forEach(function (lane) {
+                        lanes += '<div class="tl-lane">' + lane.items.map(function (p) {
+                            var pos = place(p.start, p.end);
+                            return pos ? bar(pos, "is-period", "", p.name, p.name + "\n" + range(p.start, p.end), url) : "";
                         }).join("") + '</div>';
                     });
                     if (!lanes) return;

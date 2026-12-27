@@ -19,7 +19,6 @@
         <h3 class="card-title"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&amp;asset={{ asset.assets_id }}"><b>{{ asset.assets_tag }}</b></a> {{ asset.assetTypes_name }} &middot; {{ template.inspectionTemplates_name }}</h3>
         <div class="card-tools">
             {% if job %}<a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" class="btn btn-default btn-sm">Job #{{ job.maintenanceJobs_id }}</a>{% endif %}
-            <a href="{{ CONFIG.ROOTURL }}/inspections/" class="btn btn-default btn-sm">Inspections</a>
         </div>
     </div>
     <div class="card-body">

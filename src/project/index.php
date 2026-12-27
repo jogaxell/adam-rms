@@ -98,7 +98,7 @@ if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
     $mainPeople = $bCMS->resourcePeople(array_column($PAGEDATA['MAINBOOKINGS'], 'projectsResources_id'));
     foreach ($PAGEDATA['MAINBOOKINGS'] as $index => $booking) $PAGEDATA['MAINBOOKINGS'][$index]['people'] = $mainPeople[$booking['projectsResources_id']] ?? [];
     // Periods of other jobs a booking here can be for: the main job's, or the sub-jobs'
-    $PAGEDATA['PERIODGROUPS'] = array_values(array_filter(ResourcePeriods::groups((int) $PAGEDATA['project']['projects_id']), fn($group) => !$group['own']));
+    $PAGEDATA['PERIODGROUPS'] = array_values(array_filter(ResourcePeriods::groups((int) $PAGEDATA['project']['projects_id']), fn($group) => !$group['own'] and $group['periods']));
     $PAGEDATA['KINDHELP'] = bCMS::RESOURCE_KIND_HELP;
     $PAGEDATA['CREWBOOKINGS'] = array_values(array_filter($PAGEDATA['RESOURCES'], fn($resource) => $resource['resourceTypes_kind'] === 'crew'));
     if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:EDIT")) {
@@ -171,18 +171,7 @@ if ($PAGEDATA['project']['projects_parent_project_id']) {
     $PAGEDATA['PARENTJOB'] = $DBLIB->getOne("projects", ["projects.projects_id", "projects.projects_name", "projects_dates_use_start", "projects_dates_use_end", "projects_dates_deliver_start", "projects_dates_deliver_end",
         "projectsStatuses_name", "projectsStatuses_backgroundColour", "projectsStatuses_foregroundColour"]);
 }
-// The periods the overview's Schedule lists: the job's own, and the main job's where a sub-job uses them
-$listedPeriods = array_column($PAGEDATA['PERIODS'] ?? [], 'projectsPeriods_id');
-if ($PAGEDATA['project']['projects_parent_project_id']) {
-    foreach ($PAGEDATA['PERIODGROUPS'] ?? [] as $group) $listedPeriods = array_merge($listedPeriods, array_column($group['periods'], 'projectsPeriods_id'));
-}
 $PAGEDATA['PERIODBOOKINGS'] = JobDates::periodSummaries($PAGEDATA['RESOURCES']);
-$PAGEDATA['OTHERBOOKINGS'] = JobDates::otherBookings($PAGEDATA['RESOURCES'], array_map('intval', $listedPeriods),
-    $AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW") and $PAGEDATA['project']['projectsTypes_config_crew'] == 1);
-if (($_GET['part'] ?? '') === 'dates') { // The list on its own, after periods change on the page
-    echo $TWIG->render('project/twigIncludes/dates.twig', $PAGEDATA);
-    exit;
-}
 
 // Locations for Location Dispatch modal "Other Location" dropdown (current instance)
 $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);

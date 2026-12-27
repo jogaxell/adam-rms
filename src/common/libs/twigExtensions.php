@@ -303,6 +303,17 @@ $TWIG->addFunction(new \Twig\TwigFunction('serverSettingsMenu', function () {
     require_once __DIR__ . '/ServerSettings.php';
     return ServerSettings::menu($AUTH, $CONFIG, $_SERVER['REQUEST_URI'] ?? '');
 }));
+// Where the current page is (fork): breadcrumbs and the sidebar entry to mark, see Navigation
+$TWIG->addFunction(new \Twig\TwigFunction('navigation', function (array $context) {
+    global $AUTH, $CONFIG;
+    if (!$AUTH->login) return ["crumbs" => [], "sidebar" => [], "tabs" => false];
+    require_once __DIR__ . '/Navigation.php';
+    require_once __DIR__ . '/ServerSettings.php';
+    require_once __DIR__ . '/SettingsMenu.php';
+    $uri = $_SERVER['REQUEST_URI'] ?? '';
+    $settings = $AUTH->data['instance'] ? SettingsMenu::build($AUTH, $CONFIG, $uri) : ["open" => false, "groups" => []];
+    return Navigation::build($AUTH, $CONFIG, $context, $settings, ServerSettings::menu($AUTH, $CONFIG, $uri));
+}, ['needs_context' => true]));
 // The business settings sidebar (v2), see SettingsMenu
 $TWIG->addFunction(new \Twig\TwigFunction('settingsMenu', function () {
     global $AUTH, $CONFIG;

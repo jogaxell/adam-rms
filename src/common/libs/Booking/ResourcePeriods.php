@@ -33,18 +33,18 @@ class ResourcePeriods
     }
 
     /**
-     * Whose periods a job's bookings can be for, its own first: a sub-job that uses the main job's periods also has
-     * those, and a main job also has its sub-jobs'
+     * Whose periods a job's bookings can be for, its own first: a sub-job also has the main job's, and a main job
+     * its sub-jobs'
      * @return array<int, array{projects_id: int, name: string, own: bool, periods: array}>
      */
     public static function groups(int $projectId): array
     {
         global $DBLIB;
-        $fields = "projects_id, projects_name, projects_number, projects_parent_project_id, projects_useParentPeriods, instances_id";
+        $fields = "projects_id, projects_name, projects_number, projects_parent_project_id, instances_id";
         $job = $DBLIB->rawQueryOne("SELECT " . $fields . " FROM projects WHERE projects_id = ?", [$projectId]);
         if (!$job) return [];
         if ($job['projects_parent_project_id']) {
-            $others = $job['projects_useParentPeriods'] ? $DBLIB->rawQuery("SELECT " . $fields . " FROM projects WHERE projects_id = ? AND instances_id = ? AND projects_deleted = 0", [$job['projects_parent_project_id'], $job['instances_id']]) : [];
+            $others = $DBLIB->rawQuery("SELECT " . $fields . " FROM projects WHERE projects_id = ? AND instances_id = ? AND projects_deleted = 0", [$job['projects_parent_project_id'], $job['instances_id']]);
         } else {
             $others = $DBLIB->rawQuery("SELECT " . $fields . " FROM projects WHERE projects_parent_project_id = ? AND instances_id = ? AND projects_deleted = 0 ORDER BY projects_dates_deliver_start, projects_id", [$projectId, $job['instances_id']]);
         }

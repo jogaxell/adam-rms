@@ -3,17 +3,6 @@
 {% block content %}
 <div class="row">
     <div class="col-12">
-        {% if searchResults.PROJECT and searchResults.SEARCH.PROJECT_REFERER == searchResults.SEARCH.PROJECT_ID %}
-            
-                    <div class="card">
-                        <div class="card-header">
-                            <ul class="nav nav-pills">
-                                <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/project/?id={{searchResults.PROJECT.ID}}#details-view"><i class="fas fa-arrow-left"></i> Back to <span style="font-weight:bold;">{{searchResults.PROJECT.NAME}}</span></a></li>
-                            </ul>
-                        </div>
-                    </div>
-                
-        {% endif %}
         <form method="get" action="{{CONFIG.ROOTURL}}/assets.php" id="assetSearchForm">
             {% if searchResults.SEARCH.LOCATION_ID %}
                 <input type="hidden" name="location" value="{{ searchResults.SEARCH.LOCATION_ID }}">
@@ -42,7 +31,6 @@
                             <div class="form-group mb-2">
                                 <label for="assetSearchSimpleKeyword" class="mb-1">Keyword</label>
                                 <input type="text" id="assetSearchSimpleKeyword" name="simple_keyword" class="form-control" value="{{ searchResults.SEARCH.KEYWORD }}" placeholder="Search assets by name, tag, category, manufacturer…" autocomplete="off">
-                                <small class="form-text text-muted">Searches asset name, description, tag, category, manufacturer.</small>
                             </div>
                         </div>
                         <div class="col-12 col-lg-5" id="assetSearchScopeBar">
@@ -99,14 +87,13 @@
                                 </div>
                             </div>
                             <div class="mb-1">
-                                <label class="d-block mb-1" style="font-weight:normal;"><input type="checkbox" name="hideimages" value="1" class="mr-1" {{ searchResults.SEARCH.HIDEIMAGES ? "checked" : "" }}> Hide asset images</label>
+                                <label class="d-block mb-1" id="assetSearchImages" style="font-weight:normal;"><input type="checkbox" name="hideimages" value="1" class="mr-1" {{ searchResults.SEARCH.HIDEIMAGES ? "checked" : "" }}> Hide asset images</label>
                             </div>
                         </div>
                     </div>
                     {% set advancedActive = searchResults.SEARCH.TAGS|length > 0
                         or searchResults.SEARCH.SELECTED.MANUFACTURER|length > 0
                         or searchResults.SEARCH.SELECTED.CATEGORY|length > 0
-                        or searchResults.SEARCH.SHOWLINKED
                         or searchResults.SEARCH.SHOWARCHIVED %}
                     <div class="mb-2">
                         <a href="#" id="assetSearchAdvancedToggle" role="button" aria-expanded="false" aria-controls="assetSearchAdvanced">
@@ -147,7 +134,6 @@
                             </div>
                             <div class="col-12 col-md-6 col-lg-4">
                                 <div class="form-group">
-                                    <label class="d-block mb-1" style="font-weight:normal;"><input type="checkbox" name="showlinked" value="1" class="mr-1" {{ searchResults.SEARCH.SHOWLINKED ? "checked" : "" }}> Show assets linked to others</label>
                                     <label class="d-block mb-1" style="font-weight:normal;"><input type="checkbox" name="showarchived" value="1" class="mr-1" {{ searchResults.SEARCH.SHOWARCHIVED ? "checked" : "" }}> Show archived assets</label>
                                 </div>
                             </div>
@@ -181,17 +167,51 @@
                 </ul>
             {% endif %}
         {% endset %}
-        {% if sr.ASSETS %}
+        <select id="assetSearchSections" hidden aria-hidden="true">
+            {% if sr.SECTIONS %}
+                <option value="0">No section</option>
+                {% for section in sr.SECTIONS %}<option value="{{ section.projectsSections_id }}"{% if USERDATA.instance.instances_defaultSections and loop.first %} selected{% endif %}>{{ section.projectsSections_name }}</option>{% endfor %}
+            {% endif %}
+        </select>
+        {% set anything = sr.ASSETS or sr.PACKAGES %}
         <div class="card card-solid">
             <div class="card-header">
                 <h3 class="card-title" style="margin-top: 0.4rem;">
                     {% set shown = sr.ASSETS|length %}
-                    Showing {{ sr.PAGINATION.OFFSET > 0 ? 'results ' ~ sr.PAGINATION.OFFSET ~ '-' ~ (sr.PAGINATION.OFFSET + shown) : shown }} of {{ sr.PAGINATION.COUNT }} result{{ sr.PAGINATION.COUNT == 1 ? '' : 's' }} found in {{ sr.SPEED|round(1) }} second{{ sr.SPEED|round(1) != 1 ? 's' }}
+                    {% if not anything %}No results found
+                    {% else %}{% if sr.PAGINATION.OFFSET > 0 %}{{ sr.PAGINATION.OFFSET + 1 }}-{{ sr.PAGINATION.OFFSET + shown }} of {% endif %}{{ sr.PAGINATION.COUNT }} asset type{{ sr.PAGINATION.COUNT == 1 ? '' : 's' }}{% if sr.PACKAGES %}, {{ sr.PACKAGES|length }} package{{ sr.PACKAGES|length == 1 ? '' : 's' }}{% endif %}{% endif %}
                 </h3>
-                <div class="card-tools">{{ pager }}</div>
+                <div class="card-tools d-flex align-items-center">
+                    {{ pager }}
+                    <div class="btn-group btn-group-sm ml-2" role="group" aria-label="View">
+                        {% for view, icon in {grid: 'fa-th-large', list: 'fa-list'} %}
+                            <button type="button" class="btn btn-default assetView{{ sr.VIEW == view ? ' active' }}" data-view="{{ view }}" aria-pressed="{{ sr.VIEW == view ? 'true' : 'false' }}" title="{{ view|capitalize }} view" aria-label="{{ view|capitalize }} view"><i class="fas {{ icon }}"></i></button>
+                        {% endfor %}
+                    </div>
+                </div>
             </div>
+        {% if anything and sr.VIEW == 'list' %}
+            <div class="card-body p-0">{% include 'assets/list.twig' %}</div>
+            <div class="card-footer"><div class="card-tools float-right">{{ pager }}</div></div>
+        {% elseif anything %}
             <div class="card-body">
                 <div class="row d-flex align-items-stretch">
+                    {% for package in sr.PACKAGES %}
+                        <div class="col-auto d-flex align-items-stretch" style="padding: 10px;">
+                            <div class="card assetPackage">
+                                <div class="card-body" style="max-width: 250px; min-width: 14rem;">
+                                    <h2 class="lead"><i class="fas fa-box-open text-muted mr-1"></i><b>{{ package.packages_name }}</b></h2>
+                                    <p class="text-muted text-sm mb-1">Package{% if package.packages_barcode %} &middot; {{ package.packages_barcode }}{% endif %}</p>
+                                    {% if package.packages_description %}<p class="text-muted text-sm">{{ package.packages_description|length > 60 ? package.packages_description|slice(0, 60) ~ '...' : package.packages_description }}</p>{% endif %}
+                                    <ul class="list-unstyled small text-muted mb-0">{% for item in package.contents %}<li>{{ item }}</li>{% endfor %}</ul>
+                                </div>
+                                <div class="card-footer d-flex justify-content-end align-items-center">
+                                    {% if sr.BOOKABLE %}<button type="button" class="btn btn-sm btn-success assetPackageAdd mr-1" data-package="{{ package.packages_id }}"><i class="fas fa-plus"></i> Add</button>{% endif %}
+                                    <a href="{{ CONFIG.ROOTURL }}/packages.php" class="btn btn-sm btn-default" target="_blank" title="Packages"><i class="fas fa-info-circle"></i></a>
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
                     {% for asset in sr.ASSETS %}
                     {% set modal = 'assetModal' ~ asset.assetTypes_id %}
                     {% set single = asset.count == 1 ? asset.assets[0] %}
@@ -235,20 +255,12 @@
                                 </ul>
                             </div>
                             <div class="card-footer">
-                                {% if sr.BOOKABLE %}
-                                    <div class="assetQuantity mb-2" data-type="{{ asset.assetTypes_id }}" data-lines="{{ asset.ownLines|json_encode }}" data-free="{{ asset.stock.free }}" style="max-width: 250px;">
-                                        <div class="input-group input-group-sm">
-                                            <input type="number" class="form-control assetQuantityInput" min="1" max="10000" value="1" aria-label="Quantity">
-                                            <div class="input-group-append">
-                                                <button type="button" class="btn btn-success assetQuantityAdd" title="Add this many to the job"><i class="fas fa-plus"></i> Add</button>
-                                                <button type="button" class="btn btn-outline-success assetQuantityAll" title="Add everything that is free" {% if asset.stock.free < 1 %}disabled{% endif %}>All</button>
-                                                <button type="button" class="btn btn-warning assetQuantityTake" title="Take this many off the job" {% if not asset.ownLines %}disabled{% endif %}><i class="fas fa-minus"></i></button>
-                                            </div>
-                                        </div>
-                                    </div>
+                                {% if sr.BOOKABLE and asset.count %}
+                                    <div class="mb-2" style="max-width: 250px;">{% include 'assets/quantity.twig' %}</div>
                                 {% endif %}
                                 <div class="text-right btn-group">
-                                    {% if single %}
+                                    {% if not asset.count %}
+                                    {% elseif single %}
                                         {% set unit = single %}
                                         {% if sr.BOOKABLE or sr.DATES %}{% include 'assets/unitButton.twig' %}{% endif %}
                                     {% else %}
@@ -256,7 +268,7 @@
                                     {% endif %}
                                     <a href="{{ CONFIG.ROOTURL ~ '/asset.php?id=' ~ asset.assetTypes_id ~ (single ? '&asset=' ~ single.assets_id) ~ (sr.SEARCH.SHOWARCHIVED ? '&showArchived') ~ '&instance=' ~ sr.STOCK_INSTANCE }}" class="btn btn-sm btn-default" target="_blank"><i class="fas fa-info-circle"></i></a>
                                 </div>
-                                {% if not single %}
+                                {% if asset.count > 1 %}
                                     <div class="modal fade" id="{{ modal }}">
                                         <div class="modal-dialog modal-xl"><div class="modal-content">
                                             <div class="modal-header">
@@ -275,12 +287,28 @@
             </div>
             <div class="card-footer"><div class="card-tools float-right">{{ pager }}</div></div>
         </div>
-        {% else %}
-        <div class="card card-solid"><div class="card-header"><h3 class="card-title" style="margin-top: 0.4rem;">No results found</h3></div></div>
         {% endif %}
+        </div>
         </div>
     </div>
 </div>
+<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/material.css'|withFileVersion }}">
+<style>
+    #assetSearchResults .assetList td { vertical-align: middle; }
+    #assetSearchResults .assetList .assetQuantity { width: 10rem; }
+    #assetSearchResults .assetList .assetListUnit td { background: var(--hb-surface-2); }
+    @media (max-width: 767.98px) {
+        #assetSearchResults .assetList thead { display: none; }
+        #assetSearchResults .assetList, #assetSearchResults .assetList tbody { display: block; }
+        #assetSearchResults .assetList tr { display: flex; flex-wrap: wrap; align-items: center; padding: .35rem .25rem; border-bottom: 1px solid var(--hb-border-strong); }
+        #assetSearchResults .assetList tr.d-none { display: none; }
+        #assetSearchResults .assetList td { display: block; border: 0; padding: .1rem .4rem; }
+        #assetSearchResults .assetList td:empty { display: none; }
+        #assetSearchResults .assetList .assetListName { order: -1; flex: 0 0 100%; }
+        #assetSearchResults .assetList .assetListActions { flex: 0 0 100%; }
+    }
+</style>
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/materialPick.js'|withFileVersion }}"></script>
 <script>
 $(document).ready(function () {
     var $form = $('#assetSearchForm');
@@ -293,8 +321,7 @@ $(document).ready(function () {
     var $results = $('#assetSearchResults');
     var $loading = $('#assetSearchLoading');
 
-    // Clear every Advanced filter (tag, manufacturer, category, show linked,
-    // show archived) - including any that arrived in the URL - so a filter in a
+    // Clear every Advanced filter (tag, manufacturer, category, show archived) - including any that arrived in the URL - so a filter in a
     // collapsed panel can never silently narrow the search. The keyword box and the
     // scope bar (business, project or dates, sort, per page, hide images) sit outside
     // the panel and are left alone.
@@ -347,7 +374,7 @@ $(document).ready(function () {
         'simple_keyword': 1, 'page': 1,
         'project': 1, 'project_referer': 1, 'location': 1,
         'instance_id': 1, 'resultsperpage': 1, 'sort': 1,
-        'showlinked': 1, 'showarchived': 1, 'hideimages': 1,         'tags[]': 1, 'manufacturer[]': 1, 'category[]': 1, 'dates': 1,
+        'showarchived': 1, 'hideimages': 1, 'tags[]': 1, 'manufacturer[]': 1, 'category[]': 1, 'dates': 1,
     };
 
     function buildQueryString(overridePage) {
@@ -404,7 +431,10 @@ $(document).ready(function () {
             // A list of assets lives inside the results: its backdrop would stay behind, so it is opened again once the results are swapped
             var openDialog = $results.find('.modal.show').attr('id');
             // Preserve the overlay element by swapping only inner content.
+            const section = $('#assetSearchSections').val(), job = $('#assetSearchResultsProject').attr('data-project-id');
             $results.html(next.innerHTML);
+            // The section chosen for this job stays chosen
+            if (section && $('#assetSearchResultsProject').attr('data-project-id') === job) $('#assetSearchSections option[value="' + section + '"]').prop('selected', true);
             if (openDialog) {
                 $('.modal-backdrop').remove();
                 $('body').removeClass('modal-open').css('padding-right', '');
@@ -480,35 +510,58 @@ $(document).ready(function () {
         var $marker = $('#assetSearchResultsProject');
         return {id: $marker.attr('data-project-id') || '', name: $('<div>').text($marker.attr('data-project-name') || '').html(), stock: $marker.attr('data-stock') || ''};
     }
-    // Sends a change to the job, then draws the results again so every number is current. The error message comes from the server as safe text
-    function change(endpoint, data, project, done) {
-        $.post("{{ CONFIG.ROOTURL }}/api/projects/material/" + endpoint + ".php", Object.assign({projects_id: project.id}, data), null, 'json').done(function (result) {
+    const materialApi = "{{ CONFIG.ROOTURL }}/api/projects/material/";
+    // The error message comes from the server as safe text
+    function send(endpoint, data, project, done) {
+        const request = values => $.post(materialApi + endpoint + ".php", values, null, 'json');
+        return caseChoice.post(request, Object.assign({projects_id: project.id}, data)).done(function (result) {
+            if (!result.result && result.error && result.error.code === 'INCASE') return; // The question was closed unanswered
             if (!result.result) return Toast.fire({type: 'error', title: (result.error && result.error.message) || 'This could not be saved'});
             done(result.response);
-            if (resultsProject().id === project.id) runSearch(currentPage());
         }).fail(function () { Toast.fire({type: 'error', title: 'No connection to the server'}); });
     }
-    function shortNote(response, text) {
-        var short = ((response && response.short) || []).reduce(function (sum, line) { return sum + line.short; }, 0);
-        var others = response && response.othersShort;
-        if (!short && others) Toast.fire({type: 'warning', title: 'Added. Other jobs are ' + others + ' short now'});
-        else Toast.fire(short ? {type: 'warning', title: 'Added, but ' + short + ' short'} : {type: 'success', title: text});
+    // Draws the results again so every number is current, unless they are another job's by now
+    function refresh(project) { if (resultsProject().id === project.id) runSearch(currentPage()); }
+    function change(endpoint, data, project, done) {
+        send(endpoint, data, project, function (response) { done(response); refresh(project); });
     }
-    function addType($box, quantity) {
-        var project = resultsProject();
-        if (!(quantity >= 1)) return;
-        var data = {assetTypes_id: $box.data('type'), quantity: quantity};
-        if (project.stock) data.stockInstance = project.stock;
-        change('add', data, project, function (response) { shortNote(response, 'Added ' + quantity + ' to ' + project.name); });
+    // The same notes as on the job's Material tab, naming the job this was added to
+    function added(response, project, asset) {
+        const note = MaterialPick.assetNote(response, asset);
+        note.title = note.type === 'success' ? note.title.replace('Saved', 'Added to ' + project.name) : note.title;
+        Toast.fire(note);
+    }
+
+    // Types and packages open the job's own dialog for adding material, so both do the same
+    let opening = false, adding = false;
+    function openDialog(what, quantity) {
+        const project = resultsProject();
+        if (opening) return;
+        opening = true;
+        const stock = what.packages_id ? '' : project.stock;
+        if (stock) what.stockInstance = stock;
+        const $sections = $('#assetSearchSections');
+        const $business = $('#assetSearchInstance option:selected');
+        send('pick', what, project, function (data) {
+            MaterialPick.dialog(data, {
+                api: materialApi, project: project.id, stockInstance: stock, quantity: quantity,
+                $sections: $sections.children('option').length ? $sections : $(),
+                severalBusinesses: $('#assetSearchInstance option').length > 1,
+                otherBusiness: stock ? $.trim($business.text()) : '',
+                add: function (values, done) {
+                    if (adding) return;
+                    adding = true;
+                    send('add', values, project, done).always(function () { adding = false; });
+                },
+                added: function (response) { added(response, project); refresh(project); },
+            });
+        }).always(function () { opening = false; });
     }
     $(document).on('click', '#assetSearchResults .assetQuantityAdd', function () {
-        var $box = $(this).closest('.assetQuantity');
-        addType($box, parseInt($box.find('.assetQuantityInput').val(), 10));
+        const $box = $(this).closest('.assetQuantity'), quantity = parseInt($box.find('.assetQuantityInput').val(), 10);
+        if (quantity >= 1) openDialog({assetTypes_id: $box.data('type')}, quantity);
     });
-    $(document).on('click', '#assetSearchResults .assetQuantityAll', function () {
-        var $box = $(this).closest('.assetQuantity');
-        addType($box, parseInt($box.data('free'), 10));
-    });
+    $(document).on('click', '#assetSearchResults .assetPackageAdd', function () { openDialog({packages_id: $(this).data('package')}, 1); });
     // Takes the number off the job's own lines of this type, the first ones first. A line that reaches 0 is removed
     $(document).on('click', '#assetSearchResults .assetQuantityTake', function () {
         var $box = $(this).closest('.assetQuantity'), project = resultsProject();
@@ -528,8 +581,31 @@ $(document).ready(function () {
         if (changes.length) change('edit', {changes: JSON.stringify(changes)}, project, removeGone); else removeGone();
     });
     $(document).on('click', '#assetSearchResults .assetAdd', function () {
-        var project = resultsProject();
-        change('add', {assets_id: [$(this).data('asset')]}, project, function (response) { shortNote(response, 'Added to ' + project.name); });
+        const project = resultsProject(), $button = $(this);
+        const data = {assets_id: [$button.data('asset')], projectsSections_id: $('#assetSearchSections').val() || ''};
+        const post = function (values, done) { send('add', values, project, done); };
+        MaterialPick.askCame({tag: $button.attr('data-tag'), name: $button.attr('data-name')}, data, post, function (inCase) {
+            post(inCase ? Object.assign({inCase: inCase}, data) : data, function (response) { added(response, project, true); refresh(project); });
+        });
+    });
+    // A dialog over the list of a type's assets leaves that one scrollable
+    $(document).on('hidden.bs.modal', function () { if ($('.modal.show').length) $('body').addClass('modal-open'); });
+
+    // Cards or a table, remembered for the user
+    function showImagesChoice(view) { $('#assetSearchImages').toggleClass('d-none', view === 'list'); }
+    showImagesChoice($('#assetSearchResults .assetView.active').data('view'));
+    $(document).on('click', '#assetSearchResults .assetView', function () {
+        const view = $(this).data('view');
+        $.post("{{ CONFIG.ROOTURL }}/api/account/assetView.php", {view: view}, null, 'json').done(function (result) {
+            if (!result.result) return;
+            showImagesChoice(view);
+            runSearch(currentPage());
+        });
+    });
+    $(document).on('click', '#assetSearchResults .assetListToggle', function () {
+        const open = $(this).attr('aria-expanded') !== 'true';
+        $(this).attr('aria-expanded', open ? 'true' : 'false').find('i').toggleClass('fa-chevron-down', open).toggleClass('fa-chevron-right', !open);
+        $('#assetSearchResults .assetListUnit[data-of="' + $(this).data('type') + '"]').toggleClass('d-none', !open);
     });
     $(document).on('click', '#assetSearchResults .assetTake', function () {
         var project = resultsProject();

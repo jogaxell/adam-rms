@@ -171,9 +171,12 @@ test("bulk set, missing, write off and what is overdue", async ({ page, asA, ten
   expect(dbQuery<any>("SELECT COUNT(*) n FROM assets WHERE assets_id = ? AND assets_endDate IS NOT NULL", [type.assets[0]])[0].n).toBe(1);
 
   // One unit, set from its menu
-  await line(page, bulk.id).locator("button.dToggle[aria-expanded=false]").click({ timeout: 2000 }).catch(() => {});
   const second = line(page, bulk.id).locator(".dUnit[data-unit]").nth(1);
-  await second.locator(".dUnitMenu").click();
+  // Writing off loads the page again, which folds the line up
+  await expect(async () => {
+    await line(page, bulk.id).locator("button.dToggle[aria-expanded=false]").click({ timeout: 1000 }).catch(() => {});
+    await second.locator(".dUnitMenu").click({ timeout: 1000 });
+  }).toPass();
   await second.locator(`.dSetStatus[data-status="${status.back}"]`).click();
   await expect.poll(() => units(project).find((u) => u.asset === type.assets[1]).status).toBe(status.back);
 });
@@ -214,8 +217,23 @@ test("sub-hired units count on their line and are returned to the supplier there
   expect(row()).toMatchObject({ prepared: 3, gone: 3, back: 3, returned: 0 });
   await expect.poll(async () => (await counts(page)).return).toBe(3);
 
-  await the.locator(".dActions .dReturned").click();
-  await expect(the.locator(".dActions .dReturned")).toHaveCount(0);
+  // The line says it once; the supplier's row has the button, and typing into a count saves it
+  await expect(the.locator(".dDue")).toContainText(`Return to ${supplier}`);
+  await expect(the.locator(".dRow .dReturned")).toHaveCount(0);
+  const back = the.locator('.dSubCount[data-step="back"]');
+  await back.fill("1");
+  await back.press("Enter");
+  await expect.poll(row).toMatchObject({ prepared: 3, gone: 3, back: 1 });
+  await back.fill("9");
+  await back.press("Enter");
+  await expect(page.locator(".swal2-title")).toContainText("Enter 0 to 3");
+  await expect(back).toHaveValue("1");
+  await back.fill("3");
+  await the.locator('.dSubCount[data-step="out"]').focus(); // Leaving the box saves too
+  await expect.poll(row).toMatchObject({ back: 3 });
+
+  await the.locator(".dSubHire .dReturned").click();
+  await expect(the.locator(".dSubHire .dReturned")).toHaveText("Returned to supplier");
   expect(row().returned).toBe(1);
   await expect.poll(async () => (await counts(page)).return).toBe(0);
 });

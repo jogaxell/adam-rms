@@ -208,7 +208,7 @@ class Crewmail
         $settings = self::settings($instance);
         $texts = $settings['texts'];
         $project = $DBLIB->rawQueryOne("SELECT projects.projects_id, projects.projects_name, projects.projects_number, projects.projects_dates_deliver_start, projects.projects_dates_deliver_end,
-                projects.projects_dates_use_start, projects.projects_dates_use_end, projects.projects_parent_project_id, projects.projects_useParentPeriods,
+                projects.projects_dates_use_start, projects.projects_dates_use_end, projects.projects_parent_project_id,
                 projects.projects_crewChanged, clients.clients_name, locations.locations_name, locations.locations_address, manager.users_name1 AS manager1, manager.users_name2 AS manager2
             FROM projects LEFT JOIN clients ON clients.clients_id = projects.clients_id LEFT JOIN locations ON locations.locations_id = projects.locations_id
             LEFT JOIN users AS manager ON manager.users_userid = projects.projects_manager
@@ -227,8 +227,8 @@ class Crewmail
         $recipients = [];
         $periods = array_values(array_filter(self::periods($projectId), fn($period) => $period['projectsPeriods_start'] and $period['projectsPeriods_end']));
         $timedPeriods = fn(array $list) => array_map(fn($period) => ["name" => $period['projectsPeriods_name'], "start" => $period['projectsPeriods_start'], "end" => $period['projectsPeriods_end']], $list);
-        // A sub-job using its main job's periods shows those its bookings are for
-        if (!$periods and $project['projects_parent_project_id'] and $project['projects_useParentPeriods']) {
+        // A sub-job without periods of its own shows the main job's that its bookings are for
+        if (!$periods and $project['projects_parent_project_id']) {
             $booked = array_column($DBLIB->rawQuery("SELECT DISTINCT s.projectsPeriods_id FROM projectsResourcesPeriods AS s INNER JOIN projectsResources AS r ON r.projectsResources_id = s.projectsResources_id
                 WHERE r.projects_id = ? AND r.projectsResources_deleted = 0 AND r.projectsResources_status != 'cancelled'", [$projectId]), 'projectsPeriods_id');
             $periods = array_values(array_filter(self::periods((int) $project['projects_parent_project_id']), fn($period) => in_array($period['projectsPeriods_id'], $booked) and $period['projectsPeriods_start'] and $period['projectsPeriods_end']));

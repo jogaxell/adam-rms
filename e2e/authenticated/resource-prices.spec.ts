@@ -190,7 +190,15 @@ test("the overview's Schedule lists each period once, with what is booked for it
   const schedule = page.locator("#jobSchedule");
   await expect(schedule.locator("#periodsTable tbody tr")).toHaveCount(1);
   await expect(schedule.locator("#periodsTable .periodBookings")).toHaveText("2 crew · 1 vehicle");
-  // Booked in a period, so not listed again
-  await expect(schedule.locator("#jobDates .jobDatesRow")).toHaveCount(0);
+  // In the period's row, level with its name and times
+  const row = schedule.locator("#periodsTable tbody tr");
+  const middle = async (selector: string) => { const box = (await row.locator(selector).first().boundingBox())!; return box.y + box.height / 2; };
+  expect(Math.abs((await middle(".periodBookings")) - (await middle(".periodName-input")))).toBeLessThan(3);
+  // On a phone the name and the counts share a line without overlapping
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(Math.abs((await middle(".periodBookings")) - (await middle(".periodName-input")))).toBeLessThan(3);
+  const name = (await row.locator(".periodName-input").boundingBox())!, counts = (await row.locator(".periodBookings").boundingBox())!;
+  expect(counts.x).toBeGreaterThanOrEqual(name.x + name.width);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await contrast(page, a.users.full.id, `/project/?id=${project}`, "overview schedule", "#jobSchedule");
 });

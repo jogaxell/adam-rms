@@ -20,7 +20,10 @@ window.caseChoice = {
             const done = $.Deferred();
             window.caseChoice.ask(answer.error.message, function (choice) {
                 if (!choice) return done.resolve(answer);
-                send(Object.assign({}, data, {inCase: choice})).then(done.resolve, done.reject);
+                send(Object.assign({}, data, {inCase: choice})).then(function (again) {
+                    if (again && again.response && typeof again.response === "object") again.response.inCase = choice; // So a preview isn't asked twice
+                    done.resolve(again);
+                }, done.reject);
             });
             return done.promise();
         });

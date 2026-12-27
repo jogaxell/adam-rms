@@ -199,28 +199,6 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
                     },
                 });
                 }
-                $(document).ready(function () {
-                /** add active class and stay opened when selected */
-                var url = window.location.href;
-
-                // for sidebar menu entirely but not cover treeview
-                $("ul.nav-sidebar a")
-                    .filter(function () {
-                    return !this.href.endsWith("#") && this.href == url;
-                    })
-                    .addClass("active");
-
-                // for treeview
-                $("ul.nav-treeview a")
-                    .filter(function () {
-                    return !this.href.endsWith("#") && this.href == url;
-                    })
-                    .parentsUntil(".nav-sidebar > .nav-treeview")
-                    .addClass("menu-open")
-                    .prev("a")
-                    .addClass("active");
-                });
-
                 /** keep the sidebar's scroll position across page loads, per browser window */
                 (function () {
                     var storageKey = "adamrms.sidebarScrollY{{ settingsMenu().open ? '.settings' : (serverSettingsMenu().open ? '.server') }}"; // The settings list has its own position
@@ -358,6 +336,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 				})();
 			</script>
 		{% endif %}
+		{% set nav = navigation() %}
 		<div class="wrapper">
 			<nav class="main-header navbar navbar-expand {% if USERDATA.users_dark_mode %}navbar-dark{% else %}navbar-white navbar-light{% endif %}">
 				<ul class="navbar-nav">
@@ -796,6 +775,23 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 					</div>
 				{% endif %}
 			</aside>
+			{# The sidebar always marks where the page is (fork). The settings sidebars mark theirs themselves #}
+			<script>
+				(function (urls, settings) {
+					var $sidebar = $(".main-sidebar");
+					if (!settings) {
+						var $links = $sidebar.find("a[href]").not(".brand-link");
+						for (var i = 0; i < urls.length; i++) {
+							var $here = $links.filter(function () { return this.getAttribute("href") === urls[i]; });
+							if (!$here.length) continue;
+							$here = $here.first().addClass("active").attr("aria-current", "page");
+							// Open the groups it is in
+							$here.parents(".has-treeview").addClass("menu-open").children("a").addClass("active");
+							break;
+						}
+					}
+				})({{ nav.sidebar|json_encode|raw }}, {{ (settingsMenu().open or serverSettingsMenu().open) ? 'true' : 'false' }});
+			</script>
 
 
 			<!-- Content Wrapper. Contains page content -->
@@ -803,23 +799,20 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 			<div class="content-wrapper" id="content-wrapper">
 				<div class="content-header">
 					<div class="container-fluid">
-						{%  if pageConfig.BREADCRUMB == true and pageConfig.TITLE != null %}
-							<div class="row mb-2">
-								<div class="col-sm-6">
-									<h1>
-										{{ pageConfig.TITLE }}
-									</h1>
-								</div>
-								<div class="col-sm-6">
-									<ol class="breadcrumb float-sm-right">
-										<li class="breadcrumb-item">
-											<a href="{{CONFIG.ROOTURL}}">Home</a>
+						{# Where this page is (fork), see common/libs/Navigation.php. Phones show only the way up #}
+						{% if pageConfig.NOMENU != true and nav.crumbs %}
+							<nav aria-label="breadcrumb" id="breadcrumbs" data-tabs="{{ nav.tabs ? 'true' : 'false' }}">
+								<ol class="breadcrumb">
+									{% for crumb in nav.crumbs %}
+										<li class="breadcrumb-item{{ loop.revindex == 2 ? ' crumbParent' }}{{ loop.last ? ' active' }}"{% if loop.last %} aria-current="page"{% endif %}>
+											{% if crumb.url and (not loop.last or loop.first) %}<a href="{{ crumb.url }}">{{ crumb.label }}</a>{% else %}<span{% if crumb.url %} data-url="{{ crumb.url }}"{% endif %}>{{ crumb.label }}</span>{% endif %}
 										</li>
-										<li class="breadcrumb-item active">{{ pageConfig.TITLE }}</li>
-									</ol>
-								</div>
-
-							</div>
+									{% endfor %}
+								</ol>
+							</nav>
+						{% endif %}
+						{%  if pageConfig.BREADCRUMB == true and pageConfig.TITLE != null %}
+							<h1 class="mb-2">{{ pageConfig.TITLE }}</h1>
 						{% endif %}
 						{% if CONFIG.DEV %}
 							<div class="alert alert-warning alert-dismissible" style="border: 0px; margin-bottom: 0px;">
@@ -854,6 +847,29 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 			<script>
 				$(document).ready(function () {
 $('[data-toggle="popover"]').popover({html: true});
+
+// On a job's tabs the path ends with the tab, and the job's name leads back to its overview
+(function () {
+	var $crumbs = $('#breadcrumbs[data-tabs="true"] ol');
+	if (!$crumbs.length) return;
+	var $job = $crumbs.children().last(), name = $job.text().trim(), url = $job.find("[data-url]").data("url"), $parent = $crumbs.children(".crumbParent");
+	function show() {
+		var $tab = $("#nav-bar a.active[data-toggle=tab]"), tab = $tab.attr("href") || "#details-view", onTab = tab !== "#details-view";
+		$crumbs.children(".crumbTab").remove();
+		$parent.toggleClass("crumbParent", !onTab);
+		$job.toggleClass("active", !onTab).toggleClass("crumbParent", onTab).attr("aria-current", onTab ? null : "page")
+			.empty().append(onTab ? $("<a>").attr("href", url).text(name) : $("<span>").attr("data-url", url).text(name));
+		if (onTab) $("<li>").addClass("breadcrumb-item crumbTab active").attr("aria-current", "page")
+			.append($("<span>").text($tab.clone().children().remove().end().text().trim())).appendTo($crumbs);
+	}
+	$job.parent().on("click", ".crumbParent a[href='" + url + "']", function (event) {
+		if (!$("#nav-bar a[href='#details-view']").length) return;
+		event.preventDefault();
+		$("#nav-bar a[href='#details-view']").tab("show");
+	});
+	$(document).on("shown.bs.tab", "#nav-bar a", show);
+	show();
+})();
 
 function changeTheme(isDark) {
 if (isDark) {

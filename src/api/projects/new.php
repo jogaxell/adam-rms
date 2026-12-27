@@ -73,7 +73,6 @@ $project = $DBLIB->insert("projects", [
     "clients_id" => $clientId,
     "locations_id" => $locationId,
     "projects_parent_project_id" => ($_POST['projects_parent_project_id'] ?? null),
-    "projects_useParentPeriods" => isset($parentProject) ? 1 : 0,
     "projects_dates_use_start" => $hasProjectDates ? date("Y-m-d H:i:s", strtotime($_POST['projects_dates_use_start'])) : null,
     "projects_dates_use_end" => $hasProjectDates ? date("Y-m-d H:i:s", strtotime($_POST['projects_dates_use_end'])) : null
 ]);

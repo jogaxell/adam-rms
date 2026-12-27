@@ -1,0 +1,10 @@
+{# Adding a number of a type to the job (opens the job's dialog for adding material), or taking some off. Pass: asset #}
+<div class="assetQuantity" data-type="{{ asset.assetTypes_id }}" data-lines="{{ asset.ownLines|json_encode }}">
+    <div class="input-group input-group-sm flex-nowrap">
+        <input type="number" class="form-control assetQuantityInput" min="1" max="10000" value="1" aria-label="Quantity">
+        <div class="input-group-append">
+            <button type="button" class="btn btn-success assetQuantityAdd text-nowrap" title="Add to the job"><i class="fas fa-plus"></i> Add</button>
+            <button type="button" class="btn btn-warning assetQuantityTake" title="Take this many off the job" aria-label="Take off the job" {% if not asset.ownLines %}disabled{% endif %}><i class="fas fa-minus"></i></button>
+        </div>
+    </div>
+</div>

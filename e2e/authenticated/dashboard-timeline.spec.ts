@@ -1,3 +1,6 @@
+import { cacheCdn } from "../cdn";
+import { auditPage, summarise } from "../contrast";
+import { login } from "../fixtures";
 import { dbQuery, expect, test, type Session, type Tenant } from "../tenants";
 
 /**
@@ -96,8 +99,10 @@ test("the timeline lists the jobs and bookings in its days, flags clashes and st
   expect(names).toContain(`Timeline job ${run}`);
   expect(names).not.toContain(`Outside window ${run}`);
   expect(JSON.stringify(timeline.response)).not.toContain(b.marker);
+  // A job carries its periods, not the bookings: those are the people and vehicles lanes
   const project = timeline.response.projects.find((p: any) => p.projects_id === inWindow);
-  expect(project.resources.map((r: any) => r.projectsResources_title)).toEqual([`Shift 09:00 ${run}`, `Shift 12:00 ${run}`]);
+  expect(project.periods).toEqual([]);
+  expect(project.resources).toBeUndefined();
   const lane = timeline.response.lanes.find((l: any) => l.key === `person-${a.users.limited.id}`);
   expect(lane.bookings.filter((x: any) => x.projectsResources_title?.endsWith(run)).map((x: any) => x.clash)).toEqual([true, true]);
   expect(riderNames((await asA.page("/")).body, "clashes")).toContain(`Timeline job ${run}`);
@@ -114,9 +119,52 @@ test("without the resources permission the timeline has jobs but no bookings", a
   const timeline = (await call(asLimitedA, a)("/api/dashboard/timeline.php", { start: today })).json;
   expect(timeline.result).toBe(true);
   expect(timeline.response.lanes).toEqual([]);
-  for (const project of timeline.response.projects) expect(project.resources).toEqual([]);
+  for (const project of timeline.response.projects) expect(project.periods).toEqual([]);
   const html = (await asLimitedA.page("/")).body;
   expect(html).toContain('data-rider="ongoing"');
   expect(html).not.toContain('data-rider="clashes"');
   expect(html).not.toContain('data-mode="lanes"');
+});
+
+test("in Jobs mode a job's row has its bar and periods; people and vehicles are in the other mode", async ({ page, asA, tenants: { a, password } }) => {
+  const api = call(asA, a);
+  const id = await job(asA, a, "Banded job", { deliver: [-24, 72] });
+  // Its slot is next year: it is listed for the period it has now
+  const early = await job(asA, a, "Early rigging", { use: [24 * 400, 24 * 401] });
+  const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+  const period = async (project: number, periods: { name: string; start: string; end: string }[]) =>
+    (await api("/api/projects/crewmail/periods.php", { projects_id: project, periods } as any)).json.response.periods;
+  const mine = await period(id, [{ name: "Load-in", start: `${day(0)} 08:00`, end: `${day(0)} 12:00` }, { name: "Show", start: `${day(1)} 10:00`, end: `${day(1)} 23:00` }]);
+  await period(early, [{ name: "Pre-rig", start: `${day(0)} 09:00`, end: `${day(0)} 17:00` }]);
+  await asA.page("/instances/resourceTypes.php");
+  const crew = dbQuery<{ id: number }>("SELECT resourceTypes_id id FROM resourceTypes WHERE instances_id = ? AND resourceTypes_kind = 'crew' AND resourceTypes_deleted = 0 LIMIT 1", [a.instanceId])[0].id;
+  await api("/api/projects/resources/save.php", { projects_id: id, resourceTypes_id: crew, projectsResources_title: `Rigger ${run}`, users_userid: a.users.limited.id, periods: String(mine[0].projectsPeriods_id) } as any);
+
+  await cacheCdn(page.context());
+  await login(page, a.users.full.email, password);
+  for (const url of ["/", "/instances/calendar.php#timeline"]) {
+    await page.goto(url);
+    const card = page.locator("#timelineCard"), tl = page.locator("#timeline");
+    await card.locator('.timelineMode[data-mode="jobs"]').click();
+    const row = tl.locator(".tl-row", { hasText: `Banded job ${run}` });
+    await expect(row.locator(".tl-bar.is-slot")).toHaveCount(1);
+    await expect(row.locator(".tl-bar.is-period")).toHaveCount(2);
+    await expect(row.locator(".tl-bar.is-period").first()).toHaveAttribute("title", /^Load-in\n/);
+    await expect(row.locator(".tl-bar")).toHaveCount(3);
+    await expect(row).not.toContainText("Rigger");
+    await expect(tl.locator(".tl-row", { hasText: `Early rigging ${run}` }).locator(".tl-bar.is-period")).toHaveCount(1);
+    await card.locator('.timelineMode[data-mode="lanes"]').click();
+    await expect(tl.locator(".tl-bar.is-period, .tl-bar.is-slot")).toHaveCount(0);
+    await expect(tl.locator(`.tl-bar[title*="Rigger ${run}"]`)).toHaveCount(1);
+  }
+  try {
+    for (const dark of [1, 0]) {
+      dbQuery("UPDATE users SET users_dark_mode = ? WHERE users_userid = ?", [dark, a.users.full.id]);
+      const findings = await auditPage(page, "/instances/calendar.php#timeline", `timeline periods, ${dark ? "dark" : "light"}`);
+      expect(summarise(findings.filter((f) => f.element.includes("tl-")))).toEqual([]);
+    }
+  } finally {
+    dbQuery("UPDATE users SET users_dark_mode = 0 WHERE users_userid = ?", [a.users.full.id]);
+    dbQuery("UPDATE projects SET projects_deleted = 1 WHERE projects_id IN (?, ?)", [id, early]);
+  }
 });
