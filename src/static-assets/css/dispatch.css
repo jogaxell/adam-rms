@@ -32,11 +32,12 @@
 .dFilter-none { color: var(--hb-text-muted); }
 .dFilter-problem { border-color: #c21f30; }
 .dFilter.active { background: #0062cc; border-color: #0062cc; color: #fff; }
-.dCard { margin-bottom: .5rem; }
+/* The columns of lines, units and sub-hires, fixed so they stand under each other on every row */
+.dCard { margin-bottom: .5rem; --dProgress: 20rem; --dStatus: 7.5rem; --dActions: 11.5rem; }
 .dEmpty { padding: 1rem; text-align: center; }
 .dSectionName { padding: .25rem .75rem; font-weight: 600; font-size: .85rem; background: var(--hb-surface-3); }
 .dLine { border-top: 1px solid var(--hb-border-strong); }
-.dRow { display: grid; grid-template-columns: 1.75rem 1.75rem minmax(0, 1fr) minmax(14rem, 20rem) 7.5rem auto; grid-template-areas: "check toggle name progress status actions"; align-items: center; column-gap: .4rem; padding: .3rem .5rem .3rem calc(.5rem + var(--depth, 0) * 1.25rem); }
+.dRow { display: grid; grid-template-columns: 1.75rem 1.75rem minmax(0, 1fr) var(--dProgress) var(--dStatus) var(--dActions); grid-template-areas: "check toggle name progress status actions"; align-items: center; column-gap: .4rem; padding: .3rem .5rem .3rem calc(.5rem + var(--depth, 0) * 1.25rem); }
 .dHead { font-size: .8rem; color: var(--hb-text-muted); }
 .dHeadName { grid-column: 2 / -1; }
 .dCheck { grid-area: check; display: flex; align-items: center; justify-content: center; margin: 0; min-height: 2rem; min-width: 1.75rem; cursor: pointer; }
@@ -63,27 +64,56 @@
 .dStep.is-full .dTrack span { background: #28a745; }
 .dStatus { grid-area: status; text-align: right; }
 .dChip { display: inline-block; padding: 0 .55rem; font-size: .78rem; line-height: 1.6; border: 1px solid var(--hb-border-strong); border-radius: 1rem; background: var(--hb-surface-2); color: var(--hb-text); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
-.dActions { grid-area: actions; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .3rem; }
+.dActions { grid-area: actions; display: flex; flex-direction: column; align-items: stretch; gap: .25rem; min-width: 0; }
 .dActions .btn { white-space: nowrap; }
 .dLine-text .dTitle { font-weight: 400; color: var(--hb-text-muted); }
 .dUnits { background: var(--hb-surface-2); padding-left: calc(2.25rem + var(--depth, 0) * 1.25rem); }
-.dUnit, .dSubHire { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; padding: .25rem .5rem .25rem 0; border-top: 1px dashed var(--hb-border-strong); font-size: .875rem; }
-.dUnitName { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.dUnit, .dSubHire { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) var(--dProgress) var(--dStatus) var(--dActions); align-items: center; column-gap: .4rem; padding: .25rem .5rem .25rem 0; border-top: 1px dashed var(--hb-border-strong); font-size: .875rem; }
+.dUnit > .dCheck, .dSubHire > .dCheck { grid-area: auto; grid-column: 1; grid-row: 1; }
+.dUnitName { min-width: 0; overflow-wrap: anywhere; }
+.dUnit > .dUnitName { grid-column: 2 / 4; grid-row: 1; }
+.dUnit > .dUnitStatus { grid-column: 4; grid-row: 1; justify-self: end; }
+.dUnit > .dropdown { grid-column: 5; grid-row: 1; justify-self: end; }
 .dUnitName .badge { margin-left: .3rem; }
-.dOpen { padding-left: 2rem; }
-.dSubHire { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .5rem; row-gap: .4rem; padding-top: .4rem; padding-bottom: .5rem; }
-.dSubHire > .dCheck { grid-area: auto; grid-column: 1; grid-row: 1; }
-.dSubHire > .dUnitName { grid-column: 2; grid-row: 1; align-self: center; }
-.dSteppers { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.5rem; }
-.dStepper { display: flex; align-items: center; gap: .4rem; white-space: nowrap; }
-.dStepper small { color: var(--hb-text-muted); min-width: 2.75rem; }
-.dStepper b { min-width: 2.75rem; text-align: center; }
-.dStepper .btn { min-width: 2.25rem; }
+.dUnit > .dOpenText { grid-column: 2 / -1; }
+.dSubHire { padding-top: .4rem; padding-bottom: .4rem; }
+.dSubHire > .dUnitName { grid-column: 2; grid-row: 1; }
+.dSteppers { grid-column: 3; grid-row: 1; display: flex; gap: 2px; }
+.dSubStatus { grid-column: 4; grid-row: 1; text-align: right; }
+.dSubHire > .dActions { grid-area: auto; grid-column: 5; grid-row: 1; }
+.dStepper { flex: 1 1 0; min-width: 0; }
+.dStepper > small { display: block; font-size: .72rem; line-height: 1.3; color: var(--hb-text-muted); }
+.dStepperRow { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+.dStepperRow .btn { min-width: 1.6rem; padding-left: .3rem; padding-right: .3rem; }
+.dSubBox { display: flex; align-items: baseline; justify-content: center; min-width: 2.9rem; margin: 0; padding: 0 .2rem; line-height: 1.75rem; font-weight: 600 !important; border: 1px solid var(--hb-border-strong); border-radius: .25rem; background: var(--hb-surface-1); color: var(--hb-text); cursor: text; }
+.dSubBox:focus-within { border-color: #0a7cff; box-shadow: 0 0 0 .15rem rgba(10, 124, 255, .35); }
+.dSubCount { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: right; outline: 0; }
 
 /* Sticks to the bottom of the window but keeps its own place below the list, so at the end it covers nothing */
 .dBulk { position: sticky; bottom: .75rem; z-index: 1030; display: flex; align-items: center; gap: .5rem; width: max-content; max-width: 100%; margin: .75rem auto 0; padding: .5rem .75rem; white-space: nowrap; border: 1px solid var(--hb-border-strong); border-radius: 2rem; background: var(--hb-surface-1); color: var(--hb-text); box-shadow: var(--hb-overlay-shadow); }
 .dBulk .dropdown-menu { max-height: 60vh; overflow-y: auto; }
 #dispatch.has-selection { padding-bottom: 1rem; }
+
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+    .dCard { --dProgress: 19rem; --dStatus: 6.5rem; --dActions: 11rem; }
+}
+
+/* Less room: the progress and the counts of a sub-hire take a row of their own, the progress at the right so it lines
+   up whatever a line's depth */
+@media (min-width: 768px) and (max-width: 1199.98px) {
+    .dCard { --dStatus: 6.5rem; }
+    .dRow { grid-template-columns: 1.75rem 1.75rem minmax(0, 1fr) var(--dStatus) var(--dActions); grid-template-areas: "check toggle name status actions" ". . progress progress progress"; row-gap: .2rem; }
+    .dProgress { justify-self: end; width: 18rem; }
+    .dProgress:empty { display: none; }
+    .dUnit, .dSubHire { grid-template-columns: 1.75rem minmax(0, 1fr) var(--dStatus) var(--dActions); }
+    .dUnit > .dUnitName { grid-column: 2; }
+    .dUnit > .dUnitStatus { grid-column: 3; }
+    .dUnit > .dropdown { grid-column: 4; }
+    .dSubStatus { grid-column: 3; }
+    .dSubHire > .dActions { grid-column: 4; }
+    .dSteppers { grid-column: 2 / -1; grid-row: 2; justify-content: flex-end; gap: 1rem; margin-top: .25rem; }
+    .dStepper { flex: 0 0 auto; }
+}
 
 @media (max-width: 767.98px) {
     .dScanCard { top: 3.5rem; }
@@ -96,18 +126,31 @@
     .dFilter { min-height: 2.25rem; }
     .dRow { grid-template-columns: 2rem 1.75rem minmax(0, 1fr) auto; grid-template-areas: "check toggle name status" ". . progress progress" ". . actions actions"; row-gap: .2rem; padding-left: calc(.25rem + var(--depth, 0) * .75rem); padding-right: .5rem; }
     .dStatus { align-self: start; max-width: 7rem; }
-    .dActions { justify-content: flex-start; }
-    .dActions .dReturned { flex: 1 1 100%; }
+    .dActions { flex-direction: row; flex-wrap: wrap; }
+    .dRow > .dActions:empty { display: none; }
     .dActions .btn { min-height: 2.25rem; }
     .dUnits { padding-left: calc(.5rem + var(--depth, 0) * .75rem); }
     .dUnitMenu { min-width: 2.5rem; min-height: 2.25rem; }
-    .dSteppers { flex-direction: column; align-items: flex-start; }
-    .dStepper .btn { min-width: 2.5rem; min-height: 2.25rem; }
+    .dUnit { grid-template-columns: 2rem minmax(0, 1fr) auto auto; }
+    .dUnit > .dUnitName { grid-column: 2; }
+    .dUnit > .dUnitStatus { grid-column: 3; }
+    .dUnit > .dropdown { grid-column: 4; }
+    .dSubHire { grid-template-columns: 2rem minmax(0, 1fr) auto; row-gap: .4rem; }
+    .dSubStatus { grid-column: 3; }
+    .dSteppers { grid-column: 2 / -1; grid-row: 2; flex-direction: column; align-items: flex-start; gap: .35rem; }
+    .dStepper { flex: 0 0 auto; display: flex; align-items: center; gap: .5rem; }
+    .dStepper > small { min-width: 3rem; }
+    .dStepperRow { gap: .35rem; }
+    .dStepperRow .btn { min-width: 2.5rem; min-height: 2.25rem; }
+    .dSubBox { line-height: 2.1rem; min-width: 3.5rem; }
+    .dSubHire > .dActions { grid-column: 2 / -1; grid-row: 3; }
     .dCheck { min-width: 2rem; min-height: 2.25rem; }
 }
 
 /* The list of units to pick from */
 .dPickList { max-height: 55vh; overflow-y: auto; border-top: 1px solid var(--hb-border-strong); }
+.dPickAll { display: flex; align-items: center; gap: .6rem; margin: 0; padding: .45rem .25rem; cursor: pointer; }
+.dPickAll input { width: 1.1rem; height: 1.1rem; flex: none; }
 .dPickRow { display: flex; align-items: flex-start; gap: .6rem; margin: 0; padding: .45rem .25rem; border-bottom: 1px solid var(--hb-border); cursor: pointer; font-weight: 400 !important; overflow-wrap: anywhere; }
 .dPickRow input { width: 1.1rem; height: 1.1rem; margin-top: .2rem; flex: none; }
 .dPickRow > span { flex: 1 1 auto; min-width: 0; }

@@ -259,3 +259,60 @@ test("the sub-hire row and the selection bar cover nothing, on desktop and phone
     expect(await noSideways(page), name).toBe(0);
   }
 });
+
+test("columns line up on every line, every line with units offers them, and they are picked and checked in all at once", async ({ page, asA, tenants: { a, password } }) => {
+  step(a, "prepared");
+  const out = step(a, "out");
+  const back = dbQuery<{ id: number }>("SELECT assetsAssignmentsStatus_id id FROM assetsAssignmentsStatus WHERE instances_id = ? AND assetsAssignmentsStatus_step = 'back' AND assetsAssignmentsStatus_deleted = 0 ORDER BY assetsAssignmentsStatus_order, assetsAssignmentsStatus_id LIMIT 1", [a.instanceId])[0]?.id
+    ?? (dbQuery("INSERT INTO assetsAssignmentsStatus (instances_id, assetsAssignmentsStatus_name, assetsAssignmentsStatus_step, assetsAssignmentsStatus_order) VALUES (?, ?, 'back', 50)", [a.instanceId, `back P${run}`]),
+      dbQuery<{ id: number }>("SELECT MAX(assetsAssignmentsStatus_id) id FROM assetsAssignmentsStatus WHERE instances_id = ?", [a.instanceId])[0].id);
+  const types = [newType(a, "Alignall", 3), newType(a, "Alignout", 2), newType(a, "Alignopen", 2)];
+  const project = await newProject(asA, a, a.users.full.id, DATES);
+  for (const type of types) await book(asA, a, project, type.id, 2);
+  await open(page, a.users.full.email, password, project);
+  const [first, second, third] = types.map((type) => line(page, linesOf(project).find((l) => l.type === type.id)!.id));
+
+  // Select all takes no more than the line wants
+  await first.locator(".dPick").click();
+  const dialog = page.locator(".bootbox");
+  await dialog.getByLabel("Select all").check();
+  await expect(dialog.locator(".dPickRow input:checked")).toHaveCount(2);
+  await dialog.getByLabel("Select all").uncheck();
+  await expect(dialog.locator(".dPickRow input:checked")).toHaveCount(0);
+  await dialog.getByLabel("Select all").check();
+  await dialog.getByRole("button", { name: "Pick 2" }).click();
+  await expect(first.locator('.dStep[data-step="picked"] b')).toHaveText("2/2");
+
+  await second.locator(".dPick").click();
+  await dialog.getByLabel("Select all").check();
+  await dialog.getByRole("button", { name: "Pick 2" }).click();
+  await expect(second.locator('.dStep[data-step="picked"] b')).toHaveText("2/2");
+  dbQuery("UPDATE assetsAssignments SET assetsAssignmentsStatus_id = ? WHERE projects_id = ? AND assets_id IN (?, ?)", [out, project, types[1].assets[0], types[1].assets[1]]);
+  await page.reload();
+  await page.locator('#nav-bar a[href="#assets-board"]').click();
+
+  // All out: still a chevron and a button, and one unit can come back on its own
+  await expect(second.locator("button.dToggle")).toBeVisible();
+  await expect(second.locator(".dPick")).toHaveCount(0);
+  await second.locator(".dCheckIn").click();
+  await expect(dialog.locator(".dPickRow")).toHaveCount(2);
+  await dialog.locator(".dPickRow", { hasText: tagOf(types[1].assets[0]) }).locator("input").check();
+  await dialog.getByRole("button", { name: "Check in 1" }).click();
+  await expect(second.locator('.dStep[data-step="back"] b')).toHaveText("1/2");
+  await second.locator(".dCheckIn").click();
+  await dialog.getByLabel("Select all").check();
+  await dialog.getByRole("button", { name: "Check in 1" }).click();
+  await expect(second.locator('.dStep[data-step="back"] b')).toHaveText("2/2");
+  expect(units(project).filter((u) => types[1].assets.includes(u.asset)).map((u) => u.status)).toEqual([back, back]);
+
+  // All back: the units are still one click away
+  await second.locator(".dShow").click();
+  await expect(second.locator(".dUnit[data-unit]").first()).toBeVisible();
+
+  for (const width of [1440, 1100]) {
+    await page.setViewportSize({ width, height: 900 });
+    const left = [];
+    for (const the of [first, second, third]) left.push(Math.round((await the.locator(".dProgress").boundingBox())!.x));
+    expect(new Set(left).size, `${width}: ${left}`).toBe(1);
+  }
+});

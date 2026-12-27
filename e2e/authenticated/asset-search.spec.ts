@@ -170,26 +170,25 @@ test("switching project while an add is in flight books the first project and le
   await expect(page.locator(`.assetTake[data-asset="${alpha.asset}"]`)).toBeHidden();
 });
 
-test("adding a whole asset type while the results refresh disables the redrawn button", async ({ page, asA, tenants: { a } }) => {
-  // A type with two assets, so its card has an "All" button next to the quantity
+test("adding a type from a dialog that stayed open while the results refresh books it once", async ({ page, asA, tenants: { a } }) => {
   const { alpha } = await twoTypes(asA, a);
   const [{ type }] = dbQuery<{ type: number }>("SELECT assetTypes_id type FROM assets WHERE assets_id = ?", [alpha.asset]);
   await asA.api("/api/assets/newAssetFromType.php", { instances_id: a.instanceId, formData: formData({ assetTypes_id: type }) });
   const project = await newProject(asA, a, a.users.full.id, { start: "2036-11-01 09:00:00", end: "2036-11-02 18:00:00" });
   await page.goto(`/assets.php?project=${project}&simple=1&simple_keyword=${encodeURIComponent(alpha.name)}`);
+  await expect(page.locator(".assetQuantityAll")).toHaveCount(0); // No "All" button any more
 
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
   await page.route("**/api/projects/material/add.php", async (route) => { await held; await route.continue(); });
-  const all = page.locator(`.assetQuantity[data-type="${type}"] .assetQuantityAll`);
-  await expect(all).toBeEnabled();
-  await all.click();
-  // The results refresh (same project) while the add is held back, redrawing the button
-  await page.locator("#assetSearchSort").selectOption("alphabet-d", { force: true });
-  await expect.poll(() => new URL(page.url()).searchParams.get("sort")).toBe("alphabet-d");
+  await page.locator(`.assetQuantity[data-type="${type}"] .assetQuantityInput`).fill("2");
+  await page.locator(`.assetQuantity[data-type="${type}"] .assetQuantityAdd`).click();
+  const dialog = page.locator(".bootbox");
+  await expect(dialog.locator("#materialPickQuantity")).toHaveValue("2");
+  // Twice in a row sends once
+  await dialog.locator(".modal-footer .btn-primary").click();
+  await dialog.locator(".modal-footer .btn-primary").click();
   release();
-
-  // Both assets are booked, as one line of 2, and nothing is free to add any more
-  await expect.poll(() => linesOf(project).map((line) => [line.type, line.quantity])).toEqual([[type, 2]]);
-  await expect(all).toBeDisabled();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => linesOf(project).map((line) => line.quantity)).toEqual([2]);
 });

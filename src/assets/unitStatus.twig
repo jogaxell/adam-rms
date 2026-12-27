@@ -1,0 +1,7 @@
+{# Where one asset stands, for the job's dates or now. Pass: unit #}
+{% if unit.retired %}<span class="badge badge-secondary">Retired</span>
+{% elseif unit.mine %}<span class="badge badge-info">On this job</span>
+{% elseif unit.why %}<span class="badge {{ unit.flagsblocks.COUNT.BLOCK ? 'badge-danger' : 'badge-warning' }} text-wrap text-left">{{ unit.why[:1]|upper }}{{ unit.why[1:] }}</span>
+{% elseif unit.flagsblocks.COUNT.BLOCK %}<span class="badge badge-danger">Blocked</span>
+{% else %}<span class="badge badge-success">Free</span>{% endif %}
+{% if unit.caseTag %}<span class="badge badge-secondary"><i class="fas fa-box mr-1"></i>in {{ unit.caseTag|aTag }}</span>{% endif %}
