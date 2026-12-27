@@ -53,6 +53,9 @@ async function findOnJob(page: Page, name: string) {
 const onList = (page: Page, project: number, term: string) => page.goto(`/assets.php?project=${project}&simple_keyword=${encodeURIComponent(term)}&resultsperpage=100`);
 const quantityBox = (page: Page, type: number) => page.locator(`#assetSearchResults .assetQuantity[data-type="${type}"]`);
 const dialogAdd = async (page: Page) => {
+  // Bootstrap ignores a click that closes a dialog still fading in, so wait until it is fully shown
+  await expect(page.locator(".bootbox.show")).toBeVisible();
+  await page.waitForFunction(() => { const box = document.querySelector(".bootbox .modal-dialog"); return !!box && getComputedStyle(box).transform === "none"; });
   await page.locator(".bootbox .modal-footer .btn-primary").click();
   await expect(page.locator(".bootbox")).toHaveCount(0);
 };
