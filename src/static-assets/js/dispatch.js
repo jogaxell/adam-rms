@@ -13,7 +13,9 @@ $(function () {
     const session = (function () { try { return sessionStorage.getItem(storeKey + ".location"); } catch (e) { return null; } })();
     const remember = function (values) { try { localStorage.setItem(storeKey, JSON.stringify(Object.assign(stored, values))); } catch (e) {} };
     const plain = html => $("<div>").html(html || "").text();
-    const post = (endpoint, data) => $.ajax({url: api + endpoint, type: "POST", data: data, cache: false, timeout: 20000});
+    const send = (endpoint, data) => $.ajax({url: api + endpoint, type: "POST", data: data, cache: false, timeout: 20000});
+    // A unit inside a case asks first, then the same request goes again
+    const post = (endpoint, data) => caseChoice.post(values => send(endpoint, values), data);
     const errorText = (answer, fallback) => plain(answer && answer.error && answer.error.message) || fallback;
 
     let filter = stored.filter || "";

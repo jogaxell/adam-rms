@@ -29,6 +29,7 @@ async function racks(session: Session, t: Tenant, name: string) {
   const rack = newType(t, `${name} rack`, 2);
   const amp = newType(t, `${name} amp`, 2);
   const cable = newType(t, `${name} cable`, 3);
+  expect((await session.api("/api/assets/caseType.php", { instances_id: t.instanceId, assetTypes_id: rack.id, isCase: 1, contents: JSON.stringify([{ id: amp.id, quantity: 1 }]) })).json.result).toBe(true);
   for (const i of [0, 1]) {
     expect((await session.api("/api/assets/linkAsset.php", { instances_id: t.instanceId, assets_id: amp.assets[i], assets_linkedTo: rack.assets[i], fixed: 1 })).json.result).toBe(true);
     expect((await session.api("/api/assets/linkType.php", { instances_id: t.instanceId, assets_id: rack.assets[i], assetTypes_id: cable.id, quantity: 2 })).json.result).toBe(true);
@@ -41,7 +42,8 @@ test("choosing a unit later adds what comes with it, swapping replaces it, uncho
   const project = await newProject(asA, a, a.users.full.id, DATES);
   await book(asA, a, project, rack.id, 1);
   const line = linesOf(project)[0].id;
-  expect(linesOf(project)).toHaveLength(1);
+  // The case's listed contents are booked with it, before any asset is chosen
+  expect(linesOf(project).map((l) => [l.type, l.quantity])).toEqual([[rack.id, 1], [amp.id, 1]]);
 
   expect((await choose(asA, a, project, line, rack.assets[0])).json).toMatchObject({ result: true, response: { short: [], kept: [] } });
   expect(assetsOn(project)).toEqual(sorted([rack.assets[0], amp.assets[0]]));
@@ -49,23 +51,24 @@ test("choosing a unit later adds what comes with it, swapping replaces it, uncho
   const page = (await asA.page(`/project/?id=${project}`)).body;
   expect(page).toContain(`Comes with ${tagOf(rack.assets[0])}`);
 
-  expect((await post(asA, a, "swapUnit", project, { assetsAssignments_id: bookingOf(project, rack.assets[0]), assets_id: rack.assets[1] })).json.result).toBe(true);
+  expect((await post(asA, a, "swapUnit", project, { assetsAssignments_id: bookingOf(project, rack.assets[0]), assets_id: rack.assets[1] })).json).toMatchObject({ result: true });
   expect(assetsOn(project)).toEqual(sorted([rack.assets[1], amp.assets[1]]));
   expect([quantityOf(project, amp.id), quantityOf(project, cable.id)]).toEqual([1, 2]);
 
   expect((await post(asA, a, "releaseUnits", project, { "assetsAssignments_id[]": bookingOf(project, rack.assets[1]) })).json.result).toBe(true);
   expect(assetsOn(project)).toEqual([]);
-  expect(linesOf(project).map((l) => l.id)).toEqual([line]);
+  // The listed contents stay with the case line
+  expect(linesOf(project).map((l) => [l.type, l.quantity])).toEqual([[rack.id, 1], [amp.id, 1]]);
 
   // Added directly, then removed with its line: nothing stays behind
   await post(asA, a, "add", project, { assets_id: rack.assets[0] });
-  expect([quantityOf(project, rack.id), quantityOf(project, amp.id), quantityOf(project, cable.id)]).toEqual([2, 1, 2]);
+  expect([quantityOf(project, rack.id), quantityOf(project, amp.id), quantityOf(project, cable.id)]).toEqual([2, 2, 2]);
   // More racks don't multiply what the chosen one brought, and taking the chosen one off the job takes only that
   expect((await post(asA, a, "edit", project, { changes: JSON.stringify([{ id: line, quantity: 3 }]) })).json.result).toBe(true);
   expect(quantityOf(project, rack.id)).toBe(3);
-  expect([quantityOf(project, amp.id), quantityOf(project, cable.id)]).toEqual([1, 2]);
+  expect([quantityOf(project, amp.id), quantityOf(project, cable.id)]).toEqual([3, 2]);
   await unassign(asA, a, project, [rack.assets[0]]);
-  expect([quantityOf(project, rack.id), quantityOf(project, amp.id), quantityOf(project, cable.id)]).toEqual([2, 0, 0]);
+  expect([quantityOf(project, rack.id), quantityOf(project, amp.id), quantityOf(project, cable.id)]).toEqual([2, 2, 0]);
   await post(asA, a, "remove", project, { "projectsLines_id[]": line });
   expect(dbQuery<any>("SELECT COUNT(*) n FROM projectsUnitContents WHERE projects_id = ?", [project])[0].n).toBe(0);
 });
@@ -102,7 +105,7 @@ test("contents that aren't free are booked short, and a copied job doesn't get t
   expect([quantityOf(copy, amp.id), quantityOf(copy, cable.id)]).toEqual([1, 4]);
   expect(assetsOn(copy)).toEqual(sorted([rack.assets[0], amp.assets[0]]));
   await post(asA, a, "releaseUnits", copy, { "assetsAssignments_id[]": bookingOf(copy, rack.assets[0]) });
-  expect([quantityOf(copy, amp.id), quantityOf(copy, cable.id)]).toEqual([0, 2]);
+  expect([quantityOf(copy, amp.id), quantityOf(copy, cable.id)]).toEqual([1, 2]);
 });
 
 test("in the browser: picking an asset by name lists what comes with it, a typed tag adds at once, and swapping shows every asset", async ({ asA, page, tenants: { a, password } }) => {

@@ -264,14 +264,15 @@ $(function () {
 
     /* A scanned or typed tag is that very asset, and a scanned package code that package: they are added at once.
        Anything picked by name opens the dialog first, which says what is free and what comes with it */
-    function add(entry, entered) {
+    function add(entry, entered, inCase) {
         if (!entry) return;
         closeResults();
         // An asset picked from the list, not scanned or typed: say first what comes along with it
         if (entry.asset && !entered) {
             const data = {assets_id: [entry.asset.id], projectsSections_id: $("#materialAddTo").val() || ""};
             post("add", Object.assign({preview: 1}, data), function (preview) {
-                if (!(preview.came || []).length) { add(entry, true); return; }
+                // Whoever answered "In case ..." has said what gets booked
+                if (preview.inCase || !(preview.came || []).length) { add(entry, true, preview.inCase); return; }
                 bootbox.confirm({title: "Add " + escapeHtml(entry.asset.tag) + " " + escapeHtml(entry.asset.name), message: "<p class='mb-1'>Also booked with it:</p><ul class='mb-0' id='materialComesWith'>" + preview.came.map(item => "<li>" + item + "</li>").join("") + "</ul>",
                     onEscape: true, buttons: {confirm: {label: "Add", className: "btn-primary"}, cancel: {label: "Cancel", className: "btn-default"}},
                     callback: yes => { if (yes) add(entry, true); else $("#materialAddSearch").trigger("focus"); }});
@@ -280,6 +281,7 @@ $(function () {
         }
         if (entry.asset || (entered && entry.package && entry.package.exact == 1)) {
             const data = {projectsSections_id: $("#materialAddTo").val() || ""};
+            if (inCase) data.inCase = inCase;
             if (entry.asset) data.assets_id = [entry.asset.id];
             else { data.packages_id = entry.package.id; data.quantity = 1; }
             post("add", data, function (response) {
@@ -334,7 +336,7 @@ $(function () {
             + "</div>"
             + (isPackage ? "<h6 class='font-weight-bold mt-2'>What is in it</h6><div id='materialPickContents'></div>"
                 : "<p class='mb-2' id='materialPickStock' aria-live='polite'></p><div id='materialPickChart' class='materialChart mb-3'></div>"
-                + "<div id='materialPickReferences'></div><div id='materialPickWithUnits'></div>"
+                + "<div id='materialPickCase'></div><div id='materialPickReferences'></div><div id='materialPickWithUnits'></div>"
                 + "<div id='materialPickAlternatives' class='d-none'><h6 class='font-weight-bold mt-3 mb-1'>Alternatives</h6><div id='materialPickOffers'></div>"
                 + "<input type='search' class='form-control form-control-sm my-2' id='materialPickFind' placeholder='Search any other type as an alternative' aria-label='Search an alternative'>"
                 + "<div id='materialPickFound'></div><div id='materialPickChosen'></div><p class='small mb-1' id='materialPickSummary' aria-live='polite'></p>"
@@ -390,6 +392,8 @@ $(function () {
                 + "<button type='button' class='btn btn-sm btn-link text-danger materialPickDrop' aria-label='Take out " + attribute(label(other)) + "'>&times;</button></div>").join(""));
         };
 
+        if (!isPackage && data.caseContents && data.caseContents.length) $form.find("#materialPickCase").html("<h6 class='font-weight-bold mb-1'>Contents</h6><ul class='list-unstyled small mb-2'></ul>");
+        const showCase = wanted => $form.find("#materialPickCase ul").html((data.caseContents || []).map(content => "<li>" + content.quantity * wanted + "× " + escapeHtml(content.name) + "</li>").join(""));
         if (!isPackage && data.references.length) $form.find("#materialPickReferences").html("<h6 class='font-weight-bold mb-1'>Reference items</h6>" + rows(data.references, null, 0));
 
         const update = function () {
@@ -406,6 +410,7 @@ $(function () {
                 return;
             }
             const short = Math.max(0, wanted - data.free);
+            showCase(wanted);
             $form.find("#materialPickStock").html("<b class='" + (short ? "text-danger" : "text-success") + "'>" + data.free + " of " + data.owned + " free</b> for the job's dates"
                 + (data.held ? " · " + data.held + " of them reserved by other jobs" : "") + (short ? " · <b class='text-danger'>" + short + " short</b>" : ""));
             $form.find("#materialPickChart").html(chart(data.days, wanted));
@@ -640,7 +645,7 @@ $(function () {
         const ids = units();
         if (!ids.length) return;
         bootbox.prompt({title: "Status of " + ids.length + " asset" + (ids.length === 1 ? "" : "s"), inputType: "select", inputOptions: JSON.parse($("#materialStatuses").text()), callback: function (status) {
-            if (status) whenSaved(() => ajaxcall("projects/assets/setStatus.php", {assetsAssignments_id: ids, assetsAssignments_status: status}, function () { otherTabsOutdated = true; reload({type: "success", title: "Saved"}); }));
+            if (status) whenSaved(() => ajaxcall("projects/assets/setStatus.php", {assetsAssignments_id: ids, assetsAssignments_status: status, withContents: 1}, function () { otherTabsOutdated = true; reload({type: "success", title: "Saved"}); }));
         }});
     });
 

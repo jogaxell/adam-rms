@@ -1,6 +1,9 @@
 {# One line of the material list, its chosen assets (shown when opened) and the lines that come with it #}
 {% set isText = line.projectsLines_kind == 'text' %}
 {% set isPackage = line.projectsLines_kind == 'package' %}
+{# Contents of a case only change with the case line above #}
+{% set locked = line.projectsLines_perCase is not null %}
+{% set included = locked and line.projectsLines_dayRate == 0 and line.projectsLines_weekRate == 0 %}
 {% set byContents = isPackage and line.projectsLines_dayRate is null and line.projectsLines_weekRate is null and line.projectsLines_customPrice is null %}
 {% set quantityText = line.quantity + 0 %}
 {# Where the type's availability is shown: the stock this line books, on this job's dates #}
@@ -15,15 +18,17 @@
 {% set flags = [line.short > 0 ? 'short',
     line.units|filter(u => u.assetsAssignmentsStatus_step == 'out' and not u.assetsAssignments_missing)|length ? 'overdue',
     blocked|length ? 'blocked', flagged|length ? 'flagged', inspection|length ? 'inspection', taken|length ? 'taken']|filter(f => f) %}
-<tr class="materialLine" id="materialLine{{ line.id }}" data-line="{{ line.id }}" data-flags="{{ flags|join(' ') }}" data-kind="{{ line.projectsLines_kind }}" data-open="{{ line.open }}"{% if isText %} data-mass="{{ line.projectsLines_mass is null ? '' : line.projectsLines_mass + 0 }}"{% endif %}>
-    {% if select %}<td class="materialCheck"><input type="checkbox" class="materialLineCheck" aria-label="Select {{ line.name }}"></td>{% endif %}
+<tr class="materialLine{{ locked ? ' materialContent' }}{{ line.isCase ? ' materialCase' }}" id="materialLine{{ line.id }}" data-line="{{ line.id }}" data-flags="{{ flags|join(' ') }}" data-kind="{{ line.projectsLines_kind }}" data-open="{{ line.open }}"{% if isText %} data-mass="{{ line.projectsLines_mass is null ? '' : line.projectsLines_mass + 0 }}"{% endif %}>
+    {% if select %}<td class="materialCheck">{% if not locked %}<input type="checkbox" class="materialLineCheck" aria-label="Select {{ line.name }}">{% endif %}</td>{% endif %}
     <td class="materialQuantity">
-        {% if isText ? can.text : can.book %}
+        {% if locked %}<span class="materialLocked" title="Contents">{{ quantityText }}</span>
+        {% elseif isText ? can.text : can.book %}
             <input type="text" inputmode="decimal" class="form-control form-control-sm materialField" data-field="quantity" aria-label="Quantity of {{ line.name }}" value="{{ quantityText }}" data-original="{{ quantityText }}">
         {% else %}{{ quantityText }}{% endif %}
     </td>
     <td class="materialItem" style="padding-left: {{ 0.75 + depth * 1.5 }}rem;">
-        {% if depth > 0 %}<i class="fas fa-level-up-alt fa-rotate-90 small text-muted mr-1" title="Comes with {{ line.with ? line.with|join(', ') : 'the item above' }}"></i>{% endif %}
+        {% if depth > 0 %}<i class="fas fa-level-up-alt fa-rotate-90 small text-muted mr-1" title="{{ locked ? 'Contents' : 'Comes with ' ~ (line.with ? line.with|join(', ') : 'the item above') }}"></i>{% endif %}
+        {% if line.isCase %}<i class="fas fa-box text-muted mr-1" title="Case" aria-label="Case"></i>{% endif %}
         {% if isText %}
             {% if can.text %}
                 <input type="text" class="form-control form-control-sm font-weight-bold materialField" data-field="name" maxlength="200" aria-label="Text" value="{{ line.name }}" data-original="{{ line.name }}">
@@ -35,7 +40,7 @@
         {% endif %}
         {% if line.projectsLines_stockInstance and line.projectsLines_stockInstance != project.instances_id %}<span class="badge badge-info" title="Stock of another business">{{ line.owner_name }}</span>{% endif %}
         {% if line.short > 0 %}<a href="{{ shortUrl }}" class="badge badge-danger materialShort materialShortLink" title="Not enough free stock for this job's dates. Show who has it">{{ line.short }} short</a>
-            {% if can.book and not isText %}<button type="button" class="btn btn-xs btn-outline-danger materialSubHire" data-short="{{ line.short }}" data-quantity="{{ quantityText }}" title="Cover the missing units from a supplier. Internal: the client doesn't see it">Sub-hire</button>{% endif %}{% endif %}
+            {% if can.book and not isText and not locked %}<button type="button" class="btn btn-xs btn-outline-danger materialSubHire" data-short="{{ line.short }}" data-quantity="{{ quantityText }}" title="Cover the missing units from a supplier. Internal: the client doesn't see it">Sub-hire</button>{% endif %}{% endif %}
         {% if line.subHired > 0 %}
             {# Sub-hired units count towards the quantity: enough, too many or still short #}
             {% set excess = line.spare ?? max(0, line.subHired - line.quantity) %}
@@ -58,18 +63,22 @@
         {% elseif isPackage %}<span class="badge badge-light border" title="The lines below are what it holds. They can be changed for this job">Package</span>
         {% else %}
             {% if line.units|length > 0 %}<button type="button" class="btn btn-xs btn-default materialToggle" aria-expanded="false" title="Show the chosen assets"><i class="fas fa-chevron-right fa-fw small"></i>{{ line.units|length }}{{ line.open > 0 ? ' of ' ~ (line.units|length + line.open) }}</button>{% endif %}
-            {% if line.open > 0 %}
+            {% if locked %}
+            {% elseif line.open > 0 %}
                 {% if can.book %}<button type="button" class="btn btn-xs btn-outline-secondary materialChoose" title="Choose which assets go out. Scanning them does this too">Choose</button>
                 {% elseif line.units|length == 0 %}<span class="text-muted small">not chosen yet</span>{% endif %}
             {% elseif can.book %}<button type="button" class="btn btn-xs btn-link text-muted materialChoose" title="Change the chosen assets"><i class="fas fa-pen"></i></button>{% endif %}
         {% endif %}
     </td>
-    <td class="text-right text-nowrap">{{ line.mass > 0 ? line.mass|mass }}</td>
-    {% if finance %}
+    {# A case's weight is that of everything in the block #}
+    <td class="text-right text-nowrap">{% if not locked and line.blockMass > 0 %}<span{{ line.isCase ? ' title="Case and contents"' }}>{{ line.blockMass|mass }}</span>{% endif %}</td>
+    {% if finance and included %}
+        <td class="materialMoney small text-muted">Included</td><td class="materialPercent"></td>
+    {% elseif finance %}
         <td class="materialMoney">
             {% set typed = line.projectsLines_customPrice is null ? '' : line.unitPrice|moneyDecimal %}
             <div class="materialCell">
-            {% if can.price or (isText and can.text) %}
+            {% if (can.price and not locked) or (isText and can.text) %}
                 <div class="input-group input-group-sm flex-nowrap"{% if byContents %} title="Empty: its contents are charged"{% elseif not isText %} title="Empty: priced by the job's length ({{ line.autoPrice|money }})"{% endif %}>
                     <div class="input-group-prepend"><span class="input-group-text">{{ moneySymbol() }}</span></div>
                     <input type="text" inputmode="decimal" class="form-control materialField" data-field="customPrice" placeholder="{{ isText ? '0.00' : (byContents ? 'contents' : line.autoPrice|moneyDecimal) }}" aria-label="Price each of {{ line.name }}" value="{{ typed }}" data-original="{{ typed }}">
@@ -81,7 +90,7 @@
         <td class="materialPercent">
             {% set typed = line.projectsLines_discount > 0 ? line.projectsLines_discount + 0 : '' %}
             <div class="materialCell">
-            {% if can.discount or (isText and can.text) %}
+            {% if (can.discount and not locked) or (isText and can.text) %}
                 <div class="input-group input-group-sm flex-nowrap">
                     <input type="text" inputmode="decimal" class="form-control materialField" data-field="discount" placeholder="0" aria-label="Discount for {{ line.name }} in percent" value="{{ typed }}" data-original="{{ typed }}">
                     <div class="input-group-append"><span class="input-group-text">%</span></div>
@@ -119,7 +128,7 @@
 {% endfor %}
 {% for unit in line.units %}
     <tr class="materialUnit d-none" data-line="{{ line.id }}" data-unit="{{ unit.assetsAssignments_id }}" data-status="{{ unit.assetsAssignmentsStatus_id ?: 0 }}">
-        {% if select %}<td class="materialCheck"><input type="checkbox" class="materialUnitCheck" aria-label="Select {{ unit.assets_tag }}"></td>{% endif %}
+        {% if select %}<td class="materialCheck">{% if not locked %}<input type="checkbox" class="materialUnitCheck" aria-label="Select {{ unit.assets_tag }}">{% endif %}</td>{% endif %}
         <td></td>
         <td style="padding-left: {{ 2 + depth * 1.5 }}rem;">
             <a class="text-nowrap" target="_blank" href="{{ CONFIG.ROOTURL }}/asset.php?id={{ line.assetTypes_id }}&amp;asset={{ unit.assets_id }}&amp;instance={{ unit.instances_id }}">{{ unit.assets_tag }}</a>
@@ -137,7 +146,7 @@
             {% if unit.assetsAssignmentsStatus_name %}<span class="badge badge-secondary">{{ unit.assetsAssignmentsStatus_name }}</span>{% endif %}
             {% set scan = unit.latestScan %}
             {% if scan %}<span class="text-muted" title="{{ scan.assetsBarcodesScans_barcodeWasScanned == '1' ? 'Scanned' : 'Set by hand' }} by {{ scan.users_name1 ~ ' ' ~ scan.users_name2 }}, {{ scan.assetsBarcodesScans_timestamp|userDateTime }}">{{ scan.locations_name ?: (scan.assetTypes_name ? 'Inside ' ~ scan.assetTypes_name : scan.assetsBarcodes_customLocation) }}</span>{% endif %}
-            {% if can.book %}<button type="button" class="btn btn-xs btn-link text-muted materialSwap" title="Take another one instead"><i class="fas fa-exchange-alt"></i> Swap</button>{% endif %}
+            {% if can.book and not locked %}<button type="button" class="btn btn-xs btn-link text-muted materialSwap" title="Take another one instead"><i class="fas fa-exchange-alt"></i> Swap</button>{% endif %}
         </td>
     </tr>
 {% endfor %}

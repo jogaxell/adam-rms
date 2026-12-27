@@ -16,6 +16,7 @@ class MaterialCsv
         $columns = $money ? self::COLUMNS : array_values(array_diff(self::COLUMNS, ["Price each", "Discount %"]));
         fputcsv($file, $columns, ",", '"', "");
         $add = function (array $line, ?string $section, bool $included) use (&$add, $file, $columns) {
+            if ($line['projectsLines_perCase'] !== null) return; // Booking the case books its contents
             $isPackage = $line['projectsLines_kind'] === 'package';
             $ownPrice = $isPackage && ($line['projectsLines_dayRate'] !== null || $line['projectsLines_weekRate'] !== null || $line['projectsLines_customPrice'] !== null);
             // A package without a price of its own is only a heading; one with a price is kept as a line of text

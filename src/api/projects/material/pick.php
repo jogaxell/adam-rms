@@ -154,11 +154,13 @@ $withStock = function (array $items) use (&$withStock, $free, $numbers): array {
     return array_map(fn($item) => ["items" => $withStock($item['items'])] + $item + $numbers($free[$item['id']]), $items);
 };
 
+$case = Cases::type($typeId, $owner);
 $from = gmdate("Y-m-d", strtotime($start . " UTC") - DAYS_AROUND * 86400);
 $to = gmdate("Y-m-d", min(strtotime($end . " UTC") + DAYS_AROUND * 86400, strtotime($from . " UTC") + (MOST_DAYS - 1) * 86400));
 finish(true, null, [
     "type" => ["id" => $typeId, "name" => JobMaterial::typeName($type), "category" => $type['assetCategories_name']],
     "days" => BookingAvailability::perDay([$typeId], $owner, $from, $to, $start, $end, (int) $project['projects_id'])[$typeId],
-    "references" => $withStock($references), "withUnits" => pickWithUnits($typeId, $owner, $instanceId, $end), "alternatives" => $alternatives,
+    "references" => $withStock($references), "withUnits" => $case ? [] : pickWithUnits($typeId, $owner, $instanceId, $end), "alternatives" => $alternatives,
+    "caseContents" => $case ? array_map(fn($id) => ["name" => $case['names'][$id], "quantity" => $case['contents'][$id]], array_keys($case['contents'])) : [],
     "stockInstance" => $owner,
 ] + $numbers($free[$typeId]));

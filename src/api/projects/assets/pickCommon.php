@@ -91,7 +91,7 @@ function pickCandidates(array $project, array $line): array
             else $warning = $message;
         }
         if (!$chosen and $case = Cases::fixedIn($id)) {
-            if (!$DBLIB->rawQueryOne("SELECT assetsAssignments_id FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL", [$projectId, $case['assets_id']])) $reason ??= "fixed in the case " . $case['assets_tag'];
+            if (!$DBLIB->rawQueryOne("SELECT assetsAssignments_id FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL", [$projectId, $case['assets_id']])) $warning ??= "In case " . $case['assets_tag'];
         }
         $units[] = ["assets_id" => $id, "assets_tag" => $asset['assets_tag'], "assets_notes" => $asset['assets_notes'],
             "assetsAssignments_id" => $chosen ? (int) $asset['assetsAssignments_id'] : null,

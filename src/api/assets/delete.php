@@ -17,6 +17,7 @@ $DBLIB->where("assets_id", $_POST['assets_id']);
 $result = $DBLIB->update("assets", ["assets_deleted" => 1]);
 if (!$result) finish(false, ["code" => "DELETE-FAIL", "message"=> "Could not delete asset"]);
 else {
+    $DBLIB->rawQuery("UPDATE assets SET assets_linkedTo = NULL, assets_caseFixed = 0 WHERE assets_linkedTo = ?", [(int) $asset['assets_id']]);
     JobMaterialEditor::assetGone((int) $asset['assets_id']);
     $bCMS->auditLog("DELETE", "assets", $asset['assets_id'], $AUTH->data['users_userid']);
     finish(true);

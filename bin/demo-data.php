@@ -245,7 +245,9 @@ try {
             $assets[$key][] = $asset;
         }
     }
-    // The case: two receivers are fixed in it, the third is booked on its own
+    // The case type holds two receivers: they are in the case, the third is booked on its own
+    add("assetTypesCases", ["instances_id" => $instanceId, "assetTypes_id" => $types['case']]);
+    add("assetTypesCaseContents", ["instances_id" => $instanceId, "assetTypes_id" => $types['case'], "contentType_id" => $types['receiver'], "assetTypesCaseContents_quantity" => 2]);
     change("assets", "assets_id", $assets['case'][0], ["assets_isCase" => 1]);
     foreach (array_slice($assets['receiver'], 0, 2) as $receiver) change("assets", "assets_id", $receiver, ["assets_linkedTo" => $assets['case'][0], "assets_caseFixed" => 1]);
 
@@ -480,7 +482,7 @@ try {
 echo "Created the business \"" . DEMO_BUSINESS . "\" with:\n";
 foreach ([
     "4 clients (one supplier), 4 locations with barcodes (warehouse with a shelf, hall with a stage)",
-    "12 asset types, " . array_sum(array_map('count', $assets)) . " assets with barcodes, reference items on the moving head, a case with 2 fixed receivers",
+    "12 asset types, " . array_sum(array_map('count', $assets)) . " assets with barcodes, reference items on the moving head, a case holding 2 receivers",
     "the package \"Kleine PA\", the sample DGUV V3 inspection with 4 records, 1 maintenance job (blocks PAR-12)",
     "jobs: DV-001 finished and paid, DV-002 running and checked out, DV-003 confirmed (short of speakers, moving heads sub-hired),",
     "      DV-004 quote with the sub-job DV-004-F",

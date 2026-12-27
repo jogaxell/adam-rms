@@ -571,7 +571,8 @@
         }
         // --- Check out mode: the job scan of Asset Dispatch, for the job chosen here ---
         function checkOutPost(data, tagFallback) {
-            return $.ajax({url: "{{ CONFIG.ROOTURL }}/api/projects/assets/" + (tagFallback ? "setStatusByTag.php" : "setStatusBarcode.php"), type: "POST", data: data, cache: false, timeout: 20000});
+            var url = "{{ CONFIG.ROOTURL }}/api/projects/assets/" + (tagFallback ? "setStatusByTag.php" : "setStatusBarcode.php");
+            return caseChoice.post(function (values) { return $.ajax({url: url, type: "POST", data: values, cache: false, timeout: 20000}); }, data);
         }
         function checkOutMessage(error) {
             var text = $("<div>").html((error && error.message) || "Sorry - that could not be saved.").text();
@@ -613,7 +614,7 @@
             if (error.code === "NOTASSIGNED" && error.canAdd && !retried) {
                 $("<button>").attr("type", "button").addClass("btn btn-xs btn-light ml-2 text-nowrap").text("Add to job").appendTo(row).one("click", function () {
                     var button = $(this).prop("disabled", true);
-                    $.post("{{ CONFIG.ROOTURL }}/api/projects/material/add.php", {projects_id: data.projects_id, assets_id: error.assets_id}).done(function (added) {
+                    caseChoice.post(function (values) { return $.post("{{ CONFIG.ROOTURL }}/api/projects/material/add.php", values); }, {projects_id: data.projects_id, assets_id: error.assets_id}).done(function (added) {
                         if (!added || !added.result) {
                             button.replaceWith(lookupEl("span", "ml-2", $("<div>").html((added && added.error && added.error.message) || "Could not add it").text()));
                             scanFeedback("problem");

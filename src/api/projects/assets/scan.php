@@ -48,20 +48,32 @@ function scanUnit(int $projectId, int $assetId): ?array
     return $DBLIB->getOne("assetsAssignments", ["assetsAssignments.assetsAssignments_id", "assetsAssignments.assetsAssignmentsStatus_id", "assetsAssignments.assetsAssignments_missing", "projects.projects_name", "projects.locations_id"]);
 }
 
-/** Chooses the asset for an open line of its type if it isn't on the job yet. Finishes with CONFLICT if that can't be saved
+/**
+ * Chooses the asset for an open line of its type if it isn't on the job yet. For one inside a case, "inCase" says "book"
+ * (the case) or "takeout"; without it the job's lines decide, or it finishes with INCASE. $assetId and $asset become the
+ * case where that was booked. Finishes with CONFLICT if it can't be saved
  * @param int $short Set to how many of what came with the unit are not free
  * @return bool Whether this scan chose it */
-function scanClaim(int $projectId, int $assetId, array $asset, ?int &$short = null): bool
+function scanClaim(int $projectId, int &$assetId, array &$asset, ?int &$short = null): bool
 {
-    global $bCMS;
+    global $bCMS, $DBLIB;
     if (scanUnit($projectId, $assetId)) return false;
+    $inCase = in_array($_POST['inCase'] ?? null, ['book', 'takeout'], true) ? $_POST['inCase'] : null;
     try {
-        $done = JobMaterialEditor::run($projectId, fn($job) => $job->claim($assetId));
-        $short = array_sum($done['short']);
-        return $done['result'];
+        $done = JobMaterialEditor::run($projectId, fn($job) => $job->claim($assetId, $inCase));
+    } catch (CaseQuestion $question) {
+        finish(false, ["message" => $bCMS->sanitizeString($question->getMessage()), "code" => "INCASE"] + $asset);
     } catch (BookingException $error) {
         finish(false, ["message" => $bCMS->sanitizeString($error->getMessage()), "code" => "CONFLICT"] + $asset);
     }
+    $short = array_sum($done['short']);
+    if ($done['result'] === null) return false;
+    if ($done['result'] !== $assetId) {
+        $case = $DBLIB->rawQueryOne("SELECT assets.assets_id, assets.assets_tag, assetTypes.assetTypes_name FROM assets INNER JOIN assetTypes ON assetTypes.assetTypes_id = assets.assetTypes_id WHERE assets.assets_id = ?", [$done['result']]);
+        $assetId = (int) $case['assets_id'];
+        $asset = array_merge($asset, $case, ["assets_id" => $assetId]);
+    }
+    return true;
 }
 
 /**
@@ -175,18 +187,6 @@ function scanPackage(int $projectId, string $code): void
     }
     finish(false, ["message" => "Added the package " . $bCMS->sanitizeString($package['packages_name']) . ". Now scan what goes out with it.", "code" => "PACKAGEADDED",
         "package" => ["packages_id" => (int) $package['packages_id'], "packages_name" => $bCMS->sanitizeString($package['packages_name'])], "short" => $result['short']]);
-}
-
-/** Finishes with FIXEDINCASE if the asset is fixed in a case that isn't on this job: it goes out with its case */
-function scanFixed(int $projectId, int $assetId, array $asset): void
-{
-    global $DBLIB, $bCMS;
-    require_once __DIR__ . '/../../../common/libs/Booking/Cases.php';
-    $case = Cases::fixedIn($assetId);
-    if (!$case) return;
-    if ($DBLIB->rawQueryOne("SELECT assetsAssignments_id FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL", [$projectId, $case['assets_id']])) return;
-    finish(false, ["message" => $bCMS->sanitizeString("It is fixed in the case " . $case['assets_tag'] . " (" . $case['assetTypes_name'] . "). Book or scan the case instead."), "code" => "FIXEDINCASE",
-        "case" => ["assets_id" => (int) $case['assets_id'], "assets_tag" => $bCMS->sanitizeString($case['assets_tag'])]] + $asset);
 }
 
 /**

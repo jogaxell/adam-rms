@@ -15,24 +15,24 @@ if (!$asset) finish(false, ["message" => "Asset not found", "code" => "NOTFOUND"
 scanMayHandle($asset);
 $status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id'], $projectId, (int) $asset['assets_id']);
 
-$assetInfo = ["assets_id" => $asset['assets_id'], "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']];
-scanOtherJob($projectId, (int) $asset['assets_id'], $assetInfo);
-scanFixed($projectId, (int) $asset['assets_id'], $assetInfo);
-$inspection = scanInspection($projectId, (int) $asset['assets_id'], $status, $assetInfo);
-$bound = scanClaim($projectId, $asset['assets_id'], $assetInfo, $short);
+$assetId = (int) $asset['assets_id'];
+$assetInfo = ["assets_id" => $assetId, "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']];
+scanOtherJob($projectId, $assetId, $assetInfo);
+$inspection = scanInspection($projectId, $assetId, $status, $assetInfo);
+$bound = scanClaim($projectId, $assetId, $assetInfo, $short);
 // The scanner pages show this field as the scan's warning
 if ($short) $inspection = trim($inspection . " " . $short . " of what comes with it " . ($short == 1 ? "is" : "are") . " not free.");
-$unit = scanUnit($projectId, $asset['assets_id']);
+$unit = scanUnit($projectId, $assetId);
 if (!$unit) scanNotOnJob($assetInfo);
-$packedInto = scanPackInto($projectId, $unit, (int) $asset['assets_id']);
+$packedInto = scanPackInto($projectId, $unit, $assetId);
 $already = ($unit['assetsAssignmentsStatus_id'] == $status['assetsAssignmentsStatus_id'] and !$bound);
-$undo = $already ? null : scanUndo($unit, $projectId, (int) $asset['assets_id'], $status);
+$undo = $already ? null : scanUndo($unit, $projectId, $assetId, $status);
 if ($unit['assetsAssignmentsStatus_id'] != $status['assetsAssignmentsStatus_id']) {
-    if (!scanSetStatus($unit, $asset['assets_id'], $projectId, $status['assetsAssignmentsStatus_id'], $status['assetsAssignmentsStatus_step'] === 'back')) finish(false, ["message" => "Asset not assigned to project", "code" => "NOTASSIGNED"]);
+    if (!scanSetStatus($unit, $assetId, $projectId, $status['assetsAssignmentsStatus_id'], $status['assetsAssignmentsStatus_step'] === 'back')) finish(false, ["message" => "Asset not assigned to project", "code" => "NOTASSIGNED"]);
     $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", $unit['assetsAssignments_id'] . " set from " . $unit['assetsAssignmentsStatus_id'] . " to " . $status['assetsAssignmentsStatus_id'] . " by direct tag entry", $AUTH->data['users_userid'], null, $projectId);
 }
-$inside = scanInside($projectId, (int) $asset['assets_id'], $status);
-finish(true, null, ["assets_id" => $asset['assets_id'], "bound" => $bound, "already" => $already, "inside" => $inside, "packedInto" => $packedInto, "inspection" => $inspection, "undo" => $undo, "assetsAssignmentsStatus_name" => $status['assetsAssignmentsStatus_name']] + $assetInfo);
+$inside = scanInside($projectId, $assetId, $status);
+finish(true, null, ["bound" => $bound, "already" => $already, "inside" => $inside, "packedInto" => $packedInto, "inspection" => $inspection, "undo" => $undo, "assetsAssignmentsStatus_name" => $status['assetsAssignmentsStatus_name']] + $assetInfo);
 
 /**
  *  @OA\Post(

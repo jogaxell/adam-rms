@@ -136,8 +136,11 @@ class JobMaterial
                 "mass" => $sum['mass'], "value" => $sum['value'],
                 "children" => [],
             ] + $state;
+            // Set in buildSections(): whether it is a case line, and the weight with its contents
+            $this->lines[$id]['isCase'] = false;
+            $this->lines[$id]['blockMass'] = $sum['mass'];
             // Only where it matters which asset goes: it decides what else is booked. Everything else is chosen when picked
-            $this->lines[$id]['chooseAhead'] = $this->lines[$id]['open'] > 0 && isset($bringing[$row['projectsLines_stockInstance'] . "-" . $row['assetTypes_id']]);
+            $this->lines[$id]['chooseAhead'] = $row['projectsLines_perCase'] === null && $this->lines[$id]['open'] > 0 && isset($bringing[$row['projectsLines_stockInstance'] . "-" . $row['assetTypes_id']]);
         }
     }
 
@@ -198,6 +201,20 @@ class JobMaterial
 
         $children = [];
         foreach ($this->lines as $id => $line) if (isset($this->lines[$line['projectsLines_parent']])) $children[$line['projectsLines_parent']][] = $id;
+        require_once __DIR__ . '/Cases.php';
+        $cases = [];
+        foreach (array_unique(array_column($this->lines, 'projectsLines_stockInstance')) as $owner) {
+            if ($owner) $cases[$owner] = Cases::types(array_column(array_filter($this->lines, fn($line) => $line['projectsLines_stockInstance'] == $owner), 'assetTypes_id'), (int) $owner);
+        }
+        $block = function (int $id) use (&$block, $children): float {
+            $mass = $this->lines[$id]['mass'];
+            foreach ($children[$id] ?? [] as $child) if ($this->lines[$child]['projectsLines_perCase'] !== null) $mass += $block($child);
+            return $mass;
+        };
+        foreach ($this->lines as $id => $line) {
+            $this->lines[$id]['isCase'] = isset($cases[$line['projectsLines_stockInstance']][$line['assetTypes_id']]);
+            $this->lines[$id]['blockMass'] = $block($id);
+        }
         $tree = function (int $id, int $sectionId) use (&$tree, $children): array {
             self::addTo($this->sections[$sectionId]['totals'], $this->lines[$id]);
             $this->lines[$id]['section'] = $sectionId;

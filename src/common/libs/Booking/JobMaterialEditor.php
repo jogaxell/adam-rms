@@ -4,10 +4,21 @@ require_once __DIR__ . "/../bCMS/dateFormat.php";
 require_once __DIR__ . '/AssetInfo.php';
 require_once __DIR__ . '/BookingAvailability.php';
 require_once __DIR__ . '/JobTotals.php';
+require_once __DIR__ . '/Cases.php';
 
 /** Something the user can put right. The message is shown to them */
 class BookingException extends RuntimeException
 {
+}
+
+/** A unit is inside a case that isn't on the job: whoever asked has to say "book" (the case) or "takeout" (the unit alone) */
+class CaseQuestion extends BookingException
+{
+    /** @param string[] $cases Their tags */
+    public function __construct(public array $cases)
+    {
+        parent::__construct("In case " . implode(", ", $cases));
+    }
 }
 
 /**
@@ -30,6 +41,10 @@ class JobMaterialEditor
     private array $releasing = [];
     private array $removing = [];
     private array $resized = [];
+    /** @var array<int, int> Units being booked without their case: the case by unit */
+    private array $takingOut = [];
+    /** @var array<int, int> Case types a unit was taken out of a case of: the stock's business by type */
+    private array $broken = [];
 
     /**
      * @param array $project A projects row
@@ -60,17 +75,37 @@ class JobMaterialEditor
             $cover = $editor->grown ? array_intersect_key(BookingAvailability::forProject($projectId), $editor->grown) : [];
             $short = array_filter(array_map(fn($line) => $line['short'], $cover));
             $others = array_filter(array_map(fn($line) => $line['others'], $cover));
+            $without = $editor->casesShort();
             if (($short or $others) and $editor->instance['instances_blockOverbooking']) throw new BookingException("Not enough free: " . $editor->describe($short + $others) . ". This business doesn't allow overbooking.");
+            if ($without and $editor->instance['instances_blockOverbooking']) throw new BookingException("Not enough free: " . implode(", ", array_keys($without)) . ". This business doesn't allow overbooking.");
             JobTotals::refresh($projectId);
             if ($editor->saved) JobTotals::changed($projectId);
             // A preview does everything and then takes it back, so it can't say anything else than the real thing
             $preview ? $DBLIB->rollback() : $DBLIB->commit();
             $came = array_values(array_map(fn($item) => $item['quantity'] . "× " . $item['name'] . ($item['tags'] ? " (" . implode(", ", $item['tags']) . ")" : ""), $editor->brought));
+            if ($without) $others[0] = array_sum($without);
             return ["result" => $result, "short" => $short, "others" => $others, "kept" => array_values(array_unique($editor->kept)), "came" => $came];
         } catch (Throwable $error) {
             $DBLIB->rollback();
             throw $error;
         }
+    }
+
+    /** Case types that jobs are short of since a unit was taken out of one: how many, by name */
+    private function casesShort(): array
+    {
+        global $DBLIB;
+        $short = [];
+        foreach ($this->broken as $typeId => $owner) {
+            $type = BookingAvailability::ofType($typeId, $owner);
+            $without = 0;
+            foreach ($type['lines'] as $line) {
+                if ($line['effect'] !== 'book' or $line['end'] < strtotime($this->project['projects_dates_deliver_start'] . ' UTC') or $line['start'] > strtotime($this->project['projects_dates_deliver_end'] . ' UTC')) continue;
+                $without = max($without, $type['short'][$line['id']] ?? 0);
+            }
+            if ($without) $short[$without . "x " . $DBLIB->rawQueryOne("SELECT assetTypes_name FROM assetTypes WHERE assetTypes_id = ?", [$typeId])['assetTypes_name']] = $without;
+        }
+        return $short;
     }
 
     private function describe(array $short): string
@@ -340,6 +375,7 @@ class JobMaterialEditor
             "projectsLines_discount" => (float) ($parent === null || $content ? $this->project['projects_defaultDiscount'] : $this->instance['instances_config_linkedDefaultDiscount']),
         ];
         if ($discount !== null) $values["projectsLines_discount"] = $discount;
+        $values["projectsLines_perCase"] = null;
         $same = $price !== null ? null : $DBLIB->rawQueryOne("SELECT projectsLines_id, projectsLines_quantity FROM projectsLines WHERE projectsLines_deleted = 0 AND projectsLines_customPrice IS NULL AND projectsLines_bufferHours IS NULL AND "
             . implode(" AND ", array_map(fn($column) => "$column <=> ?", array_keys($values))) . " ORDER BY projectsLines_id LIMIT 1", array_values($values));
         if ($same) {
@@ -353,6 +389,7 @@ class JobMaterialEditor
         }
         $this->grown[$lineId] = true;
         $this->log("ADD-LINE", $quantity . "x " . $type['assetTypes_name'], $lineId);
+        $this->putContents($lineId, $quantity, $content && $rates === [0, 0]);
         if ($parent !== null and !$content) {
             $this->brought[$typeId] ??= ["name" => $type['assetTypes_name'], "quantity" => 0, "tags" => []];
             $this->brought[$typeId]['quantity'] += $quantity;
@@ -393,7 +430,7 @@ class JobMaterialEditor
      * Assets by id, checked that they can go out on this job
      * @return array<int, array>
      */
-    /** @param int[] $with Units added together with these, so units fixed in one of them can go too */
+    /** @param int[] $with Units added together with these, so units inside one of them can go too */
     private function usableAssets(array $assetIds, array $with = []): array
     {
         global $DBLIB;
@@ -415,14 +452,51 @@ class JobMaterialEditor
             $tag = array_column($assets, 'assets_tag', 'assets_id')[$assetId] ?? $assetId;
             throw new BookingException($tag . " can't be used: its " . $due['name'] . " inspection is due " . DateFormat::date($due['nextDue']) . ", before the job ends.");
         }
-        // A unit fixed in a case only goes with its case
+        // A unit inside a case goes with its case, unless it was said to take it out
+        $ask = [];
         foreach ($assets as $asset) {
-            if (!$asset['assets_caseFixed'] or !$asset['assets_linkedTo'] or in_array((int) $asset['assets_linkedTo'], array_map('intval', [...$with, ...$assetIds]))) continue;
-            if ($DBLIB->rawQueryOne("SELECT assetsAssignments_id FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL", [$this->id, $asset['assets_linkedTo']])) continue;
-            $case = $DBLIB->rawQueryOne("SELECT assets_tag FROM assets WHERE assets_id = ?", [$asset['assets_linkedTo']]);
-            throw new BookingException($asset['assets_tag'] . " is fixed in the case " . ($case['assets_tag'] ?? "") . ". Book the case instead.");
+            if (!$asset['assets_caseFixed'] or !$asset['assets_linkedTo'] or isset($this->takingOut[$asset['assets_id']]) or in_array((int) $asset['assets_linkedTo'], array_map('intval', [...$with, ...$assetIds]))) continue;
+            if ($this->onJob((int) $asset['assets_linkedTo'])) continue;
+            $case = Cases::fixedIn((int) $asset['assets_id']);
+            if ($case) $ask[$case['assets_id']] = $case['assets_tag'];
         }
+        if ($ask) throw new CaseQuestion(array_values($ask));
         return $assets;
+    }
+
+    private function onJob(int $assetId): bool
+    {
+        global $DBLIB;
+        return (bool) $DBLIB->rawQueryOne("SELECT assetsAssignments_id FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL", [$this->id, $assetId]);
+    }
+
+    /**
+     * Answers the case question for units inside cases that aren't on the job
+     * @param string|null $inCase "book" = their cases instead of them, "takeout" = the units alone, null = not said yet
+     * @return array{units: int[], cases: array<int, int[]>} units: to book as they are; cases: the units wanted of each case to book
+     */
+    private function sortByCase(array $assetIds, ?string $inCase): array
+    {
+        global $DBLIB;
+        $sorted = ["units" => [], "cases" => []];
+        $ask = [];
+        $assetIds = array_values(array_unique(array_map('intval', $assetIds)));
+        foreach ($assetIds as $id) {
+            $case = Cases::fixedIn($id);
+            // Only what the user may book at all is answered about; anything else is refused as usual
+            if (!$case or in_array((int) $case['assets_id'], $assetIds) or $this->onJob((int) $case['assets_id']) or $this->onJob($id)
+                or !$DBLIB->rawQueryOne("SELECT assets_id FROM assets WHERE assets_id = ? AND assets_deleted = 0 AND instances_id IN (" . implode(",", $this->stockInstances) . ")", [$id])) {
+                $sorted['units'][] = $id;
+                continue;
+            }
+            if ($inCase === 'book') $sorted['cases'][(int) Cases::topOf($id)['assets_id']][] = $id;
+            elseif ($inCase === 'takeout') {
+                $this->takingOut[$id] = (int) $case['assets_id'];
+                $sorted['units'][] = $id;
+            } else $ask[$case['assets_id']] = $case['assets_tag'];
+        }
+        if ($ask) throw new CaseQuestion(array_values($ask));
+        return $sorted;
     }
 
     /**
@@ -446,26 +520,41 @@ class JobMaterialEditor
             [$project['projects_id'], $project['projects_dates_deliver_end'], $project['projects_dates_deliver_start']]) as $use) {
             $reasons[$use['assets_id']] ??= $use['projects_id'] == $project['projects_id'] ? "already on this job" : ($use['assetsAssignments_missing'] !== null ? "missing since " : "booked on ") . $use['projects_name'];
         }
+        // A case goes as a whole, so not while something is missing from it or taken out
+        foreach (Cases::filling($assetIds) as $id => $case) if (!$case['complete']) $reasons[$id] ??= "incomplete";
+        foreach (Cases::takenOut($assetIds, $project['projects_dates_deliver_start'], $project['projects_dates_deliver_end']) as $out) {
+            if ($out['effect'] === 'book' or $out['projects_id'] == $project['projects_id']) $reasons[$out['caseId']] ??= "incomplete";
+        }
         return $reasons;
     }
 
     private function assign(array $asset, int $lineId): int
     {
         global $DBLIB, $bCMS;
-        $id = $DBLIB->insert("assetsAssignments", ["projects_id" => $this->id, "assets_id" => $asset['assets_id'], "projectsLines_id" => $lineId, "assetsAssignments_deleted" => 0, "assetsAssignments_timestamp" => date('Y-m-d H:i:s')]);
+        $takenOut = $this->takingOut[$asset['assets_id']] ?? null;
+        $id = $DBLIB->insert("assetsAssignments", ["projects_id" => $this->id, "assets_id" => $asset['assets_id'], "projectsLines_id" => $lineId, "assetsAssignments_deleted" => 0, "assetsAssignments_timestamp" => date('Y-m-d H:i:s')]
+            + ($takenOut === null ? [] : ["assetsAssignments_takenOut" => $takenOut]));
         $this->save((bool) $id);
+        // The warehouse treats it as a case (contents move with it, units can be packed into it)
+        $DBLIB->rawQuery("UPDATE assets INNER JOIN assetTypesCases ON assetTypesCases.instances_id = assets.instances_id AND assetTypesCases.assetTypes_id = assets.assetTypes_id SET assets_isCase = 1 WHERE assets.assets_id = ?", [$asset['assets_id']]);
+        if ($takenOut !== null) {
+            $case = $DBLIB->rawQueryOne("SELECT assetTypes_id, instances_id FROM assets WHERE assets_id = ?", [$takenOut]);
+            $this->broken[(int) $case['assetTypes_id']] = (int) $case['instances_id'];
+        }
         $bCMS->auditLog("ASSIGN-ASSET", "assetsAssignments", $id, $this->userId, null, $this->id);
         return $id;
     }
 
     /**
      * Adds particular units, together with what is linked to them
+     * @param string|null $inCase For units inside a case, see sortByCase()
      * @return int[] The lines they are on
      */
-    public function addUnits(array $assetIds, ?int $sectionId = null): array
+    public function addUnits(array $assetIds, ?int $sectionId = null, ?string $inCase = null): array
     {
         $sectionId = $this->sectionFor($sectionId);
-        return $this->putUnits($assetIds, $sectionId, null, []);
+        $sorted = $this->sortByCase($assetIds, $inCase);
+        return $this->putUnits([...$sorted['units'], ...array_keys($sorted['cases'])], $sectionId, null, []);
     }
 
     /** @param int|null $carrier The booking of the unit these come with */
@@ -514,6 +603,7 @@ class JobMaterialEditor
             $child = $this->putLinked((int) $link['assetTypes_id'], $left, (int) $asset['instances_id'], $sectionId, $lineId, [(int) $asset['assetTypes_id']]);
             if ($child !== null) $this->record($assignment, $child, $left);
         }
+        if (Cases::type((int) $asset['assetTypes_id'], (int) $asset['instances_id'])) return $this->fillCase($asset, $assignment, $lineId, $sectionId, $seen);
         $DBLIB->where("assets_linkedTo", $asset['assets_id']);
         $DBLIB->where("assets_deleted", 0);
         $DBLIB->where("assets_id", $seen, "NOT IN");
@@ -539,6 +629,92 @@ class JobMaterialEditor
         }
         if ($rest) $this->putUnits($rest, $sectionId, $lineId, $seen, $assignment);
         return [...$seen, ...$linked];
+    }
+
+    /** The locked contents line of a case line for a type, if there is one */
+    private function contentLines(int $caseLine): array
+    {
+        global $DBLIB;
+        return $DBLIB->rawQuery("SELECT * FROM projectsLines WHERE projectsLines_parent = ? AND projects_id = ? AND projectsLines_deleted = 0 AND projectsLines_perCase IS NOT NULL ORDER BY projectsLines_perCase = 0, projectsLines_id", [$caseLine, $this->id]);
+    }
+
+    /** A locked line below a case line */
+    private function putContent(array $caseLine, int $typeId, int $perCase, int $quantity, bool $free): int
+    {
+        global $DBLIB;
+        $type = $DBLIB->rawQueryOne("SELECT assetTypes_name, assetTypes_dayRate, assetTypes_weekRate FROM assetTypes WHERE assetTypes_id = ?", [$typeId]);
+        $lineId = $DBLIB->insert("projectsLines", [
+            "projects_id" => $this->id, "projectsLines_kind" => "type", "assetTypes_id" => $typeId, "projectsLines_stockInstance" => $caseLine['projectsLines_stockInstance'],
+            "projectsLines_parent" => $caseLine['projectsLines_id'], "projectsLines_perCase" => $perCase, "projectsSections_id" => $caseLine['projectsSections_id'],
+            "projectsLines_dayRate" => $free ? 0 : $type['assetTypes_dayRate'], "projectsLines_weekRate" => $free ? 0 : $type['assetTypes_weekRate'],
+            "projectsLines_discount" => (float) $this->project['projects_defaultDiscount'], "projectsLines_quantity" => $quantity,
+            "projectsLines_rank" => $this->nextRank("projectsLines"), "projectsLines_added" => date('Y-m-d H:i:s')]);
+        $this->save((bool) $lineId);
+        return $lineId;
+    }
+
+    /** Adds the contents of $added more cases below a case line: more of those there, or from the type's list */
+    private function putContents(int $caseLineId, int $added, bool $free, array $path = []): void
+    {
+        global $DBLIB;
+        $caseLine = $this->line($caseLineId);
+        $typeId = (int) $caseLine['assetTypes_id'];
+        $case = Cases::type($typeId, (int) $caseLine['projectsLines_stockInstance']);
+        if (!$case or count($path) > 5) return;
+        $path[] = $typeId;
+        $existing = array_values(array_filter($this->contentLines($caseLineId), fn($line) => $line['projectsLines_perCase'] > 0));
+        if ($existing) {
+            foreach ($existing as $line) {
+                $more = (int) $line['projectsLines_perCase'] * $added;
+                $DBLIB->where("projectsLines_id", $line['projectsLines_id']);
+                $this->save($DBLIB->update("projectsLines", ["projectsLines_quantity" => $DBLIB->inc($more)]));
+                $this->putContents((int) $line['projectsLines_id'], $more, $free, $path);
+            }
+            return;
+        }
+        foreach ($case['contents'] as $content => $perCase) {
+            if (in_array($content, $path)) continue;
+            $line = $this->putContent($caseLine, $content, $perCase, $perCase * $added, $free || $case['priceIncludes']);
+            $this->putContents($line, $perCase * $added, $free || $case['priceIncludes'], $path);
+        }
+    }
+
+    /**
+     * Assigns what is in a case unit to the contents lines of the line it is chosen on. Units beyond the list get lines of their own
+     * @return int[] $seen with the units added
+     */
+    private function fillCase(array $asset, int $assignment, int $lineId, ?int $sectionId, array $seen): array
+    {
+        global $DBLIB;
+        $inside = array_keys(Cases::inside([(int) $asset['assets_id']])[(int) $asset['assets_id']] ?? []);
+        $inside = array_values(array_diff($inside, $seen, array_keys(self::unavailable($inside, $this->project))));
+        $caseLine = $this->line($lineId);
+        $case = Cases::type((int) $asset['assetTypes_id'], (int) $asset['instances_id']);
+        foreach ($this->usableAssets($inside, [(int) $asset['assets_id']]) as $content) {
+            $lines = array_values(array_filter($this->contentLines($lineId), fn($line) => $line['assetTypes_id'] == $content['assetTypes_id']));
+            $target = null;
+            foreach ($lines as $line) {
+                if ($line['projectsLines_perCase'] > 0 and count($this->unitsOf([(int) $line['projectsLines_id']])) < $line['projectsLines_quantity']) {
+                    $target = (int) $line['projectsLines_id'];
+                    break;
+                }
+            }
+            if ($target === null) {
+                $extra = array_values(array_filter($lines, fn($line) => $line['projectsLines_perCase'] == 0))[0] ?? null;
+                if ($extra) {
+                    $target = (int) $extra['projectsLines_id'];
+                    $DBLIB->where("projectsLines_id", $target);
+                    $this->save($DBLIB->update("projectsLines", ["projectsLines_quantity" => $DBLIB->inc(1)]));
+                } else $target = $this->putContent($caseLine, (int) $content['assetTypes_id'], 0, 1, $case['priceIncludes'] or ($caseLine['projectsLines_dayRate'] === 0 and $caseLine['projectsLines_weekRate'] === 0 and $caseLine['projectsLines_parent'] !== null));
+            }
+            $held = $this->assign($content, $target);
+            $this->record($assignment, $target, 1, (int) $content['assets_id']);
+            $this->brought[(int) $content['assetTypes_id']] ??= ["name" => $content['assetTypes_name'], "quantity" => 0, "tags" => []];
+            $this->brought[(int) $content['assetTypes_id']]['quantity']++;
+            $this->brought[(int) $content['assetTypes_id']]['tags'][] = $content['assets_tag'];
+            $seen = $this->bringContents($content, $held, $target, $sectionId, [...$seen, (int) $content['assets_id']]);
+        }
+        return $seen;
     }
 
     private function record(?int $carrier, int $lineId, int $quantity, ?int $assetId = null, ?int $for = null): void
@@ -596,6 +772,8 @@ class JobMaterialEditor
                     continue;
                 } elseif ($unit) $this->takeOff([(int) $unit['assetsAssignments_id']]);
             }
+            // A case's listed contents stay booked with the case line, whichever unit of it goes
+            if (($DBLIB->rawQueryOne("SELECT projectsLines_perCase FROM projectsLines WHERE projectsLines_id = ?", [$line])['projectsLines_perCase'] ?? null) > 0) continue;
             $less[$line] = ($less[$line] ?? 0) + (int) $row['projectsUnitContents_quantity'];
         }
         foreach ($less as $lineId => $quantity) {
@@ -610,17 +788,30 @@ class JobMaterialEditor
                 $left = $inUse;
             }
             if ($left >= $line['projectsLines_quantity']) continue;
-            if ($left > 0) $this->setQuantity($lineId, $left);
-            elseif (!array_filter($this->unitsOf($this->withChildren([$lineId])), fn($unit) => self::isInUse($unit))) $this->removeLines([$lineId]);
+            if ($left > 0) $this->setQuantity($lineId, $left, true);
+            elseif (!array_filter($this->unitsOf($this->withChildren([$lineId])), fn($unit) => self::isInUse($unit))) $this->removeLines([$lineId], true);
             else $this->kept[] = $this->lineName($line);
         }
     }
 
     /** Chooses particular units for a line that still has some to choose */
-    public function chooseUnits(int $lineId, array $assetIds): void
+    /** @return int[] The units now chosen for those asked for: a case in place of a unit inside it, where that was said */
+    public function chooseUnits(int $lineId, array $assetIds, ?string $inCase = null): array
     {
         $line = $this->line($lineId);
         if ($line['projectsLines_kind'] !== 'type') throw new BookingException("Free text has no assets");
+        if ($line['projectsLines_perCase'] !== null) {
+            // Contents only take what is in a case chosen on the line above
+            foreach ($assetIds as $id) {
+                $case = Cases::fixedIn((int) $id);
+                if (!$case or !$this->onJob((int) $case['assets_id'])) throw new BookingException("Choose the case");
+            }
+        }
+        $sorted = $this->sortByCase($assetIds, $inCase);
+        if ($sorted['cases']) $this->bookCases($sorted['cases'], $line);
+        $assetIds = $sorted['units'];
+        if (!$assetIds) return array_keys($sorted['cases']);
+        $line = $this->line($lineId);
         $assets = $this->usableAssets($assetIds);
         $open = (int) $line['projectsLines_quantity'] - count($this->unitsOf([$lineId]));
         if (count($assets) > $open) throw new BookingException($open < 1 ? "All assets of this line are chosen already" : "Only " . $open . " more can be chosen for this line");
@@ -630,24 +821,92 @@ class JobMaterialEditor
             if ($asset['assetTypes_id'] != $line['assetTypes_id'] or $asset['instances_id'] != $line['projectsLines_stockInstance']) throw new BookingException($asset['assets_tag'] . " is a " . $asset['assetTypes_name'] . ", not what this line books");
             $seen = $this->bringContents($asset, $this->assign($asset, $lineId), $lineId, $sectionId, $seen);
         }
+        return [...array_map('intval', array_column($assets, 'assets_id')), ...array_keys($sorted['cases'])];
     }
 
     /**
-     * Finds the place of a scanned or typed unit on the job, choosing it for a line of its type if it isn't on the job yet
-     * @return bool Whether it is on the job now
+     * Books cases in place of the units wanted from them: on an open line of the case's type, or as a new block. With a
+     * line the units were wanted for, that line then books as many less as a new block brings of its type
+     * @param array<int, int[]> $cases The wanted units by case
      */
-    public function claim(int $assetId): bool
+    private function bookCases(array $cases, ?array $wantedOn): void
     {
         global $DBLIB;
-        if ($DBLIB->rawQueryOne("SELECT assetsAssignments_id FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL", [$this->id, $assetId])) return true;
+        foreach (array_keys($cases) as $caseId) {
+            $open = $this->openLine($caseId);
+            if ($open) {
+                $this->chooseUnits($open, [$caseId]);
+                continue;
+            }
+            $sectionId = $wantedOn && $wantedOn['projectsSections_id'] !== null ? (int) $wantedOn['projectsSections_id'] : null;
+            $lines = $this->putUnits([$caseId], $this->sectionFor($sectionId), null, []);
+            if (!$wantedOn) continue;
+            $line = $DBLIB->rawQueryOne("SELECT * FROM projectsLines WHERE projectsLines_id = ? AND projectsLines_deleted = 0 AND projectsLines_perCase IS NULL", [$wantedOn['projectsLines_id']]);
+            if (!$line or in_array((int) $line['projectsLines_id'], $lines)) continue;
+            $brought = array_sum(array_map(fn($content) => $content['assetTypes_id'] == $line['assetTypes_id'] ? (int) $content['projectsLines_quantity'] : 0, $this->contentLines($lines[0])));
+            $less = min($brought, (int) $line['projectsLines_quantity'] - count($this->unitsOf([(int) $line['projectsLines_id']])));
+            if ($less < 1) continue;
+            if ($line['projectsLines_quantity'] > $less) $this->setQuantity((int) $line['projectsLines_id'], $line['projectsLines_quantity'] - $less);
+            else $this->removeLines([(int) $line['projectsLines_id']]);
+        }
+    }
+
+    /** The first line, not of contents, that still has to have a unit of this one's type chosen */
+    private function openLine(int $assetId): ?int
+    {
+        global $DBLIB;
         $line = $DBLIB->rawQueryOne("SELECT projectsLines.projectsLines_id FROM projectsLines
             INNER JOIN assets ON assets.assetTypes_id = projectsLines.assetTypes_id AND assets.instances_id = projectsLines.projectsLines_stockInstance
-            WHERE assets.assets_id = ? AND assets.assets_deleted = 0 AND projectsLines.projects_id = ? AND projectsLines_deleted = 0
+            WHERE assets.assets_id = ? AND assets.assets_deleted = 0 AND projectsLines.projects_id = ? AND projectsLines_deleted = 0 AND projectsLines_perCase IS NULL
             AND projectsLines_quantity > (SELECT COUNT(*) FROM assetsAssignments WHERE assetsAssignments.projectsLines_id = projectsLines.projectsLines_id AND assetsAssignments_deleted = 0)
             ORDER BY projectsLines_rank, projectsLines_id LIMIT 1", [$assetId, $this->id]);
-        if (!$line) return false;
-        $this->chooseUnits((int) $line['projectsLines_id'], [$assetId]);
-        return true;
+        return $line ? (int) $line['projectsLines_id'] : null;
+    }
+
+    /**
+     * Finds the place of a scanned or typed unit on the job, choosing it for a line of its type if it isn't on the job yet.
+     * A unit inside a case follows what the job says already: a line waiting for that case takes it, and a case with a
+     * unit taken out here already gives this one up too. Otherwise a CaseQuestion
+     * @return int|null The unit that is on the job now (the case, where that was booked), null if no line takes it
+     */
+    public function claim(int $assetId, ?string $inCase = null): ?int
+    {
+        global $DBLIB;
+        if ($this->onJob($assetId)) return $assetId;
+        $case = Cases::fixedIn($assetId);
+        if ($case and $this->onJob((int) $case['assets_id'])) {
+            $line = $DBLIB->rawQueryOne("SELECT content.projectsLines_id FROM assetsAssignments
+                INNER JOIN projectsLines AS content ON content.projectsLines_parent = assetsAssignments.projectsLines_id AND content.projectsLines_deleted = 0 AND content.projectsLines_perCase IS NOT NULL
+                INNER JOIN assets ON assets.assets_id = ? AND assets.assetTypes_id = content.assetTypes_id
+                WHERE assetsAssignments.projects_id = ? AND assetsAssignments.assets_id = ? AND assetsAssignments_deleted = 0
+                AND content.projectsLines_quantity > (SELECT COUNT(*) FROM assetsAssignments AS taken WHERE taken.projectsLines_id = content.projectsLines_id AND taken.assetsAssignments_deleted = 0) LIMIT 1", [$assetId, $this->id, $case['assets_id']]);
+            if (!$line) return null;
+            $this->chooseUnits((int) $line['projectsLines_id'], [$assetId]);
+            return $assetId;
+        }
+        $line = $this->openLine($assetId);
+        if ($case) {
+            $top = (int) Cases::topOf($assetId)['assets_id'];
+            $caseLine = $this->openLine($top);
+            if ($inCase === null) {
+                if ($caseLine and !self::unavailable([$top], $this->project)) $inCase = 'book';
+                elseif ($DBLIB->rawQueryOne("SELECT assetsAssignments_id FROM assetsAssignments WHERE projects_id = ? AND assetsAssignments_takenOut = ? AND assetsAssignments_deleted = 0", [$this->id, $case['assets_id']])) $inCase = 'takeout';
+            }
+            // Nothing on the job asks for it: it isn't on the job, as any unit would be
+            if (!$line and !$caseLine) return null;
+            if ($inCase === 'book') {
+                if ($caseLine) $this->chooseUnits($caseLine, [$top]);
+                else $this->bookCases([$top => [$assetId]], $this->line($line));
+                return $top;
+            }
+            if (!$line) {
+                if ($inCase === 'takeout') return null;
+                throw new CaseQuestion([$case['assets_tag']]);
+            }
+        }
+        if (!$line) return null;
+        $this->chooseUnits($line, [$assetId], $inCase);
+        return $assetId;
     }
 
     /**
@@ -663,6 +922,18 @@ class JobMaterialEditor
         $DBLIB->where("assetsAssignments_id", array_map('intval', $assignmentIds), "IN");
         $DBLIB->where("(assetsAssignmentsStatus_step = 'out' OR assetsAssignments_missing IS NOT NULL)");
         if ($DBLIB->has("assetsAssignments")) throw new BookingException("Some of these assets are out or missing. Check them in first.");
+        $in = implode(",", array_map('intval', $assignmentIds));
+        $contents = $DBLIB->rawQuery("SELECT assetsAssignments.assetsAssignments_id, assetsAssignments.projectsLines_id, assetsAssignments.assets_id, projectsUnitContents.assetsAssignments_id AS carrier
+            FROM assetsAssignments INNER JOIN projectsLines ON projectsLines.projectsLines_id = assetsAssignments.projectsLines_id AND projectsLines_perCase IS NOT NULL
+            LEFT JOIN projectsUnitContents ON projectsUnitContents.projects_id = assetsAssignments.projects_id AND projectsUnitContents.assets_id = assetsAssignments.assets_id
+            WHERE assetsAssignments.assetsAssignments_id IN ($in) AND assetsAssignments.projects_id = ? AND assetsAssignments_deleted = 0", [$this->id]);
+        foreach ($contents as $content) {
+            if (isset($this->removing[$content['projectsLines_id']])) continue;
+            // Along with its case it goes, on its own it doesn't
+            if (!in_array((int) $content['carrier'], array_map('intval', $assignmentIds))) throw new BookingException("Part of a case");
+            $assignmentIds = array_values(array_filter($assignmentIds, fn($id) => (int) $id !== (int) $content['assetsAssignments_id']));
+        }
+        if (!$assignmentIds) return;
         $this->resized += array_fill_keys($resized, true);
         $this->takeOff($assignmentIds);
     }
@@ -700,11 +971,14 @@ class JobMaterialEditor
         $in = implode(",", array_map('intval', array_column($units, 'assetsAssignments_id')));
         $DBLIB->rawQuery("UPDATE projectsUnitContents INNER JOIN assetsAssignments ON assetsAssignments.assetsAssignments_id = projectsUnitContents.assetsAssignments_id
             SET projectsUnitContents_for = assetsAssignments.projectsLines_id, projectsUnitContents.assetsAssignments_id = NULL WHERE projectsUnitContents.assetsAssignments_id IN ($in)");
+        // A case brings its contents itself when the next unit is chosen
+        $DBLIB->rawQuery("DELETE projectsUnitContents FROM projectsUnitContents INNER JOIN projectsLines ON projectsLines.projectsLines_id = projectsUnitContents.projectsLines_id
+            WHERE projectsLines_perCase IS NOT NULL AND projectsUnitContents.assetsAssignments_id IS NULL AND projectsUnitContents_for IS NOT NULL");
         JobTotals::refresh(...array_map('intval', array_column($units, 'projects_id')));
     }
 
     /** Puts another unit of the same type in a unit's place, keeping the status it has in the warehouse */
-    public function swapUnit(int $assignmentId, int $assetId): void
+    public function swapUnit(int $assignmentId, int $assetId, ?string $inCase = null): void
     {
         global $DBLIB;
         $DBLIB->where("assetsAssignments_id", $assignmentId);
@@ -712,19 +986,22 @@ class JobMaterialEditor
         $DBLIB->where("assetsAssignments_deleted", 0);
         $unit = $DBLIB->getOne("assetsAssignments");
         if (!$unit or $unit['projectsLines_id'] === null) throw new BookingException("This asset isn't on the job any more. Please reload the page.");
+        if ($this->line((int) $unit['projectsLines_id'])['projectsLines_perCase'] !== null) throw new BookingException("Part of a case");
         $this->takeOff([$assignmentId]);
-        $this->chooseUnits((int) $unit['projectsLines_id'], [$assetId]);
-        $DBLIB->where("projectsLines_id", $unit['projectsLines_id']);
+        $chosen = $this->chooseUnits((int) $unit['projectsLines_id'], [$assetId], $inCase);
+        $assetId = $chosen[0];
+        $DBLIB->where("projects_id", $this->id);
         $DBLIB->where("assets_id", $assetId);
         $DBLIB->where("assetsAssignments_deleted", 0);
         $this->save($DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => $unit['assetsAssignmentsStatus_id']]));
     }
 
     /** Changes how many a line books. What comes with it follows in the same proportion */
-    public function setQuantity(int $lineId, float $quantity): void
+    public function setQuantity(int $lineId, float $quantity, bool $contents = false): void
     {
         global $DBLIB;
         $line = $this->line($lineId);
+        if ($line['projectsLines_perCase'] !== null and !$contents) throw new BookingException("Part of a case");
         $isType = $line['projectsLines_kind'] === 'type';
         self::checkQuantity($quantity, $line['projectsLines_kind'] !== 'text');
         $old = (float) $line['projectsLines_quantity'];
@@ -747,7 +1024,12 @@ class JobMaterialEditor
         $this->log("EDIT-LINE", "Quantity " . ($old + 0) . " to " . ($quantity + 0), $lineId);
         $DBLIB->where("projectsLines_parent", $lineId);
         $DBLIB->where("projectsLines_deleted", 0);
-        foreach ($DBLIB->get("projectsLines", null, ["projectsLines_id", "projectsLines_quantity"]) as $child) {
+        foreach ($DBLIB->get("projectsLines", null, ["projectsLines_id", "projectsLines_quantity", "projectsLines_perCase"]) as $child) {
+            // A case's contents follow the number of cases; units beyond its list follow the units
+            if ($child['projectsLines_perCase'] !== null) {
+                if ($child['projectsLines_perCase'] > 0) $this->setQuantity((int) $child['projectsLines_id'], max($child['projectsLines_perCase'] * $quantity, count($this->unitsOf([(int) $child['projectsLines_id']]))), true);
+                continue;
+            }
             // What came with chosen units follows the units, not the quantity
             $fromUnits = (int) $DBLIB->rawQueryOne("SELECT COALESCE(SUM(projectsUnitContents_quantity), 0) AS n FROM projectsUnitContents
                 LEFT JOIN assetsAssignments ON assetsAssignments.assetsAssignments_id = projectsUnitContents.assetsAssignments_id
@@ -779,6 +1061,7 @@ class JobMaterialEditor
         global $DBLIB;
         $line = $this->line($lineId);
         $isText = $line['projectsLines_kind'] === 'text';
+        if ($line['projectsLines_perCase'] !== null and array_diff(array_keys($values), ['comment'])) throw new BookingException("Part of a case");
         if (!$isText) unset($values['name'], $values['mass']);
         if ($isText) unset($values['bufferHours']);
         if ($isText and array_key_exists('customPrice', $values)) $values['customPrice'] ??= 0; // Free text has no other price to fall back on
@@ -800,11 +1083,28 @@ class JobMaterialEditor
         return $lineIds;
     }
 
+    /** Contents move and go with their case: refused on their own, left to it when picked together */
+    private function withoutContents(array $lineIds): array
+    {
+        $kept = [];
+        foreach ($lineIds as $id) {
+            $line = $this->line((int) $id);
+            if ($line['projectsLines_perCase'] === null) {
+                $kept[] = (int) $id;
+                continue;
+            }
+            for ($parent = $line; $parent['projectsLines_perCase'] !== null;) $parent = $this->line((int) $parent['projectsLines_parent']);
+            if (!in_array($parent['projectsLines_id'], $lineIds)) throw new BookingException("Part of a case");
+        }
+        return $kept;
+    }
+
     /** Moves lines, and what comes with them, to a section, or out of every section with null */
     public function moveLines(array $lineIds, ?int $sectionId): void
     {
         global $DBLIB;
         $this->checkSection($sectionId);
+        $lineIds = $this->withoutContents($lineIds);
         $all = $this->withChildren(array_map(fn($id) => (int) $this->line($id)['projectsLines_id'], $lineIds));
         $DBLIB->where("projectsLines_id", $all, "IN");
         $this->save($DBLIB->update("projectsLines", ["projectsSections_id" => $sectionId]));
@@ -823,9 +1123,10 @@ class JobMaterialEditor
     }
 
     /** Removes lines with their units and everything that comes with them */
-    public function removeLines(array $lineIds): void
+    public function removeLines(array $lineIds, bool $contents = false): void
     {
         global $DBLIB;
+        if (!$contents) $lineIds = $this->withoutContents($lineIds);
         $all = $this->withChildren(array_map(fn($id) => (int) $this->line($id)['projectsLines_id'], $lineIds));
         $units = $this->unitsOf($all);
         $this->removing += array_fill_keys($all, true);
@@ -851,6 +1152,7 @@ class JobMaterialEditor
         global $DBLIB;
         $line = $this->line($lineId);
         if ($line['projectsLines_kind'] !== 'type') throw new BookingException("Only a line of an asset type can be sub-hired");
+        if ($line['projectsLines_perCase'] !== null) throw new BookingException("Part of a case");
         $quantity = (int) ($values['quantity'] ?? 0);
         if ($quantity < 1 or $quantity > (int) $line['projectsLines_quantity']) throw new BookingException("Sub-hire between 1 and " . (int) $line['projectsLines_quantity'] . " for this line");
         $supplier = $values['clients_id'] ?? null;
@@ -983,7 +1285,15 @@ class JobMaterialEditor
         $DBLIB->where("(projectsLines_stockInstance IS NULL OR projectsLines_stockInstance IN (" . implode(",", $this->stockInstances) . "))");
         $DBLIB->orderBy("projectsLines_rank", "ASC");
         $DBLIB->orderBy("projectsLines_id", "ASC");
-        $lines = $DBLIB->get("projectsLines", null, ["projectsLines.*", "assetTypes_dayRate AS projectsLines_dayRate", "assetTypes_weekRate AS projectsLines_weekRate"]);
+        $lines = $DBLIB->get("projectsLines", null, ["projectsLines.*", "assetTypes_dayRate AS projectsLines_dayRate", "assetTypes_weekRate AS projectsLines_weekRate",
+            "projectsLines.projectsLines_dayRate AS bookedDayRate", "projectsLines.projectsLines_weekRate AS bookedWeekRate"]);
+        // Units beyond a case's list come with whichever unit is chosen. Contents that cost nothing stay so
+        $lines = array_values(array_filter($lines, fn($line) => $line['projectsLines_perCase'] !== 0));
+        $lines = array_map(function ($line) {
+            if ($line['projectsLines_perCase'] !== null and $line['bookedDayRate'] === 0 and $line['bookedWeekRate'] === 0) $line = ["projectsLines_dayRate" => 0, "projectsLines_weekRate" => 0] + $line;
+            unset($line['bookedDayRate'], $line['bookedWeekRate']);
+            return $line;
+        }, $lines);
         if ($only !== null) $lines = array_values(array_filter($lines, fn($line) => in_array(isset($sections[$line['projectsSections_id']]) ? (int) $line['projectsSections_id'] : 0, $only)));
         if (array_filter($lines, fn($line) => $line['projectsLines_kind'] !== 'text')) $this->requireDates();
         $rank = $this->nextRank("projectsLines");
@@ -1005,6 +1315,8 @@ class JobMaterialEditor
         $DBLIB->where("projectsUnitContents.projects_id", $sourceId);
         foreach ($DBLIB->get("projectsUnitContents", null, ["projectsUnitContents.*", "assetsAssignments.projectsLines_id AS carrierLine"]) as $row) {
             $for = $copies[$row['carrierLine'] ?? $row['projectsUnitContents_for']] ?? null;
+            // A case brings its contents itself
+            if (array_filter($lines, fn($line) => $line['projectsLines_id'] == $row['projectsLines_id'] and $line['projectsLines_perCase'] !== null)) continue;
             if ($for and isset($copies[$row['projectsLines_id']])) $this->record(null, $copies[$row['projectsLines_id']], (int) $row['projectsUnitContents_quantity'], null, $for);
         }
         $this->log("COPY-LINES", count($lines) . " lines from job " . $sourceId);

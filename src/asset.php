@@ -116,6 +116,12 @@ require_once __DIR__ . '/common/libs/Booking/Inspections.php';
 $PAGEDATA['inspectionTemplatesAll'] = $AUTH->data['instance']['modules']['inspections'] ? Inspections::templates((int) $AUTH->data['instance']['instances_id']) : [];
 $PAGEDATA['typeInspections'] = array_map('intval', array_column($DBLIB->rawQuery("SELECT inspectionTemplates_id FROM inspectionTemplatesTypes WHERE assetTypes_id = ?", [$typeId]), 'inspectionTemplates_id'));
 
+// Whether the type is a case of the business, what it holds, and how full each of its units is
+require_once __DIR__ . '/common/libs/Booking/Cases.php';
+$case = Cases::type((int) $typeId, (int) $instanceId);
+$PAGEDATA['caseType'] = $case ? ["priceIncludes" => $case['priceIncludes'], "contents" => array_map(fn($id) => ["id" => $id, "name" => $case['names'][$id], "quantity" => $case['contents'][$id]], array_keys($case['contents'])),
+    "units" => Cases::filling($assetIds)] : null;
+
 // What each asset type comes with, and what it is added with
 $DBLIB->where("assetTypesLinkedTypes.assetTypes_id", $typeId);
 $DBLIB->where("assetTypesLinkedTypes.instances_id", $instanceId);
@@ -215,6 +221,20 @@ if ($single) {
 
     require_once __DIR__ . '/common/libs/Booking/Cases.php';
     $thisAsset['caseWarning'] = $thisAsset['assets_isCase'] ? (Cases::warnings([$thisAssetId])[$thisAssetId] ?? null) : null;
+
+    // A unit of a case type: what is in it and when something was taken out
+    $thisAsset['filling'] = Cases::filling([$thisAssetId])[$thisAssetId] ?? null;
+    if ($thisAsset['filling']) {
+        require_once __DIR__ . '/common/libs/Booking/TypeAvailability.php';
+        $out = array_values(array_filter(Cases::takenOut([$thisAssetId]), fn($row) => $row['end'] >= date("Y-m-d H:i:s")));
+        $thisAsset['takenOut'] = TypeAvailability::takenOutLines($out);
+        foreach ($thisAsset['takenOut'] as $line) $PAGEDATA['calendarEvents'][] = [
+            "title" => $line['case'] . " incomplete: " . $line['unit'] . " on " . $line['job'], "start" => date("Y-m-d\\TH:i:s", strtotime($line['from'])), "end" => date("Y-m-d\\TH:i:s", strtotime($line['to'])),
+            "display" => "block", "backgroundColor" => "#dc3545", "textColor" => "#ffffff",
+        ] + ($line['projects_id'] ? ["url" => $CONFIG['ROOTURL'] . "/project/?id=" . $line['projects_id']] : []);
+        $dates = array_column($PAGEDATA['calendarEvents'], 'start');
+        $PAGEDATA['calendarRange'] = $dates ? ["start" => min($dates), "end" => max(array_column($PAGEDATA['calendarEvents'], 'end'))] : null;
+    }
 
     // Inspections: where it stands with each template of its type, and its latest records
     if ($AUTH->instancePermissionCheck("INSPECTIONS:VIEW")) {

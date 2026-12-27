@@ -2,6 +2,7 @@
 require_once __DIR__ . '/common.php';
 
 /* Books a package ("packages_id" and "quantity"), a number of an asset type ("assetTypes_id" and "quantity"), or particular assets ("assets_id", one or a list).
+ * For an asset inside a case "inCase" says "book" (the case) or "takeout" (the asset alone); without it the answer is INCASE.
  * With particular assets and "preview" = 1 nothing is saved: "came" says what would come along with them.
  * A type brings its pre-ticked reference items, and those in "extras" (a list of their types) as well. Instead, "references" says exactly which to book, as JSON
  * [{"id": type, "quantity": in all, "items": [the same for its own]}], with "alternatives" [{"id": type, "quantity"}] booked for what is short ("quantity" can then
@@ -10,7 +11,7 @@ require_once __DIR__ . '/common.php';
 materialRequire("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN");
 if (isset($_POST['assets_id'])) {
     $assets = materialIds('assets_id');
-    materialChange(fn($job) => $job->addUnits($assets, materialAddSection()), "lines", ($_POST['preview'] ?? '') === '1');
+    materialChange(fn($job) => $job->addUnits($assets, materialAddSection(), materialInCase()), "lines", ($_POST['preview'] ?? '') === '1');
 }
 /** A posted JSON list, or null if it wasn't sent */
 function addList(string $field): ?array

@@ -20,10 +20,18 @@ if ($new) {
     if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN")) pickFail("You can't choose assets for jobs");
     if (count($new) > pickOpen($line)) pickFail("Only " . pickOpen($line) . " more can be chosen for this line");
 }
+$tags = array_column($units, 'assets_tag', 'assets_id');
+$warned = array_intersect_key($units, array_flip($ids));
 $status = scanStatus("next", (int) $line['projectsLines_stockInstance'], $projectId, $ids[0]);
 if ($new) {
+    $inCase = in_array($_POST['inCase'] ?? null, ['book', 'takeout'], true) ? $_POST['inCase'] : null;
     try {
-        JobMaterialEditor::run($projectId, fn($job) => $job->chooseUnits((int) $line['projectsLines_id'], $new));
+        $chosen = JobMaterialEditor::run($projectId, fn($job) => $job->chooseUnits((int) $line['projectsLines_id'], $new, $inCase))['result'];
+        // Where a case was booked instead of what is in it, the case is what was picked
+        $ids = array_values(array_unique(array_merge(array_diff($ids, $new), $chosen)));
+        foreach ($DBLIB->rawQuery("SELECT assets_id, assets_tag FROM assets WHERE assets_id IN (" . implode(",", array_map('intval', $ids)) . ")") as $row) $tags[$row['assets_id']] = $row['assets_tag'];
+    } catch (CaseQuestion $question) {
+        finish(false, ["code" => "INCASE", "message" => $bCMS->sanitizeString($question->getMessage())]);
     } catch (BookingException $error) {
         pickFail($error->getMessage());
     }
@@ -37,8 +45,8 @@ foreach ($ids as $id) {
     $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", $unit['assetsAssignments_id'] . " set to " . $status['assetsAssignmentsStatus_id'] . " picked from list", $AUTH->data['users_userid'], null, $projectId);
 }
 $warnings = [];
-foreach ($ids as $id) if ($units[$id]['warning'] !== null) $warnings[] = $bCMS->sanitizeString($units[$id]['assets_tag'] . ": " . $units[$id]['warning']);
-finish(true, null, ["assetsAssignments_id" => $assignments, "tags" => array_map(fn($id) => $units[$id]['assets_tag'], $ids),
+foreach ($warned as $unit) if ($unit['warning'] !== null and !str_starts_with($unit['warning'], "In case ")) $warnings[] = $bCMS->sanitizeString($unit['assets_tag'] . ": " . $unit['warning']);
+finish(true, null, ["assetsAssignments_id" => $assignments, "tags" => array_map(fn($id) => $tags[$id], $ids),
     "assetsAssignmentsStatus_name" => $status['assetsAssignmentsStatus_name'], "warnings" => $warnings]);
 
 /** @OA\Post(

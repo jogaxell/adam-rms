@@ -1,0 +1,4 @@
+{# Complete / Missing / Extra badges of a filled case unit (Cases::filling()) #}
+{% if filling.complete %}<span class="badge badge-success caseBadge">Complete</span>{% endif %}
+{% for name, count in filling.missing %}<span class="badge badge-danger caseBadge">Missing {{ count }} × {{ name }}</span> {% endfor %}
+{% for name, count in filling.extra %}<span class="badge badge-warning caseBadge">Extra {{ count }} × {{ name }}</span> {% endfor %}

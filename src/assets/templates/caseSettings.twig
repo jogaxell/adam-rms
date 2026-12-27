@@ -1,0 +1,63 @@
+{# Edit Type, Case: whether the type is a case, its contents and price. Saves each change #}
+{% import 'common/macros/pickers.twig' as picker %}
+<div class="custom-control custom-switch mb-3">
+    <input type="checkbox" class="custom-control-input" id="caseIsCase"{{ caseType ? ' checked' }}>
+    <label class="custom-control-label" for="caseIsCase">Case</label>
+</div>
+{% if caseType %}
+    <h6 class="font-weight-bold">Contents</h6>
+    <table class="table table-sm" id="caseList">
+        <tbody>
+        {% for content in caseType.contents %}
+            <tr data-id="{{ content.id }}">
+                <td class="align-middle"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ content.id }}">{{ content.name }}</a></td>
+                <td style="width: 6rem;"><input type="number" class="form-control form-control-sm caseQuantity" min="1" max="100" value="{{ content.quantity }}" aria-label="Quantity of {{ content.name }}"></td>
+                <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm caseListRemove" title="Remove" aria-label="Remove {{ content.name }}"><i class="fas fa-times"></i></button></td>
+            </tr>
+        {% else %}
+            <tr><td class="text-muted">Empty</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <div class="d-flex flex-wrap align-items-center mb-3" style="gap: .5rem;">
+        <div class="flex-grow-1" style="min-width: 12rem;">{{ picker.search('assetType', [], {id: 'caseTypeAdd', manual: true, placeholder: 'Asset type', label: 'Asset type', attrs: {'data-minimum': 1}}) }}</div>
+        <input type="number" class="form-control" id="caseTypeQuantity" min="1" max="100" value="1" style="width: 5.5rem;" aria-label="Quantity">
+        <button type="button" class="btn btn-primary text-nowrap" id="caseTypeAddButton">Add</button>
+    </div>
+    {% if module('finance') %}
+        <div class="custom-control custom-switch">
+            <input type="checkbox" class="custom-control-input" id="casePriceIncludes"{{ caseType.priceIncludes ? ' checked' }}>
+            <label class="custom-control-label" for="casePriceIncludes">Price includes contents</label>
+        </div>
+    {% endif %}
+{% endif %}
+<script>
+    $(function () {
+        const typeId = "{{ asset.assetTypes_id }}", tabKey = "adamrms.caseSettings";
+        function save(data, again) {
+            ajaxcall("assets/caseType.php", Object.assign({assetTypes_id: typeId}, data), function () {
+                if (!again) return void Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, type: 'success', title: 'Saved'});
+                try { sessionStorage.setItem(tabKey, typeId); } catch (e) {}
+                location.reload();
+            }, !again);
+        }
+        try {
+            if (sessionStorage.getItem(tabKey) === typeId) {
+                sessionStorage.removeItem(tabKey);
+                $('a[href="#settings"]').tab("show");
+                $('a[href="#caseSettings"]').tab("show");
+            }
+        } catch (e) {}
+        const list = () => $("#caseList tr[data-id]").map(function () { return {id: $(this).data("id"), quantity: parseInt($(this).find(".caseQuantity").val(), 10)}; }).get();
+        $("#caseIsCase").on("change", function () { save({isCase: this.checked ? 1 : 0}, true); });
+        $("#casePriceIncludes").on("change", function () { save({priceIncludes: this.checked ? 1 : 0}); });
+        $("#caseList").on("change", ".caseQuantity", function () { save({contents: JSON.stringify(list())}); })
+            .on("click", ".caseListRemove", function () { $(this).closest("tr").remove(); save({contents: JSON.stringify(list())}, true); });
+        if ($("#caseTypeAdd").length) Pickers.init($("#caseTypeAdd"), {accept: item => String(item.assetTypes_id) !== typeId});
+        $("#caseTypeAddButton").on("click", function () {
+            const id = Number($("#caseTypeAdd").val()), quantity = parseInt($("#caseTypeQuantity").val(), 10);
+            if (!id || !(quantity >= 1 && quantity <= 100)) return;
+            save({contents: JSON.stringify(list().filter(content => content.id !== id).concat({id: id, quantity: quantity}))}, true);
+        });
+    });
+</script>

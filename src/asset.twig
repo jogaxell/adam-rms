@@ -183,33 +183,9 @@
                     {% if cw.flagged > 0 %}{{ cw.flagged }} of {{ cw.fixed }} fixed in this case {{ cw.flagged == 1 ? 'is' : 'are' }} flagged.{% endif %}
                 </div>
             {% endif %}
-            {% set cwAssets = assets|length == 1 ? assets[0].linkedToThis : [] %}
-            {% set cwTypes = assets|length == 1 ? assets[0].linkedTypes : [] %}
-            {% if cwAssets or cwTypes %}
-                <div class="card" id="caseContentsCard">
-                    <div class="card-header">
-                        <h3 class="card-title">Case contents</h3>
-                        <div class="small text-muted" style="clear: both;">Physical units that travel inside this case</div>
-                    </div>
-                    <div class="card-body p-0">
-                        <table class="table table-sm mb-0">
-                            <tbody>
-                            {% for linked in cwAssets %}
-                                <tr>
-                                    <td>{% for i in range(1, linked.tier)|filter(i => i > 1) %}{{ loop.last ? '&#8627;' : '&nbsp;' }}{% endfor %}<a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ linked.assetTypes_id }}&instance={{ ASSET_INSTANCE.instances_id }}&asset={{ linked.assets_id }}">{{ linked.assets_tag|aTag }}</a> {{ linked.assetTypes_name }}{% if linked.assets_caseFixed %} <span class="badge badge-light border" title="Only booked with this case">fixed</span>{% endif %}</td>
-                                </tr>
-                            {% endfor %}
-                            {% for linked in cwTypes %}
-                                <tr>
-                                    <td><b>{{ linked.assetsLinkedTypes_quantity }}×</b> <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ linked.assetTypes_id }}">{{ linked.assetTypes_name }}</a> <span class="text-muted">(booked with this unit)</span></td>
-                                </tr>
-                            {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            {% endif %}
+            {% if assets|length == 1 %}{% include 'assets/templates/caseUnit.twig' %}{% endif %}
             {% set referenceItems %}
+            {% if caseType and not asset.oneasset %}{% include 'assets/templates/caseTypeContents.twig' %}{% endif %}
             {% if typeLinks or typeLinkedFrom or typeLinkedTo %}
                 <div class="card" id="referenceItemsCard">
                     <div class="card-header">
@@ -324,7 +300,6 @@
                                     <div class="card-header p-2">
                                         <ul class="nav nav-pills">
                                             <li class="nav-item"><a class="nav-link active" href="#editAssetDetails" data-toggle="tab">Details</a></li>
-                                            <li class="nav-item"><a class="nav-link" href="#linked" data-toggle="tab">Case contents</a></li>
                                             {% if assetFieldsLength > 0 %}<li class="nav-item"><a class="nav-link" href="#editAssetFields" data-toggle="tab">Custom Fields</a></li>{% endif %}
                                             {% if "ASSETS:EDIT:OVVERRIDES"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#editAssetDetailsOverrides" data-toggle="tab">Asset Type Overrides</a></li>{% endif %}
                                             <li class="nav-item"><a class="nav-link" href="#editAssetType" data-toggle="tab">Change Type</a></li>
@@ -352,76 +327,6 @@
                                                     </div>
                                                 </form>
                                                 <button class="btn btn-default float-right" id="saveAssetSettingsButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
-                                            </div>
-                                            <div class="tab-pane" style="padding: 1.25rem" id="linked">
-                                                <p class="text-muted small">Physical units that travel inside this case. What every {{ asset.assetTypes_name }} is booked with is set under Edit Type, Reference items.</p>
-                                                <div class="custom-control custom-switch mb-3">
-                                                    <input type="checkbox" class="custom-control-input" id="assetIsCase"{{ assets[0].assets_isCase ? ' checked' }}>
-                                                    <label class="custom-control-label" for="assetIsCase">{{ assets[0].assets_tag|aTag }} is a case</label>
-                                                    <small class="form-text text-muted mt-0">A case holds other units. Scanning it on a job takes everything inside along, and checking it in brings it all back.</small>
-                                                </div>
-                                                <h6>In {{ assets[0].assets_tag|aTag }}</h6>
-                                                <table class="table table-sm">
-                                                    <tbody>
-                                                    {% for child in assets[0].linkedToThis|filter(c => c.tier == 1) %}
-                                                        <tr>
-                                                            <td class="align-middle"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ child.assetTypes_id }}&asset={{ child.assets_id }}">{{ child.assets_tag|aTag }}</a> <span class="text-muted">{{ child.assetTypes_name }}</span></td>
-                                                            <td style="width: 7rem;" class="align-middle">
-                                                                <div class="custom-control custom-checkbox" title="Only booked with this case">
-                                                                    <input type="checkbox" class="custom-control-input comesWithFixed" id="comesWithFixed{{ child.assets_id }}" data-id="{{ child.assets_id }}"{{ child.assets_caseFixed ? ' checked' }}>
-                                                                    <label class="custom-control-label small" for="comesWithFixed{{ child.assets_id }}">Fixed</label>
-                                                                </div>
-                                                            </td>
-                                                            <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm comesWithRemove" data-kind="asset" data-id="{{ child.assets_id }}" title="Remove"><i class="fas fa-times"></i></button></td>
-                                                        </tr>
-                                                    {% endfor %}
-                                                    {% if not assets[0].linkedToThis|filter(c => c.tier == 1) %}<tr><td class="text-muted">Nothing inside.</td></tr>{% endif %}
-                                                    </tbody>
-                                                </table>
-                                                <div class="d-flex" style="gap: .5rem;">
-                                                    <div class="flex-grow-1" style="min-width: 0;">{% import 'common/macros/pickers.twig' as picker %}{{ picker.search('asset', [], {id: 'comesWithAdd', manual: true, placeholder: 'Search an asset to put inside', label: 'Put inside'}) }}</div>
-                                                    <button class="btn btn-primary text-nowrap" id="comesWithAddButton"><i class="fas fa-plus mr-1"></i>Add</button>
-                                                </div>
-                                                {% if assets[0].linkedTypes %}
-                                                    <h6 class="mt-4">Also booked with this unit</h6>
-                                                    <p class="text-muted small">Added earlier to this one unit. For every unit of the type, use Edit Type, Reference items.</p>
-                                                    <table class="table table-sm mb-0">
-                                                        <tbody>
-                                                    {% for linked in assets[0].linkedTypes %}
-                                                        <tr>
-                                                            <td class="align-middle"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ linked.assetTypes_id }}">{{ linked.assetTypes_name }}</a></td>
-                                                            <td style="width: 7rem;"><input type="number" class="form-control form-control-sm comesWithQuantity" min="1" max="100" value="{{ linked.assetsLinkedTypes_quantity }}" data-kind="type" data-id="{{ linked.assetTypes_id }}" aria-label="How many"></td>
-                                                            <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm comesWithRemove" data-kind="type" data-id="{{ linked.assetTypes_id }}" title="Remove"><i class="fas fa-times"></i></button></td>
-                                                        </tr>
-                                                    {% endfor %}
-                                                        </tbody>
-                                                    </table>
-                                                {% endif %}
-                                                {% if assets[0].link or typeLinkedFrom or typeLinkedTo %}
-                                                    <h6 class="mt-4">Is booked with</h6>
-                                                    <table class="table table-sm mb-0">
-                                                        <tbody>
-                                                        {% if assets[0].link %}
-                                                            <tr>
-                                                                <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ assets[0].link.assetTypes_id }}&asset={{ assets[0].link.assets_id }}">{{ assets[0].link.assets_tag|aTag }}</a> {{ assets[0].link.assetTypes_name }}</td>
-                                                                <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm comesWithRemove" data-kind="parentasset" data-id="{{ assets[0].link.assets_id }}" title="Remove"><i class="fas fa-times"></i></button></td>
-                                                            </tr>
-                                                        {% endif %}
-                                                        {% for parent in typeLinkedFrom %}
-                                                            <tr>
-                                                                <td>each <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ parent.assetTypes_id }}">{{ parent.assetTypes_name }}</a> <span class="text-muted">({{ parent.assetTypesLinkedTypes_quantity }}×)</span></td>
-                                                                <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm comesWithRemove" data-kind="parenttypetype" data-id="{{ parent.assetTypes_id }}" title="Remove"><i class="fas fa-times"></i></button></td>
-                                                            </tr>
-                                                        {% endfor %}
-                                                        {% for parent in typeLinkedTo %}
-                                                            <tr>
-                                                                <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ parent.assetTypes_id }}&asset={{ parent.assets_id }}">{{ parent.assets_tag|aTag }}</a> {{ parent.assetTypes_name }} <span class="text-muted">({{ parent.assetsLinkedTypes_quantity }}×)</span></td>
-                                                                <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm comesWithRemove" data-kind="parenttype" data-id="{{ parent.assets_id }}" title="Remove"><i class="fas fa-times"></i></button></td>
-                                                            </tr>
-                                                        {% endfor %}
-                                                        </tbody>
-                                                    </table>
-                                                {% endif %}
                                             </div>
                                             <div class="tab-pane" style="padding: 1.25rem" id="editAssetFields">
                                                 <form id="editAssetDefinableFieldsForm">
@@ -912,7 +817,8 @@
                                         <li class="nav-item"><a class="nav-link active" href="#details" data-toggle="tab">Details</a></li>
                                         <li class="nav-item"><a class="nav-link" href="#fields" data-toggle="tab">Custom Fields</a></li>
                                         <li class="nav-item"><a class="nav-link" href="#thumbnail" data-toggle="tab">Thumbnails</a></li>
-                                        {% if "ASSETS:EDIT"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#accessories" data-toggle="tab">Reference items</a></li>{% endif %}
+                                        {% if "ASSETS:EDIT"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#accessories" data-toggle="tab">Reference items</a></li>
+                                        <li class="nav-item"><a class="nav-link" href="#caseSettings" data-toggle="tab">Case</a></li>{% endif %}
                                         {% if inspectionTemplatesAll|length > 0 %}<li class="nav-item"><a class="nav-link" href="#typeInspections" data-toggle="tab">Inspections</a></li>{% endif %}
                                     </ul>
                                 </div><!-- /.card-header -->
@@ -1015,6 +921,9 @@
                                         {% if "ASSETS:EDIT"|instancePermissions %}
                                         <div class="tab-pane" style="padding: 1.25rem" id="accessories">
                                             {% include 'assets/templates/accessories.twig' %}
+                                        </div>
+                                        <div class="tab-pane" style="padding: 1.25rem" id="caseSettings">
+                                            {% include 'assets/templates/caseSettings.twig' %}
                                         </div>
                                         {% endif %}
                                         {% if inspectionTemplatesAll|length > 0 %}
@@ -1348,55 +1257,6 @@
                     }
                 });
 
-                // "Case contents": one list and one input, of physical assets
-                var comesWithSkipAssets = {{ ([assets[0].assets_id]|merge((assets[0].linkedToThis ?? [])|map(c => c.assets_id)))|json_encode|raw }}.map(String);
-                function comesWithSave(kind, id, quantity, reload) {
-                    var thisAsset = "{{ assets[0].assets_id }}", thisType = "{{ asset.assetTypes_id }}";
-                    var calls = {
-                        asset: ["assets/linkAsset.php", {"assets_id": id, "assets_linkedTo": (quantity > 0 ? thisAsset : 0)}],
-                        parentasset: ["assets/linkAsset.php", {"assets_id": thisAsset, "assets_linkedTo": 0}],
-                        type: ["assets/linkType.php", {"assets_id": thisAsset, "assetTypes_id": id, "quantity": quantity}],
-                        parenttype: ["assets/linkType.php", {"assets_id": id, "assetTypes_id": thisType, "quantity": quantity}],
-                        typetype: ["assets/linkTypeToType.php", {"assetTypes_id": thisType, "linkedAssetTypes_id": id, "quantity": quantity}],
-                        parenttypetype: ["assets/linkTypeToType.php", {"assetTypes_id": id, "linkedAssetTypes_id": thisType, "quantity": quantity}]
-                    };
-                    ajaxcall(calls[kind][0], calls[kind][1], function () {
-                        if (reload) location.reload();
-                        else Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, type: 'success', title: 'Saved'});
-                    }, false);
-                }
-                $("#linked").on("change", ".comesWithQuantity", function () {
-                    var quantity = parseInt($(this).val(), 10);
-                    if (quantity >= 1 && quantity <= 100) comesWithSave($(this).data("kind"), $(this).data("id"), quantity, false);
-                });
-                $("#linked").on("change", ".comesWithFixed", function () {
-                    ajaxcall("assets/linkAsset.php", {"assets_id": $(this).data("id"), "assets_linkedTo": "{{ assets[0].assets_id }}", "fixed": this.checked ? 1 : 0}, function () {
-                        Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, type: 'success', title: 'Saved'});
-                    }, false);
-                });
-                $("#assetIsCase").on("change", function () {
-                    var box = this;
-                    ajaxcall("assets/setCase.php", {"assets_id": "{{ assets[0].assets_id }}", "isCase": box.checked ? 1 : 0}, function () { location.reload(); }, false);
-                });
-                $("#linked").on("click", ".comesWithRemove", function () {
-                    comesWithSave($(this).data("kind"), $(this).data("id"), 0, true);
-                });
-                Pickers.init($("#comesWithAdd"), {select2: {
-                    minimumInputLength: 1,
-                    ajax: {
-                        transport: function (params, success, failure) {
-                            $.ajax({url: "{{ CONFIG.ROOTURL }}/api/assets/searchAssets.php", dataType: "json", type: "POST", data: {term: params.data.term}}).then(function (data) {
-                                var assets = (data && data.result && data.response) ? data.response : [];
-                                success({results: assets.filter(function (item) { return comesWithSkipAssets.indexOf(String(item.assets_id)) === -1; })
-                                    .map(function (item) { return {id: "asset:" + item.assets_id, text: item.tag + " | " + item.assetTypes_name}; })});
-                            }, failure);
-                        }
-                    }
-                }});
-                $("#comesWithAddButton").on("click", function () {
-                    var picked = String($("#comesWithAdd").val() || "");
-                    if (picked) comesWithSave("asset", picked.split(":")[1], 1, true);
-                });
                 {% endif %}
                 {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions %}
                 $('#addNewJobButton').on('click', function() {

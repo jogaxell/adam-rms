@@ -99,34 +99,34 @@ test("a personal package is only there for its owner, and packages stay inside t
   expect(dbQuery<any>("SELECT packages_name name FROM packages WHERE packages_id = ?", [mine])[0].name).toBe(`Mine ${run}`);
 });
 
-test("a case takes its contents along: fixed units only go with it, scanning it moves everything inside", async ({ asA, tenants: { a } }) => {
+test("a case takes its contents along: what is inside goes with it, scanning it moves everything", async ({ asA, tenants: { a } }) => {
   const status = steps(a);
   const box = newType(a, "Case box", 1);
-  const light = newType(a, "Case spot", 3);
+  const light = newType(a, "Case spot", 4);
   const [caseId] = box.assets;
-  const [fixed, loose, other] = light.assets;
-  const linkTo = (asset: number, to: number, isFixed: number) => asA.api("/api/assets/linkAsset.php", { instances_id: a.instanceId, assets_id: asset, assets_linkedTo: to, fixed: isFixed });
-  expect((await linkTo(fixed, caseId, 1)).json.result).toBe(true);
-  expect((await linkTo(loose, caseId, 0)).json.result).toBe(true);
+  const [fixed, loose, other, spare] = light.assets;
+  const linkTo = (asset: number, to: number) => asA.api("/api/assets/linkAsset.php", { instances_id: a.instanceId, assets_id: asset, assets_linkedTo: to });
+  expect((await linkTo(fixed, caseId)).json.result).toBe(true);
+  expect((await linkTo(loose, caseId)).json.result).toBe(true);
   expect(dbQuery<any>("SELECT assets_isCase c FROM assets WHERE assets_id = ?", [caseId])[0].c).toBe(1);
   expect((await asA.api("/api/assets/setCase.php", { instances_id: a.instanceId, assets_id: caseId, isCase: 0 })).json.result).toBe(false);
 
   const project = await newProject(asA, a, a.users.full.id, DATES);
-  // A fixed unit isn't booked on its own, and isn't stock of its type
-  expect((await assign(asA, a, project, fixed)).json.result).toBe(false);
+  // What is inside isn't booked on its own without saying so, and isn't stock of its type
+  expect((await assign(asA, a, project, fixed)).json).toMatchObject({ result: false, error: { code: "INCASE", message: `In case ${tagOf(caseId)}` } });
   const search = (await asA.api("/api/projects/material/search.php", { instances_id: a.instanceId, projects_id: project, term: nameOf(light.id) })).json;
   expect(search.response.types.find((type: any) => type.id === light.id)).toMatchObject({ owned: 2, free: 2 });
   expect((await assign(asA, a, project, caseId)).json.result).toBe(true);
   const onJob = dbQuery<{ assets_id: number }>("SELECT assets_id FROM assetsAssignments WHERE projects_id = ? AND assetsAssignments_deleted = 0 ORDER BY assets_id", [project]).map((row) => row.assets_id);
   expect(onJob).toEqual([caseId, fixed, loose].sort((x, y) => x - y));
-  // Taking the fixed unit doesn't leave the other job short of loose stock
+  // Booking the case doesn't leave another job short of the units outside it
   const second = await newProject(asA, a, a.users.full.id, DATES);
   expect((await assign(asA, a, second, other)).json).toMatchObject({ result: true, response: { short: [] } });
 
   // Packed for this job: another unit scanned into the case
   const scan = async (text: string, statusId: number, extra: Record<string, unknown> = {}) =>
     (await asA.api("/api/projects/assets/setStatusByTag.php", { instances_id: a.instanceId, projects_id: second, text, assetsAssignments_status: statusId, ...extra } as any)).json;
-  expect((await scan(tagOf(fixed), status.out)).error.code).toBe("FIXEDINCASE");
+  expect((await scan(tagOf(fixed), status.out)).error.code).toBe("NOTASSIGNED");
   const extraLight = newType(a, "Case pin", 1).assets[0];
   await assign(asA, a, project, extraLight);
   const byTag = async (text: string, statusId: number, extra: Record<string, unknown> = {}) =>
@@ -151,7 +151,7 @@ test("a case takes its contents along: fixed units only go with it, scanning it 
 test("maintenance on a fixed unit shows on its case", async ({ asA, tenants: { a } }) => {
   const box = newType(a, "Case rack", 1);
   const amp = newType(a, "Case amp", 2);
-  for (const unit of amp.assets) await asA.api("/api/assets/linkAsset.php", { instances_id: a.instanceId, assets_id: unit, assets_linkedTo: box.assets[0], fixed: 1 });
+  for (const unit of amp.assets) await asA.api("/api/assets/linkAsset.php", { instances_id: a.instanceId, assets_id: unit, assets_linkedTo: box.assets[0] });
   dbQuery("INSERT INTO maintenanceJobs (maintenanceJobs_assets, maintenanceJobs_timestamp_added, maintenanceJobs_title, instances_id, maintenanceJobs_blockAssets, maintenanceJobs_user_creator) VALUES (?, NOW(), ?, ?, 1, ?)", [String(amp.assets[0]), `Broken ${run}`, a.instanceId, a.users.full.id]);
   const project = await newProject(asA, a, a.users.full.id, DATES);
   expect((await assign(asA, a, project, box.assets[0])).json.result).toBe(true);

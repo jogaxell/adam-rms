@@ -91,6 +91,9 @@ $asset['instances_id'] = $_POST['new_instances_id'];
 $asset['assetTypes_id'] = $assetType['assetTypes_id'];
 $asset['assets_storageLocation'] = NULL;
 $asset['assets_linkedTo'] = NULL; //We don't migrate linked assets
+$asset['assets_caseFixed'] = 0;
+$asset['assets_isCase'] = 0;
+$DBLIB->rawQuery("UPDATE assets SET assets_linkedTo = NULL, assets_caseFixed = 0 WHERE assets_linkedTo = ? AND instances_id = ?", [(int) $_POST['assets_id'], $AUTH->data['instance']['instances_id']]);
 unset($asset['assets_id']);
 $asset['assets_id'] = $DBLIB->insert("assets", $asset);
 if (!$asset['assets_id']) finish(false, ["code"=>"ASSET_NOT_CREATED", "message"=>"Asset not created"]);

@@ -90,6 +90,7 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 		<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/dates.js'|withFileVersion }}"></script>
 		<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/pickers.js'|withFileVersion }}"></script>
 		<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/session.js'|withFileVersion }}"></script>
+		<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/caseChoice.js'|withFileVersion }}"></script>
 		<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/fork-modern.css'|withFileVersion }}">
 		<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/hb-theme.css'|withFileVersion }}">
 		{% include 'assets/templates/brandingStyle.twig' %}
@@ -157,6 +158,16 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
                         }
                     } else {
                         if (isAuthError(result)) { sessionEnded(); return false; } // session.js says so and leads to sign in
+                        if (result.error && result.error.code === "INCASE") { // Booking a unit inside a case
+                            caseChoice.ask(result.error.message, function (choice) {
+                                if (!choice) return;
+                                ajaxcall(path, Array.isArray(senddata) ? senddata.concat({name: "inCase", value: choice}) : Object.assign({}, senddata, {inCase: choice}), function (answer) {
+                                    if (answer.response && typeof answer.response === "object") answer.response.inCase = choice; // So a preview isn't asked twice
+                                    if (typeof callback === "function") callback(answer);
+                                }, reloadIfError);
+                            });
+                            return false;
+                        }
                         if (result.error && result.error.message) {
                         var errorMessage = result.error.message; // Putting this inline breaks the function below
                         } else {

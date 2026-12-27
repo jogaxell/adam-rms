@@ -125,7 +125,7 @@ class DispatchList
             "id" => $line['id'], "kind" => $line['projectsLines_kind'], "name" => $line['name'], "quantity" => $line['quantity'], "comment" => $line['projectsLines_comment'],
             "typeId" => $line['assetTypes_id'], "owner" => (int) $line['projectsLines_stockInstance'], "ownerName" => $line['owner_name'],
             "may" => $line['projectsLines_kind'] !== 'type' || Warehouse::mayHandle((int) $line['projectsLines_stockInstance']),
-            "pickable" => $open > 0 || in_array("pick", array_column($units, 'bucket')),
+            "pickable" => ($open > 0 and $line['projectsLines_perCase'] === null) || in_array("pick", array_column($units, 'bucket')),
             "depth" => count($ancestors), "ancestors" => $ancestors, "units" => $units, "subHires" => $subHires, "suppliers" => $suppliers,
             "ownCount" => $line['units'] ? count($line['units']) : 0, "open" => $open, "short" => $short, "status" => $status,
             "own" => $own, "tree" => $tree, "shown" => $shown,

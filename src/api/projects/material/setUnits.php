@@ -6,5 +6,5 @@ materialRequire("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN");
 if (!is_numeric($_POST['projectsLines_id'] ?? null)) materialFail("Line not found");
 materialChange(function ($job) {
     if (!empty($_POST['release'])) $job->releaseUnits(materialIds('release'));
-    if (!empty($_POST['choose'])) $job->chooseUnits((int) $_POST['projectsLines_id'], materialIds('choose'));
+    if (!empty($_POST['choose'])) $job->chooseUnits((int) $_POST['projectsLines_id'], materialIds('choose'), materialInCase());
 });

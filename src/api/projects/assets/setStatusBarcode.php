@@ -50,7 +50,6 @@ if (!$recordLocationOnly) {
 
 $status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id'], $projectId, $assetId); // Before choosing the asset, so a bad status doesn't change the job
 scanOtherJob($projectId, $assetId, $assetInfo);
-scanFixed($projectId, $assetId, $assetInfo);
 $inspection = scanInspection($projectId, $assetId, $status, $assetInfo);
 $bound = scanClaim($projectId, $assetId, $assetInfo, $short);
 // The scanner pages show this field as the scan's warning

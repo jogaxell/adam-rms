@@ -11,7 +11,7 @@
  * timestamps, and a job needs its units up to and including its end, so one that starts at the second another ends
  * overlaps it, as it always has.
  *
- * A unit: ["until" => last moment it can be used, or null]
+ * A unit: ["until" => last moment it can be used, or null, "off" => [[from, to], ...] while it can't (a case with a unit taken out)]
  * A line: ["id", "project", "quantity", "start", "end", "effect" => hold|book, "booked" => timestamp or null, "sort" => position on the job]
  */
 class BookingAvailability
@@ -31,7 +31,11 @@ class BookingAvailability
     /** Units still in use at a moment */
     private static function stockAt(array $units, int $time): int
     {
-        return count(array_filter($units, fn($unit) => $unit['until'] === null or $unit['until'] >= $time));
+        return count(array_filter($units, function ($unit) use ($time) {
+            if ($unit['until'] !== null and $unit['until'] < $time) return false;
+            foreach ($unit['off'] ?? [] as [$from, $to]) if ($from <= $time and $to >= $time) return false;
+            return true;
+        }));
     }
 
     /**
@@ -43,6 +47,10 @@ class BookingAvailability
         $moments = [$start => true];
         foreach ($lines as $line) if ($line['start'] > $start and $line['start'] <= $end) $moments[$line['start']] = true;
         foreach ($units as $unit) if ($unit['until'] !== null and $unit['until'] >= $start and $unit['until'] < $end) $moments[$unit['until'] + 1] = true;
+        foreach ($units as $unit) foreach ($unit['off'] ?? [] as [$from, $to]) {
+            if ($from > $start and $from <= $end) $moments[$from] = true;
+            if ($to >= $start and $to < $end) $moments[$to + 1] = true;
+        }
         return array_keys($moments);
     }
 
@@ -141,9 +149,10 @@ class BookingAvailability
     /**
      * The stock and all its bookings for some asset types of one owning business
      * @param string|null $start Only bookings that reach into this period, or end within the longest buffer before it
+     * @param int|null $projectId The job asking: what it takes out of cases counts even while its status only holds
      * @return array<int, array{owned: int, units: array, lines: array, buffer: int}> by assetTypes_id
      */
-    private static function load(array $typeIds, int $stockInstance, ?string $start, ?string $end, int $longestBuffer = 0): array
+    private static function load(array $typeIds, int $stockInstance, ?string $start, ?string $end, int $longestBuffer = 0, ?int $projectId = null): array
     {
         global $DBLIB;
         if (!$typeIds) return [];
@@ -160,11 +169,23 @@ class BookingAvailability
         $assets = $DBLIB->get("assets", null, ["assets_id", "assetTypes_id", "assets_endDate",
             "EXISTS (SELECT 1 FROM assetsAssignments WHERE assetsAssignments.assets_id = assets.assets_id AND assetsAssignments_deleted = 0 AND assetsAssignments_missing IS NOT NULL) AS missing"]);
         $blocked = self::blockedAssets([$stockInstance]);
+        // A case only counts when it is complete, and not while a unit is taken out of it
+        require_once __DIR__ . '/Cases.php';
+        $cases = Cases::types($typeIds, $stockInstance);
+        $filling = [];
+        $off = [];
+        if ($cases) {
+            $caseUnits = array_column(array_filter($assets, fn($asset) => isset($cases[$asset['assetTypes_id']])), 'assets_id');
+            $filling = Cases::filling($caseUnits);
+            foreach (Cases::takenOut($caseUnits, $start, $end) as $out) {
+                if ($out['effect'] === 'book' or $out['projects_id'] == $projectId) $off[$out['caseId']][] = [self::time($out['start']), self::time($out['end'])];
+            }
+        }
         foreach ($assets as $asset) {
             $until = self::time($asset['assets_endDate']);
             if ($until === null or $until >= time()) $types[$asset['assetTypes_id']]['owned']++;
-            if ($asset['missing'] or isset($blocked[$asset['assets_id']])) continue;
-            $types[$asset['assetTypes_id']]['units'][] = ["until" => $until];
+            if ($asset['missing'] or isset($blocked[$asset['assets_id']]) or !($filling[$asset['assets_id']]['complete'] ?? true)) continue;
+            $types[$asset['assetTypes_id']]['units'][] = ["until" => $until] + (isset($off[$asset['assets_id']]) ? ["off" => $off[$asset['assets_id']]] : []);
         }
 
         $DBLIB->join("projects", "projectsLines.projects_id=projects.projects_id", "INNER");
@@ -173,6 +194,7 @@ class BookingAvailability
         $DBLIB->where("projectsLines.projectsLines_stockInstance", $stockInstance);
         $DBLIB->where("projectsLines.projectsLines_deleted", 0);
         $DBLIB->where("projectsLines.projectsLines_kind", "type");
+        $DBLIB->where("projectsLines.projectsLines_perCase IS NULL"); // Contents of a case come with it
         $DBLIB->where("projects.projects_deleted", 0);
         $DBLIB->where("projectsStatuses.projectsStatuses_stockEffect", "release", "!=");
         $DBLIB->where("projects.projects_dates_deliver_start IS NOT NULL");
@@ -214,7 +236,7 @@ class BookingAvailability
      */
     public static function forPeriod(array $typeIds, int $stockInstance, string $start, string $end, ?int $projectId = null): array
     {
-        $loaded = self::load($typeIds, $stockInstance, $start, $end);
+        $loaded = self::load($typeIds, $stockInstance, $start, $end, 0, $projectId);
         $start = self::time($start);
         $end = self::time($end);
         $result = [];
@@ -244,7 +266,7 @@ class BookingAvailability
         $first = self::time(substr($from, 0, 10) . " 00:00:00");
         $last = self::time(substr($to, 0, 10) . " 00:00:00");
         $result = [];
-        foreach (self::load($typeIds, $stockInstance, gmdate("Y-m-d H:i:s", $first), gmdate("Y-m-d H:i:s", $last + 86399)) as $typeId => $type) {
+        foreach (self::load($typeIds, $stockInstance, gmdate("Y-m-d H:i:s", $first), gmdate("Y-m-d H:i:s", $last + 86399), 0, $projectId) as $typeId => $type) {
             for ($day = $first; $day <= $last; $day += 86400) {
                 $job = ($day <= $end and $day + 86399 >= $start);
                 $free = self::spare($type['units'], $type['lines'], $job ? max($day, $start) : $day, $job ? min($day + 86399, $end) : $day + 86399, $projectId);
@@ -276,7 +298,7 @@ class BookingAvailability
         $buffers = array_filter(array_column($rows, 'projectsLines_bufferHours'));
         $result = [];
         foreach ($typesByOwner as $owner => $typeIds) {
-            foreach (self::load(array_values($typeIds), (int) $owner, $dates['projects_dates_deliver_start'], $dates['projects_dates_deliver_end'], $buffers ? (int) max($buffers) : 0) as $type) {
+            foreach (self::load(array_values($typeIds), (int) $owner, $dates['projects_dates_deliver_start'], $dates['projects_dates_deliver_end'], $buffers ? (int) max($buffers) : 0, $projectId) as $type) {
                 $shortages = self::shortages($type['units'], $type['lines'], $projectId);
                 $others = null;
                 foreach ($shortages as $lineId => $short) {

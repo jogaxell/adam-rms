@@ -19,11 +19,26 @@ function materialFail(string $message): never
     finish(false, ["code" => "PARAM-ERROR", "message" => $bCMS->sanitizeString($message)]); // Shown as HTML, and can hold the names of jobs or what was typed
 }
 
+/** The posted answer to "In case ...": "book", "takeout" or null */
+function materialInCase(): ?string
+{
+    return in_array($_POST['inCase'] ?? null, ['book', 'takeout'], true) ? $_POST['inCase'] : null;
+}
+
+/** Finishes with the question, which the pages ask and send the request again with the answer */
+function materialAskCase(CaseQuestion $question): never
+{
+    global $bCMS;
+    finish(false, ["code" => "INCASE", "message" => $bCMS->sanitizeString($question->getMessage())]);
+}
+
 /** Makes a change to the posted job and answers with $changes' result under $name, and the lines that are short now */
 function materialChange(callable $changes, string $name = "result", bool $preview = false): never
 {
     try {
         $done = JobMaterialEditor::run((int) $_POST['projects_id'], $changes, $preview);
+    } catch (CaseQuestion $question) {
+        materialAskCase($question);
     } catch (BookingException $error) {
         materialFail($error->getMessage());
     }

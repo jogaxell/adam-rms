@@ -11,5 +11,5 @@ $unit = $DBLIB->rawQueryOne("SELECT assets.instances_id FROM assetsAssignments I
     [(int) $_POST['assetsAssignments_id'], (int) $_POST['projects_id'], $AUTH->data['instance']['instances_id']]);
 if ($unit and !Warehouse::mayHandle((int) $unit['instances_id'])) materialFail(Warehouse::refusal((int) $unit['instances_id']));
 materialChange(function ($job) {
-    $job->swapUnit((int) $_POST['assetsAssignments_id'], (int) $_POST['assets_id']);
+    $job->swapUnit((int) $_POST['assetsAssignments_id'], (int) $_POST['assets_id'], materialInCase());
 });

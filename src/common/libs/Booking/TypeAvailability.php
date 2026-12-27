@@ -65,7 +65,29 @@ class TypeAvailability
             "chart" => self::chart($type, $start, $end),
             "stock" => self::stock($typeId, $stockInstance, $type),
             "others" => self::otherBusinesses($typeId, $stockInstance, $from, $to),
+            "incomplete" => self::incomplete($typeId, $stockInstance, $from . " 00:00:00", $to . " 23:59:59"),
         ];
+    }
+
+    /** Case units of the type with a unit taken out in the range: "R-01 incomplete: Receiver SN 2 on DV-004" */
+    private static function incomplete(int $typeId, int $stockInstance, string $start, string $end): array
+    {
+        global $DBLIB;
+        require_once __DIR__ . '/Cases.php';
+        if (!Cases::type($typeId, $stockInstance)) return [];
+        $units = array_column($DBLIB->rawQuery("SELECT assets_id FROM assets WHERE assetTypes_id = ? AND instances_id = ? AND assets_deleted = 0", [$typeId, $stockInstance]), 'assets_id');
+        return self::takenOutLines(Cases::takenOut($units, $start, $end));
+    }
+
+    /** Rows of Cases::takenOut(), naming only the jobs the user may see */
+    public static function takenOutLines(array $rows): array
+    {
+        global $AUTH;
+        return array_map(function ($row) use ($AUTH) {
+            $visible = self::seesJobsOf((int) $row['instances_id']);
+            return ["case" => $row['case_tag'], "unit" => $row['name'] . " " . $row['assets_tag'], "job" => $visible ? ($row['projects_number'] ?: $row['projects_name']) : "a job of another business",
+                "projects_id" => ($visible and $row['instances_id'] == $AUTH->data['instance']['instances_id']) ? (int) $row['projects_id'] : null, "from" => $row['start'], "to" => $row['end']];
+        }, $rows);
     }
 
     /** May the user see this business's jobs? */
@@ -87,6 +109,7 @@ class TypeAvailability
         $DBLIB->where("projectsLines.projectsLines_stockInstance", $stockInstance);
         $DBLIB->where("projectsLines.projectsLines_deleted", 0);
         $DBLIB->where("projectsLines.projectsLines_kind", "type");
+        $DBLIB->where("projectsLines.projectsLines_perCase IS NULL"); // Contents of a case come with it
         $DBLIB->where("projects.projects_deleted", 0);
         $DBLIB->where("projects.projects_dates_deliver_start IS NOT NULL");
         $DBLIB->where("projects.projects_dates_deliver_end IS NOT NULL");

@@ -54,6 +54,11 @@ $DBLIB->where("assets.instances_id",$AUTH->data['instance']["instances_id"]);
 $result = $DBLIB->update("assets", array_intersect_key($array, array_flip(['assets_linkedTo', 'assetTypes_id', 'assets_notes', 'assets_tag', 'asset_definableFields_1', 'asset_definableFields_2', 'asset_definableFields_3', 'asset_definableFields_4', 'asset_definableFields_5', 'asset_definableFields_6', 'asset_definableFields_7', 'asset_definableFields_8', 'asset_definableFields_9', 'asset_definableFields_10', 'assets_value', 'assets_dayRate', 'assets_weekRate', 'assets_mass', 'assets_storageLocation'])));
 if (!$result) finish(false, ["code" => "UPDATE-FAIL", "message"=> "Could not update asset"]);
 else {
+    // A unit that holds others stays a case under another type
+    if (isset($array['assetTypes_id'])) {
+        require_once __DIR__ . '/../../common/libs/Booking/Cases.php';
+        if (Cases::inside([(int) $array['assets_id']])) Cases::markType((int) $array['assetTypes_id'], (int) $AUTH->data['instance']['instances_id']);
+    }
     if (isset($array['assets_tag']) and $array['assets_tag'] != $asset['assets_tag']) {
         // A barcode generated from the old tag still scans (stickers already on the kit keep working),
         // but a new one carrying the new tag is added for each such barcode type, so labels printed

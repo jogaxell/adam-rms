@@ -29,6 +29,14 @@
     </div>
 {% endif %}
 
+{% if a.incomplete %}
+    <div class="alert alert-warning typeIncomplete">
+        {% for line in a.incomplete %}
+            <div><i class="fas fa-box-open mr-1"></i><b>{{ line.case }}</b> incomplete: {{ line.unit }} on {% if line.projects_id %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ line.projects_id }}#assets-view" class="alert-link">{{ line.job }}</a>{% else %}{{ line.job }}{% endif %} <span class="text-nowrap">{{ line.from|userDate }} – {{ line.to|userDate }}</span></div>
+        {% endfor %}
+    </div>
+{% endif %}
+
 <div class="card card-outline card-primary" id="availability">
     <div class="card-header">
         <h3 class="card-title">Availability</h3>
