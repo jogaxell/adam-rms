@@ -1,19 +1,11 @@
 <?php
+/* A list of assets with their codes, on paper. Labels are printed from barcodeGenerator.php */
 require_once __DIR__ . '/../common/headSecure.php';
 require_once __DIR__ . '/../common/libs/Booking/AssetBarcodes.php';
 if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:VIEW") or !isset($_GET['ids'])) die($TWIG->render('404.twig', $PAGEDATA));
 
 $ids = explode(",", $_GET['ids']);
 $PAGEDATA['assets'] = [];
-function checkDuplicate($value, $type)
-{
-    global $DBLIB;
-    $DBLIB->where("assetsBarcodes_value", $value);
-    $DBLIB->where("assetsBarcodes_type", $type);
-    $result = $DBLIB->getone("assetsBarcodes", ["assetsBarcodes_id"]);
-    if ($result) return true;
-    else return false;
-}
 // All of the instance's locations, so each asset's storage location can be shown as its full path (Warehouse › Shelf 3)
 $DBLIB->where("locations.instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("locations.locations_deleted", 0);
@@ -41,7 +33,7 @@ foreach ($ids as $id) {
     $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->where("assets.assets_id", $id);
     $DBLIB->where("(assets.assets_endDate IS NULL OR assets.assets_endDate >= CURRENT_TIMESTAMP())");
-    $asset = $DBLIB->getOne("assets", ["assets.assets_id", "assetTypes.assetTypes_definableFields", "assets.asset_definableFields_1", "assetTypes.assetTypes_name", "assets.assets_mass", "assetTypes.assetTypes_mass", "assets.assets_tag", "assets.assets_storageLocation", "manufacturers.manufacturers_name"]);
+    $asset = $DBLIB->getOne("assets", ["assets.assets_id", "assetTypes.assetTypes_definableFields", "assets.asset_definableFields_1", "assetCategories.assetCategories_name", "assetTypes.assetTypes_name", "assets.assets_mass", "assetTypes.assetTypes_mass", "assets.assets_tag", "assets.assets_storageLocation", "manufacturers.manufacturers_name"]);
     if ($asset) {
         $barcodeType = isset($_GET['barcodeType']) ? $_GET['barcodeType'] : "CODE_128";
         // The asset's main code if it has the chosen type, otherwise the one matching its tag, otherwise its newest of that type
@@ -72,34 +64,5 @@ foreach ($ids as $id) {
         $PAGEDATA['assets'][] = $asset;
     }
 }
-if ($_GET['blanks'] > 0) {
-    $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
-    $DBLIB->where("assetsBarcodes_deleted", 0);
-    $DBLIB->join("assets", "assets.assets_id=assetsBarcodes.assets_id", "LEFT");
-    $count = $DBLIB->getValue("assetsBarcodes", "COUNT(*)");
-    $count += 1; //Add one to it for the new set
-    foreach (range(1, $_GET['blanks'], 1) as $asset) {
-        $assetBarcodeData = [
-            "assetsBarcodes_value" => $count + $asset,
-            "assetsBarcodes_type" => isset($_GET['barcodeType']) ? $_GET['barcodeType'] : "CODE_128"
-        ];
-        while (checkDuplicate($assetBarcodeData["assetsBarcodes_value"], $assetBarcodeData["assetsBarcodes_type"])) {
-            $assetBarcodeData["assetsBarcodes_value"] = mt_rand(1000, 99999);
-        }
-        $asset = [];
-        $assetBarcodeData['assetsBarcodes_id'] = null;
-        $asset['barcode'] = $assetBarcodeData;
-        $asset['isAsset'] = false;
-        $PAGEDATA['assets'][] = $asset;
-    }
-}
 $PAGEDATA['GET'] = $_GET;
-
-if (!isset($_GET['instanceName'])) $PAGEDATA['GET']['instanceName'] = false;
-elseif ($_GET['instanceName'] == "Hide" or $_GET['instanceName'] == null) $PAGEDATA['GET']['instanceName'] = false;
-
-if (isset($_GET['type']) and $_GET['type'] == "printout") {
-    die($TWIG->render('maintenance/barcodePrint.twig', $PAGEDATA));
-} else {
-    die($TWIG->render('maintenance/barcodePrint-table.twig', $PAGEDATA));
-}
+die($TWIG->render('maintenance/barcodePrint-table.twig', $PAGEDATA));

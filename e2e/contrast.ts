@@ -88,6 +88,8 @@ function audit(rootSelector: string) {
     if (element.closest("script, style, noscript, template, option, .sr-only, :disabled, .disabled, [aria-disabled='true'], .form-check-input:disabled ~ .form-check-label")) return true;
     // Cards being arranged on the dashboard are dimmed on purpose and don't react until "Done"
     if (element.closest(".dashEditing .dashBody")) return true;
+    // A label is black on paper drawn as a shape, which has no background colour to find
+    if (element.closest(".labelThumb svg, .labelPaper svg, .labelSheet svg, #labelCanvas svg")) return true;
     if (!(element as any).checkVisibility({ opacityProperty: true, visibilityProperty: true })) return true;
     const style = getComputedStyle(element);
     if (parseFloat(style.fontSize) < 1) return true;

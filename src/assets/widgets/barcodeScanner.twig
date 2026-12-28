@@ -10,7 +10,7 @@
     - scannerCallback: JavaScript function name (string) to call when a barcode is scanned.
                        The function will be called as: functionName(value, type, done)
                        where value is the barcode text and type is the barcode format name
-                       (e.g. 'QR_CODE', 'CODE_128') or 'UNKNOWN' for USB/Bluetooth text input.
+                       (e.g. 'QR_CODE', 'MICRO_QR_CODE', 'CODE_128') or 'UNKNOWN' for USB/Bluetooth text input.
                        If the function declares the third parameter it must call done() once it has
                        finished handling the scan; the next queued scan waits until then. Functions
                        declaring only (value, type) are treated as finished as soon as they return.
@@ -21,48 +21,7 @@
 #}
 {% set suffix = scannerIdSuffix|default('') %}
 {% set autofocus = scannerAutofocus is not defined or scannerAutofocus %}
-<script src="{{ CONFIG.ROOTURL }}/static-assets/libs/zxing-js/v0.21.min.js"></script>
-<script>
-    // Format conversion for the library - do not adjust this array or the order of the elements - it's a lookup table
-    if (typeof BARCODEFORMATS === 'undefined') {
-        var BARCODEFORMATS = [
-            /** Aztec 2D barcode format. */
-            'AZTEC',
-            /** CODABAR 1D format. */
-            'CODABAR',
-            /** Code 39 1D format. */
-            'CODE_39',
-            /** Code 93 1D format. */
-            'CODE_93',
-            /** Code 128 1D format. */
-            'CODE_128',
-            /** Data Matrix 2D barcode format. */
-            'DATA_MATRIX',
-            /** EAN-8 1D format. */
-            'EAN_8',
-            /** EAN-13 1D format. */
-            'EAN_13',
-            /** ITF (Interleaved Two of Five) 1D format. */
-            'ITF',
-            /** MaxiCode 2D barcode format. */
-            'MAXICODE',
-            /** PDF417 format. */
-            'PDF_417',
-            /** QR Code 2D barcode format. */
-            'QR_CODE',
-            /** RSS 14 */
-            'RSS_14',
-            /** RSS EXPANDED */
-            'RSS_EXPANDED',
-            /** UPC-A 1D format. */
-            'UPC_A',
-            /** UPC-E 1D format. */
-            'UPC_E',
-            /** UPC/EAN extension format. Not a stand-alone format. */
-            'UPC_EAN_EXTENSION'
-        ];
-    }
-</script>
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/cameraReader.js'|withFileVersion }}"></script>
 <style>
     .barcode-scanner .barcode-scanner-queue { min-width: 2.5rem; justify-content: center; }
     .barcode-scanner .barcode-scanner-camera video { width: 100%; max-height: 35vh; object-fit: cover; background: #000; border-radius: .25rem; }
@@ -237,7 +196,7 @@
         $submit.on("click", submitTextBarcode);
 
         // --- Camera scanner (collapsed by default) ---
-        var codeReader = new ZXing.BrowserMultiFormatReader();
+        var codeReader = new CameraReader({{ (CONFIG.ROOTURL ~ '/static-assets')|json_encode|raw }});
         var selectedDeviceId = null;
         var scanningActive = false;
         var lastCameraScan = {value: null, time: 0};
@@ -252,15 +211,17 @@
         var insecureContext = (window.isSecureContext === false);
         if (insecureContext) {
             disableCamera("The camera only works when " + {{ CONFIG.PROJECT_NAME|default('AdamRMS')|json_encode|raw }} + " is opened over a secure (https://) address. This page was opened over http://, so the browser blocks the camera.<br/><br/>You can still scan with a USB or Bluetooth scanner, or type the code. To use the camera, ask your administrator to set up HTTPS for this server.");
-        } else if (codeReader.canEnumerateDevices) {
-            codeReader.listVideoInputDevices().then(function(videoInputDevices) {
+        } else if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+            navigator.mediaDevices.enumerateDevices().then(function(devices) {
+                var videoInputDevices = devices.filter(function(device) { return device.kind === "videoinput"; });
                 if (videoInputDevices.length < 1) {
                     disableCamera("No camera found on this device");
                     return;
                 }
                 var sourceSelect = $("#barcodeScanSourceSelect" + suffix);
                 // Prefer a rear-facing camera on phones
-                selectedDeviceId = videoInputDevices[0].deviceId;
+                // (their names are only known once the camera was allowed; until then the browser picks it)
+                selectedDeviceId = videoInputDevices[0].label ? videoInputDevices[0].deviceId : null;
                 videoInputDevices.forEach(function(device) {
                     if (/back|rear|environment/i.test(device.label)) selectedDeviceId = device.deviceId;
                 });
@@ -268,7 +229,8 @@
                     videoInputDevices.forEach(function(device, index) {
                         sourceSelect.append($("<option>").val(device.deviceId).text(device.label || ("Camera " + (index + 1))));
                     });
-                    sourceSelect.val(selectedDeviceId).show();
+                    if (selectedDeviceId) sourceSelect.val(selectedDeviceId);
+                    sourceSelect.show();
                     sourceSelect.on("change", function() {
                         selectedDeviceId = sourceSelect.val();
                         if (scanningActive) {
@@ -289,20 +251,15 @@
             $("#barcodeScanCameraPanel" + suffix).show();
             $camera.removeClass("btn-outline-secondary").addClass("btn-secondary active");
             scanningActive = true;
-            codeReader.decodeFromVideoDevice(selectedDeviceId, 'barcodeScanVideo' + suffix, function(result, err) {
-                if (result) {
-                    // ZXing reports the same code on every frame while it is in view
-                    var now = Date.now();
-                    if (result.text === lastCameraScan.value && now - lastCameraScan.time < 1500) {
-                        lastCameraScan.time = now;
-                        return;
-                    }
-                    lastCameraScan = {value: result.text, time: now};
-                    enqueue(result.text, BARCODEFORMATS[result.format]);
+            codeReader.start(document.getElementById('barcodeScanVideo' + suffix), selectedDeviceId, function(text, type) {
+                // The same code is read again and again while it is in view
+                var now = Date.now();
+                if (text === lastCameraScan.value && now - lastCameraScan.time < 1500) {
+                    lastCameraScan.time = now;
+                    return;
                 }
-                if (err && !(err instanceof ZXing.NotFoundException) && !(err instanceof ZXing.ChecksumException) && !(err instanceof ZXing.FormatException)) {
-                    console.error(err);
-                }
+                lastCameraScan = {value: text, time: now};
+                enqueue(text, type);
             }).catch(function(err) {
                 console.error(err);
                 stopCamera();
@@ -317,11 +274,7 @@
         }
         function stopCamera() {
             if (scanningActive) {
-                try {
-                    codeReader.reset();
-                } catch (e) {
-                    console.error("Error while resetting barcode scanner", e);
-                }
+                codeReader.stop();
                 scanningActive = false;
             }
             $("#barcodeScanCameraPanel" + suffix).hide();

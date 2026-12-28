@@ -6,7 +6,7 @@ import { cacheCdn } from "../cdn";
 import { auditOpen, auditPage, auditStates, summarise, type Finding } from "../contrast";
 import { APP_ENV, PHP_BINARY, TEST_USER } from "../env";
 import { login } from "../fixtures";
-import { businessPages, serverPages } from "../pages";
+import { businessPages, serverPages, labelTemplate } from "../pages";
 import { dbQuery, expect, test, type Tenant } from "../tenants";
 
 /**
@@ -41,6 +41,8 @@ const KEY_PAGES: ((t: Tenant) => string)[] = [
   () => "/maintenance/",
   (t) => `/maintenance/job.php?id=${t.maintenanceJobId}`,
   () => "/maintenance/barcode.php",
+  () => "/maintenance/barcodeGenerator.php?all",
+  (t) => `/maintenance/labelDesigner.php?id=${labelTemplate(t)}`,
   () => "/inspections/",
   () => "/project/list.php",
   () => "/project/new.php",

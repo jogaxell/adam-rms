@@ -4,174 +4,74 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/spectrum/1.8.1/spectrum.min.css" integrity="sha512-KuSX+43gVS5MEIJD2ewtrFPOHqC1PJnL8o2f5ciggPC0JUZ8XV0QXlfArO1mSzKkVFdRjsBDfrTU96C5SuRfqQ==" crossorigin="anonymous" />
 
     <script src="{{ CONFIG.ROOTURL }}/static-assets/libs/invert-color/invert.min.js"></script>
+    <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/labels.css'|withFileVersion }}">
 {% endblock %}
 {% block content %}
-    <div class="row">
-        <div class="col-12 col-md-12 col-lg-8">
-            <div class="card">
-                <div class="card-header">
-                    <h3 class="card-title">Assets</h3>
-                </div>
-                <div class="card-body">
-                    <div class="row">
-                        <select class="form-control" multiple="multiple" id="assetSearch" data-picker="search" data-source="barcodeAsset" data-minimum="1" data-placeholder="Enter asset numbers to search for assets" aria-label="Assets">
-                            {% for asset in preFetch %}
-                                <option value="{{asset.assets_id}}" selected="selected">{{ asset.assets_tag|aTag }} | {{ asset.assetTypes_name}} ({{ asset.manufacturers_name }})</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                </div>
+<div class="row" id="labelPrint" data-assets="{{ CONFIG.ROOTURL }}/static-assets" data-root="{{ CONFIG.ROOTURL }}">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header d-flex align-items-center">
+                <h3 class="card-title mr-auto">Template</h3>
+                {% if LABELS.canEdit %}<button type="button" class="btn btn-sm btn-default" id="labelNew"><i class="fas fa-plus mr-1"></i>New template</button>{% endif %}
             </div>
-            <div class="card">
-                <div class="card-header">
-                    <h3 class="card-title">Blanks</h3>
-                </div>
-                <div class="card-body">
-                    <div class="row">
-                        <div class="callout callout-default">
-                            Use blank barcodes to label new assets, then associate them with {{ CONFIG.PROJECT_NAME }} assets later.
-                        </div>
-                        <input type="number" class="form-control" name="numStickers" id="blanksInput" min="0" value="0" max="500" />
-                    </div>
-                </div>
+            <div class="card-body p-2">
+                <div class="labelTemplates" id="labelTemplates" role="radiogroup" aria-label="Template"></div>
             </div>
         </div>
-        <div class="col-12 col-md-12 col-lg-4">
-            <div class="card">
-                <div class="card-header">
-                    <h3 class="card-title">Settings</h3>
-                    <div class="card-tools pull-right">
-<a href="{{ CONFIG.LINKS_USERGUIDEURL }}assets/asset-barcodes" target="_blank" type="button" class="btn btn-info btn-sm">Help</a>
-
+        <div class="card">
+            <div class="card-header d-flex align-items-center">
+                <h3 class="card-title mr-auto">Assets <span class="badge badge-secondary" id="labelAssetCount"></span></h3>
+                <div class="dropdown">
+                    <button type="button" class="btn btn-sm btn-default dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">List of codes</button>
+                    <div class="dropdown-menu dropdown-menu-right">
+                        {% for type, name in {QR_CODE: 'QR code', CODE_128: 'Code 128', CODE_39: 'Code 39'} %}<button type="button" class="dropdown-item labelTable" data-type="{{ type }}">{{ name }}</button>{% endfor %}
                     </div>
                 </div>
-                <div class="card-body">
-                    <div class="row">
-                        <div class="col-12">
-                        <div class="text-muted">
-                            <form id="settings">
-                                <p class="text-sm">Barcode Type
-                                    <b class="d-block">
-                                        <select class="form-control" name="barcodeType">
-                                            <option value="EAN_8">EAN 8 (not recommended - numeric digits only)</option><!-- Cannot encode characters - numbers only -->
-                                            <option value="EAN_13">EAN 13 (not recommended - numeric digits only)</option><!-- Cannot encode characters - numbers only -->
-                                            <option value="CODE_39">Code 39</option>
-                                            <option value="CODE_93">Code 93</option>
-                                            <option value="CODE_128">Code 128</option>
-                                            <option value="UPC_E">UPC E (not recommended - numeric digits only)</option><!-- Cannot encode characters - numbers only -->
-                                            <option value="UPC_A">UPC A (not recommended - numeric digits only)</option><!-- Cannot encode characters- numbers only -->
-                                            <option value="QR_CODE" selected>QR Code</option>
-                                        </select>
-                                    </b>
-                                </p>
-                                <button type="button" class="btn btn-default generateButton" data-type="table">Generate Table of Barcodes</button>
-                                <button type="button" class="btn btn-default generateButton" data-type="printout">Generate Sticker Printout</button>
-                                <hr/>
-                                <p>Sticker Printout Settings</p>
-                                <p class="text-sm">Tag
-                                    <b class="d-block">
-                                        <select class="form-control" name="tags">
-                                            <option value="0">Hide</option>
-                                            <option value="1" selected>Show</option>
-                                        </select>
-                                    </b>
-                                </p>
-                                <p class="text-sm">Type
-                                    <b class="d-block">
-                                        <select class="form-control" name="typename">
-                                            <option value="0" selected>Hide</option>
-                                            <option value="1">Show</option>
-                                        </select>
-                                    </b>
-                                </p>
-                                <p class="text-sm">Mass
-                                    <b class="d-block">
-                                        <select class="form-control" name="mass">
-                                            <option value="0">Hide</option>
-                                            <option value="1" selected>Show</option>
-                                        </select>
-                                    </b>
-                                </p>
-                                <p class="text-sm">1<sup>st</sup> Definable Field
-                                    <b class="d-block">
-                                        <select class="form-control" name="definableField1">
-                                            <option value="0" selected>Hide</option>
-                                            <option value="1">Show</option>
-                                        </select>
-                                    </b>
-                                </p>
-                                <p class="text-sm">Length Colours<sup>1st Definable Field must be length</sup>
-                                    <b class="d-block">
-                                        <select class="form-control" name="lengthMode">
-                                            <option value="0" selected>Disabled</option>
-                                            <option value="1">Enabled</option>
-                                        </select>
-                                    </b>
-                                </p>
-                                <p class="text-sm">Show Business Name
-                                    <b class="d-block">
-                                        <input type="text" list="instanceNameOptionList" class="form-control" name="instanceName" />
-                                        <datalist id="instanceNameOptionList">
-                                            <option value="Hide">Hide</option>
-                                            <option selected>{{ USERDATA.instance.instances_name }}</option>
-                                        </datalist>
-                                    </b>
-                                </p>
-                                <hr/>
-                                <p class="text-sm">{{ USERDATA.instance.instances_name }} Logo
-                                    <b class="d-block">
-                                        <select class="form-control" name="instancelogo">
-                                            <option value="0">Hide</option>
-                                            <option value="1" selected>Show</option>
-                                        </select>
-                                    </b>
-                                </p>
-                                <p class="text-sm">{{ CONFIG.PROJECT_NAME }} Logo
-                                    <b class="d-block">
-                                        <select class="form-control" name="adamrmslogo">
-                                            <option value="0" selected>Hide</option>
-                                            <option value="1">Show</option>
-                                        </select>
-                                    </b>
-                                </p>
-                                <p class="text-sm">Paper Size
-                                    <b class="d-block">
-                                        <select class="form-control" name="pagesize">
-                                            <option value="A4" selected>A4</option>
-                                        </select>
-                                    </b>
-                                </p>
-                                <p class="text-sm">Stickers Per Sheet
-                                    <b class="d-block">
-                                        <select class="form-control" name="numStickers">
-                                            <option value="8" selected>8 - Standard</option>
-                                            <option value="8cable">8 - Cable Style</option>
-                                        </select>
-                                    </b>
-                                </p>
-                            </form>
-                        </div></div>
-                    </div>
+                <button type="button" class="btn btn-sm btn-default ml-1" id="labelClear">Clear</button>
+            </div>
+            <div class="card-body">
+                <select class="form-control" multiple="multiple" id="assetSearch" data-picker="search" data-source="barcodeAsset" data-minimum="1" data-placeholder="Asset ID or type" aria-label="Assets">
+                    {% for asset in preFetch %}
+                        <option value="{{asset.assets_id}}" selected="selected">{{ asset.assets_tag|aTag }} | {{ asset.assetTypes_name}} ({{ asset.manufacturers_name }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">Print</h3></div>
+            <div class="card-body">
+                <div class="labelPreview" id="labelPreview" aria-live="polite"></div>
+                <div class="d-flex align-items-center justify-content-center mb-3" id="labelPager">
+                    <button type="button" class="btn btn-sm btn-default" data-page="-1" aria-label="Previous page"><i class="fas fa-chevron-left"></i></button>
+                    <span class="mx-2 small" id="labelPages"></span>
+                    <button type="button" class="btn btn-sm btn-default" data-page="1" aria-label="Next page"><i class="fas fa-chevron-right"></i></button>
                 </div>
-                <div class="card-footer">
-                    <div class="btn-group float-right">
-                        <button type="button" class="btn btn-default generateButton" data-type="printout">Generate Sticker Printout</button>
-                    </div>
+                <div class="form-row">
+                    <div class="form-group col"><label for="labelCopies">Copies</label><input type="number" class="form-control" id="labelCopies" min="1" max="100" value="1"></div>
+                    <div class="form-group col"><label for="blanksInput">Blank labels</label><input type="number" class="form-control" id="blanksInput" min="0" max="500" value="0" title="New codes, assigned to an asset by scanning them later"></div>
+                    <div class="form-group col" id="labelStartGroup"><label for="labelStart">Start at</label><input type="number" class="form-control" id="labelStart" min="1" value="1"></div>
+                </div>
+                <div class="alert alert-warning small d-none" id="labelProblems" role="status"></div>
+                <div class="btn-group d-flex">
+                    <button type="button" class="btn btn-primary w-100" id="labelOpen"><i class="fas fa-print mr-1"></i>Open PDF</button>
+                    <button type="button" class="btn btn-default" id="labelDownload" title="Download PDF" aria-label="Download PDF"><i class="fas fa-download"></i></button>
                 </div>
             </div>
         </div>
     </div>
+</div>
     {% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
     <div class="row">
         <div class="col-12">
         <div class="card collapsed-card">
             <form id="cableColours">
                 <div class="card-header">
-                    <h3 class="card-title">Cable colours</h3>
+                    <h3 class="card-title">Cable colours by length</h3>
                     <div class="card-tools"><button type="button" class="btn btn-tool" data-card-widget="collapse" title="Show"><i class="fas fa-plus"></i></button></div>
                 </div>
                 <div class="card-body" style="padding:0;">
-                    <p class="small text-muted px-3 pt-2 mb-0">A cable's label takes the colour of its length.</p>
                     <table class="table" border="0">
                         <tr>
                             <th>
@@ -245,13 +145,8 @@
         </div>
     </div>
     {% endif %}
-    <script>
-        $(document).ready(function () {
-            $(".generateButton").click(function () {
-                var assets = $("#assetSearch").val();
-                window.location="{{ CONFIG.ROOTURL }}/maintenance/barcodePrint.php?" + $('#settings').serialize() + "&ids=" + assets.join() + "&blanks=" + $("#blanksInput").val() + "&type=" + $(this).data("type");
-            });
 
-        });
-    </script>
+<script type="application/json" id="labelData">{{ LABELS|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_UNESCAPED_UNICODE'))|raw }}</script>
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/labels.js'|withFileVersion }}"></script>
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/labelPrint.js'|withFileVersion }}"></script>
 {% endblock %}

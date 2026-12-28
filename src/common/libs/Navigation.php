@@ -26,6 +26,7 @@ class Navigation
         "maintenance/job.php" => ["Maintenance", "maintenance/"],
         "maintenance/barcode.php" => ["Barcode scanner", "maintenance/barcode.php"],
         "maintenance/barcodeGenerator.php" => ["Assets", "assets.php"],
+        "maintenance/labelDesigner.php" => ["Assets", "assets.php"],
         "maintenance/barcodePrint.php" => ["Assets", "assets.php"],
         "inspections/index.php" => ["Inspections", "inspections/"],
         "inspections/templates.php" => ["Inspections", "inspections/"],
@@ -168,7 +169,7 @@ class Navigation
                 break;
             case 'maintenance/barcodeGenerator.php':
             case 'maintenance/barcodePrint.php':
-                $add("Barcode labels");
+                $add("Labels");
                 break;
             case 'clients.php':
             case 'vehicles.php':

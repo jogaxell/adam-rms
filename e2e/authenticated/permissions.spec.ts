@@ -1,3 +1,4 @@
+import { labelTemplate } from "../pages";
 import { test, expect, formData, mentions, seedTenants, snapshot, succeeded, type Params, type Tenant } from "../tenants";
 
 /**
@@ -54,6 +55,8 @@ const writeCases: ApiCase[] = [
   { endpoint: "/api/assets/editAssetType.php", permission: "ASSETS:ASSET_TYPES:EDIT", params: (a) => ({ formData: formData({ assetTypes_id: a.assetTypeId, assetTypes_name: "Renamed by e2e" }) }) },
   { endpoint: "/api/assets/barcodes/delete.php", permission: "ASSETS:ASSET_BARCODES:DELETE", params: (a) => ({ barcodes_id: a.barcodeId }) },
   { endpoint: "/api/assets/barcodes/edit.php", permission: "ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS", params: (a) => ({ barcodes_id: a.barcodeId, text: "PERM-EDIT", type: "CODE_128" }) },
+  { endpoint: "/api/labels/save.php", permission: "ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS", params: () => ({ name: "Label by e2e", layout: "full", w: 57, h: 32 }) },
+  { endpoint: "/api/labels/delete.php", permission: "ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS", params: (a) => ({ labelTemplates_id: labelTemplate(a) }) },
   { endpoint: "/api/packages/save.php", permission: "ASSETS:PACKAGES:EDIT", params: (a) => ({ packages_id: a.packageId, name: "Renamed by e2e", items: "[]" }) },
   { endpoint: "/api/packages/delete.php", permission: "ASSETS:PACKAGES:EDIT", params: (a) => ({ packages_id: a.packageId }) },
   { endpoint: "/api/categories/edit.php", permission: "ASSETS:ASSET_CATEGORIES:EDIT", params: (a) => ({ formData: formData({ assetCategories_id: a.categoryId, assetCategories_name: "Renamed by e2e" }) }) },
@@ -160,8 +163,9 @@ const maybeFixme = (fixme: string | undefined) => (fixme ? test.fixme : test);
 test.describe("a user without the permission", () => {
   for (const c of writeCases) {
     maybeFixme(c.fixme)(`is refused ${c.endpoint}${c.label ? ` (${c.label})` : ""} (${c.permission})`, async ({ asA, asLimitedA, tenants: { a } }) => {
+      const params = c.params(a); // May add the record it needs, so before the snapshot
       const before = snapshot(a.instanceId);
-      const response = await asLimitedA.api(c.endpoint, c.params(a));
+      const response = await asLimitedA.api(c.endpoint, params);
       expect(succeeded(response), response.body.slice(0, 500)).toBe(false);
       expect(snapshot(a.instanceId)).toEqual(before);
 

@@ -1,0 +1,38 @@
+/* Labels: the print page (barcodeGenerator) and the designer (labelDesigner). A label is paper: white in dark mode too */
+.labelTemplates { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .5rem; }
+.labelTemplate { position: relative; border: 1px solid var(--hb-border-strong); border-radius: .4rem; background: var(--hb-surface-1); }
+.labelTemplate.is-chosen { border-color: #0a7cff; box-shadow: 0 0 0 1px #0a7cff; }
+.labelTemplate > button { display: flex; flex-direction: column; width: 100%; height: 100%; padding: .5rem; border: 0; background: none; color: var(--hb-text); text-align: left; }
+.labelTemplate > button small { color: var(--hb-text-muted); }
+.labelTemplate > button b { font-size: .875rem; overflow-wrap: anywhere; }
+.labelTemplate > .dropdown { position: absolute; right: 0; bottom: .25rem; }
+.labelThumb { display: flex; align-items: center; justify-content: center; height: 6.5rem; margin-bottom: .4rem; padding: .5rem; border-radius: .25rem; background: var(--hb-surface-3); }
+.labelThumb svg { max-width: 100%; max-height: 100%; width: 100%; height: 100%; }
+.labelThumb svg, .labelPaper svg, .labelSheet svg { display: block; overflow: hidden; }
+.labelPaper svg, .labelSheet svg { background: #fff; box-shadow: 0 0 0 1px var(--hb-border-strong); border-radius: 2px; }
+.labelPreview { padding: .75rem; margin-bottom: .5rem; border-radius: .25rem; background: var(--hb-surface-3); }
+.labelPaper svg { margin: 0 auto; width: 100%; max-height: 60vh; }
+/* A long list of assets doesn't push the rest away */
+#labelPrint .select2-selection--multiple { max-height: 16rem; overflow-y: auto !important; }
+
+.labelBar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .5rem; }
+.labelName { width: 16rem; max-width: 100%; }
+.labelWork { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: .5rem; align-items: start; }
+.labelStage { overflow: hidden; }
+#labelCanvas { display: flex; justify-content: center; padding: 1rem 0; background: var(--hb-surface-3); outline: 0; user-select: none; }
+#labelCanvas svg { display: block; overflow: visible; touch-action: none; }
+.labelPaperEdge { fill: #fff; stroke: #868e96; }
+.labelLines path { stroke: #e3e6ea; }
+.labelHit { fill: transparent; stroke: transparent; cursor: move; }
+.labelHit:hover { stroke: rgba(10, 124, 255, .5); }
+.labelHit.is-selected { stroke: #0a7cff; }
+.labelHandle { fill: #fff; stroke: #0a7cff; }
+.labelGuide { stroke: #e0218a; pointer-events: none; }
+.labelSheet { padding: .75rem; border-top: 1px solid var(--hb-border-strong); background: var(--hb-surface-3); }
+.labelSheet svg { width: 100%; max-width: 26rem; max-height: 22rem; margin: 0 auto; }
+.labelSide .form-group { margin-bottom: .5rem; }
+.labelSide .form-group > label { margin-bottom: .1rem; font-size: .8rem; font-weight: 400 !important; color: var(--hb-text-muted); }
+.labelFields { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .5rem; }
+.labelNote:not(:empty) { margin-bottom: .5rem; }
+.labelElements .list-group-item { padding: .35rem .25rem; font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 991.98px) { .labelWork { grid-template-columns: minmax(0, 1fr); } }

@@ -1,3 +1,4 @@
+import { labelTemplate } from "../pages";
 import { test, expect, formData, mentions, newSession, seedTenants, snapshot, dbQuery, succeeded, Session, type Params, type Tenant } from "../tenants";
 import { createHash } from "crypto";
 import { BASE_URL, TEST_USER } from "../env";
@@ -62,6 +63,7 @@ const readCases: ReadCase[] = [
   { endpoint: "/api/projects/material/export.php", method: "GET", params: (t) => ({ projects_id: t.projectId }), shows: (t) => `${t.marker}` },
   { endpoint: "/api/assets/searchType.php", params: () => ({ term: "E2E_TENANT" }), shows: (t) => `${t.marker} asset type` },
   { endpoint: "/api/assets/barcodes/search.php", params: (t) => ({ text: t.barcodeValue, type: "CODE_128" }), shows: (t) => t.assetTag },
+  { endpoint: "/api/labels/data.php", params: (t) => ({ ids: t.assetId, types: "QR_CODE" }), shows: (t) => t.assetTag },
   { endpoint: "/api/barcodes/searchAsset.php", params: (t) => ({ term: t.assetTag }), shows: (t) => t.assetTag },
   { endpoint: "/api/maintenance/searchAsset.php", params: (t) => ({ term: t.assetTag }), shows: (t) => t.assetTag },
   { endpoint: "/api/maintenance/searchUser.php", params: () => ({ term: "E2E_TENANT" }) },
@@ -208,6 +210,8 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/assets/barcodes/delete.php", params: (t) => ({ barcodes_id: t.barcodeId }) },
   { endpoint: "/api/assets/barcodes/edit.php", params: (t) => ({ barcodes_id: t.barcodeId, text: `E2E-EDIT-${Date.now()}`, type: "CODE_128" }) },
   { endpoint: "/api/assets/barcodes/edit.php", label: "main", params: (t) => ({ barcodes_id: t.barcodeId, main: 1 }) },
+  { endpoint: "/api/labels/save.php", params: (t) => ({ labelTemplates_id: labelTemplate(t), name: "Renamed by e2e", design: JSON.stringify({ page: { w: 50, h: 25 }, cell: { w: 50, h: 25 }, grid: { cols: 1, rows: 1 }, dpi: 203, elements: [] }) }) },
+  { endpoint: "/api/labels/delete.php", params: (t) => ({ labelTemplates_id: labelTemplate(t) }) },
   { endpoint: "/api/packages/save.php", params: (t) => ({ packages_id: t.packageId, name: "Renamed by e2e", items: "[]" }) },
   { endpoint: "/api/packages/delete.php", params: (t) => ({ packages_id: t.packageId }) },
   { endpoint: "/api/categories/edit.php", params: (t) => ({ formData: formData({ assetCategories_id: t.categoryId, assetCategories_name: "Renamed by e2e" }) }) },
@@ -368,15 +372,17 @@ test.describe("changing another business's records", () => {
   for (const c of [...writeCases, ...moveCases.map((m) => ({ ...m, move: true }))]) {
     const name = "move" in c ? `${c.endpoint} can't move A's record into B` : `${c.endpoint}${"label" in c && c.label ? ` (${c.label})` : ""} leaves B's records alone`;
     maybeFixme(c.fixme)(name, async ({ asA, tenants: { a, b } }) => {
+      const theirs = c.params(b, a); // May add the record it needs, so before the snapshot
       const before = snapshot(b.instanceId);
-      await asA.api(c.endpoint, c.params(b, a));
+      await asA.api(c.endpoint, theirs);
       const after = snapshot(b.instanceId);
       if (c.restore) dbQuery(...c.restore(a));
       expect(after.data).toEqual(before.data);
 
       if (c.control !== false) {
+        const own = c.params(a, a);
         const ownBefore = snapshot(a.instanceId);
-        await asA.api(c.endpoint, c.params(a, a));
+        await asA.api(c.endpoint, own);
         expect(snapshot(a.instanceId), "control: the same request changes A's own records").not.toEqual(ownBefore);
       }
       seedTenants();

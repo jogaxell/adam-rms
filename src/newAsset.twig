@@ -297,7 +297,7 @@
                             var ids = created.map(function (asset) { return asset['assets_id']; }).join(',');
                             Toast.fire({
                                 type: 'success',
-                                title: (created.length + ' assets added (' + aTag(created[0]['assets_tag']) + ' to ' + aTag(created[created.length - 1]['assets_tag']) + ')&nbsp;<a href="{{ CONFIG.ROOTURL }}/maintenance/barcodePrint.php?barcodeType=QR_CODE&ids=' + ids + '" target="_blank">Print labels</a>'),
+                                title: (created.length + ' assets added (' + aTag(created[0]['assets_tag']) + ' to ' + aTag(created[created.length - 1]['assets_tag']) + ')&nbsp;<a href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php?ids=' + ids + '">Print labels</a>'),
                                 timer: 30000
                             });
                         } else {

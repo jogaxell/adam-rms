@@ -513,7 +513,8 @@
                                     {% for barcode in assets[0].barcodes %}
                                         <tr>
                                             <td>
-                                                <img src="{{ CONFIG.ROOTURL }}/api/assets/barcodes/?barcode={{ barcode.assetsBarcodes_value }}&size=50&type={{ barcode.assetsBarcodes_type }}" alt="Barcode">
+                                                {% if barcode.assetsBarcodes_type in ['MICRO_QR_CODE', 'DATA_MATRIX'] %}<canvas class="codeDrawn" data-writer="{{ barcode.assetsBarcodes_type == 'DATA_MATRIX' ? 'datamatrix' : 'microqrcode' }}" data-text="{{ barcode.assetsBarcodes_value }}" role="img" aria-label="Barcode"></canvas>
+                                                {% else %}<img src="{{ CONFIG.ROOTURL }}/api/assets/barcodes/?barcode={{ barcode.assetsBarcodes_value|url_encode }}&size=50&type={{ barcode.assetsBarcodes_type }}" alt="Barcode">{% endif %}
                                             </td>
                                             <td>
                                                 {{ barcode.assetsBarcodes_value }}
@@ -570,7 +571,7 @@
                                      <button type="button" class="btn btn-default btn-block" id="addBarcodeButton">Add a code</button>
                                 {% endif %}
                                 {% if ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
-                                     <a class="btn btn-default btn-block" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php?id={{assets[0].assets_id}}">Generate/Export Barcodes</a>
+                                     <a class="btn btn-default btn-block" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php?id={{assets[0].assets_id}}">Print labels</a>
                                 {% endif %}
                             </div>
                         {% endif %}
@@ -719,7 +720,7 @@
                             <li class="nav-item"><a class="nav-link" href="#typeFiles" data-toggle="tab">Type Files</a></li>
                         {% endif %}
                         {% if "ASSETS:ASSET_BARCODES:VIEW"|instancePermissions  and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
-                            <li class="nav-item"><a class="nav-link" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php?type={{ asset.assetTypes_id }}">Generate/Export Barcodes</a></li>
+                            <li class="nav-item"><a class="nav-link" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php?type={{ asset.assetTypes_id }}">Print labels</a></li>
                         {% endif %}
                     </ul>
                 </div><!-- /.card-header -->
@@ -1109,9 +1110,15 @@
                     });
                 });
                 {% endif %}
+                // Codes the server can't draw
+                if ($(".codeDrawn").length) $.ajax({url: "{{ CONFIG.ROOTURL }}/static-assets/libs/bwip-js/bwip-js.v4.11.4.min.js", dataType: "script", cache: true}).done(function () {
+                    $(".codeDrawn").each(function () {
+                        try { bwipjs.toCanvas(this, {bcid: $(this).data("writer"), text: String($(this).attr("data-text")), scale: 3, padding: 2, backgroundcolor: "FFFFFF"}); } catch (e) { $(this).remove(); }
+                    });
+                });
                 {% if "ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS"|instancePermissions and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
                 (function () {
-                    const types = ["CODE_128", "QR_CODE", "CODE_39", "CODE_93", "EAN_13", "EAN_8", "UPC_A", "UPC_E"];
+                    const types = ["CODE_128", "QR_CODE", "MICRO_QR_CODE", "DATA_MATRIX", "CODE_39", "CODE_93", "EAN_13", "EAN_8", "UPC_A", "UPC_E"];
                     const escapeHtml = text => $("<div>").text(text === null || text === undefined ? "" : text).html();
                     function barcodeDialog(title, code, save) {
                         const options = types.concat(types.includes(code.type) ? [] : [code.type]).map(t => "<option" + (t === code.type ? " selected" : "") + ">" + escapeHtml(t) + "</option>").join("");

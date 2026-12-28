@@ -1,11 +1,22 @@
 import type { Page } from "@playwright/test";
-import type { Tenant } from "./tenants";
+import { dbQuery, type Tenant } from "./tenants";
 
 /**
  * Every page, with the records setup/tenants.php seeds for the IDs it needs: business pages (opened as business A's
  * full user) and server administration pages (opened as the super admin). Used by authenticated/pages-render.spec.ts
  * and authenticated/xss.spec.ts. Add new pages here.
  */
+
+/** A label template of the business */
+export function labelTemplate(t: Tenant) {
+  if (!Number.isInteger(t.instanceId)) return "{labelTemplate}"; // Only listing the pages, for the tests' names
+  const first = () => dbQuery<{ id: number }>("SELECT labelTemplates_id id FROM labelTemplates WHERE instances_id = ? AND labelTemplates_deleted = 0 LIMIT 1", [t.instanceId])[0];
+  if (!first()) dbQuery("INSERT INTO labelTemplates (instances_id, labelTemplates_name, labelTemplates_design) VALUES (?, ?, ?)", [t.instanceId, `${t.marker} template`, JSON.stringify({
+    page: { w: 57, h: 32 }, cell: { w: 57, h: 32 }, grid: { cols: 1, rows: 1, left: 0, top: 0, gapX: 0, gapY: 0 }, dpi: 203,
+    elements: [{ kind: "code", x: 2, y: 2, w: 20, h: 20, turn: 0, format: "QR_CODE", content: "{Code}", stretch: false }, { kind: "text", x: 24, y: 2, w: 30, h: 8, turn: 0, text: "{Asset ID}", size: 8, bold: false, align: "center", colour: "black" }],
+  })]);
+  return first().id;
+}
 
 /** `fixme`: a note on a known bug that breaks the page, which marks its test test.fixme until it's fixed */
 export type PageCase = { url: (t: Tenant) => string; fixme?: string };
@@ -62,6 +73,7 @@ export const businessPages: PageCase[] = [
   { url: () => "/maintenance/barcode.php" },
   { url: () => "/maintenance/barcodeGenerator.php?all" },
   { url: (t) => `/maintenance/barcodePrint.php?ids=${t.assetId}` },
+  { url: (t) => `/maintenance/labelDesigner.php?id=${labelTemplate(t)}` },
   { url: () => "/inspections/" },
   { url: () => "/inspections/templates.php" },
   { url: () => "/project/new.php" },
