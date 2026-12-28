@@ -202,7 +202,7 @@ test("a sub-hire is due back only when a date was entered", async ({ page, asA, 
   // The job is long over, yet nothing says it is due
   await page.goto(`/project/?id=${project}#assets-board`);
   await page.locator('#nav-bar a[href="#assets-board"]').click();
-  await expect(line(page, id)).toContainText("2 from");
+  await expect(line(page, id)).toContainText("1 own + 2 sub-hired");
   await expect(line(page, id)).not.toContainText(/due back/i);
   await expect(page.locator('.dFilter[data-filter="problem"] b')).toHaveText("0");
 
@@ -221,7 +221,7 @@ test("a sub-hire is due back only when a date was entered", async ({ page, asA, 
 
   await page.goto(`/project/?id=${project}#assets-board`);
   await page.locator('#nav-bar a[href="#assets-board"]').click();
-  await expect(line(page, id).locator(".badge-danger", { hasText: "Due back at" })).toBeVisible();
+  await expect(line(page, id).locator(".badge-danger", { hasText: "Due back 07.02. 12:30" })).toBeVisible();
 });
 
 test("the sub-hire row and the selection bar cover nothing, on desktop and phone, light and dark", async ({ page, asA, tenants: { a, password } }) => {

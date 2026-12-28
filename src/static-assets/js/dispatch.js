@@ -147,13 +147,15 @@ $(function () {
     const REPEAT = 8000; // A second scan this soon is taken for the same one, so it doesn't move the unit on twice
     const recent = {};
 
-    function log(kind, title, detail, sound) {
+    function log(kind, title, detail, sound, source) {
         const icons = {success: "fa-check-circle", warning: "fa-exclamation-triangle", danger: "fa-times-circle", info: "fa-info-circle"};
         const $log = $("#dLog").removeClass("d-none");
         $log.find(".dLogMore").remove();
         const $line = $("<div>").addClass("dLogLine dLogLine-" + kind).append($("<i>").addClass("fas fa-fw " + icons[kind]));
         const $text = $("<span>").append($("<strong>").text(title));
         if (detail) $text.append(document.createTextNode(" " + detail));
+        // The code exists in another of the user's businesses too, so the scan may have meant that asset
+        if (((source || {}).sameCode || []).length) $text.append($("<small class='dLogOther'>").append("<i class='fas fa-exclamation-triangle mr-1'></i>", document.createTextNode("Same code at " + source.sameCode.join(", "))));
         $log.prepend($line.append($text));
         $log.children(".dLogLine").slice(30).remove();
         const older = $log.children(".dLogLine").length - 1;
@@ -194,10 +196,10 @@ $(function () {
         if (response.inside) detail += " · with " + response.inside + " inside";
         if (response.packedInto) detail += " · packed into " + response.packedInto;
         if (response.location_name) detail += " · " + response.location_name;
-        else if (response.locationSkipped === "NOSTORAGELOCATION") detail += " · no storage location set, so no location recorded";
+        else if (response.locationSkipped === "NOSTORAGELOCATION") detail += " · no storage location set";
         let kind = response.locationSkipped ? "warning" : "success";
         if (response.inspection) { kind = "warning"; detail += " · " + plain(response.inspection); }
-        const $line = log(kind, title, detail, response.inspection ? "problem" : response.already ? "already" : "done");
+        const $line = log(kind, title, detail, response.inspection ? "problem" : response.already ? "already" : "done", response);
         if (response.undo) action($line, "Undo").addClass("dUndo").one("click", function () {
             const $button = $(this).prop("disabled", true);
             post("projects/assets/undoStatus.php", {undo: JSON.stringify(response.undo)}).done(function (result) {
@@ -234,7 +236,7 @@ $(function () {
             if (error.code === "NOTFOUND") text = "is not a known code";
             else if (error.code === "NOTASSIGNED") text = "is not on this job.";
             else if (error.code === "STATUSNOTFOUND" && data.assetsAssignments_status !== "next") text = "belongs to another business: choose Next step, or one of its statuses.";
-            const $line = log("danger", title, text, error.code === "NOTFOUND" ? "unknown" : "problem");
+            const $line = log("danger", title, text, error.code === "NOTFOUND" ? "unknown" : "problem", error);
             if (error.code === "NOTASSIGNED" && error.canAdd) offerAdd($line, error, data);
         }).fail(() => log("danger", value, "not processed: no connection")).always(done);
     }
@@ -536,24 +538,26 @@ $(function () {
         }).fail(failed);
     });
 
-    /* The line's units that are out, to take them back one by one or all at once */
-    $root.on("click", ".dCheckIn", function () {
-        const $line = $(this).closest(".dLine"), name = $line.find(".dTitle").first().text().trim();
-        const $units = $line.find(".dUnit[data-unit]").filter((i, el) => el.dataset.rank === "2" && el.dataset.missing !== "1" && $(el).find(".dUnitMenu").length);
-        const back = owner => statusesOf(owner).find(status => status.assetsAssignmentsStatus_step === "back");
+    /* The line's units that are picked, to send them out, or those that are out, to take them back: one by one or all at once */
+    function moveUnits($button, rank, step, verb) {
+        const $line = $button.closest(".dLine"), name = $line.find(".dTitle").first().text().trim();
+        const $units = $line.find(".dUnit[data-unit]").filter((i, el) => el.dataset.rank === rank && el.dataset.missing !== "1" && $(el).find(".dUnitMenu").length);
+        const target = owner => statusesOf(owner).find(status => status.assetsAssignmentsStatus_step === step);
         unitDialog({
-            title: "Check in: " + name, verb: "Check in", open: 0, empty: "Nothing is out.",
+            title: verb + ": " + name, verb: verb, open: 0, empty: "Nothing to change.",
             rows: $units.map((i, el) => ({
-                value: Number(el.dataset.unit), usable: !!back(el.dataset.owner),
+                value: Number(el.dataset.unit), usable: !!target(el.dataset.owner),
                 fill: function ($text) {
                     $("<b>").text(plain(aTag(el.dataset.tag))).appendTo($text);
                     const where = $(el).find(".dNote").first().text().trim();
                     if (where) $("<small>").text(where).appendTo($text);
                 },
             })).get(),
-            done: ids => setStatus(ids, back($units.first().attr("data-owner")).assetsAssignmentsStatus_id).done(outcome).fail(failed),
+            done: ids => setStatus(ids, target($units.first().attr("data-owner")).assetsAssignmentsStatus_id).done(outcome).fail(failed),
         });
-    });
+    }
+    $root.on("click", ".dCheckOut", function () { moveUnits($(this), "1", "out", "Check out"); });
+    $root.on("click", ".dCheckIn", function () { moveUnits($(this), "2", "back", "Check in"); });
 
     /* ---- Recording where the ticked assets are ---- */
 

@@ -48,7 +48,10 @@ $DBLIB->orderBy("assets.assets_tag", "ASC");
 $assets = $DBLIB->get("assets");
 // A type of this business, or a shared one, has a page even without units: jobs may still be waiting for them
 $ownType = ($PAGEDATA['asset']['assetInstances_id'] === null or $PAGEDATA['asset']['assetInstances_id'] == $instanceId);
-if (!$assets and ($PAGEDATA['asset']['oneasset'] or !$ownType)) die($TWIG->render('404.twig', $PAGEDATA));
+if (!$assets and ($PAGEDATA['asset']['oneasset'] or !$ownType)) {
+    unset($PAGEDATA['asset']); // The path at the top of the page would name another business's type
+    die($TWIG->render('404.twig', $PAGEDATA));
+}
 $assetIds = array_map('intval', array_column($assets, 'assets_id'));
 $anyAsset = $assetIds ?: [0]; // An "IN ()" would be a syntax error
 $single = count($assets) == 1;
@@ -108,8 +111,14 @@ if (!$PAGEDATA['asset']['oneasset']) {
     require_once __DIR__ . '/common/libs/Booking/TypeAvailability.php';
     $PAGEDATA['AVAILABILITY'] = TypeAvailability::forType((int) $typeId, (int) $instanceId, $_GET);
 }
-$dates = array_column($PAGEDATA['calendarEvents'], 'start');
-$PAGEDATA['calendarRange'] = $dates ? ["start" => min($dates), "end" => max(array_column($PAGEDATA['calendarEvents'], 'end'))] : null;
+// One unit's calendar: besides the jobs it was chosen for, those that booked its type and haven't chosen every unit yet
+if ($single) {
+    require_once __DIR__ . '/common/libs/Booking/TypeAvailability.php';
+    foreach (TypeAvailability::openJobs((int) $typeId, (int) $instanceId, array_column($assignments[$assetIds[0]] ?? [], 'projects_id')) as $job) $PAGEDATA['calendarEvents'][] = [
+        "title" => $job['open'] . "× not chosen yet: " . $job['name'], "start" => date("Y-m-d\\TH:i:s", strtotime($job['from'])), "end" => date("Y-m-d\\TH:i:s", strtotime($job['to'])),
+        "display" => "block", "classNames" => ["calendarOpen"],
+    ] + ($job['link'] ? ["url" => $CONFIG['ROOTURL'] . "/project/?id=" . $job['projects_id']] : []);
+}
 
 // The business's inspections, and which of them this type needs
 require_once __DIR__ . '/common/libs/Booking/Inspections.php';
@@ -232,8 +241,6 @@ if ($single) {
             "title" => $line['case'] . " incomplete: " . $line['unit'] . " on " . $line['job'], "start" => date("Y-m-d\\TH:i:s", strtotime($line['from'])), "end" => date("Y-m-d\\TH:i:s", strtotime($line['to'])),
             "display" => "block", "backgroundColor" => "#dc3545", "textColor" => "#ffffff",
         ] + ($line['projects_id'] ? ["url" => $CONFIG['ROOTURL'] . "/project/?id=" . $line['projects_id']] : []);
-        $dates = array_column($PAGEDATA['calendarEvents'], 'start');
-        $PAGEDATA['calendarRange'] = $dates ? ["start" => min($dates), "end" => max(array_column($PAGEDATA['calendarEvents'], 'end'))] : null;
     }
 
     // Inspections: where it stands with each template of its type, and its latest records

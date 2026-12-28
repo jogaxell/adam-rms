@@ -2,6 +2,9 @@
 <style>
     /* The days scroll sideways under the names (timelinePan.js sizes them and adds dragging) */
     .tl { --tl-label: 15rem; position: relative; font-size: .82rem; overflow-x: auto; overflow-y: hidden; cursor: grab; }
+    /* One finger scrolls, two zoom the timeline instead of the page */
+    .tl { touch-action: pan-x pan-y; }
+    .tl.is-narrow .tl-day { font-size: .7rem; }
     .tl.is-dragging { cursor: grabbing; user-select: none; }
     .tl.is-dragging a { cursor: grabbing; }
     .tl-row { display: flex; border-top: 1px solid var(--hb-border, #dee2e6); min-height: 2.1rem; width: var(--tl-width, 100%); min-width: 100%; }

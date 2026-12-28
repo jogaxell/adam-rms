@@ -202,7 +202,7 @@ window.CrewmailPdf = (function () {
             ticks: marks.slice(0, -1).map(function (d, i) {
                 var day = Dates.weekday(d) + " " + dm(d);
                 // In a stretch of days, midnight is named by its day
-                if (window_) return { x: (d - start) / span, label: step >= 24 || d.getHours() === 0 ? day : hm(d), day: "", midnight: d.getHours() === 0, weekend: d.getDay() % 6 === 0, width: (next(d) - d) / span };
+                if (window_) return { x: (d - start) / span, label: window_.every > 1 && i % window_.every ? "" : step >= 24 || d.getHours() === 0 ? day : hm(d), day: "", midnight: d.getHours() === 0, weekend: d.getDay() % 6 === 0, width: (next(d) - d) / span };
                 return { x: (d - start) / span, label: step >= 24 ? day : hm(d), day: step < 24 && (i === 0 || !sameDay(d, marks[i - 1])) ? day : "", midnight: d.getHours() === 0 };
             }),
             bands: bands(timeline.periods),

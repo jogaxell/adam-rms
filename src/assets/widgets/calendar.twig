@@ -116,6 +116,9 @@
             }));
 
             calendar{{ calendarId }}.render();
+            // It only measures itself when the window changes, not when the sidebar folds or its tab opens
+            const box{{ calendarId }} = document.getElementById('calendar{{ calendarId }}');
+            new ResizeObserver(function () { if (box{{ calendarId }}.clientWidth) calendar{{ calendarId }}.updateSize(); }).observe(box{{ calendarId }});
         })
     </script>
 </div>

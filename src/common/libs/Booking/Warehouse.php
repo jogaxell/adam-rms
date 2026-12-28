@@ -56,6 +56,31 @@ class Warehouse
                 assets.instances_id = ? DESC, assets.assets_id LIMIT 1", [$code, $code, $preferInstance, $preferInstance]) ?: null;
     }
 
+    /**
+     * The user's other businesses that have an asset with the same barcode or tag: the scan may have meant theirs
+     * @return string[] Their names
+     */
+    public static function sameCode(string $code, int $ownerInstance, array $instanceIds): array
+    {
+        global $DBLIB;
+        $code = trim($code);
+        $others = array_diff(array_map('intval', $instanceIds), [$ownerInstance]);
+        if ($code === '' or !$others) return [];
+        return array_column($DBLIB->rawQuery("SELECT instances_name FROM instances WHERE instances_deleted = 0 AND instances_id IN (" . implode(",", $others) . ") AND EXISTS (
+                SELECT 1 FROM assets WHERE assets.instances_id = instances.instances_id AND assets_deleted = 0 AND (assets_endDate IS NULL OR assets_endDate > ?)
+                AND (assets_tag = ? OR EXISTS (SELECT 1 FROM assetsBarcodes WHERE assetsBarcodes.assets_id = assets.assets_id AND assetsBarcodes_deleted = 0 AND assetsBarcodes_value = ?)))
+            ORDER BY instances_name", [date('Y-m-d H:i:s'), $code, $code]), 'instances_name');
+    }
+
+    /** What a scanner shows of whose asset it was: the business when it isn't the current one, and others with the same code */
+    public static function scanOwner(string $code, int $ownerInstance): array
+    {
+        global $AUTH;
+        $owner = null;
+        if ($ownerInstance !== (int) $AUTH->data['instance']['instances_id']) foreach ($AUTH->data['instances'] as $business) if ((int) $business['instances_id'] === $ownerInstance) $owner = $business['instances_name'];
+        return ["owner" => $owner, "sameCode" => self::sameCode($code, $ownerInstance, $AUTH->data['instance_ids'])];
+    }
+
     /** A status of this business, with its step, or null */
     public static function status(int $statusId, int $instanceId): ?array
     {
@@ -100,7 +125,7 @@ class Warehouse
         $asset = self::asset($code, $instanceIds, $instanceId); // Tags and codes are only unique within a business
         if (!$asset) return ["outcome" => self::UNKNOWN, "message" => "Unknown code " . $code, "code" => $code];
         $name = trim($asset['assetTypes_name'] . " " . $asset['assets_tag']);
-        $info = ["assets_id" => (int) $asset['assets_id'], "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']];
+        $info = ["assets_id" => (int) $asset['assets_id'], "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']] + self::scanOwner($code, (int) $asset['instances_id']);
 
         if (!self::mayHandle((int) $asset['instances_id'], "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN")) return ["outcome" => self::PROBLEM, "asset" => $info, "message" => $name . ": " . self::refusal((int) $asset['instances_id'])];
 

@@ -97,8 +97,8 @@ test("booking a type, a package and a case from the asset list is the same as on
       await dialog.locator(".materialPickRow", { hasText: nameOf(extra.id) }).locator(".custom-control-label").click();
       await dialog.locator("#materialPickOffers .materialPickRow", { hasText: nameOf(other.id) }).locator(".materialPickAlternative").click();
       await dialog.locator("#materialPickSection").selectOption({ label: "Light" });
-      await expect(dialog.locator("#materialPickSummary")).toContainText(nameOf(other.id));
-      const shown = await dialog.locator("#materialPickStock, #materialPickReferences, #materialPickSummary").allInnerTexts();
+      await expect(dialog.locator("#materialPickChosen")).toContainText(nameOf(other.id));
+      const shown = await dialog.locator("#materialPickStock, #materialPickReferences, #materialPickChosen").allInnerTexts();
       await dialogAdd(page);
       return shown;
     };

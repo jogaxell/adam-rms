@@ -75,8 +75,7 @@
                         {% if hasDates %}
                             {% if USERDATA.instances|length > 1 %}
                                 <div class="materialStockFromBox">
-                                    <label for="materialStockFrom" class="small text-muted mb-0 mr-1">Stock from</label>
-                                    <select class="form-control form-control-sm" id="materialStockFrom" title="Whose stock the search shows and books">
+                                    <select class="form-control form-control-sm" id="materialStockFrom" title="Stock from" aria-label="Stock from">
                                         {% for business in USERDATA.instances|filter(b => b.instances_id == project.instances_id) %}<option value="{{ business.instances_id }}">{{ business.instances_name }}</option>{% endfor %}
                                         {% for business in USERDATA.instances|filter(b => b.instances_id != project.instances_id) %}<option value="{{ business.instances_id }}">{{ business.instances_name }}</option>{% endfor %}
                                     </select>

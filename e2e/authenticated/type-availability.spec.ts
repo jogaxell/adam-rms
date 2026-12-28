@@ -99,7 +99,7 @@ test("alternatives come from every business the user may book from, and are book
     await offer.getByRole("button").click();
     await page.locator("#materialPickOffers .materialPickRow", { hasText: nameOf(shared.id) }).filter({ hasText: businessName(b) }).getByRole("button").click();
     await expect(page.locator(".materialPickChosenRow")).toHaveCount(2);
-    await expect(page.locator("#materialPickSummary")).toContainText(`${nameOf(theirs.id)} (${businessName(b)}) + 1×`);
+    await expect(page.locator(".materialPickMain")).toContainText(nameOf(wanted.id));
     expect(summarise(await auditOpen(page, "/", "alternatives", ".bootbox"))).toEqual([]);
     await page.locator("#materialPickOffers").scrollIntoViewIfNeeded();
     await shot(page, "alternatives-desktop");

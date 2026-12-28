@@ -214,6 +214,12 @@ test("open crew places lists every unfilled place, with filters; applying only w
   await page.locator(".vacancyAssign").click();
   await expect(page.locator("#crewPeopleModal")).toBeVisible();
   await expect(page.locator("#crewPeopleTitle")).toContainText("3×");
+  // Once: every change on the page reloads it
+  expect(page.url()).not.toContain("assign=");
+  await page.reload();
+  await expect(page.locator("#crewBookingsTable")).toBeVisible();
+  await page.waitForTimeout(600);
+  await expect(page.locator("#crewPeopleModal")).toBeHidden();
 
   try {
     dbQuery("UPDATE instances SET instances_modules = '{\"crewApplications\": false}' WHERE instances_id = ?", [a.instanceId]);

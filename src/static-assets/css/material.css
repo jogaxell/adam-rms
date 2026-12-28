@@ -9,7 +9,6 @@
 .materialAdd > .position-relative { flex-basis: 12rem; }
 #materialAddTo { width: auto; max-width: 12rem; }
 .materialStockFromBox { display: flex; align-items: center; }
-.materialStockFromBox label { white-space: nowrap; }
 #materialStockFrom { width: auto; max-width: 9rem; text-overflow: ellipsis; }
 /* What covers a line with sub-hired units */
 .materialSupply { margin-left: .25rem; white-space: nowrap; }
@@ -55,6 +54,10 @@ a.badge.materialShortLink:hover, a.badge.materialShortLink:focus { text-decorati
 .materialKeys dd { margin: 0; }
 /* Lines a chip above filtered out */
 .notAttention { display: none !important; }
+/* A typed comment stands out from the placeholder of an empty one */
+.materialTable .materialComment { color: var(--hb-text); }
+.materialTable .materialComment .form-control { color: var(--hb-text); font-weight: 500; }
+.materialTable .materialComment .form-control::placeholder { font-weight: 400; opacity: .6; }
 .materialTable .materialField:not(:focus):not(.is-changed):not(.is-invalid) { background-color: transparent; border-color: transparent; }
 .materialTable tr:hover .materialField:not(:focus):not(.is-changed):not(.is-invalid) { border-color: var(--hb-border-strong); }
 .materialTable .input-group-text { background: transparent; border-color: transparent; color: var(--hb-text-muted); padding: 0 .25rem; }
@@ -108,7 +111,15 @@ a.badge.materialShortLink:hover, a.badge.materialShortLink:focus { text-decorati
 .materialPickRow input.form-control { width: 4.5rem; flex: none; }
 .materialPickRow .btn { flex: 0 1 auto; }
 .materialPick label { overflow-wrap: anywhere; }
-.materialChart svg { display: block; width: 100%; height: 4.5rem; border-bottom: 1px solid var(--hb-border); }
+/* The type itself among what is chosen: its number stands in the column of the others' fields */
+.materialPickMain > b { flex: none; width: 4.5rem; margin-right: 2.6rem; padding-left: .5rem; }
+.materialChartPlot { position: relative; margin: .5rem 0 1.35rem 1.75rem; }
+.materialChart svg { display: block; width: 100%; height: 5.5rem; }
+.materialChartY span { position: absolute; right: 100%; margin-right: .4rem; transform: translateY(50%); font-size: .7rem; line-height: 1; color: var(--hb-text-muted); }
+.materialChartX span { position: absolute; top: 100%; transform: translateX(-50%); padding-top: .2rem; font-size: .7rem; line-height: 1; white-space: nowrap; color: var(--hb-text-muted); }
+.materialChartGrid { stroke: var(--hb-border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.materialChartKey { display: inline-block; width: .75rem; height: .75rem; margin-right: .25rem; vertical-align: -1px; background: rgba(128, 128, 128, .3); }
+.materialChartKeyWanted { height: 0; background: none; border-top: 2px dashed; vertical-align: 3px; }
 .materialChartJob { fill: rgba(128, 128, 128, .18); }
 .materialChartFree { fill: #28a745; }
 .materialChartShort { fill: #dc3545; }

@@ -34,7 +34,7 @@ if (!$asset) {
     finish(false, ["message" => "Barcode not found", "code" => "NOTFOUND"]);
 }
 $assetId = (int) $asset['assets_id'];
-$assetInfo = ["assets_id" => $assetId, "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']];
+$assetInfo = ["assets_id" => $assetId, "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']] + Warehouse::scanOwner((string) $_POST['text'], (int) $asset['instances_id']);
 scanMayHandle($asset); // Before anything is recorded
 
 if (!$recordLocationOnly) {

@@ -205,7 +205,9 @@ test("in the browser: pick, type a quantity, choose the reference items, split w
   await expect(chosen).toHaveCount(2);
   await expect(chosen.nth(1).locator("input")).toHaveValue("1");
   await chosen.nth(1).locator("input").fill("2");
-  await expect(page.locator("#materialPickSummary")).toContainText(new RegExp(`2× [^+]*${nameOf(far.id)}`));
+  // The type itself is listed with what it keeps: 5 wanted, 3 replaced, and 2 more beyond that
+  await expect(page.locator(".materialPickMain")).toContainText(nameOf(head.id));
+  await expect(page.locator(".materialPickMain > b")).toHaveText("2×");
   await page.locator(".bootbox .btn-primary", { hasText: /^Add$/ }).click();
   await expect(page.locator(".bootbox")).toHaveCount(0);
   const all = lines(project);

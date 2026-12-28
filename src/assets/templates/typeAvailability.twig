@@ -1,4 +1,8 @@
 {# Who has this type when, for one business's stock (TypeAvailability). Jobs of other businesses the user can't see are unnamed #}
+{% macro dates(a, named) %}
+{% for date in a.dates %}<span class="typeTickX{{ date.at > 96 ? ' is-last' : (date.at < 2 ? ' is-first') }}" style="left: {{ date.at }}%">{% if named %}<small>{{ date.month ? date.date|date('M') ~ (date.date|date('n') == 1 or loop.first ? date.date|date(' Y')) : date.date|userDayMonth }}</small>{% endif %}</span>{% endfor %}
+{% if a.now is not null %}<span class="typeToday" style="left: {{ a.now }}%"></span>{% endif %}
+{% endmacro %}
 {% set a = AVAILABILITY %}
 {% set base = CONFIG.ROOTURL ~ '/asset.php?id=' ~ asset.assetTypes_id ~ (ASSET_INSTANCE.instances_id != USERDATA.instance.instances_id ? '&instance=' ~ ASSET_INSTANCE.instances_id : '') %}
 <div class="typeStock">
@@ -69,6 +73,9 @@
                 {% if a.chart.step > 1 %}<span>each bar {{ a.chart.step }} days</span>{% endif %}
             </div>
             <div class="typeChart" role="img" aria-label="Booked against stock from {{ a.from|userDate }} to {{ a.to|userDate }}">
+                {% for tick in a.chart.ticks %}<span class="typeTickY" style="bottom: {{ tick.at }}%"><small>{{ tick.value }}</small></span>{% endfor %}
+                {{ _self.dates(a, true) }}
+                <div class="typeBars">
                 {% for bar in a.chart.bars %}
                     <div class="typeBar{{ bar.over > 0 ? ' is-over' }}" title="{{ bar.from|userDate }}{{ bar.to != bar.from ? ' – ' ~ bar.to|userDate }}: {{ bar.booked }} of {{ bar.stock }} booked">
                         <i class="typeBarStock" style="bottom: {{ bar.line }}%"></i>
@@ -76,11 +83,12 @@
                         {% if bar.height > 0 %}<i class="typeBarBooked" style="height: {{ bar.height }}%"></i>{% endif %}
                     </div>
                 {% endfor %}
+                </div>
             </div>
-            <div class="d-flex justify-content-between small text-muted"><span>{{ a.from|userDate }}</span><span>{{ a.to|userDate }}</span></div>
         {% endif %}
 
         <div class="typeJobs mt-3">
+            {% if a.jobs %}<div class="typeJobHead" aria-hidden="true"><div class="typeJobDates">{{ _self.dates(a, true) }}</div></div>{% endif %}
             {% for job in a.jobs %}
                 <div class="typeJob{{ job.short ? ' is-short' }}{{ job.focus ? ' is-focus' }}{{ job.effect == 'release' ? ' is-done' }}" data-job="{{ job.projects_id }}">
                     <div class="typeJobName">
@@ -97,7 +105,7 @@
                         {% elseif job.effect == 'release' %}<span class="small text-muted">done</span>{% endif %}
                         {% if job.effect != 'release' and job.chosen %}<span class="small text-muted">{{ job.chosen }} chosen</span>{% endif %}
                     </div>
-                    <div class="typeJobTrack" aria-hidden="true"><i style="left: {{ job.left }}%; width: {{ job.width }}%"></i></div>
+                    <div class="typeJobTrack" aria-hidden="true">{{ _self.dates(a, false) }}<i style="left: {{ job.left }}%; width: {{ job.width }}%"></i></div>
                 </div>
             {% else %}
                 <p class="text-muted text-center mb-0 py-3">{{ a.onlyShort ? 'No job is short in these dates.' : 'No job has this in these dates.' }}</p>

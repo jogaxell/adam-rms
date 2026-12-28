@@ -111,18 +111,18 @@ test("sub-hired units count towards the line: enough, more than needed, or still
   const id = await hire(2);
   await open(page, a.users.full.email, password, `/project/?id=${project}#assets-view`);
   const supply = page.locator(".materialSupply");
-  await expect(supply).toContainText("10 booked · 8 own + 2 sub-hired");
+  await expect(supply).toHaveText("8 own + 2 sub-hired");
   await expect(supply).not.toContainText("more");
   await expect(supply).toHaveClass(/text-success/);
   await expect(page.locator('#needsAttention [data-attention="short"]')).toHaveCount(0);
 
   await hire(3, id);
   await page.reload();
-  await expect(supply).toContainText("10 booked · 8 own + 3 sub-hired · +1 more sub-hired than needed");
+  await expect(supply).toHaveText("8 own + 3 sub-hired · +1 more sub-hired than needed");
 
   await hire(1, id);
   await page.reload();
-  await expect(supply).toContainText("10 booked · 8 own + 1 sub-hired");
+  await expect(supply).toHaveText("8 own + 1 sub-hired");
   await expect(supply).toHaveClass(/text-danger/);
   await expect(page.locator('#needsAttention [data-attention="short"]')).toHaveText("1 short");
 });

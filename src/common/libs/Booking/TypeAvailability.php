@@ -62,7 +62,8 @@ class TypeAvailability
         return [
             "from" => $from, "to" => $to, "today" => $today, "focus" => $focus, "onlyShort" => $onlyShort,
             "jobs" => $shown, "hidden" => count($inRange) - count($shown), "shortInRange" => $shortInRange, "upcoming" => $upcoming,
-            "chart" => self::chart($type, $start, $end),
+            "chart" => self::chart($type, $start, $end), "dates" => self::dates($start, $end),
+            "now" => ($today >= $from and $today <= $to) ? round((strtotime(date("Y-m-d H:i:s") . " UTC") - $start) / $length * 100, 2) : null,
             "stock" => self::stock($typeId, $stockInstance, $type),
             "others" => self::otherBusinesses($typeId, $stockInstance, $from, $to),
             "incomplete" => self::incomplete($typeId, $stockInstance, $from . " 00:00:00", $to . " 23:59:59"),
@@ -99,7 +100,7 @@ class TypeAvailability
     }
 
     /** Every job with dates that has the type on a line from this stock, or had it before its status released it */
-    private static function jobs(int $typeId, int $stockInstance, array $type): array
+    private static function jobs(int $typeId, int $stockInstance, array $type, array $except = []): array
     {
         global $DBLIB, $AUTH;
         $DBLIB->join("projects", "projectsLines.projects_id=projects.projects_id", "INNER");
@@ -113,6 +114,7 @@ class TypeAvailability
         $DBLIB->where("projects.projects_deleted", 0);
         $DBLIB->where("projects.projects_dates_deliver_start IS NOT NULL");
         $DBLIB->where("projects.projects_dates_deliver_end IS NOT NULL");
+        if ($except) $DBLIB->where("projects.projects_id", $except, "NOT IN");
         $DBLIB->orderBy("projects.projects_dates_deliver_start", "ASC");
         $DBLIB->orderBy("projects.projects_id", "ASC");
         $rows = $DBLIB->get("projectsLines", null, ["projectsLines.projectsLines_id", "projectsLines.projectsLines_quantity", "projects.projects_id", "projects.projects_name", "projects.instances_id", "instances.instances_name",
@@ -142,6 +144,17 @@ class TypeAvailability
         return array_values($jobs);
     }
 
+    /** The jobs with units of the type still to choose, without those in $except, with how many as "open" */
+    public static function openJobs(int $typeId, int $stockInstance, array $except): array
+    {
+        $open = [];
+        foreach (self::jobs($typeId, $stockInstance, BookingAvailability::ofType($typeId, $stockInstance), $except) as $job) {
+            $job['open'] = $job['quantity'] - $job['subHired'] - $job['chosen'];
+            if ($job['open'] > 0 and $job['effect'] !== 'release') $open[] = $job;
+        }
+        return $open;
+    }
+
     /**
      * Booked against usable stock over the range, a bar per day (or per few days): the most booked at once in it.
      * Only jobs whose status books stock count, as only they take it from others
@@ -157,13 +170,39 @@ class TypeAvailability
             $booked = $usable - BookingAvailability::spare($type['units'], $type['lines'], $time, $last);
             $bars[] = ["from" => gmdate("Y-m-d", $time), "to" => gmdate("Y-m-d", $last), "booked" => $booked, "stock" => $usable];
         }
-        $top = $bars ? max(1, ...array_column($bars, 'booked'), ...array_column($bars, 'stock')) : 1;
+        $ticks = self::scale($bars ? max(1, ...array_column($bars, 'booked'), ...array_column($bars, 'stock')) : 1);
+        $top = end($ticks);
         foreach ($bars as &$bar) {
             $bar['height'] = round(min($bar['booked'], $bar['stock']) / $top * 100, 1);
             $bar['over'] = round(max(0, $bar['booked'] - $bar['stock']) / $top * 100, 1);
             $bar['line'] = round($bar['stock'] / $top * 100, 1);
         }
-        return ["bars" => $bars, "step" => $step, "stock" => count($type['units'])];
+        return ["bars" => $bars, "step" => $step, "stock" => count($type['units']), "ticks" => array_map(fn($value) => ["value" => $value, "at" => round($value / $top * 100, 1)], $ticks)];
+    }
+
+    /** The numbers beside a chart that goes up to $most: at most four steps of 1, 2, 5, 10, 20, 50 ... from 0 */
+    private static function scale(int $most): array
+    {
+        $step = 1;
+        for ($i = 0; $most / $step > 4; $i++) $step = [2, 5, 10][$i % 3] * 10 ** intdiv($i, 3);
+        return range(0, (int) ceil($most / $step) * $step, $step);
+    }
+
+    /** The dates along the range, at most eight: days, Mondays or the first of months, whatever the length needs */
+    private static function dates(int $start, int $end): array
+    {
+        $days = ($end - $start) / 86400;
+        $times = [];
+        if ($days <= 56) {
+            $step = $days <= 8 ? 1 : ($days <= 16 ? 2 : 7);
+            $first = $step === 7 ? $start + (8 - (int) gmdate("N", $start)) % 7 * 86400 : $start;
+            for ($time = $first; $time < $end; $time += $step * 86400) $times[] = $time;
+        } else {
+            $step = (int) ceil($days / 30.5 / 8);
+            $month = (int) gmdate("n", $start) + (gmdate("j", $start) === "1" ? 0 : 1);
+            for (; ($time = gmmktime(0, 0, 0, $month, 1, (int) gmdate("Y", $start))) < $end; $month += $step) $times[] = $time;
+        }
+        return array_map(fn($time) => ["date" => gmdate("Y-m-d", $time), "month" => $days > 56, "at" => round(($time - $start) / ($end - $start) * 100, 2)], $times);
     }
 
     /** The units as they are now */

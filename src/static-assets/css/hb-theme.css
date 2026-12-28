@@ -225,6 +225,9 @@ body.dark-mode, .dark-mode .wrapper, .dark-mode .content-wrapper { background-co
 .fc.fc-style-timeline .fc-h-event { padding: 0 .25rem; line-height: 1.35rem; }
 .fc.fc-style-timeline .fc-h-event:not(.fc-event-start) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .fc.fc-style-timeline .fc-h-event:not(.fc-event-end) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+/* A booking of the type whose units aren't chosen yet: outlined */
+.fc .fc-event.calendarOpen { background: transparent; box-shadow: inset 0 0 0 1px var(--hb-text-muted); border-color: transparent; }
+.fc .fc-event.calendarOpen .fc-event-main, .fc .fc-event.calendarOpen .fc-event-title, .fc .fc-event.calendarOpen .fc-event-time { color: var(--hb-text); }
 .fc.fc-style-timeline .fc-event:hover { filter: brightness(1.12); }
 .fc.fc-style-timeline .fc-timegrid-now-indicator-line { border-top-width: 2px; }
 .fc.fc-style-timeline .fc-list-day-cushion { background-color: var(--hb-surface-2); text-transform: uppercase; letter-spacing: .05em; font-size: .75rem; }
@@ -354,7 +357,7 @@ a, .btn-link, .page-link { color: var(--hb-link); }
 
 /* Date range picker */
 /* (body: the picker's own stylesheet is loaded after this one) */
-body .daterangepicker td.off, body .daterangepicker td.off.in-range { color: var(--hb-text-muted); }
+body .daterangepicker td.off, body .daterangepicker td.off.in-range, body .daterangepicker td.off.start-date, body .daterangepicker td.off.end-date { color: var(--hb-text-muted); }
 body .daterangepicker td.active, body .daterangepicker td.active:hover { background-color: #2b6da3; color: #fff; }
 .dark-mode .daterangepicker .calendar-time select { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); color: var(--hb-text); }
 

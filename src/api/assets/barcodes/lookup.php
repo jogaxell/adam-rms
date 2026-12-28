@@ -237,6 +237,8 @@ if (isset($_POST['locations_id'])) {
 
 if (!isset($_POST['text']) or strlen(trim($_POST['text'])) < 1) finish(false, ["code" => "PARAM-ERROR", "message" => "No barcode given"]);
 $text = trim($_POST['text']);
+require_once __DIR__ . '/../../../common/libs/Booking/Warehouse.php';
+$sameCode = ["sameCode" => Warehouse::sameCode($text, (int) $instanceId, $AUTH->data['instance_ids'])];
 
 // 1. An asset's barcode
 $DBLIB->where("assetsBarcodes.assetsBarcodes_value", $text);
@@ -249,7 +251,7 @@ $barcodes = $DBLIB->get("assetsBarcodes", null, ["assetsBarcodes.assets_id", "as
 if ($barcodes and count(array_unique(array_column($barcodes, 'assets_id'))) > 1) finish(false, ["code" => "ASSET-BARCODE-NOT-UNIQUE", "message" => "Several assets share this barcode"]);
 if ($barcodes) {
     $asset = lookupAsset($barcodes[0]['assets_id']);
-    if ($asset) finish(true, null, ["kind" => "asset", "asset" => $asset, "matchedBy" => "barcode", "barcode" => ["assetsBarcodes_id" => $barcodes[0]['assetsBarcodes_id']]]);
+    if ($asset) finish(true, null, ["kind" => "asset", "asset" => $asset, "matchedBy" => "barcode", "barcode" => ["assetsBarcodes_id" => $barcodes[0]['assetsBarcodes_id']]] + $sameCode);
 }
 
 // 2. A location's barcode
@@ -262,7 +264,7 @@ $DBLIB->join("locations", "locations.locations_id=locationsBarcodes.locations_id
 $locationBarcode = $DBLIB->getone("locationsBarcodes", ["locationsBarcodes.locations_id"]);
 if ($locationBarcode) {
     $location = lookupLocation($locationBarcode['locations_id']);
-    if ($location) finish(true, null, ["kind" => "location", "location" => $location]);
+    if ($location) finish(true, null, ["kind" => "location", "location" => $location] + $sameCode);
 }
 
 // 3. No barcode, but the text is an asset tag (e.g. typed by hand, or a printed tag that was never registered as a barcode)
@@ -272,10 +274,10 @@ $DBLIB->where("assets.assets_tag", $text);
 $taggedAsset = $DBLIB->getone("assets", ["assets_id"]);
 if ($taggedAsset) {
     $asset = lookupAsset($taggedAsset['assets_id']);
-    if ($asset) finish(true, null, ["kind" => "asset", "asset" => $asset, "matchedBy" => "tag", "barcode" => false]);
+    if ($asset) finish(true, null, ["kind" => "asset", "asset" => $asset, "matchedBy" => "tag", "barcode" => false] + $sameCode);
 }
 
-finish(true, null, ["kind" => "none"]);
+finish(true, null, ["kind" => "none"] + $sameCode);
 
 /** @OA\Post(
  *     path="/assets/barcodes/lookup.php",
@@ -293,7 +295,7 @@ Requires Instance Permission ASSETS:ASSET_BARCODES:VIEW
  *             @OA\Schema(
  *                 type="object",
  *                 @OA\Property(property="result", type="boolean", description="Whether the request was successful"),
- *                 @OA\Property(property="response", type="object", description="kind ('asset', 'location' or 'none'), plus asset or location. For an asset, matchedBy ('barcode', 'tag' or 'id')"),
+ *                 @OA\Property(property="response", type="object", description="kind ('asset', 'location' or 'none'), plus asset or location. For an asset, matchedBy ('barcode', 'tag' or 'id'). For a code, sameCode: the user's other businesses that have an asset with it"),
  *             ),
  *         ),
  *     ),

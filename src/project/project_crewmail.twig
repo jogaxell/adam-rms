@@ -179,17 +179,19 @@ $(function () {
         dayPx = sized.day;
         // Hours between the days where there's room for them
         var step = dayPx >= 420 ? 3 : dayPx >= 210 ? 6 : dayPx >= 110 ? 12 : 24;
+        // Zoomed out, only every second, third ... day is named
+        var every = Math.ceil(66 / dayPx);
         var last = new Date(span.to.getFullYear(), span.to.getMonth(), span.to.getDate() - 1);
         $("#cmSpan").text(span.days > 1 ? Dates.dayMonth(span.from, true) + " – " + Dates.date(last, true) : Dates.date(span.from, true));
         var at = keep * dayPx;
         $(el).html(window.CrewmailPdf.timelineHtml(timeline, {
-            window: {from: span.from, to: span.to, step: step},
+            window: {from: span.from, to: span.to, step: step, every: every},
             trackPx: span.days * dayPx,
             link: function (id) { return rootUrl + "/project/?id=" + id + "#crew-view"; }
         }));
         el.scrollLeft = at;
     }
-    TimelinePan.attach(el);
+    TimelinePan.attach(el, showTimeline);
     el.addEventListener("scroll", function () { if (el.clientWidth && dayPx) keep = el.scrollLeft / dayPx; });
     TimelinePan.onResize(el, showTimeline);
     $("#cmViewSubJobs").on("change", showTimeline);

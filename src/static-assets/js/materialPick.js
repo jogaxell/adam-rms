@@ -43,20 +43,34 @@ window.MaterialPick = (function () {
     const quantityOf = $input => /^\d{1,5}$/.test(String($input.val()).trim()) ? parseInt($input.val(), 10) : 0;
     const day = date => Dates.dayMonth(date);
 
+    /* The numbers beside a chart that goes up to `most`: at most four steps of 1, 2, 5, 10, 20, 50 ... from 0 */
+    function scale(most) {
+        let step = 1;
+        for (let i = 0; most / step > 4; i++) step = [2, 5, 10][i % 3] * Math.pow(10, Math.floor(i / 3));
+        const ticks = [];
+        for (let value = 0; value < most + step; value += step) ticks.push(value);
+        return ticks;
+    }
+
     /* Free stock on each day around the job, with the number wanted as a line */
     function chart(days, wanted) {
-        const top = Math.max(1, wanted, ...days.map(d => d.free)), height = value => value / top * 56;
+        const ticks = scale(Math.max(1, wanted, ...days.map(d => d.free))), top = ticks[ticks.length - 1], height = value => value / top * 60, width = days.length * 10;
+        const grid = ticks.map(value => "<line class='materialChartGrid' x1='0' x2='" + width + "' y1='" + (60 - height(value)) + "' y2='" + (60 - height(value)) + "'/>").join("");
         const bars = days.map((d, i) => (d.job ? "<rect class='materialChartJob' x='" + (i * 10) + "' y='0' width='10' height='60'/>" : "")
-            + "<rect class='" + (d.free < wanted ? "materialChartShort" : "materialChartFree") + "' x='" + (i * 10 + 1) + "' width='8' y='" + (60 - Math.max(2, height(d.free))) + "' height='" + Math.max(2, height(d.free)) + "'>"
+            + "<rect class='" + (d.free < wanted ? "materialChartShort" : "materialChartFree") + "' x='" + (i * 10 + 1) + "' width='8' y='" + (60 - Math.max(1, height(d.free))) + "' height='" + Math.max(1, height(d.free)) + "'>"
             + "<title>" + day(d.date) + ": " + d.free + " free" + (d.job ? " (job)" : "") + "</title></rect>").join("");
-        const line = wanted ? "<line class='materialChartWanted' x1='0' x2='" + (days.length * 10) + "' y1='" + (60 - height(wanted)) + "' y2='" + (60 - height(wanted)) + "'/>" : "";
+        const line = wanted ? "<line class='materialChartWanted' x1='0' x2='" + width + "' y1='" + (60 - height(wanted)) + "' y2='" + (60 - height(wanted)) + "'/>" : "";
         const job = days.filter(d => d.job), short = job.filter(d => d.free < wanted).length;
-        const note = short ? "Not enough on " + short + " of the job's " + job.length + " day" + (job.length === 1 ? "" : "s") + " (red)" : "Enough on every day of the job";
-        return "<div class='d-flex justify-content-between small text-muted'><span>Free per day, up to " + top + "</span><span" + (short ? " class='text-danger'" : "") + ">" + note + "</span></div>"
-            + "<svg viewBox='0 0 " + (days.length * 10) + " 60' preserveAspectRatio='none' role='img' aria-label='" + note + "'>" + bars + line + "</svg>"
-            + "<div class='d-flex justify-content-between small text-muted'><span>" + day(days[0].date) + "</span>"
-            + (job.length ? "<span>Job (shaded): " + day(job[0].date) + (job.length > 1 ? " – " + day(job[job.length - 1].date) : "") + "</span>" : "")
-            + "<span>" + day(days[days.length - 1].date) + "</span></div>";
+        const note = short ? "Not enough on " + short + " of the job's " + job.length + " day" + (job.length === 1 ? "" : "s") : "Enough on every day of the job";
+        // As many dates as fit on a phone, each under the middle of its day
+        const every = Math.ceil(days.length / 6);
+        const dates = days.map((d, i) => i % every ? "" : "<span style='left: " + ((i + .5) / days.length * 100) + "%'>" + day(d.date) + "</span>").join("");
+        return "<div class='d-flex flex-wrap justify-content-between small text-muted'><span>Free per day</span><span" + (short ? " class='text-danger'" : "") + ">" + note + "</span></div>"
+            + "<div class='materialChartPlot'><div class='materialChartY' aria-hidden='true'>" + ticks.map(value => "<span style='bottom: " + (value / top * 100) + "%'>" + value + "</span>").join("") + "</div>"
+            + "<svg viewBox='0 0 " + width + " 60' preserveAspectRatio='none' role='img' aria-label='" + note + "'>" + grid + bars + line + "</svg>"
+            + "<div class='materialChartX' aria-hidden='true'>" + dates + "</div></div>"
+            + (job.length ? "<div class='small text-muted'><span class='materialChartKey'></span>Job " + day(job[0].date) + (job.length > 1 ? " – " + day(job[job.length - 1].date) : "")
+                + (wanted ? " <span class='materialChartKey materialChartKeyWanted ml-2'></span>Wanted (" + wanted + ")" : "") + "</div>" : "");
     }
 
     const freeText = (free, short) => "<span class='" + (short > 0 ? "text-danger" : "text-muted") + "'>" + free + " free" + (short > 0 ? ", " + short + " short" : "") + "</span>";
@@ -79,7 +93,7 @@ window.MaterialPick = (function () {
                 + "<div id='materialPickCase'></div><div id='materialPickReferences'></div><div id='materialPickWithUnits'></div>"
                 + "<div id='materialPickAlternatives' class='d-none'><h6 class='font-weight-bold mt-3 mb-1'>Alternatives</h6><div id='materialPickOffers'></div>"
                 + "<input type='search' class='form-control form-control-sm my-2' id='materialPickFind' placeholder='Search any other type as an alternative' aria-label='Search an alternative'>"
-                + "<div id='materialPickFound'></div><div id='materialPickChosen'></div><p class='small mb-1' id='materialPickSummary' aria-live='polite'></p>"
+                + "<div id='materialPickFound'></div><div id='materialPickChosen' aria-live='polite'></div>"
                 + "<div class='custom-control custom-checkbox'><input type='checkbox' class='custom-control-input' id='materialPickNote' checked><label class='custom-control-label small' for='materialPickNote'>Note on the line: \"Alternative for " + escapeHtml(data.type.name) + "\"</label></div></div>")
             + "<button type='submit' class='d-none' tabindex='-1'></button></form>");
         const $quantity = $form.find("#materialPickQuantity").val(options.quantity || 1);
@@ -120,14 +134,17 @@ window.MaterialPick = (function () {
             const term = $form.find("#materialPickFind").val().trim();
             $form.find("#materialPickFound").html(!term ? "" : found.filter(notChosen).map(other => offerRow(other, " · " + escapeHtml(other.category))).join("") || "<p class='small text-muted mb-1'>Nothing else found</p>");
         };
+        /* What the Add button books, with the type itself first: it keeps what the alternatives don't replace */
         const summary = function () {
-            const wanted = quantityOf($quantity), others = chosenSum(), main = wanted - Math.min(others, shortNow());
-            $form.find("#materialPickSummary").text(chosenOthers.length && wanted ? "Add books " + [main ? main + "× " + data.type.name : ""].concat(chosenOthers.map(other => (other.quantity || 0) + "× " + label(other))).filter(Boolean).join(" + ")
-                + (others < shortNow() ? " (" + (shortNow() - others) + " still short)" : "") : "");
+            const wanted = quantityOf($quantity), main = wanted - Math.min(chosenSum(), shortNow()), short = Math.max(0, main - data.free);
+            $form.find(".materialPickMain .materialPickMainFree").html(freeText(data.free, short));
+            $form.find(".materialPickMain b").text(main + "×");
             $form.find("#materialPickNote").parent().toggleClass("d-none", !chosenOthers.length);
         };
         const listChosen = function () {
-            $form.find("#materialPickChosen").html(!chosenOthers.length ? "" : "<div class='small font-weight-bold mt-1'>Chosen</div>" + chosenOthers.map(other => "<div class='materialPickRow materialPickChosenRow' data-key='" + keyOfStock(other) + "'><span>" + escapeHtml(other.name) + badge(other) + " <span class='small materialPickFreeThere " + (other.quantity > other.free ? "text-danger" : "text-muted") + "'>" + other.free + " free</span></span>"
+            $form.find("#materialPickChosen").html(!chosenOthers.length ? "" : "<div class='small font-weight-bold mt-1'>Chosen</div>"
+                + "<div class='materialPickRow materialPickMain'><span>" + escapeHtml(data.type.name) + " <span class='small materialPickMainFree'></span></span><b></b></div>"
+                + chosenOthers.map(other => "<div class='materialPickRow materialPickChosenRow' data-key='" + keyOfStock(other) + "'><span>" + escapeHtml(other.name) + badge(other) + " <span class='small materialPickFreeThere " + (other.quantity > other.free ? "text-danger" : "text-muted") + "'>" + other.free + " free</span></span>"
                 + "<input class='form-control form-control-sm' inputmode='numeric' value='" + (other.quantity || "") + "' aria-label='Quantity of " + attribute(label(other)) + "'>"
                 + "<button type='button' class='btn btn-sm btn-link text-danger materialPickDrop' aria-label='Take out " + attribute(label(other)) + "'>&times;</button></div>").join(""));
         };

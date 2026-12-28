@@ -22,6 +22,7 @@
 .dark-mode .dLogLine-warning > i { color: #ffc107; }
 .dark-mode .dLogLine-danger { color: #ff7b86; }
 .dark-mode .dLogLine-info > i { color: #56cfe1; }
+.dLogOther { display: block; font-weight: 600; }
 .dLogMore { font-size: .8rem; }
 
 .dispatchAttention { margin-bottom: .5rem; padding: .4rem .75rem; border: 1px solid var(--hb-border-strong); border-left: 3px solid #ffc107; border-radius: .25rem; background: var(--hb-surface-1); }

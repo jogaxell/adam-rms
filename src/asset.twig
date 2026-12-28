@@ -14,7 +14,7 @@
 {% endblock %}
 {% block content %}
 {% include 'assets/widgets/warehouseLocationPicker.twig' %}
-    {% if not asset.oneasset %}<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/static-assets/css/type-availability.css">{% endif %}
+    {% if not asset.oneasset %}<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/type-availability.css'|withFileVersion }}">{% endif %}
     {# On the type's page a phone shows availability and units first, the type's details below #}
     {% set typePage = not asset.oneasset and assets|length != 1 %}
     <div class="row">
@@ -255,42 +255,23 @@
                 <div class="card-body" style="padding: 0;">
                     <div class="tab-content">
                         <div class="active tab-pane" style="padding: 1.25rem" id="calendarBoxAsset">
-                            <div id="calendar"></div>
+                            <div id="calendar" class="fc-style-{{ USERDATA.users_calendarStyle == 'classic' ? 'classic' : 'timeline' }}"></div>
                             <script>
                                 $(function () {
-                                    /* initialize the calendar
-                                     -----------------------------------------------------------------*/
-                                    var Calendar = FullCalendar.Calendar;
-
                                     var calendarEl = document.getElementById('calendar');
-
-                                    // initialize the external events
-                                    // -----------------------------------------------------------------
-
-                                    var calendar = new Calendar(calendarEl, Dates.calendar({
+                                    var calendar = new FullCalendar.Calendar(calendarEl, Dates.calendar({
                                         themeSystem: 'bootstrap',
-                                        buttonText:  {
-                                            today:    'Today',
-                                            month:    'Month',
-                                            week:     'Week',
-                                            day:      'Day',
-                                            list:     'List'
-                                        },
-                                        headerToolbar : {
-                                            left  : 'prev,next today',
-                                            center: 'title',
-                                            right : 'dayGridMonth,timeGridWeek'
-                                        },
-                                        //Random default events
+                                        buttonText: {today: 'Today', month: 'Month', week: 'Week', list: 'List'},
+                                        headerToolbar: {left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,listYear'},
+                                        views: {listYear: {noEventsContent: 'No bookings'}},
+                                        nextDayThreshold: '05:00:00',
+                                        nowIndicator: true,
                                         events: {{ calendarEvents|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
-                                        validRange: {{ (calendarRange ?? {})|json_encode|raw }},
-                                        editable  : false,
-                                        droppable : false, // this allows things to be dropped onto the calendar !!!
-                                        height: 600,
-                                        firstDay: 1
+                                        height: 600
                                     }));
-
                                     calendar.render();
+                                    // It only measures itself when the window changes, not when the sidebar folds or its tab opens
+                                    new ResizeObserver(function () { if (calendarEl.clientWidth) calendar.updateSize(); }).observe(calendarEl);
                                 })
                             </script>
                         </div>

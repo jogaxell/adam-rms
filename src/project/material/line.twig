@@ -44,7 +44,8 @@
         {% if line.subHired > 0 %}
             {# Sub-hired units count towards the quantity: enough, too many or still short #}
             {% set excess = line.spare ?? max(0, line.subHired - line.quantity) %}
-            <span class="small materialSupply {{ line.short > 0 ? 'text-danger' : (excess > 0 ? 'materialSupplyOver' : 'text-success') }}" title="Internal: what is booked, and what covers it">{{ quantityText }} booked · {{ max(0, line.quantity - line.short - (line.subHired - excess)) + 0 }} own + {{ line.subHired }} sub-hired{% if excess > 0 %} · +{{ excess + 0 }} more sub-hired than needed{% elseif line.short == 0 %} <i class="fas fa-check" aria-label="enough"></i>{% endif %}</span>
+            {% set own = max(0, line.quantity - line.short - (line.subHired - excess)) + 0 %}
+            <span class="small materialSupply {{ line.short > 0 ? 'text-danger' : (excess > 0 ? 'materialSupplyOver' : 'text-success') }}" title="Internal">{{ own > 0 ? own ~ ' own + ' }}{{ line.subHired }} sub-hired{% if excess > 0 %} · +{{ excess + 0 }} more sub-hired than needed{% endif %}</span>
         {% endif %}
         {% if line.chooseAhead %}<span class="badge badge-light border materialChooseAhead" tabindex="0" title="Choose {{ line.open }}"><i class="fas fa-hand-pointer"></i> choose</span>{% endif %}
         {% if blocked|length %}<span class="badge badge-danger materialMark" tabindex="0" title="{% for u in blocked %}{{ u.assets_tag }}: {% for job in u.flagsblocks.BLOCK %}{{ job.maintenanceJobs_title }}{{ job.maintenanceJobsStatuses_name ? ' (' ~ job.maintenanceJobsStatuses_name ~ ')' }}{{ not loop.last ? ', ' }}{% else %}blocked inside the case{% endfor %}{{ not loop.last ? '; ' }}{% endfor %}"><i class="fas fa-ban"></i> {{ blocked|length }} blocked</span>{% endif %}
@@ -112,7 +113,7 @@
         <td colspan="{{ columns - (select ? 1 : 0) }}" class="small"{% if old %} title="{{ old }}"{% endif %} style="padding-left: {{ 2 + depth * 1.5 }}rem;">
             <div class="materialSubHireText">
             <span class="badge badge-secondary" title="Only you see this. It is not on the client's documents">internal</span>
-            <i class="fas fa-truck-loading text-muted mx-1"></i>{{ subHire.projectsSubHires_quantity }}× sub-hired from <b>{{ subHire.clients_name ?: 'no supplier' }}</b>
+            <i class="fas fa-truck-loading text-muted mx-1"></i>{{ subHire.projectsSubHires_quantity }}× sub-hired{% if subHire.clients_name %} from <b>{{ subHire.clients_name }}</b>{% endif %}
             {% if can.costs %}· cost {{ subHire.projectsSubHires_cost|money }}{% endif %}
             {% if subHire.projectsSubHires_return %}· due back {{ subHire.projectsSubHires_return|userDayMonthTime }}{% endif %}
             {% if subHire.projectsSubHires_comment %}<span class="text-muted">· {{ subHire.projectsSubHires_comment }}</span>{% endif %}

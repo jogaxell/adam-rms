@@ -432,7 +432,13 @@
         $(".crewBulkStatus").on("click", function () { setStatus(selected(), $(this).data("status")); });
         // "Assign people" on the open crew places page opens this booking's dialog
         var toAssign = parseInt(new URLSearchParams(location.search).get("assign"), 10);
-        if (toAssign) setTimeout(function () { $('.crewBookingRow[data-resourceid="' + toAssign + '"] .crewAssignButton').trigger("click"); }, 300);
+        // Only once: the address loses it, so a reload (every change on this page is one) doesn't open the dialog again
+        if (toAssign) {
+            var address = new URL(location.href);
+            address.searchParams.delete("assign");
+            history.replaceState(null, "", address);
+            setTimeout(function () { $('.crewBookingRow[data-resourceid="' + toAssign + '"] .crewAssignButton').trigger("click"); }, 300);
+        }
         $("#bookCrewButton").on("click", function () {
             if (window.hbOpenResource) window.hbOpenResource(null, $(this).data("typeid"), "Book crew");
         });

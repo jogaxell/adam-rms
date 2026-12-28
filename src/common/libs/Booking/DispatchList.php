@@ -91,7 +91,7 @@ class DispatchList
                 "return" => $toReturn ? $quantity : 0, "problem" => $overdue ? $quantity : 0];
             $own = self::sum($own, ["total" => $quantity, "picked" => $prepared, "gone" => $out] + $buckets);
             $own['back'] += $back;
-            $supplier = $subHire['clients_name'] ?: 'no supplier';
+            $supplier = (string) $subHire['clients_name']; // Empty: none was entered
             $suppliers[$supplier] = ($suppliers[$supplier] ?? 0) + $quantity;
             $subHires[] = ["id" => (int) $subHire['projectsSubHires_id'], "quantity" => $quantity, "supplier" => $supplier, "reference" => $subHire['projectsSubHires_reference'],
                 "prepared" => $prepared, "out" => $out, "back" => $back, "returned" => $returned, "due" => $due ? date("Y-m-d H:i:s", $due) : null, "overdue" => $overdue,

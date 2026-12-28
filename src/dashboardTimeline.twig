@@ -137,7 +137,7 @@
             var nowLine = (now >= from && now < to) ? '<div class="tl-now" style="left:' + ((now - from) / span * 100) + '%"></div>' : "";
 
             var html = '<div class="tl-row tl-head"><div class="tl-label"><b>' + (mode === "jobs" ? "Job" : {{ (module("vehicles") ? "Person / vehicle" : "Person")|json_encode|raw }}) + '</b></div><div class="tl-track">' +
-                days.map(function (day) { return '<div class="tl-day' + (day.getDay() % 6 === 0 ? " is-weekend" : "") + (ymd(day) === ymd(now) ? " is-today" : "") + '">' + Dates.weekday(day) + '<br>' + Dates.dayMonth(day) + '</div>'; }).join("") + '</div></div>';
+                days.map(function (day) { return '<div class="tl-day' + (day.getDay() % 6 === 0 ? " is-weekend" : "") + (ymd(day) === ymd(now) ? " is-today" : "") + '">' + (dayPx < 28 ? Dates.weekday(day).charAt(0) : Dates.weekday(day)) + '<br>' + (dayPx < 48 ? day.getDate() : Dates.dayMonth(day)) + '</div>'; }).join("") + '</div></div>';
             var rows = 0;
             if (mode === "jobs") {
                 data.projects.forEach(function (project) {
@@ -197,7 +197,7 @@
         $(function () {
             render();
             scrollToDay(todayIndex());
-            TimelinePan.attach(el);
+            TimelinePan.attach(el, render);
             // The same day stays at the left when the width changes; one shown only now goes where it should have
             var keep = null;
             el.addEventListener("scroll", function () { if (el.clientWidth) keep = el.scrollLeft / dayPx; });
