@@ -59,14 +59,14 @@
     {% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
     <div class="row">
         <div class="col-12">
-        <div class="card collapsed-card">
-            <form id="cableColours">
+        <form class="card collapsed-card" id="cableColours">
                 <div class="card-header">
                     <h3 class="card-title">Cable colours by length</h3>
                     <div class="card-tools"><button type="button" class="btn btn-tool" data-card-widget="collapse" title="Show"><i class="fas fa-plus"></i></button></div>
                 </div>
                 <div class="card-body" style="padding:0;">
-                    <table class="table" border="0">
+                    <p class="text-muted small px-3 pt-3 mb-2">The colours of a cable label. The length is the asset's custom field "Length". A length that isn't listed gets the colours of its digits: with 1 m yellow and 5 m blue, 15 m is yellow and blue. Otherwise it gets the nearest one's.</p>
+                    <table class="table mb-0" border="0">
                         <tr>
                             <th>
                                 Length in m
@@ -93,7 +93,6 @@
                     <button type="submit" class="btn btn-default">Save</button>
                     {% endif %}
                 </div>
-            </form>
             <script>
                 $(document).ready(function() {
                     $(".colorpicker").spectrum({
@@ -135,7 +134,7 @@
                     });
                 });
             </script>
-        </div>
+        </form>
         </div>
     </div>
     {% endif %}

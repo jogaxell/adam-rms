@@ -23,6 +23,7 @@ try {
 } catch (InvalidArgumentException $error) {
     $fail($error->getMessage());
 }
+if (LabelTemplates::hasNewImage($design, $instanceId) and $why = LabelTemplates::noImages($AUTH->data['instance'])) $fail($why);
 $values = ["labelTemplates_name" => $name, "labelTemplates_design" => json_encode($design, JSON_UNESCAPED_UNICODE)];
 if ($id) {
     $DBLIB->where("labelTemplates_id", $id);

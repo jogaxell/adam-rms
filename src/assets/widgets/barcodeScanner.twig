@@ -2,8 +2,9 @@
     Shared barcode scanner widget.
 
     A single compact row: scan input, submit, on-screen keyboard toggle and camera toggle. Built for
-    handheld keyboard-wedge scanners: the input is focused automatically, never opens the soft keyboard
-    (inputmode="none") and takes focus back after stray taps, so the next scan always lands in it.
+    handheld keyboard-wedge scanners: the input is focused automatically and takes focus back after stray
+    taps, so the next scan always lands in it. The soft keyboard stays away until its button turns it on;
+    the device remembers that.
     Scans are queued and handed to the callback one at a time, so fast scanning never drops a code.
 
     Parameters (passed via embed/include with):
@@ -26,6 +27,8 @@
     .barcode-scanner .barcode-scanner-queue { min-width: 2.5rem; justify-content: center; }
     .barcode-scanner .barcode-scanner-camera video { width: 100%; max-height: 35vh; object-fit: cover; background: #000; border-radius: .25rem; }
     .barcode-scanner input.barcode-scanner-input { font-size: 1rem; }
+    .barcode-scanner .barcode-scanner-keyboard i { position: relative; }
+    .barcode-scanner .barcode-scanner-keyboard[aria-pressed=false] i::after { content: ""; position: absolute; left: -15%; top: 50%; width: 130%; border-top: 2px solid currentColor; transform: rotate(-40deg); }
 </style>
 <div class="barcode-scanner" id="barcodeScanner{{ suffix }}">
     <div class="input-group">
@@ -35,7 +38,7 @@
             <button class="btn btn-primary" type="button" id="barcodeScanTextButton{{ suffix }}" title="Submit">
                 <i class="fas fa-arrow-right"></i>
             </button>
-            <button class="btn btn-outline-secondary" type="button" id="barcodeScanKeyboardButton{{ suffix }}" title="Type a barcode with the on-screen keyboard">
+            <button class="btn btn-outline-secondary barcode-scanner-keyboard" type="button" id="barcodeScanKeyboardButton{{ suffix }}" aria-pressed="false" aria-label="On-screen keyboard" title="On-screen keyboard: off">
                 <i class="fas fa-keyboard"></i>
             </button>
             <button class="btn btn-outline-secondary" type="button" id="barcodeScanCameraButton{{ suffix }}" title="Scan with the camera">
@@ -111,7 +114,9 @@
         }
 
         // --- Focus handling: keep the input ready for the next hardware scan ---
-        var manualTyping = false;
+        // Whether the soft keyboard may open. Off until its button is pressed, and remembered on this device
+        var keyboardOn = false;
+        try { keyboardOn = localStorage.getItem("adamrms.scanKeyboard") === "1"; } catch (e) {}
         function widgetUsable() {
             if (!$root.is(":visible")) return false;
             // Any other modal (including bootbox dialogs) open on top means the user is busy with something else
@@ -126,11 +131,30 @@
         }
         function focusInput() {
             if (!widgetUsable()) return;
-            if (document.activeElement !== $input[0]) $input[0].focus({preventScroll: true});
+            if (document.activeElement === $input[0]) return;
+            if (keyboardOn) return void $input[0].focus({preventScroll: true});
+            // Some handhelds' browsers open the keyboard despite inputmode="none", but none does for a read-only field
+            $input[0].readOnly = true;
+            $input[0].focus({preventScroll: true});
+            clearTimeout(writableTimer);
+            writableTimer = setTimeout(function() { $input[0].readOnly = false; }, 100);
         }
+        var writableTimer = null;
+        // What is scanned in that moment isn't lost
+        $input.on("keydown", function(e) {
+            if (!this.readOnly || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+            e.preventDefault();
+            this.value += e.key;
+        });
+        // A tap on the field focuses it without asking for the keyboard
+        $input[0].addEventListener("touchend", function(e) {
+            if (keyboardOn) return;
+            e.preventDefault();
+            focusInput();
+        }, {passive: false});
         function maybeRefocus(force) {
             if (!{{ autofocus ? "true" : "false" }} && document.activeElement !== $input[0] && !force) return;
-            if (manualTyping || !widgetUsable()) return;
+            if (keyboardOn || !widgetUsable()) return;
             var active = document.activeElement;
             if (!force && active && active !== $input[0] && active !== document.body) {
                 // Don't steal focus from another control the user is actually using
@@ -158,34 +182,46 @@
             if (document.visibilityState === "visible") scheduleRefocus(true, 200);
         });
         if ($ownModal.length) {
-            $ownModal.on("shown.bs.modal", function() { setManualTyping(false); focusInput(); });
+            $ownModal.on("shown.bs.modal", function() { focusInput(); });
         } else {
             $(function() { if ({{ autofocus ? "true" : "false" }}) focusInput(); });
         }
 
-        // --- On-screen keyboard toggle for typing a code by hand ---
-        function setManualTyping(on) {
-            manualTyping = on;
-            $input.attr("inputmode", on ? "text" : "none");
-            $keyboard.toggleClass("btn-outline-secondary", !on).toggleClass("btn-secondary active", on);
-            $input.attr("placeholder", on ? "Type a barcode and press Enter" : "Scan a barcode…");
+        // --- On-screen keyboard: on or off ---
+        function showKeyboardState() {
+            $input.attr("inputmode", keyboardOn ? "text" : "none");
+            $keyboard.toggleClass("btn-outline-secondary", !keyboardOn).toggleClass("btn-secondary active", keyboardOn)
+                .attr({"aria-pressed": keyboardOn ? "true" : "false", "title": "On-screen keyboard: " + (keyboardOn ? "on" : "off")});
         }
+        showKeyboardState();
         $keyboard.on("click", function() {
-            setManualTyping(!manualTyping);
+            keyboardOn = !keyboardOn;
+            try { localStorage.setItem("adamrms.scanKeyboard", keyboardOn ? "1" : "0"); } catch (e) {}
+            clearTimeout(writableTimer);
+            $input[0].readOnly = false;
+            showKeyboardState();
             // Re-focusing is what makes Android show or hide the keyboard after the inputmode change
             $input[0].blur();
-            $input[0].focus({preventScroll: true});
+            focusInput();
+        });
+        // While it is off, opening a list (location, status) doesn't bring it up either; a tap on the list's search box does
+        $(document).on("select2:open", function() {
+            if (keyboardOn || !window.matchMedia("(pointer: coarse)").matches || !$root.is(":visible")) return;
+            var search = document.querySelector(".select2-container--open .select2-search__field");
+            if (!search || search.getAttribute("inputmode") === "none") return;
+            search.setAttribute("inputmode", "none");
+            search.addEventListener("touchend", function() {
+                search.removeAttribute("inputmode");
+                search.blur();
+                search.focus();
+            }, {once: true});
         });
 
         // --- Submitting a scan ---
         function submitTextBarcode() {
             var value = $input.val().trim();
             $input.val("");
-            if (manualTyping) {
-                setManualTyping(false);
-                $input[0].blur();
-            }
-            $input[0].focus({preventScroll: true});
+            focusInput();
             if (value.length > 0) enqueue(value, "UNKNOWN");
         }
         $input.on("keydown", function(e) {

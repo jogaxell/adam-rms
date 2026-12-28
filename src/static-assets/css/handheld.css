@@ -1,0 +1,12 @@
+/* Pages used on handheld scanners (about 320 x 450): everything a size smaller, a low top bar */
+@media (max-width: 400px), (max-width: 575.98px) and (max-height: 560px) {
+    html { font-size: 87.5%; }
+    body .wrapper .main-header { min-height: 0; height: 2.5rem; padding-top: 0; padding-bottom: 0; }
+    .main-header .nav-link { height: 2.5rem; padding-top: .5rem; padding-bottom: .5rem; }
+    body .wrapper .content-wrapper { margin-top: 2.5rem !important; }
+    #content-wrapper > .content-header { padding: .2rem 0; }
+    #content-wrapper > .content > .container-fluid { padding-left: .3rem; padding-right: .3rem; }
+    div.barcode-scanner input.barcode-scanner-input { font-size: 16px; }
+    .barcode-scanner .btn { padding-left: .6rem; padding-right: .6rem; }
+    .barcode-scanner .barcode-scanner-camera video { max-height: 30vh; }
+}

@@ -10,16 +10,11 @@
                 </h3>
                 <div class="card-tools listTools">
 <a href="{{ CONFIG.LINKS_USERGUIDEURL }}training/" target="_blank" class="btn btn-tool">Help</a>
-{% if "TRAINING:VIEW:DRAFT_MODULES"|instancePermissions %}<div class="dropdown">
-    <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View</button>
-    <div class="dropdown-menu dropdown-menu-right">
-<a class="dropdown-item{{ not drafts ? ' active' }}" href="?">Published modules</a>
-<a class="dropdown-item{{ drafts ? ' active' }}" href="?drafts">Draft modules</a>
-    </div>
-</div>{% endif %}
 {% if "TRAINING:CREATE"|instancePermissions %}<button type="button" class="btn btn-primary btn-sm text-nowrap" data-toggle="modal" data-target="#editModuleModal"><i class="fas fa-plus mr-1"></i>New module</button>{% endif %}
 </div>
             </div>
+            {% if "TRAINING:VIEW:DRAFT_MODULES"|instancePermissions %}{% import 'common/macros/listFilter.twig' as listFilter %}
+            {{ listFilter.bar([{label: "Published", url: '?', active: not drafts}, {label: "Drafts", url: '?drafts', active: drafts}]) }}{% endif %}
         </div>
         <div class="row d-flex align-items-stretch">
         {% for module in modules %}

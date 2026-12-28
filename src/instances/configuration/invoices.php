@@ -27,7 +27,6 @@ $PAGEDATA['DOCUMENTS'] = [
     "defaults" => $bCMS->projectDocumentTexts([]),
     "details" => DocumentSettings::read($instance),
     "terms" => ["invoice" => DocumentSettings::plainTerms($instance['instances_termsAndPayment']), "quote" => DocumentSettings::plainTerms($instance['instances_quoteTerms'])],
-    "smallBusinessNote" => DocumentSettings::SMALL_BUSINESS_NOTE,
 ];
 
 // The preview can show a sample job or the latest one

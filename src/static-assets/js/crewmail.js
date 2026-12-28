@@ -12,11 +12,11 @@ window.CrewmailPdf = (function () {
 
     function pad(n) { return (n < 10 ? "0" : "") + n; }
 
-    // "2026-09-20 12:00:00" as "20.09.26 12:00 Uhr", or "20.09.2026 12:00 Uhr" when long
+    // "2026-09-20 12:00:00" as "20.09.26 12:00", or "20.09.2026 12:00" when long, with the business's text after it
     function date(text, long, clock) {
         var m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(text || "");
         if (!m) return "";
-        return m[3] + "." + m[2] + "." + (long ? m[1] : m[1].slice(2)) + " " + m[4] + ":" + m[5] + " " + clock;
+        return m[3] + "." + m[2] + "." + (long ? m[1] : m[1].slice(2)) + " " + m[4] + ":" + m[5] + (clock ? " " + clock : "");
     }
 
     // Black or white text, whichever reads better on the accent colour
@@ -444,29 +444,29 @@ window.CrewmailPdf = (function () {
     function sample(settings) {
         var t = settings.texts;
         var periods = [
-            { name: "Aufbauzeitraum", start: "2026-09-20 12:00:00", end: "2026-09-20 15:00:00" },
-            { name: "Veranstaltungszeitraum", start: "2026-09-20 15:00:00", end: "2026-09-20 18:15:00" },
-            { name: "Abbauzeitraum", start: "2026-09-20 18:15:00", end: "2026-09-20 23:59:00" }
+            { name: "Load-in", start: "2026-09-20 12:00:00", end: "2026-09-20 15:00:00" },
+            { name: "Show", start: "2026-09-20 15:00:00", end: "2026-09-20 18:15:00" },
+            { name: "Load-out", start: "2026-09-20 18:15:00", end: "2026-09-20 23:59:00" }
         ];
         return {
             settings: settings,
             logo: null,
             job: {
-                number: "2609-01", name: "120 Jahre Pauli Jazznacht", heading: "2609-01 | 120 Jahre Pauli Jazznacht", projectLead: "Johannes Hartlepp",
-                start: periods[0].start, end: periods[2].end, client: "St. Pauli Matthäus Gemeinde", venue: "St. Paulikirche\nJasperallee 35C\n38102 BS",
-                fileName: "Crewmail_2609-01_120_Jahre_Pauli_Jazznacht.pdf"
+                number: "2609-01", name: "Summer festival", heading: "2609-01 | Summer festival", projectLead: "Alex Taylor",
+                start: periods[0].start, end: periods[2].end, client: "Example Client", venue: "Festival ground\n1 Park Road\n12345 Example City",
+                fileName: "Crewmail_2609-01_Summer_festival.pdf"
             },
             fields: [{
                 projectsCrewmailFields_id: 1, projectsCrewmailFields_title: t.firstField,
-                projectsCrewmailFields_body: "Moin,\nzum 120 Jahre Jubiläum der Paulikirche spielt die Jazzkantine, was wir technisch umsetzen.\n\n**Zeitübersicht 20.9.2026:**\nCa. 12:00 Uhr Aufbaubeginn\n15:00 Uhr Soundcheck\n17:00 Uhr Show\n\n# PA\n- 2x HK Audio Linear 3 Top\n- 2x HK Audio Linear 3 Sub\n- 3x Electro Voice Wedge Monitor"
+                projectsCrewmailFields_body: "Hello everyone,\nwe are doing the sound for the summer festival.\n\n**Schedule 20.09.2026:**\n12:00 Load-in\n15:00 Soundcheck\n17:00 Show\n\n# PA\n- 2x Loudspeaker 12\"\n- 2x Subwoofer 18\"\n- 3x Monitor wedge"
             }],
             timeline: {
                 from: periods[0].start, to: periods[2].end, periods: periods,
                 rows: [
-                    { name: "Johannes Hartlepp", bars: [{ label: "Projektleiter:In", start: "2026-09-20 12:00:00", end: "2026-09-20 23:59:00", colour: "#2980b9" }] },
-                    { name: "Aaron Borggrefe", bars: [{ label: "Fachhelfer:In", start: "2026-09-20 12:00:00", end: "2026-09-20 23:59:00", colour: "#2980b9" }] },
-                    { name: "Johannes Bosse", bars: [{ label: "Tonoperator:In", start: "2026-09-20 15:00:00", end: "2026-09-20 18:15:00", colour: "#2980b9" }, { label: "Tontechniker:In", start: "2026-09-20 18:15:00", end: "2026-09-20 23:59:00", colour: "#2980b9" }] },
-                    { name: t.open, open: true, bars: [{ label: "Fachhelfer:In", start: "2026-09-20 12:00:00", end: "2026-09-20 15:00:00", colour: "#2980b9" }] },
+                    { name: "Alex Taylor", bars: [{ label: "Project manager", start: "2026-09-20 12:00:00", end: "2026-09-20 23:59:00", colour: "#2980b9" }] },
+                    { name: "Sam Miller", bars: [{ label: "Stagehand", start: "2026-09-20 12:00:00", end: "2026-09-20 23:59:00", colour: "#2980b9" }] },
+                    { name: "Robin Clark", bars: [{ label: "Sound operator", start: "2026-09-20 15:00:00", end: "2026-09-20 18:15:00", colour: "#2980b9" }, { label: "Sound engineer", start: "2026-09-20 18:15:00", end: "2026-09-20 23:59:00", colour: "#2980b9" }] },
+                    { name: t.open, open: true, bars: [{ label: "Stagehand", start: "2026-09-20 12:00:00", end: "2026-09-20 15:00:00", colour: "#2980b9" }] },
                     { name: t.vehicle, vehicle: true, bars: [{ label: "Material", start: "2026-09-20 12:00:00", end: "2026-09-20 13:30:00", colour: "#16a085" }] }
                 ]
             },

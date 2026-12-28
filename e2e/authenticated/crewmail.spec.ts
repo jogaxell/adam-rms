@@ -105,20 +105,20 @@ test("periods keep the order given and span the timeline; a removed period frees
 test("text fields start with the production description, can be changed and ordered, and come with a copied job", async ({ asA, tenants: { a } }) => {
   const project = await newProject(asA, a, a.users.full.id, DATES);
   const first = (await call(asA, a, "data", project)).json.response.fields;
-  expect(first.map((f: any) => f.projectsCrewmailFields_title)).toEqual(["Beschreibung Produktion"]);
+  expect(first.map((f: any) => f.projectsCrewmailFields_title)).toEqual(["Production description"]);
   const saved = (await call(asA, a, "fields", project, { fields: [
     { id: "", title: "Ablauf", body: "# Zeiten\n- 12:00 Aufbau\n- 17:00 Show" },
-    { id: first[0].projectsCrewmailFields_id, title: "Beschreibung Produktion", body: "Moin,\n\n**PA** von uns." },
+    { id: first[0].projectsCrewmailFields_id, title: "Production description", body: "Moin,\n\n**PA** von uns." },
   ] })).json;
   expect(saved.result).toBe(true);
-  expect(saved.response.fields.map((f: any) => f.projectsCrewmailFields_title)).toEqual(["Ablauf", "Beschreibung Produktion"]);
+  expect(saved.response.fields.map((f: any) => f.projectsCrewmailFields_title)).toEqual(["Ablauf", "Production description"]);
   expect((await call(asA, a, "fields", project, { fields: [{ id: "", title: "" }] })).json.result).toBe(false);
   await setPeriods(asA, a, project, [{ name: "Show", start: "2036-09-20 15:00", end: "2036-09-20 18:00" }]);
 
   const copy = (await asA.api("/api/projects/clone.php", { instances_id: a.instanceId, projects_id: project, projects_name: "Crewmail copy", newStart: "2036-09-27 12:00" } as any)).json;
   expect(copy.result).toBe(true);
   const copied = (await call(asA, a, "data", copy.response.projects_id)).json.response;
-  expect(copied.fields.map((f: any) => [f.projectsCrewmailFields_title, f.projectsCrewmailFields_body])).toEqual([["Ablauf", "# Zeiten\n- 12:00 Aufbau\n- 17:00 Show"], ["Beschreibung Produktion", "Moin,\n\n**PA** von uns."]]);
+  expect(copied.fields.map((f: any) => [f.projectsCrewmailFields_title, f.projectsCrewmailFields_body])).toEqual([["Ablauf", "# Zeiten\n- 12:00 Aufbau\n- 17:00 Show"], ["Production description", "Moin,\n\n**PA** von uns."]]);
   expect(copied.periods.map((p: any) => [p.projectsPeriods_name, p.projectsPeriods_start])).toEqual([["Show", "2036-09-27 15:00:00"]]);
 });
 
@@ -156,7 +156,7 @@ test("the Crewmail's look is the business's own and only settings editors can ch
   try {
     const saved = (await save(asA, { texts: { title: "Crew Info", confidential: "" }, accent: "#112233", logo: "" })).json;
     expect(saved.result).toBe(true);
-    expect(saved.response.settings).toMatchObject({ accent: "#112233", logo: null, texts: { title: "Crew Info", confidential: "Die Inhalte dieses Dokumentes sind nur für die vorgesehenen Empfänger bestimmt." } });
+    expect(saved.response.settings).toMatchObject({ accent: "#112233", logo: null, texts: { title: "Crew Info", confidential: "The contents of this document are only for the people it was sent to." } });
     expect((await save(asA, { accent: "red" })).json.result).toBe(false);
     // A logo must be an image uploaded as this business's Crewmail logo
     expect((await save(asA, { logo: 999999 })).json.result).toBe(false);

@@ -8,14 +8,9 @@
                 <div class="card-header">
                     <h3 class="card-title">{{ search ? 'Vehicles matching ' : 'Vehicles' }}{% if search %}<b>{{ search }}</b>{% endif %}</h3>
                     <div class="card-tools listTools">
-                        <div class="dropdown">
-                            <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View{% if showArchived %} <span class="badge badge-warning">1</span>{% endif %}</button>
-                            <div class="dropdown-menu dropdown-menu-right">
-                                <a class="dropdown-item{{ not showArchived ? ' active' }}" href="?{{ toggleGet('archive', false) }}">Active vehicles</a>
-                                <a class="dropdown-item{{ showArchived ? ' active' }}" href="?{{ toggleGet('archive', true) }}">Archived vehicles</a>
-                            </div>
-                        </div>
+                        
                         <form class="input-group input-group-sm listSearch" method="GET">
+                            {{ keepGet(['archive']) }}
                             <input type="text" name="q" class="form-control" placeholder="Search vehicles" aria-label="Search vehicles" value="{{ search }}" />
                             <div class="input-group-append">
                                 <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
@@ -26,6 +21,8 @@
                         {% endif %}
                     </div>
                 </div>
+                {% import 'common/macros/listFilter.twig' as listFilter %}
+                {{ listFilter.bar([{label: "Active", url: '?' ~ toggleGet('archive', false), active: not showArchived}, {label: "Archived", url: '?' ~ toggleGet('archive', true), active: showArchived}]) }}
                 <div class="card-body table-responsive p-0">
                     {% if vehicles|length > 0 %}
                         <table class="table table-striped table-hover" id="vehiclesTable">

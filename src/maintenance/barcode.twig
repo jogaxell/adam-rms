@@ -1,5 +1,6 @@
 {% extends "assets/template.twig" %}
 {% block htmlIncludes %}
+    <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/handheld.css'|withFileVersion }}">
     <style>
         /* Barcode Lookup: compact for handheld scanners - the scan bar stays in view while the result scrolls */
         #content-wrapper > .content-header {
@@ -174,21 +175,13 @@
         }
         /* Handheld scanners (about 320 x 450): everything a size smaller, no title or path, a low top bar */
         @media (max-width: 400px), (max-width: 575.98px) and (max-height: 560px) {
-            html { font-size: 87.5%; }
-            body .wrapper .main-header { min-height: 0; height: 2.5rem; padding-top: 0; padding-bottom: 0; }
-            .main-header .nav-link { height: 2.5rem; padding-top: .5rem; padding-bottom: .5rem; }
-            body .wrapper .content-wrapper { margin-top: 2.5rem !important; }
             #content-wrapper > .content-header, .barcode-lookup-top h1 { display: none; }
-            #content-wrapper > .content > .container-fluid { padding-left: .3rem; padding-right: .3rem; }
             .barcode-lookup-bar { top: 2.5rem; padding: .3rem 0 .35rem; }
             #barcodeMode { flex: 1 1 auto; }
             #barcodeMode .btn { min-height: 2.4rem; }
             .barcode-lookup-bar .select2-selection, .barcode-lookup-bar select.form-control { min-height: 2.4rem; }
-            .barcode-lookup-bar .barcode-scanner-input { font-size: 16px; }
-            .barcode-lookup-bar .barcode-scanner .btn { padding-left: .6rem; padding-right: .6rem; }
             #checkInLog .btn { min-height: 2.1rem; min-width: 2.4rem; }
             .barcode-lookup-card .card-body { padding: .45rem; }
-            .barcode-scanner .barcode-scanner-camera video { max-height: 30vh; }
         }
     </style>
 {% endblock %}
@@ -205,14 +198,7 @@
                     </div>
                 {% endif %}
                 <button type="button" class="btn btn-sm btn-default" data-scan-sound-toggle></button>
-                <div class="dropdown">
-                    <button type="button" class="btn btn-sm btn-tool" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="More">
-                        <i class="fas fa-ellipsis-v"></i>
-                    </button>
-                    <div class="dropdown-menu dropdown-menu-right">
-                        <a class="dropdown-item" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php"><i class="fas fa-print mr-1"></i> Print labels</a>
-                    </div>
-                </div>
+                <a class="btn btn-sm btn-default" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php" title="Labels" aria-label="Labels"><i class="fas fa-tags"></i><span class="d-none d-sm-inline ml-1">Labels</span></a>
             </div>
             {% if checkOut is defined %}
                 <div class="checkout-only mb-1" style="display: none;">

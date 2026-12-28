@@ -2,27 +2,11 @@
 {% block content %}
 <div class="card">
     <div class="card-header">
-        <h3 class="card-title">{{ showAll ? 'All maintenance jobs' : (showCompleted ? 'Completed maintenance jobs' : 'Maintenance jobs') }}</h3>
+        <h3 class="card-title">Maintenance jobs</h3>
         <div class="card-tools listTools">
-            <div class="dropdown">
-                <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View{% if showCompleted or showAll or onlyMine %} <span class="badge badge-warning">{{ [showCompleted or showAll, onlyMine]|filter(v => v)|length }}</span>{% endif %}</button>
-                <div class="dropdown-menu dropdown-menu-right">
-                    <h6 class="dropdown-header">Jobs</h6>
-                    <a class="dropdown-item{{ not showCompleted and not showAll ? ' active' }}" href="?{{ setGet({completed: null, all: null}) }}">Open jobs</a>
-                    <a class="dropdown-item{{ showCompleted ? ' active' }}" href="?{{ setGet({completed: '', all: null, show: null}) }}">Completed jobs</a>
-                    <a class="dropdown-item{{ showAll ? ' active' }}" href="?{{ setGet({all: '', completed: null, show: null}) }}">All jobs</a>
-                    <div class="dropdown-divider"></div>
-                    <a class="dropdown-item" href="?{{ toggleGet('mine') }}"><i class="fas fa-check mr-2 {{ onlyMine ? '' : 'invisible' }}"></i>Only jobs I'm assigned to or watching</a>
-                    <div class="dropdown-divider"></div>
-                    <a class="dropdown-item" href="{{ CONFIG.LINKS_USERGUIDEURL }}assets/maintenance" target="_blank"><i class="far fa-question-circle mr-2"></i>Help</a>
-                </div>
-            </div>
+            <a class="btn btn-tool" href="{{ CONFIG.LINKS_USERGUIDEURL }}assets/maintenance" target="_blank">Help</a>
             <form class="input-group input-group-sm listSearch" method="GET">
-                {% if showCompleted %}<input type="hidden" name="completed" value="">{% endif %}
-                {% if onlyMine %}<input type="hidden" name="mine" value="">{% endif %}
-                {% if showAll %}<input type="hidden" name="all" value="">{% endif %}
-                {% if filterAsset %}<input type="hidden" name="asset" value="{{ filterAsset.assets_id }}">{% endif %}
-                {% if quickFilter %}<input type="hidden" name="show" value="{{ quickFilter }}">{% endif %}
+                {{ keepGet(['show', 'completed', 'all', 'mine', 'asset']) }}
                 <input type="text" name="q" class="form-control" placeholder="Search jobs or asset tags" title="Search titles, descriptions, job numbers and the tags and names of the assets" aria-label="Search jobs" value="{{ search }}" />
                 <div class="input-group-append">
                     <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
@@ -31,21 +15,13 @@
             <a href="job.php" class="btn btn-primary btn-sm text-nowrap"><i class="fas fa-plus mr-1"></i>New job</a>
         </div>
     </div>
-    {% if filterAsset %}
-    <div class="card-body py-2 border-bottom">
-        <span class="mr-2">Jobs about <b>{{ filterAsset.assets_tag|aTag }} {{ filterAsset.assetTypes_name }}</b></span>
-        <a href="?{{ setGet({asset: null}) }}" class="btn btn-default btn-sm"><i class="fas fa-times mr-1"></i>Show every asset's jobs</a>
-    </div>
-    {% endif %}
-    {% if not showCompleted and not showAll %}
-    <div class="card-body py-2 border-bottom jobChips">
-        <a href="?{{ setGet({show: null, mine: null}) }}" class="btn btn-sm {{ not quickFilter and not onlyMine ? 'btn-secondary' : 'btn-outline-secondary' }}">All open <span class="badge badge-light ml-1">{{ counts.open }}</span></a>
-        <a href="?{{ setGet({show: (quickFilter == 'overdue' ? null : 'overdue')}) }}" class="btn btn-sm {{ quickFilter == 'overdue' ? 'btn-danger' : 'btn-outline-danger' }}{{ counts.overdue == 0 ? ' disabled' }}"><i class="fas fa-exclamation-circle mr-1"></i>Overdue <span class="badge badge-light ml-1">{{ counts.overdue }}</span></a>
-        <a href="?{{ setGet({show: (quickFilter == 'unassigned' ? null : 'unassigned')}) }}" class="btn btn-sm {{ quickFilter == 'unassigned' ? 'btn-secondary' : 'btn-outline-secondary' }}{{ counts.unassigned == 0 ? ' disabled' }}"><i class="fas fa-user-slash mr-1"></i>Nobody assigned <span class="badge badge-light ml-1">{{ counts.unassigned }}</span></a>
-        <a href="?{{ toggleGet('mine') }}" class="btn btn-sm {{ onlyMine ? 'btn-primary' : 'btn-outline-primary' }}"><i class="fas fa-user mr-1"></i>Mine <span class="badge badge-light ml-1">{{ counts.mine }}</span></a>
-        <a href="?{{ setGet({show: (quickFilter == 'blocking' ? null : 'blocking')}) }}" class="btn btn-sm {{ quickFilter == 'blocking' ? 'btn-warning' : 'btn-outline-warning' }}{{ counts.blocking == 0 ? ' disabled' }}" title="Jobs whose assets are flagged or blocked"><i class="fas fa-ban mr-1"></i>Flagging or blocking kit <span class="badge badge-light ml-1">{{ counts.blocking }}</span></a>
-    </div>
-    {% endif %}
+    {% import 'common/macros/listFilter.twig' as listFilter %}
+    {% set views = [] %}
+    {% for key, label in {open: "Open", overdue: "Overdue", unassigned: "Nobody assigned", blocking: "Flagged or blocked", completed: "Completed", all: "All"} %}
+        {% set views = views|merge([{label: label, url: '?' ~ setGet({show: key == 'open' ? null : key, completed: null, all: null}), active: view == key, count: counts[key], alert: key == 'overdue'}]) %}
+    {% endfor %}
+    {{ listFilter.bar(views, [{label: "Mine", url: '?' ~ toggleGet('mine'), on: onlyMine, count: counts.mine}],
+        filterAsset ? [{label: filterAsset.assets_tag|aTag ~ ' ' ~ filterAsset.assetTypes_name, url: '?' ~ setGet({asset: null})}] : []) }}
     <div class="card-body table-responsive p-0">
         <table class="table table-hover jobList mb-0">
             {% if jobs|length > 0 %}
@@ -115,11 +91,7 @@
             </tr>
             {% else %}
                 <tr><td colspan="99" class="listEmpty"><i class="fas fa-tools fa-2x"></i>
-                    {% if search %}No jobs match "{{ search }}". <a href="?{{ toggleGet('q', false) }}">Show all jobs</a>
-                    {% elseif filterAsset %}No {{ showAll ? '' : (showCompleted ? 'completed ' : 'open ') }}jobs for {{ filterAsset.assets_tag|aTag }}. <a href="?{{ setGet({asset: null}) }}">Show every asset's jobs</a>
-                    {% elseif quickFilter %}No open jobs match this filter. <a href="?{{ toggleGet('show', false) }}">Show all open jobs</a>
-                    {% elseif onlyMine %}No {{ showCompleted ? 'completed' : 'open' }} jobs are assigned to you or watched by you. <a href="?{{ toggleGet('mine', false) }}">Show everyone's jobs</a>
-                    {% elseif showCompleted %}No completed jobs yet. <a href="?">Show open jobs</a>
+                    {% if search or filterAsset or onlyMine or view not in ['open', 'all'] %}No jobs here. <a href="?">Show all open jobs</a>
                     {% else %}Nothing needs fixing right now. Report a fault with <a href="job.php">New job</a>, or from an asset's <i>Maintenance</i> tab.{% endif %}
                 </td></tr>
             {% endfor %}
@@ -152,8 +124,6 @@
     .jobIndicators .badge { font-weight: 500; }
     .dark-mode .jobStatusBadge { border-color: var(--hb-border-strong); background: var(--hb-surface-3); color: var(--hb-text); }
     .jobClosed { color: var(--hb-text-muted); }
-    .jobChips { display: flex; flex-wrap: wrap; gap: .4rem; }
-    .jobChips .btn.disabled { opacity: .45; }
     .jobAssets { opacity: 1; font-size: .86rem; }
 </style>
 <script>

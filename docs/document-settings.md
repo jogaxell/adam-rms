@@ -42,9 +42,9 @@ Stored values of removed fields are kept.
 
 | Setting | Where it prints |
 |---|---|
-| VAT ID, tax number, managing director, commercial register | Footer of every page of quote, invoice, delivery note |
-| IBAN, BIC, bank, account holder | Same footer, quote and invoice, once there is an IBAN |
-| Tax note, with a button for § 19 UStG (Kleinunternehmer) | Quote and invoice |
+| VAT ID, tax number, managing director, company registration | Footer of every page of quote, invoice, delivery note |
+| IBAN, BIC, bank, account holder | Same footer, quote and invoice, once there is an account number |
+| Tax note | Quote and invoice |
 | Days to pay | Invoice: *Due date* |
 | Days a quote is valid | Quote: *Valid until* |
 | Invoice number (job number and version) | Invoice |

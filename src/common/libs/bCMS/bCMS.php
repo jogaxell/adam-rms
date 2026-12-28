@@ -974,7 +974,7 @@ class bCMS
     "vatId" => ["Company footer", "VAT ID", "VAT ID:", false, 60],
     "taxNumber" => ["Company footer", "Tax number", "Tax number:", false, 60],
     "managingDirector" => ["Company footer", "Managing director", "Managing director:", false, 60],
-    "register" => ["Company footer", "Commercial register", "Register:", false, 60],
+    "register" => ["Company footer", "Company registration", "Registration:", false, 60],
     "equipmentSubTotal" => ["Totals", "Equipment subtotal", "Equipment SubTotal", false, 60],
     "discounts" => ["Totals", "Discounts", "Discounts", false, 60],
     "adjustments" => ["Totals", "No discounts", "Adjustments", false, 60],

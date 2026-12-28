@@ -15,16 +15,11 @@
 </style>
 <div class="card" id="vacanciesCard">
     <div class="card-header d-flex flex-wrap align-items-center" style="gap: .5rem;">
-        {% if applications and CAN_VACANCIES %}
-            <ul class="nav nav-pills mr-auto">
-                <li class="nav-item"><a class="nav-link py-1{{ SHOW == 'open' ? ' active' }}" href="?show=open">Open</a></li>
-                <li class="nav-item"><a class="nav-link py-1{{ SHOW == 'mine' ? ' active' }}" href="?show=mine">My applications</a></li>
-            </ul>
-        {% else %}
-            <h3 class="card-title mr-auto">Open places</h3>
-        {% endif %}
+        <h3 class="card-title mr-auto">Open crew places</h3>
         {% if SHOW == 'open' and PLACES > 0 %}<span class="badge badge-warning" id="openPlacesCount">{{ PLACES }} {{ PLACES == 1 ? 'place' : 'places' }} open</span>{% endif %}
     </div>
+    {% if applications and CAN_VACANCIES %}{% import 'common/macros/listFilter.twig' as listFilter %}
+    {{ listFilter.bar([{label: "Open", url: '?' ~ setGet({show: 'open'}), active: SHOW == 'open'}, {label: "My applications", url: '?' ~ setGet({show: 'mine'}), active: SHOW == 'mine'}]) }}{% endif %}
     <div class="card-body border-bottom py-2">
         <form method="get" class="form-row align-items-end" id="vacancyFilter">
             <input type="hidden" name="show" value="{{ SHOW }}">

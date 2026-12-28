@@ -4,7 +4,7 @@
 {% if a.now is not null %}<span class="typeToday" style="left: {{ a.now }}%"></span>{% endif %}
 {% endmacro %}
 {% set a = AVAILABILITY %}
-{% set base = CONFIG.ROOTURL ~ '/asset.php?id=' ~ asset.assetTypes_id ~ (ASSET_INSTANCE.instances_id != USERDATA.instance.instances_id ? '&instance=' ~ ASSET_INSTANCE.instances_id : '') %}
+{% set base = CONFIG.ROOTURL ~ '/asset.php?id=' ~ asset.assetTypes_id ~ (ASSET_INSTANCE.instances_id != USERDATA.instance.instances_id ? '&instance=' ~ ASSET_INSTANCE.instances_id : '') ~ (asset.oneasset ? '&asset=' ~ assets[0].assets_id) %}
 <div class="typeStock">
     {% for tile in [
         {"label": "Units", "value": a.stock.units, "tone": "", "title": "Not archived or deleted"},
@@ -43,7 +43,7 @@
 
 <div class="card card-outline card-primary" id="availability">
     <div class="card-header">
-        <h3 class="card-title">Availability</h3>
+        <h3 class="card-title">Availability{{ asset.oneasset and a.stock.units != 1 ? ' of all units' }}</h3>
         <div class="card-tools typeRanges">
             {% for range in [{"label": "30 days", "days": "+30 days"}, {"label": "3 months", "days": "+90 days"}, {"label": "1 year", "days": "+365 days"}] %}
                 <a class="btn btn-tool" href="{{ base }}&amp;from={{ a.today }}&amp;to={{ a.today|date_modify(range.days)|date('Y-m-d') }}#availability">{{ range.label }}</a>
@@ -57,6 +57,7 @@
         <form class="typeRangeForm" method="get" action="{{ CONFIG.ROOTURL }}/asset.php#availability">
             <input type="hidden" name="id" value="{{ asset.assetTypes_id }}">
             {% if ASSET_INSTANCE.instances_id != USERDATA.instance.instances_id %}<input type="hidden" name="instance" value="{{ ASSET_INSTANCE.instances_id }}">{% endif %}
+            {% if asset.oneasset %}<input type="hidden" name="asset" value="{{ assets[0].assets_id }}">{% endif %}
             {% if a.focus %}<input type="hidden" name="focus" value="{{ a.focus.projects_id }}">{% endif %}
             <span class="text-nowrap"><label class="small mr-2" for="typeFrom">From</label><input type="date" class="form-control form-control-sm d-inline-block" id="typeFrom" name="from" value="{{ a.from }}"></span>
             <span class="text-nowrap"><label class="small mr-2" for="typeTo">to</label><input type="date" class="form-control form-control-sm d-inline-block" id="typeTo" name="to" value="{{ a.to }}"></span>

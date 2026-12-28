@@ -18,16 +18,12 @@
                     <div class="card-tools listTools">
 <a href="{{ CONFIG.LINKS_USERGUIDEURL }}cms/cms-pages" target="_blank" class="btn btn-tool">Help</a>
 {% if "CMS:CMS_PAGES:EDIT:CUSTOM_DASHBOARDS"|instancePermissions %}<a href="customDashboards.php" class="btn btn-outline-secondary btn-sm"><i class="fas fa-th-large mr-1"></i>Custom dashboards</a>{% endif %}
-<div class="dropdown">
-    <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View</button>
-    <div class="dropdown-menu dropdown-menu-right">
-<a class="dropdown-item{{ not includeArchived ? ' active' }}" href="?">Published pages</a>
-<a class="dropdown-item{{ includeArchived ? ' active' }}" href="?archive=1">Archived pages</a>
-    </div>
-</div>
+
 <button type="button" class="btn btn-primary btn-sm text-nowrap" data-toggle="modal" data-target="#editModalNEW"><i class="fas fa-plus mr-1"></i>New page</button>
 </div>
                 </div>
+                {% import 'common/macros/listFilter.twig' as listFilter %}
+                {{ listFilter.bar([{label: "Published", url: '?', active: not includeArchived}, {label: "Archived", url: '?archive=1', active: includeArchived}]) }}
                 <div class="card-body table-responsive p-0">
                     <table class="table table-bordered"  id="pageListSortable">
                         <thead>

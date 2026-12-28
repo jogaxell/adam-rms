@@ -1,6 +1,6 @@
 # Labels
 
-*Barcode Scanner → Labels* in the sidebar (`maintenance/barcodeGenerator.php`): choose assets and a template, open the PDF, print it with
+*Barcode Scanner → Labels* (a button on the scanner page) (`maintenance/barcodeGenerator.php`): choose assets and a template, open the PDF, print it with
 the system's dialog. Every page of the PDF is as large as the label or sheet, and asks to be printed at 100 %.
 
 | Part | File |
@@ -23,10 +23,12 @@ the system's dialog. Every page of the PDF is as large as the label or sheet, an
   - `text`: `text` with fields such as `{Asset ID}`, `size` in pt, `bold`, `align`, `colour`. Made smaller where it doesn't fit
   - `image`: `source` (`logo` or a data URI), `mono`
   - `box`: `fill`, `border`. `length` as a colour is the colour of the cable's length: the asset's
-    field whose name has "length" or "Länge" in it, otherwise its first field. The colours are on the Labels page
+    field whose name has "length" or "Länge" in it, otherwise its first field. The colours are on the Labels page.
+    A length without its own gets those of its digits, drawn as bands (1 m yellow, 5 m blue: 15 m yellow and blue), otherwise the nearest one's
 
 A business that never had templates gets five when it first opens the page, existing businesses too. Deleted ones don't come
-back, and changed ones stay as they are. Own images are stored in the template itself, not among the business's files.
+back, and changed ones stay as they are. Own images are stored in the template itself. Adding one
+is refused while file uploads are off for the server or the business, or its storage is full; images already on templates stay.
 
 Creating, changing and deleting templates needs `ASSETS:ASSET_BARCODES:LABEL_TEMPLATES:EDIT`, printing `ASSETS:ASSET_BARCODES:VIEW`.
 

@@ -109,9 +109,14 @@
                 </div>
             {% endif %}
             <div style="max-width: 32rem">
-                <div class="d-flex align-items-center mb-1"><label class="mb-0 flex-grow-1">Next unit of the same type</label><button type="button" class="btn btn-sm btn-default" data-scan-sound-toggle></button></div>
+                <div class="inspScan">
+                <div class="d-flex align-items-center mb-1 inspScanLabel"><label class="mb-0 flex-grow-1">Next unit of the same type</label><button type="button" class="btn btn-sm btn-default" data-scan-sound-toggle></button></div>
+                <div class="inspScanRow">
+                    {% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "nextScanned", "scannerIdSuffix": "Next"} %}{% endembed %}
+                    <button type="button" class="btn btn-sm btn-default soundLow" data-scan-sound-toggle></button>
+                </div>
                 <div id="scanMessage" class="alert alert-warning py-1 px-2 d-none" role="alert"></div>
-                {% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "nextScanned", "scannerIdSuffix": "Next"} %}{% endembed %}
+                </div>
                 <div id="sameType" class="sameType mt-3"></div>
             </div>
         </div>

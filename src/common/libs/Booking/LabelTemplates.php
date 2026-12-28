@@ -166,6 +166,24 @@ class LabelTemplates
         return $result;
     }
 
+    /** Why the business can't add images of its own to labels, or null: an image is an upload like any other file */
+    public static function noImages(array $instance): ?string
+    {
+        global $DBLIB, $CONFIG, $bCMS;
+        if ($CONFIG['FILES_ENABLED'] !== "Enabled" or $instance['instances_storageEnabled'] != 1) return "File uploads are turned off";
+        $limit = (int) ($DBLIB->rawQueryOne("SELECT instances_storageLimit FROM instances WHERE instances_id = ?", [$instance['instances_id']])['instances_storageLimit'] ?? 0);
+        return ($limit > 0 and $bCMS->s3StorageUsed($instance['instances_id']) > $limit) ? "Storage limit reached" : null;
+    }
+
+    /** Whether a design has an image that none of the business's templates has yet */
+    public static function hasNewImage(array $design, int $instanceId): bool
+    {
+        $sources = fn(array $design) => array_diff(array_column($design['elements'] ?? [], 'source'), ["logo"]);
+        $new = $sources($design);
+        if ($new) foreach (self::all($instanceId) as $template) $new = array_diff($new, $sources($template['design']));
+        return (bool) $new;
+    }
+
     /* ---- What is printed ---- */
 
     /**
@@ -211,16 +229,25 @@ class LabelTemplates
         return $all;
     }
 
-    /** The colours of a cable length: exact, otherwise the nearest */
-    private static function lengthColour(?string $colours, float $length): array
+    /**
+     * The colours of a cable length: its own, otherwise those of its digits (1 m yellow and 5 m blue make 15 m yellow and
+     * blue), otherwise the nearest length's. colours has them all, colour and ink the first
+     */
+    private static function lengthColour(?string $stored, float $length): array
     {
-        $best = null;
-        foreach ((array) json_decode((string) $colours, true) as $key => $item) {
-            $distance = abs((float) str_replace(",", ".", (string) $key) - $length);
-            if ($best === null or $distance < $best[0]) $best = [$distance, $item];
+        $listed = [];
+        foreach ((array) json_decode((string) $stored, true) as $key => $item) if (is_numeric($number = str_replace(",", ".", (string) $key)) and is_array($item)) $listed[(string) (float) $number] = $item;
+        if (!$listed) return [];
+        $digits = str_split((string) $length);
+        if (isset($listed[(string) $length])) $chosen = [$listed[(string) $length]];
+        elseif (ctype_digit((string) $length) and !array_diff($digits, array_map('strval', array_keys($listed)))) $chosen = array_map(fn($digit) => $listed[$digit], $digits);
+        else {
+            uksort($listed, fn($a, $b) => abs((float) $a - $length) <=> abs((float) $b - $length));
+            $chosen = [reset($listed)];
         }
         $hex = fn($value, string $default) => preg_match('/^#[0-9a-f]{6}$/i', (string) $value) ? $value : $default;
-        return $best ? ["colour" => $hex($best[1]['background'] ?? null, "#000000"), "ink" => $hex($best[1]['text'] ?? null, "#ffffff")] : [];
+        $colours = array_map(fn($item) => $hex($item['background'] ?? null, "#000000"), $chosen);
+        return ["colour" => $colours[0], "ink" => $hex($chosen[0]['text'] ?? null, "#ffffff"), "colours" => $colours];
     }
 
     /** The asset's code of a type: its main code if it is one, otherwise the one that is its tag, otherwise the newest. Or its tag, as a new one */

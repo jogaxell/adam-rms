@@ -107,7 +107,7 @@ test("the live preview renders every document and follows the form", async ({ pa
   for (const type of ["quote", "deliveryNote", "pickingList", "returnNote", "crewmail", "invoice"]) {
     await page.selectOption("#previewType", type);
     const definition = await rendered(page, type);
-    expect(definition, type).toContain(type === "crewmail" ? "120 Jahre Pauli Jazznacht" : "Summer festival");
+    expect(definition, type).toContain("Summer festival");
   }
   // With an accent colour every document still renders
   await page.click('#documentTabs a[href="#look"]');

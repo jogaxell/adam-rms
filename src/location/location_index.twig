@@ -7,22 +7,15 @@
             <div class="card-header">
                 <h3 class="card-title">
                     {% if search|length > 0 %}
-                        Search results for locations matching <b>{{ search }}</b>. Archived locations not shown. 
-                    {% elseif showArchived %}
-                        Archived Locations
+                        Search results for locations matching <b>{{ search }}</b>
                     {% else %}
                         Locations
                     {% endif %}
                 </h3>
                 <div class="card-tools listTools">
-                    <div class="dropdown">
-                        <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View</button>
-                        <div class="dropdown-menu dropdown-menu-right">
-                            <a class="dropdown-item{{ not showArchived ? ' active' }}" href="?">Current locations</a>
-                            <a class="dropdown-item{{ showArchived ? ' active' }}" href="?archive">Archived locations</a>
-                        </div>
-                    </div>
+                    
                     <form class="input-group input-group-sm listSearch" method="GET">
+                        {{ keepGet(['archive', 'client']) }}
                         <input type="text" name="q" class="form-control" placeholder="Search locations" aria-label="Search locations" value="{{ search }}" />
                         <div class="input-group-append">
                             <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
@@ -33,6 +26,8 @@
                     {% endif %}
                 </div>
             </div>
+            {% import 'common/macros/listFilter.twig' as listFilter %}
+            {{ listFilter.bar([{label: "Current", url: '?' ~ toggleGet('archive', false), active: not showArchived}, {label: "Archived", url: '?' ~ toggleGet('archive', true), active: showArchived}]) }}
             <div class="card-body table-responsive p-0">
                 <table class="table table-striped">
                     <thead>

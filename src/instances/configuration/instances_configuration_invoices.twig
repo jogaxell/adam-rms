@@ -51,7 +51,7 @@
                         <p class="text-muted small mb-0">The details below print at the foot of every page of {{ finance ? 'quotes, invoices and ' }}delivery notes, once any of them is filled in. All are optional.</p>
                         <h6>Tax and register</h6>
                         <div class="form-row">
-                            {% for key, label in {vatId: "VAT ID (USt-IdNr.)", taxNumber: "Tax number (Steuernummer)", managingDirector: "Managing director (Geschäftsführer)", register: "Commercial register (Handelsregister)"} %}
+                            {% for key, label in {vatId: "VAT ID", taxNumber: "Tax number", managingDirector: "Managing director", register: "Company registration"} %}
                             <div class="form-group col-sm-6">
                                 <label for="details-{{ key }}">{{ label }}</label>
                                 <input type="text" class="form-control" id="details-{{ key }}" data-detail="{{ key }}" maxlength="{{ {vatId: 40, taxNumber: 40, managingDirector: 200, register: 100}[key] }}" value="{{ attribute(d, key) }}"{{ off }}>
@@ -62,19 +62,18 @@
                         <div class="form-group">
                             <label for="details-taxNote">Tax note on quotes and invoices</label>
                             <textarea class="form-control" rows="2" id="details-taxNote" data-detail="taxNote" maxlength="1000"{{ off }}>{{ d.taxNote }}</textarea>
-                            {% if canEdit %}<button type="button" class="btn btn-sm btn-default mt-1" id="smallBusinessNote" data-note="{{ DOCUMENTS.smallBusinessNote }}">Small business (Kleinunternehmer, § 19 UStG)</button>{% endif %}
                             <small class="form-text text-muted">Documents don't add or show VAT; prices are printed as entered.</small>
                         </div>
                         <h6>Bank details</h6>
                         <div class="form-row">
-                            {% for key, label in {iban: "IBAN", bic: "BIC", bankName: "Bank", bankHolder: "Account holder"} %}
+                            {% for key, label in {iban: "IBAN or account number", bic: "BIC or bank code", bankName: "Bank", bankHolder: "Account holder"} %}
                             <div class="form-group col-sm-6">
                                 <label for="details-{{ key }}">{{ label }}</label>
                                 <input type="text" class="form-control" id="details-{{ key }}" data-detail="{{ key }}" maxlength="{{ {iban: 42, bic: 11, bankName: 100, bankHolder: 100}[key] }}" value="{{ attribute(d, key) }}"{{ off }}>
                             </div>
                             {% endfor %}
                         </div>
-                        <small class="text-muted">Printed on quotes and invoices when there is an IBAN.</small>
+                        <small class="text-muted">Printed on quotes and invoices when there is an account number.</small>
                         {% endif %}
                     </div>
                 </div>
@@ -207,7 +206,7 @@
             {% endfor %}
 
             {% if crew %}
-            {% set crewmailLabels = {title: "Title", confidential: "Confidentiality line", general: "General information", details: "Details", schedule: "Schedule", projectLead: "Project lead", production: "Production", period: "Period", client: "Client", venue: "Venue", dates: "Dates", open: "Open place", clock: "Clock", vehicle: "Vehicle", firstField: "First text field", emailSubject: "Email subject", emailText: "Email text"} %}
+            {% set crewmailLabels = {title: "Title", confidential: "Confidentiality line", general: "General information", details: "Details", schedule: "Schedule", projectLead: "Project lead", production: "Production", period: "Period", client: "Client", venue: "Venue", dates: "Dates", open: "Open place", clock: "After times", vehicle: "Vehicle", firstField: "First text field", emailSubject: "Email subject", emailText: "Email text"} %}
             <div class="tab-pane" id="crewmail" role="tabpanel">
                 <div class="card">
                     <div class="card-body">
@@ -231,7 +230,7 @@
                                     {% if key not in ['title', 'confidential', 'firstField', 'emailSubject', 'emailText'] %}
                                     <div class="form-group col-sm-6">
                                         <label for="crewmailText-{{ key }}">{{ crewmailLabels[key] ?? key }}</label>
-                                        <input type="text" class="form-control crewmailText" id="crewmailText-{{ key }}" data-key="{{ key }}" maxlength="300" placeholder="{{ default }}" value="{{ CREWMAIL.texts[key] ?? '' }}"{{ off }}>
+                                        <input type="text" class="form-control crewmailText" id="crewmailText-{{ key }}" data-key="{{ key }}" maxlength="300" placeholder="{{ default ?: 'None' }}" value="{{ CREWMAIL.texts[key] ?? '' }}"{{ off }}>
                                     </div>
                                     {% endif %}
                                 {% endfor %}
@@ -325,7 +324,6 @@
             save(function () { location.reload(); });
         };
         $("#crewmailLogoReset").on("click", function () { window.documentsSaveCrewmailLogo(null); });
-        $("#smallBusinessNote").on("click", function () { $("#details-taxNote").val($(this).data("note")).trigger("input"); });
 
         /* ---- The live preview ---- */
         function fail(mine, message) {

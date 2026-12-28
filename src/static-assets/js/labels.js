@@ -224,13 +224,17 @@ window.Labels = (function () {
                 : turn === 270 ? [element.x + v, element.y + element.h - u - wide, tall, wide] : [element.x + u, element.y + v, wide, tall];
             const point = (u, v) => place(u, v, 0, 0).slice(0, 2);
             if (element.kind === "box") {
-                const fill = colour(element.fill, values);
-                if (fill) ops.push({op: "rects", colour: fill, rects: [[element.x, element.y, element.w, element.h]]});
+                const fill = colour(element.fill, values), several = element.fill === "length" && (values.colours || []).length > 1 ? values.colours : null;
+                if (several) {
+                    // A band for each colour along the box, apart so that two of the same can be told
+                    const along = Math.max(w, h), gap = Math.min(.8, along / several.length * .15), band = (along - gap * (several.length - 1)) / several.length;
+                    several.forEach((one, i) => { const at = i * (band + gap); ops.push({op: "rects", colour: one, rects: [w > h ? place(at, 0, band, h) : place(0, at, w, band)]}); });
+                } else if (fill) ops.push({op: "rects", colour: fill, rects: [[element.x, element.y, element.w, element.h]]});
                 const line = Math.min(element.border || 0, element.w / 2, element.h / 2);
                 if (line > 0) ops.push({op: "rects", colour: "#000000", rects: [[element.x, element.y, element.w, line], [element.x, element.y + element.h - line, element.w, line],
                     [element.x, element.y + line, line, element.h - 2 * line], [element.x + element.w - line, element.y + line, line, element.h - 2 * line]].filter(rect => rect[2] > 0 && rect[3] > 0)});
             } else if (element.kind === "text") {
-                const text = fill(element.text, values), ink = element.colour === "length" ? (values.colour ? values.ink : "#000000") : colour(element.colour, values) || "#000000";
+                const text = fill(element.text, values), plate = element.colour === "length" && (values.colours || []).length > 1, ink = plate ? "#000000" : element.colour === "length" ? (values.colour ? values.ink : "#000000") : colour(element.colour, values) || "#000000";
                 if (text === "") return;
                 const set = fit(text, element.size, element.bold, w, h), em = set.size * POINT;
                 note.size = set.smaller ? set.size : null;
@@ -240,6 +244,8 @@ window.Labels = (function () {
                     if (line === "") return;
                     // Placed by its left end, so the screen and the PDF agree
                     const long = widthOf(line, set.size, element.bold), u = element.align === "left" ? 0 : element.align === "right" ? w - long : (w - long) / 2;
+                    // Over several colours neither black nor white can be read, so the text gets a white ground
+                    if (plate) ops.push({op: "rects", colour: "#ffffff", rects: [place(Math.max(0, u - em * .25), first + i * LINE * em - (CAP + .2) * em, Math.min(w, long + em * .5), (CAP + .4) * em)]});
                     ops.push({op: "text", at: point(u, first + i * LINE * em), turn: turn, text: line, size: set.size, bold: !!element.bold, colour: ink});
                 });
             } else if (element.kind === "image") {

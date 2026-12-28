@@ -11,10 +11,11 @@
                 <input type="text" name="q" class="form-control" placeholder="Search manufacturers" aria-label="Search manufacturers" value="{{ search }}">
                 <div class="input-group-append"><button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button></div>
             </form>
-            <a class="btn btn-default btn-sm text-nowrap" href="{{ all or search != "" ? '?' : '?all=1' }}">{{ all or search != "" ? "Only ones in use" : "Show all" }}</a>
             {% if "ASSETS:MANUFACTURERS:CREATE"|instancePermissions %}<button type="button" class="btn btn-primary btn-sm text-nowrap" id="newManufacturer"><i class="fas fa-plus mr-1"></i>New manufacturer</button>{% endif %}
         </div>
     </div>
+    {% import 'common/macros/listFilter.twig' as listFilter %}
+    {{ listFilter.bar([{label: "In use", url: '?', active: not all and search == ""}, {label: "All", url: '?all=1', active: all or search != ""}]) }}
     <div class="card-body table-responsive p-0">
         {% if manufacturers|length > 0 %}
         <table class="table table-sm table-hover mb-0">

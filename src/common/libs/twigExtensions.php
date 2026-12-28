@@ -84,6 +84,12 @@ $TWIG->addFilter(new \Twig\TwigFilter('withFileVersion', function ($path) {
     return $path . (is_file($file) ? '?v=' . filemtime($file) : '');
 }));
 // The current query string with keys set to values (null removes a key), back to the first page; leaves $_GET alone
+$TWIG->addFunction(new \Twig\TwigFunction('keepGet', function ($keys) {
+    // Hidden fields for a search form, so that searching keeps the list's filter
+    $html = '';
+    foreach ($keys as $key) if (isset($_GET[$key]) and is_string($_GET[$key])) $html .= '<input type="hidden" name="' . htmlspecialchars($key, ENT_QUOTES) . '" value="' . htmlspecialchars($_GET[$key], ENT_QUOTES) . '">';
+    return $html;
+}, ['is_safe' => ['html']]));
 $TWIG->addFunction(new \Twig\TwigFunction('setGet', function ($values) {
     $query = $_GET;
     foreach ($values as $key => $value) {

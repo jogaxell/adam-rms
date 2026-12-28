@@ -1,7 +1,9 @@
 {# The inspection pages' controls: one size, roomy enough for a finger. Wrap the page's content in .insp #}
+<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/handheld.css'|withFileVersion }}">
 <style>
     .insp .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; }
     .insp .btn-sm { min-height: 2rem; }
+    .insp .btn .badge { margin-left: .3rem; }
     .insp input.form-control, .insp select.form-control { min-height: 2.25rem; }
     .insp .answer-buttons .btn { min-width: 4.5rem; min-height: 2.5rem; padding-left: 1rem; padding-right: 1rem; }
     .insp .choice-option { display: inline-flex; align-items: center; min-height: 2.5rem; margin: 0 .5rem .5rem 0; padding: .25rem .9rem; border: 1px solid #ced4da; border-radius: .25rem; font-weight: normal; cursor: pointer; }
@@ -11,4 +13,26 @@
     @media (max-width: 767.98px) {
         .insp .btn, .insp .btn-sm, .insp input.form-control, .insp select.form-control, .insp .choice-option, .insp .answer-buttons .btn { min-height: 2.75rem; }
     }
+    /* Handheld scanners: the scan bar stays in view, the rest is as low as on the scanner page */
+    @media (max-width: 400px), (max-width: 575.98px) and (max-height: 560px) {
+        .insp .btn, .insp .btn-sm, .insp input.form-control, .insp select.form-control, .insp .choice-option, .insp .answer-buttons .btn { min-height: 2.4rem; }
+        .insp .card-header { display: flex; align-items: center; gap: .3rem; padding: .3rem .45rem; }
+        .insp .card-header:after { display: none; }
+        .insp .card-title { float: none; flex: 1 1 auto; min-width: 0; font-size: 1rem; line-height: 1.25; overflow-wrap: anywhere; }
+        .insp .card-tools { float: none; flex: none; margin: 0; }
+        .insp .card-body { padding: .45rem; }
+        .inspScan { position: sticky; top: 2.5rem; z-index: 1000; margin: 0 -.45rem .3rem !important; padding: .3rem .45rem; background: var(--hb-surface-1, #fff); }
+        .inspScan .inspScanLabel { display: none !important; }
+        .inspScan .alert { margin: .3rem 0 0; font-size: .875rem; }
+        .inspScanRow { display: flex; gap: .3rem; }
+        .inspScanRow > .barcode-scanner { flex: 1 1 auto; min-width: 0; }
+        .insp .listFilter { padding-top: 0; padding-bottom: .4rem; }
+        .insp .check-row { padding: .4rem 0; }
+        .insp .answer-buttons { display: flex; }
+        .insp .answer-buttons .btn { flex: 1 1 0; min-width: 0; padding-left: .4rem; padding-right: .4rem; }
+        .insp #save { width: 100%; }
+        .insp #sameType { margin-top: .3rem !important; }
+    }
+    .inspScanRow .soundLow { display: none; }
+    @media (max-width: 400px), (max-width: 575.98px) and (max-height: 560px) { .inspScanRow .soundLow { display: inline-flex; align-self: flex-start; } }
 </style>

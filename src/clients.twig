@@ -17,19 +17,15 @@
                     </h3>
                     <div class="card-tools listTools">
                         <div class="dropdown">
-                            <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View{% if includeFuture or includeReleased or showArchived or suppliersOnly %} <span class="badge badge-warning">{{ [includeFuture, includeReleased, showArchived, suppliersOnly]|filter(v => v)|length }}</span>{% endif %}</button>
+                            <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Totals</button>
                             <div class="dropdown-menu dropdown-menu-right">
-                                <h6 class="dropdown-header">Clients</h6>
-                                <a class="dropdown-item{{ not showArchived ? ' active' }}" href="?{{ toggleGet('archive', false) }}">Active clients</a>
-                                <a class="dropdown-item{{ showArchived ? ' active' }}" href="?{{ toggleGet('archive', true) }}">Archived clients</a>
-                                <a class="dropdown-item" href="?{{ toggleGet('suppliers') }}"><i class="fas fa-check mr-2 {{ suppliersOnly ? '' : 'invisible' }}"></i>Suppliers only</a>
-                                <div class="dropdown-divider"></div>
                                 <h6 class="dropdown-header">Totals include</h6>
                                 <a class="dropdown-item" href="?{{ toggleGet('future') }}"><i class="fas fa-check mr-2 {{ includeFuture ? '' : 'invisible' }}"></i>Future projects</a>
                                 <a class="dropdown-item" href="?{{ toggleGet('released') }}"><i class="fas fa-check mr-2 {{ includeReleased ? '' : 'invisible' }}"></i>Projects whose assets are released</a>
                             </div>
                         </div>
                         <form class="input-group input-group-sm listSearch" method="GET">
+                            {{ keepGet(['archive', 'suppliers', 'future', 'released']) }}
                             <input type="text" name="q" class="form-control" placeholder="Search clients" aria-label="Search clients" value="{{ search }}" />
                             <div class="input-group-append">
                                 <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
@@ -40,6 +36,9 @@
                         {% endif %}
                     </div>
                 </div>
+                {% import 'common/macros/listFilter.twig' as listFilter %}
+                {{ listFilter.bar([{label: "Active", url: '?' ~ toggleGet('archive', false), active: not showArchived}, {label: "Archived", url: '?' ~ toggleGet('archive', true), active: showArchived}],
+                    [{label: "Suppliers only", url: '?' ~ toggleGet('suppliers'), on: suppliersOnly}]) }}
                 <div class="card-body table-responsive p-0">
                     {% if clients|length > 0 %}
                         <table class="table table-head-fixed table-striped" border="0" style="overflow-x: scroll;">

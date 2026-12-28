@@ -54,10 +54,10 @@ function sampleDocumentData(array $instance): void
     $PAGEDATA['project'] = [
         "projects_id" => 0, "instances_id" => $instance['instances_id'], "projects_number" => "2026-042", "projects_name" => "Summer festival",
         "projectsTypes_config_client" => 1, "projectsTypes_config_venue" => 1, "projectsTypes_config_assets" => 1, "projectsTypes_config_finance" => 1,
-        "clients_name" => "Example Client GmbH", "clients_address" => "Musterstraße 12\n12345 Musterstadt", "clients_website" => "www.example.com", "clients_email" => "office@example.com", "clients_phone" => "+49 30 1234567",
+        "clients_name" => "Example Client", "clients_address" => "12 Example Street\n12345 Example City", "clients_website" => "www.example.com", "clients_email" => "office@example.com", "clients_phone" => "01234 567890",
         "users_name1" => $AUTH->data['users_name1'], "users_name2" => $AUTH->data['users_name2'], "users_email" => $AUTH->data['users_email'],
         "projects_dates_deliver_start" => $day(14, "08:00:00"), "projects_dates_use_start" => $day(14, "14:00:00"), "projects_dates_use_end" => $day(16, "23:00:00"), "projects_dates_deliver_end" => $day(17, "10:00:00"),
-        "locations_name" => "Festival ground", "locations_address" => "Am Park 1, 12345 Musterstadt",
+        "locations_name" => "Festival ground", "locations_address" => "1 Park Road, 12345 Example City",
         "projects_invoiceNotes" => "Sample note on the invoice.", "projects_deliveryNotes" => "Sample delivery note: use the east gate.",
     ];
     $PAGEDATA['MATERIAL'] = new SampleMaterial($currency, (int) $instance['instances_id']);
@@ -69,7 +69,7 @@ function sampleDocumentData(array $instance): void
         "sales" => $ledger([$entry(2, "Gaffer tape", 900)]),
         "subHire" => $ledger([$entry(1, "Generator", 15000)]),
         "staff" => $ledger([]),
-        "transport" => $ledger([$entry(1, "There and back", 9000, ["vehicles_name" => "Van", "vehicles_licensePlate" => "B AB 123", "payments_distanceKm" => 75.0])]),
+        "transport" => $ledger([$entry(1, "There and back", 9000, ["vehicles_name" => "Van", "vehicles_licensePlate" => "AB 123", "payments_distanceKm" => 75.0])]),
         "services" => ["ledger" => [], "total" => $money(4000)],
         "subJobs" => ["ledger" => [], "total" => $money(0), "paid" => $money(0), "viaParent" => $money(0)],
         "viaParent" => ["total" => $money(0), "parent" => null],

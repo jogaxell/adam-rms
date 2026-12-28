@@ -14,12 +14,12 @@
 {% endblock %}
 {% block content %}
 {% include 'assets/widgets/warehouseLocationPicker.twig' %}
-    {% if not asset.oneasset %}<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/type-availability.css'|withFileVersion }}">{% endif %}
+    <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/type-availability.css'|withFileVersion }}">
     {# On the type's page a phone shows availability and units first, the type's details below #}
-    {% set typePage = not asset.oneasset and assets|length != 1 %}
+    {% set typePage = not asset.oneasset %}
     <div class="row">
         <div class="col-md-3{{ typePage ? ' order-2 order-md-1' }}">
-            {% if assets|length == 1 %}
+            {% if asset.oneasset %}
                 <div class="card card-secondary card-outline">
                     <div class="card-body box-profile">
                         <h3 class="profile-username text-center">{{ assets[0].assets_tag|aTag }}</h3>
@@ -150,7 +150,7 @@
             {% endif %}
             {% if typePage %}{% include 'assets/templates/typeAvailability.twig' %}{% endif %}
             {# One short warning for each thing that blocks or flags the unit; the details are in its Maintenance tab #}
-            {% if assets|length == 1 %}
+            {% if asset.oneasset %}
                 {% set ownUnit = ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
                 {% set hasTab = ownUnit and ("MAINTENANCE_JOBS:VIEW"|instancePermissions or assets[0].inspections|default([])) %}
                 {% for kind in ['BLOCK', 'FLAG'] %}
@@ -173,17 +173,17 @@
                     <div class="card"><div class="card-body pb-0">{% include 'inspections/assetSection.twig' with {unit: assets[0]} %}</div></div>
                 {% endif %}
             {% endif %}
-            {% if assets|length == 1 and assets[0].caseWarning and assets[0].caseWarning.inspectionDue > 0 and module('inspections') %}
+            {% if asset.oneasset and assets[0].caseWarning and assets[0].caseWarning.inspectionDue > 0 and module('inspections') %}
                 <div class="alert alert-warning py-2"><i class="fas fa-clipboard-check mr-1"></i>{{ assets[0].caseWarning.inspectionDue }} of {{ assets[0].caseWarning.fixed }} fixed in this case {{ assets[0].caseWarning.inspectionDue == 1 ? 'is' : 'are' }} due for inspection.</div>
             {% endif %}
-            {% if assets|length == 1 and assets[0].caseWarning and (assets[0].caseWarning.blocked > 0 or assets[0].caseWarning.flagged > 0) and module('maintenance') %}
+            {% if asset.oneasset and assets[0].caseWarning and (assets[0].caseWarning.blocked > 0 or assets[0].caseWarning.flagged > 0) and module('maintenance') %}
                 {% set cw = assets[0].caseWarning %}
                 <div class="alert {{ cw.blocked > 0 ? 'alert-danger' : 'alert-warning' }} py-2"><i class="fas {{ cw.blocked > 0 ? 'fa-ban' : 'fa-flag' }} mr-1"></i>
                     {% if cw.blocked > 0 %}{{ cw.blocked }} of {{ cw.fixed }} fixed in this case {{ cw.blocked == 1 ? 'is' : 'are' }} blocked by maintenance.{% endif %}
                     {% if cw.flagged > 0 %}{{ cw.flagged }} of {{ cw.fixed }} fixed in this case {{ cw.flagged == 1 ? 'is' : 'are' }} flagged.{% endif %}
                 </div>
             {% endif %}
-            {% if assets|length == 1 %}{% include 'assets/templates/caseUnit.twig' %}{% endif %}
+            {% if asset.oneasset %}{% include 'assets/templates/caseUnit.twig' %}{% endif %}
             {% set referenceItems %}
             {% if caseType and not asset.oneasset %}{% include 'assets/templates/caseTypeContents.twig' %}{% endif %}
             {% if typeLinks or typeLinkedFrom or typeLinkedTo %}
@@ -234,7 +234,7 @@
             {% endif %}
             {% endset %}
             {% if not typePage %}{{ referenceItems }}{% endif %}
-            {% if assets|length == 1 and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
+            {% if asset.oneasset and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
             <div class="card card-secondary card-outline">
                 <div class="card-header p-2">
                     <ul class="nav nav-pills">
@@ -703,12 +703,13 @@
                 </div><!-- /.card-body -->
             </div>
             {% endif %}
+            {% if not typePage %}{% include 'assets/templates/typeAvailability.twig' %}{% endif %}
             <div class="card card-info card-outline">
                 <div class="card-header p-2">
                     <ul class="nav nav-pills">
                         {% if asset.oneasset %}
                             <li class="nav-item"><a class="nav-link" href="?id={{asset.assetTypes_id}}&instance={{ASSET_INSTANCE.instances_id}}">View All</a></li>
-                        {% elseif assets|length != 1 %}
+                        {% else %}
                             <li class="nav-item"><a class="nav-link active" href="#assets" data-toggle="tab">Units <span class="badge badge-secondary">{{ assets|length }}</span></a></li>
                         {% endif %}
 

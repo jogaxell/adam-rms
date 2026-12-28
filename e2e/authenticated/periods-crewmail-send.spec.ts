@@ -187,7 +187,7 @@ test.describe("sending the Crewmail", () => {
     const modal = page.locator("#cmSendModal");
     await expect(modal.locator(".cmRecipient")).toHaveCount(2);
     await expect(modal.locator("#cmSubject")).not.toHaveValue("");
-    await expect(modal.locator("#cmText")).toHaveValue(/Moin/);
+    await expect(modal.locator("#cmText")).toHaveValue(/Hello everyone/);
     await modal.locator(".cmRecipient", { hasText: "send-extern@example.com" }).locator(".cmRecipientRemove").click();
     await modal.locator("#cmExtraEmail").fill("not an address");
     await modal.locator("#cmExtraAdd").click();

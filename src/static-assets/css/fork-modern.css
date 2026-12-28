@@ -98,6 +98,19 @@
     .card-tools.listTools { float: none; justify-content: flex-start; width: 100%; }
 }
 
+/* The filter of a list page (common/macros/listFilter.twig) */
+.listFilter { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .5rem 1.25rem; }
+.listFilter .btn { white-space: nowrap; }
+.listFilterCount { margin-left: .2rem; font-weight: 600; }
+.btn-default > .listFilterCount.is-alert { color: #c82333; }
+.dark-mode .btn-default > .listFilterCount.is-alert { color: #ff7b86; }
+.listFilterSwitch.is-first { margin-left: .75rem; }
+.listFilterLimit { border-style: dashed; }
+@media (max-width: 575.98px) {
+    .listFilter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: .5rem .75rem; }
+    .listFilter > * { flex: none; }
+}
+
 /* Empty lists explain themselves */
 .listEmpty { text-align: center; opacity: .75; padding: 1.5rem 1rem !important; }
 .listEmpty .fa-2x { display: block; margin: 0 auto .5rem; opacity: .6; }

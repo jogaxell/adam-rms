@@ -54,7 +54,7 @@ if (!$assets and ($PAGEDATA['asset']['oneasset'] or !$ownType)) {
 }
 $assetIds = array_map('intval', array_column($assets, 'assets_id'));
 $anyAsset = $assetIds ?: [0]; // An "IN ()" would be a syntax error
-$single = count($assets) == 1;
+$single = $PAGEDATA['asset']['oneasset']; // A type's page is the same however many units it has
 
 // Everything the list needs, read once for all the assets
 $marks = AssetInfo::marks($assetIds);
@@ -106,14 +106,11 @@ foreach ($assets as $asset) {
     $PAGEDATA['assets'][] = $asset;
 }
 
-// Who has the type when: the type's own page only, not one unit's
-if (!$PAGEDATA['asset']['oneasset']) {
-    require_once __DIR__ . '/common/libs/Booking/TypeAvailability.php';
-    $PAGEDATA['AVAILABILITY'] = TypeAvailability::forType((int) $typeId, (int) $instanceId, $_GET);
-}
+// Who has the type when, on the type's page and on each unit's
+require_once __DIR__ . '/common/libs/Booking/TypeAvailability.php';
+$PAGEDATA['AVAILABILITY'] = TypeAvailability::forType((int) $typeId, (int) $instanceId, $_GET);
 // One unit's calendar: besides the jobs it was chosen for, those that booked its type and haven't chosen every unit yet
 if ($single) {
-    require_once __DIR__ . '/common/libs/Booking/TypeAvailability.php';
     foreach (TypeAvailability::openJobs((int) $typeId, (int) $instanceId, array_column($assignments[$assetIds[0]] ?? [], 'projects_id')) as $job) $PAGEDATA['calendarEvents'][] = [
         "title" => $job['open'] . "× not chosen yet: " . $job['name'], "start" => date("Y-m-d\\TH:i:s", strtotime($job['from'])), "end" => date("Y-m-d\\TH:i:s", strtotime($job['to'])),
         "display" => "block", "classNames" => ["calendarOpen"],

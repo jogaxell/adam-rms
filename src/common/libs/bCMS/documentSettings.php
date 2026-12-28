@@ -9,7 +9,6 @@ class DocumentSettings
 {
     /** The one-line details: key => max length */
     public const DETAILS = ["vatId" => 40, "taxNumber" => 40, "managingDirector" => 200, "register" => 100, "bankHolder" => 100, "bankName" => 100, "iban" => 42, "bic" => 11];
-    public const SMALL_BUSINESS_NOTE = "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.";
 
     /** Every setting, empty where not set */
     public static function read(array $instance): array

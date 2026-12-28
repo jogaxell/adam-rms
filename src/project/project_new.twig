@@ -178,7 +178,7 @@
                     // Said on the project's page, which opens now
                     if (data.response.numberChanged) sessionStorage.setItem('jobNumberNotice', 'The number ' + suggestedNumber + ' had been taken: this is job ' + data.response.projects_number);
                     window.location.href = "{{ CONFIG.ROOTURL }}/project/?id=" + data.response['projects_id'];
-                });
+                }, false); // An error leaves the form as it is
             });
         });
     </script>
