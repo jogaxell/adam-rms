@@ -284,6 +284,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/pdfmake.min.js" integrity="sha512-7BzHjLXs8xehClrkJEtJtAwXxcbLast87k+XekuItHxrMr/v6POWkoKS2/8CU6DHdIjY+A4NwvsBQ8PxoRH7xQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/vfs_fonts.min.js" integrity="sha512-P0bOMePRS378NwmPDVPU455C/TuxDS+8QwJozdc7PGgN8kLqR4ems0U/3DeJkmiE31749vYWHvBOtR+37qDCZQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/pdfImages.js'|withFileVersion }}"></script>
 {% if crew %}<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/crewmail.js'|withFileVersion }}"></script>{% endif %}
 <script>
     $(function () {
@@ -330,7 +331,11 @@
             if (mine !== request) return;
             $("#previewState").text(message || "The preview could not be made").addClass("text-danger");
         }
+        window.addEventListener("error", function (event) { if (request && /image|font|pdf/i.test(event.message)) fail(request, event.message); });
         function show(mine, definition) {
+            PdfImages.ready(definition).then(function () { render(mine, definition); });
+        }
+        function render(mine, definition) {
             if (mine !== request) return;
             try {
                 var made = pdfMake.createPdf(definition);

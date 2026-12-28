@@ -4,6 +4,22 @@
     <meta charset='utf-8'>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/pdfmake.min.js" integrity="sha512-7BzHjLXs8xehClrkJEtJtAwXxcbLast87k+XekuItHxrMr/v6POWkoKS2/8CU6DHdIjY+A4NwvsBQ8PxoRH7xQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/vfs_fonts.min.js" integrity="sha512-P0bOMePRS378NwmPDVPU455C/TuxDS+8QwJozdc7PGgN8kLqR4ems0U/3DeJkmiE31749vYWHvBOtR+37qDCZQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/pdfImages.js'|withFileVersion }}"></script>
+    <script>
+        // Whatever goes wrong is said on the page instead of leaving it blank
+        function failed(message) {
+            function show() {
+                if (window.Pace) Pace.stop();
+                var status = document.getElementById("pdfStatus");
+                status.style.display = "block";
+                status.textContent = "The document could not be made: " + (message || "unknown error");
+                document.getElementById("previewCreate").disabled = true;
+            }
+            if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", show); else show();
+        }
+        window.addEventListener("error", function (event) { if (event.message) failed(event.message); });
+        window.addEventListener("unhandledrejection", function (event) { failed(event.reason && event.reason.message); });
+    </script>
     <script>
         var docDefinition = {% include 'project/pdf/definition.twig' %};
         // Safari cancels a download of in-page (blob) data when the tab that started it closes, which
@@ -65,11 +81,11 @@
             });
         }
         {% set canStore = CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 %}
-        try {
+        Promise.all([PdfImages.ready(docDefinition), new Promise(function (loaded) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", loaded); else loaded(); })]).then(function () {
             var pdf = pdfMake.createPdf(docDefinition);
             {% if GET['preview'] and not GET['draft'] %}
             // Preview (fork): show the document exactly as it will be stored; nothing is saved until "Create" is pressed
-            document.addEventListener("DOMContentLoaded", function () {
+            (function () {
                 document.getElementById("pdfStatus").style.display = "none";
                 document.getElementById("previewBar").style.display = "flex";
                 pdf.getBlob(function (blob) {
@@ -143,15 +159,13 @@
                     pdf.download("{{ (project|jobNumber)|escape("js") }} {{ project['projects_name']|escape("js") }} - {{ GET['fileType']|escape("js") }}.pdf");
                     {% endif %}
                 };
-            });
+            })();
             {% elseif GET['draft'] or not canStore %}
             downloadPdf(pdf, "{{ project['projects_name']|escape("js") }} - Draft {{ GET['fileType']|escape("js") }}.pdf");
             {% else %}
             uploadPdf(pdf);
             {% endif %}
-        } catch(err) {
-            alert(err.message);
-        }
+        });
     </script>
 </head>
 <body>

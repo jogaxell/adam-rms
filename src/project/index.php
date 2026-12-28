@@ -171,6 +171,10 @@ if ($PAGEDATA['project']['projects_parent_project_id']) {
     $PAGEDATA['PARENTJOB'] = $DBLIB->getOne("projects", ["projects.projects_id", "projects.projects_name", "projects_dates_use_start", "projects_dates_use_end", "projects_dates_deliver_start", "projects_dates_deliver_end",
         "projectsStatuses_name", "projectsStatuses_backgroundColour", "projectsStatuses_foregroundColour"]);
 }
+if ($AUTH->instancePermissionCheck("PROJECTS:PROJECT_COSTS:VIEW")) {
+    require_once __DIR__ . '/../common/libs/Booking/JobCosts.php';
+    $PAGEDATA['COSTS'] = JobCosts::of((int) $PAGEDATA['project']['projects_id'], $AUTH->data['instance']['instances_config_currency']);
+}
 $PAGEDATA['PERIODBOOKINGS'] = JobDates::periodSummaries($PAGEDATA['RESOURCES']);
 
 // Locations for Location Dispatch modal "Other Location" dropdown (current instance)

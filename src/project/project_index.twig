@@ -1299,8 +1299,10 @@
                 });
             });
             {% endif %}
+            Dates.around = {{ (project.projects_dates_deliver_start ?: project.projects_dates_use_start ?: (PERIODS|default([])|filter(p => p.projectsPeriods_start)|first).projectsPeriods_start|default(PARENTJOB.projects_dates_deliver_start ?? null))|json_encode|raw }}; // Calendars of empty date boxes open here
             {% if "PROJECTS:EDIT:DATES"|instancePermissions %}
             Pickers.dateTime('#datePickerInput', {
+                around: Dates.around,
                 fill: false, // The page reloads with the new dates
                 {% if project.projects_dates_use_start %}
                 autoUpdateInput: true,
@@ -1315,6 +1317,7 @@
                 });
             });
             Pickers.dateTime('#datePickerInputDeliver', {
+                around: Dates.around,
                 fill: false, // The page reloads with the new dates
                 {% if project.projects_dates_deliver_start %}
                 autoUpdateInput: true,

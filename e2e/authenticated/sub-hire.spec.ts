@@ -102,7 +102,7 @@ test("the list asks for quantity, supplier and cost only, shows icons, and count
   await expect(row).not.toContainText("OLD-7");
   await expect(page.locator(".materialTable tfoot")).toContainText("4 assets (incl. 2 sub-hired)");
   await expect(page.locator(".materialSubHireTotal")).toContainText(/Sub-hire costs\s*\S*15\.00/);
-  await expect(page.locator(".materialSubHireTotal")).toContainText("Margin");
+  await expect(page.locator(".materialSubHireTotal")).toContainText("Material margin");
   await page.locator("#materialTabTotal").click();
   await expect(page.locator("#materialTotal")).toContainText("incl. 2 sub-hired");
   await expect(page.locator("#materialTotal .materialTileInternal")).toHaveCount(2);

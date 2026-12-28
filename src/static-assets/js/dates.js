@@ -92,6 +92,23 @@
     var nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
     var SELECTOR = "input[type=date]:not([data-native]), input[type=datetime-local]:not([data-native])";
 
+    /**
+     * Where the calendar of an empty box opens: at another date already in its form or row (a start next to an end), else
+     * at the page's own date, such as a job's start (Dates.around, set by the page), else now
+     */
+    function near(input) {
+        var place = input.closest("form, tr, .form-row"), other = null, passed = false;
+        if (place) $(place).find(SELECTOR).each(function () {
+            // The nearest one before it, or the first after it
+            if (this === input) { passed = true; return !other; }
+            var text = nativeValue.get.call(this);
+            if (text) other = text;
+            return !(passed && other);
+        });
+        var date = moment(other || Dates.around || undefined);
+        return date.isValid() ? date : moment().startOf("hour");
+    }
+
     function upgrade(input) {
         if (input.datesShown) return;
         var $input = $(input);
@@ -142,7 +159,7 @@
         $shown.on("show.daterangepicker", function () {
             picker.minDate = input.min ? moment(input.min, machine) : false;
             picker.maxDate = input.max ? moment(input.max, machine) : false;
-            var current = value() ? moment(value(), machine) : moment().startOf("hour");
+            var current = value() ? moment(value(), machine) : near(input);
             picker.setStartDate(current);
             picker.setEndDate(current);
             picker.updateView();

@@ -198,7 +198,16 @@ if ($type['resourceTypes_kind'] !== 'crew') {
     }
 }
 
+// What it costs the business (internal): only from people who may see costs, others leave it as it is
+$cost = $existing['projectsResources_cost'] ?? null;
+if (isset($_POST['projectsResources_cost']) and $AUTH->instancePermissionCheck("PROJECTS:PROJECT_COSTS:VIEW")) {
+    $costInput = trim(str_replace(',', '.', (string) $_POST['projectsResources_cost']));
+    if ($costInput !== '' and !preg_match('/^\d{1,9}(\.\d{1,2})?$/', $costInput)) finish(false, ["code" => "PARAM-ERROR", "message" => "The cost must be an amount, e.g. 250 or 249.50"]);
+    $cost = $costInput === '' ? null : (int) (new DecimalMoneyParser(new ISOCurrencies()))->parse($costInput, $currencyCode)->getAmount();
+}
+
 $data = [
+    "projectsResources_cost" => $cost,
     "resourceTypes_id" => $type['resourceTypes_id'],
     "projectsResources_priceMethod" => $priceMethod,
     "projectsResources_rate" => $rate,
@@ -316,6 +325,7 @@ Requires Instance Permission PROJECTS:RESOURCES:EDIT
  *     @OA\Parameter(name="projectsResources_quantity", in="query", description="Number of people (crew types)", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="projectsResources_dayRate", in="query", description="Price per person per day (crew types); empty: the role's", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="projectsResources_priceMethod", in="query", description="Not for crew: none, flat, hour, day or km (vehicles); empty: as booked, else the type's", required="false", @OA\Schema(type="string")),
+ *     @OA\Parameter(name="projectsResources_cost", in="query", description="What the whole booking costs the business; needs PROJECTS:PROJECT_COSTS:VIEW, empty for none", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="projectsResources_rate", in="query", description="Amount for the price method; empty: as booked, else the vehicle's per km price or the type's", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="projectsResources_km", in="query", description="Distance, when priced per km", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="vehicles_id", in="query", description="Vehicle (vehicle types)", required="false", @OA\Schema(type="number")),

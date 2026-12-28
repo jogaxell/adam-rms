@@ -134,6 +134,7 @@ function projectFinancials($project, JobMaterial $material) {
     $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
     $DBLIB->orderBy("projectsResources.projectsResources_id", "ASC");
     foreach ($DBLIB->get("projectsResources", null, ["projectsResources.*", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_kind", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate"]) as $booking) {
+        unset($booking['projectsResources_cost']); // Internal: JobCosts has it, for those who may see costs
         $booking['price'] = projectFinance::resourcePrice($booking, $currency->getCode());
         $booking['rate'] = new Money((int) $booking['projectsResources_rate'], $currency);
         $booking['units'] = projectFinance::resourceUnits($booking) + 0;

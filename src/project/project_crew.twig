@@ -134,6 +134,7 @@
                                         {% if showCrewPrices %}
                                             <td class="text-right text-nowrap">
                                                 {{ booking.price|money }}
+                                                {% if booking.projectsResources_cost is not null and "PROJECTS:PROJECT_COSTS:VIEW"|instancePermissions %}<span class="d-block small text-muted text-nowrap" title="Internal: never on documents"><i class="fas fa-lock mr-1"></i>cost {{ booking.projectsResources_cost|money }}</span>{% endif %}
                                                 {% if booking.crewRoles_id %}<span class="d-block small text-muted">{{ booking.projectsResources_quantity }} &times; {{ booking.days }} &times; {{ booking.projectsResources_dayRate|money }}</span>{% endif %}
                                             </td>
                                         {% endif %}

@@ -169,6 +169,7 @@ if ($copyResources) {
             "projectsResources_priceMethod" => $resource['projectsResources_priceMethod'],
             "projectsResources_rate" => $resource['projectsResources_rate'],
             "projectsResources_km" => $resource['projectsResources_km'],
+            "projectsResources_cost" => $resource['projectsResources_cost'],
             "projectsResources_link" => $resource['projectsResources_link'],
             "projectsResources_quantity" => $resource['projectsResources_quantity'],
             "projectsResources_dayRate" => $resource['projectsResources_dayRate'],

@@ -221,6 +221,14 @@
         // Shown and typed in the user's format (dates.js); callers send picker.startDate.format(Dates.SERVER)
         $input.daterangepicker($.extend(true, {timePicker: true, timePicker24Hour: !Dates.hour12, timePickerIncrement: 15, autoUpdateInput: false,
             locale: {format: Dates.dateTimeFormat, firstDay: 1}}, o));
+        // An empty box of a job opens at the job's time rather than today
+        if (o.around && !o.startDate) $input.on("show.daterangepicker", function (event, picker) {
+            if ($input.val()) return;
+            picker.setStartDate(moment(o.around));
+            picker.setEndDate(moment(o.around));
+            picker.updateView();
+            picker.updateCalendars();
+        });
         $input.on("apply.daterangepicker", function (event, picker) {
             var chosen = picker.locale.format;
             if (o.fill !== false) $input.val(picker.startDate.format(chosen) + (picker.singleDatePicker ? "" : " - " + picker.endDate.format(chosen)));

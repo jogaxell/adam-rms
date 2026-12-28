@@ -127,16 +127,22 @@
 							{{ FINANCIALS.payments.total|money }}
 						</td>
 					</tr>
-					{% if "PROJECTS:PROJECT_COSTS:VIEW"|instancePermissions and MATERIAL is defined and MATERIAL %}
-						{% set costs = MATERIAL.totals.subHireCost %}
-						{% set margin = FINANCIALS.payments.subTotal.subtract(costs) %}
-						<tr class="border-top" title="Only people who may see costs see this. It never appears on documents">
-							<td style="width: 35%;"><small class="text-muted"><i class="fas fa-lock mr-1"></i>Internal</small></td>
+					{% if COSTS is defined %}
+						{% set margin = FINANCIALS.payments.subTotal.subtract(COSTS.total) %}
+						{% set costRows = [{label: "Sub-hire costs (" ~ COSTS.entered.subHire ~ ")", amount: COSTS.subHire}] %}
+						{% for key, label in {crew: "Crew costs", vehicles: "Vehicle costs", other: "Other resource costs"} %}
+							{% if COSTS.entered[key] > 0 or key != 'other' %}{% set costRows = costRows|merge([{label: label ~ " (" ~ COSTS.entered[key] ~ ")", amount: COSTS[key]}]) %}{% endif %}
+						{% endfor %}
+						{% if not COSTS.subJobs.isZero %}{% set costRows = costRows|merge([{label: "Costs of sub-jobs", amount: COSTS.subJobs}]) %}{% endif %}
+						{% for row in costRows %}
+						<tr class="costRow{{ loop.first ? ' border-top' }}" title="Only people who may see costs see this. It never appears on documents">
+							<td style="width: 35%;">{% if loop.first %}<small class="text-muted"><i class="fas fa-lock mr-1"></i>Internal</small>{% endif %}</td>
 							<td style="width: 15%;"></td>
-							<td style="width: 35%;">Sub-hire costs ({{ MATERIAL.subHires()|length }})</td>
-							<td style="width: 15%;text-align: right;">{{ costs.isZero ? '' : '‑' }}{{ costs|money }}</td>
+							<td style="width: 35%;">{{ row.label }}</td>
+							<td style="width: 15%;text-align: right;">{{ row.amount.isZero ? '' : '‑' }}{{ row.amount|money }}</td>
 						</tr>
-						<tr>
+						{% endfor %}
+						<tr id="financeMargin">
 							<td style="width: 35%;"></td>
 							<td style="width: 15%;"></td>
 							<td style="width: 35%;"><b>Margin</b></td>

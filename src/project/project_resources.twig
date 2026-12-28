@@ -15,6 +15,7 @@
 {% set otherBookings = RESOURCES|filter(r => r.resourceTypes_kind != 'crew') %}
 {% set offeredTypes = RESOURCETYPES|default([])|filter(t => not crewTab or t.resourceTypes_kind != 'crew') %}
 {% set showPrices = project.projectsTypes_config_finance == 1 %}
+{% set showCosts = showPrices and "PROJECTS:PROJECT_COSTS:VIEW"|instancePermissions %}
 {# The periods this job's bookings can be for: its own and the other jobs' #}
 {% set offered = [] %}
 {% for period in PERIODS %}{% set offered = offered|merge([period.projectsPeriods_id]) %}{% endfor %}
@@ -120,6 +121,7 @@
                                             <span class="text-nowrap">{{ resource.price|money }}</span>
                                             <span class="small text-muted d-block">{% if resource.projectsResources_priceMethod == 'flat' %}flat{% elseif resource.projectsResources_priceMethod == 'km' %}{% if resource.projectsResources_km is null %}<span class="text-warning">km to enter</span>{% else %}{{ resource.units + 0 }} km &times; {{ resource.projectsResources_rate|money }}{% endif %}{% else %}{{ resource.units + 0 }} {{ resource.projectsResources_priceMethod == 'hour' ? 'h' : (resource.days == 1 ? 'day' : 'days') }} &times; {{ resource.projectsResources_rate|money }}{% endif %}</span>
                                         {% elseif resource.crewRoles_id %}<span class="text-nowrap">{{ resource.price|money }}</span>{% endif %}
+                                        {% if showCosts and resource.projectsResources_cost is not null %}<span class="small text-muted d-block text-nowrap resourceCost" title="Internal: never on documents"><i class="fas fa-lock mr-1"></i>cost {{ resource.projectsResources_cost|money }}</span>{% endif %}
                                     </td>
                                 {% endif %}
                                 <td>
@@ -129,7 +131,7 @@
                                 </td>
                                 {% if canEditResources %}
                                     <td class="text-right text-nowrap">
-                                        <button type="button" class="btn btn-default btn-sm editResourceButton" title="Edit" data-resource='{{ {"projectsResources_id": resource.projectsResources_id, "resourceTypes_id": resource.resourceTypes_id, "projectsResources_title": resource.projectsResources_title, "projectsResources_start": resource.projectsResources_start|date("Y-m-d\\TH:i"), "projectsResources_end": resource.projectsResources_end|date("Y-m-d\\TH:i"), "crewRoles_id": resource.crewRoles_id, "projectsResources_quantity": resource.projectsResources_quantity, "projectsResources_dayRate": resource.projectsResources_dayRate is null ? '' : resource.projectsResources_dayRate|moneyDecimal, "people": resource.people|map(p => p.key), "vehicles_id": resource.vehicles_id, "locations_id": resource.locations_id, "projectsResources_notes": resource.projectsResources_notes, "projectsResources_status": resource.projectsResources_status, "projectsResources_priceMethod": resource.projectsResources_priceMethod, "projectsResources_rate": resource.projectsResources_rate is null ? '' : resource.projectsResources_rate|moneyDecimal, "projectsResources_km": resource.projectsResources_km, "projectsResources_link": resource.projectsResources_link, "periods": resource.slots|map(s => s.periodId in offered and s.name ? s.periodId : 's' ~ s.id), "slots": resource.slots|map(s => {value: s.periodId in offered and s.name ? s.periodId : 's' ~ s.id, name: s.name, start: s.start, end: s.end})}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
+                                        <button type="button" class="btn btn-default btn-sm editResourceButton" title="Edit" data-resource='{{ {"projectsResources_id": resource.projectsResources_id, "resourceTypes_id": resource.resourceTypes_id, "projectsResources_title": resource.projectsResources_title, "projectsResources_start": resource.projectsResources_start|date("Y-m-d\\TH:i"), "projectsResources_end": resource.projectsResources_end|date("Y-m-d\\TH:i"), "crewRoles_id": resource.crewRoles_id, "projectsResources_quantity": resource.projectsResources_quantity, "projectsResources_dayRate": resource.projectsResources_dayRate is null ? '' : resource.projectsResources_dayRate|moneyDecimal, "people": resource.people|map(p => p.key), "vehicles_id": resource.vehicles_id, "locations_id": resource.locations_id, "projectsResources_notes": resource.projectsResources_notes, "projectsResources_status": resource.projectsResources_status, "projectsResources_priceMethod": resource.projectsResources_priceMethod, "projectsResources_rate": resource.projectsResources_rate is null ? '' : resource.projectsResources_rate|moneyDecimal, "projectsResources_km": resource.projectsResources_km, "projectsResources_cost": showCosts and resource.projectsResources_cost is not null ? resource.projectsResources_cost|moneyDecimal : null, "projectsResources_link": resource.projectsResources_link, "periods": resource.slots|map(s => s.periodId in offered and s.name ? s.periodId : 's' ~ s.id), "slots": resource.slots|map(s => {value: s.periodId in offered and s.name ? s.periodId : 's' ~ s.id, name: s.name, start: s.start, end: s.end})}|json_encode|e("html_attr") }}'><i class="fas fa-pen"></i></button>
                                         <button type="button" class="btn btn-default btn-sm duplicateResourceButton" title="Duplicate"><i class="far fa-copy"></i></button>
                                         <button type="button" class="btn btn-danger btn-sm deleteResourceButton" title="Remove"><i class="fas fa-trash"></i></button>
                                     </td>
@@ -265,6 +267,17 @@
                             </div>
                         </div>
                         <p class="small text-muted mt-n2" id="resourcePriceTotal"></p>
+                    </div>
+                    {% endif %}
+                    {% if showCosts %}
+                    <div class="form-row">
+                        <div class="form-group col-sm-6">
+                            <label for="resourceCost">Cost of the whole booking <span class="badge badge-secondary">internal</span></label>
+                            <div class="input-group">
+                                <div class="input-group-prepend"><span class="input-group-text">{{ moneySymbol() }}</span></div>
+                                <input type="text" inputmode="decimal" class="form-control" name="projectsResources_cost" id="resourceCost" placeholder="None">
+                            </div>
+                        </div>
                     </div>
                     {% endif %}
                     <div class="form-group">
@@ -479,7 +492,7 @@
                 if (resource.crewRoles_id && !$('#resourceRole option[value="' + resource.crewRoles_id + '"]').length) {
                     $("#resourceRole").append($("<option>").val(resource.crewRoles_id).text("(deleted role)")); // A deleted role stays on its bookings
                 }
-                $.each(["projectsResources_id", "resourceTypes_id", "projectsResources_title", "projectsResources_start", "projectsResources_end", "crewRoles_id", "projectsResources_quantity", "projectsResources_dayRate", "vehicles_id", "locations_id", "projectsResources_notes", "projectsResources_link", "projectsResources_km", "projectsResources_rate", "projectsResources_status"], function (i, key) {
+                $.each(["projectsResources_id", "resourceTypes_id", "projectsResources_title", "projectsResources_start", "projectsResources_end", "crewRoles_id", "projectsResources_quantity", "projectsResources_dayRate", "vehicles_id", "locations_id", "projectsResources_notes", "projectsResources_link", "projectsResources_km", "projectsResources_cost", "projectsResources_rate", "projectsResources_status"], function (i, key) {
                     if (resource[key] !== undefined && resource[key] !== null) $form.find('[name="' + key + '"]').val(resource[key]);
                     else if (key !== "resourceTypes_id" && key !== "projectsResources_status") $form.find('[name="' + key + '"]').val("");
                 });

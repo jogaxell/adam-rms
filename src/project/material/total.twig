@@ -13,7 +13,7 @@
         <div class="materialTile"><div class="materialTileValue text-primary">{{ sum.total|money }}</div><div class="materialTileLabel">after discounts</div></div>
         {% if can.costs and MATERIAL.subHires() %}
             <div class="materialTile materialTileInternal" title="Only people who may see costs see this. It never appears on documents"><div class="materialTileValue">{{ sum.subHireCost|money }}</div><div class="materialTileLabel"><i class="fas fa-lock mr-1"></i>sub-hire costs</div></div>
-            <div class="materialTile materialTileInternal" title="The material price after discounts, less sub-hire costs"><div class="materialTileValue">{{ sum.total.subtract(sum.subHireCost)|money }}</div><div class="materialTileLabel"><i class="fas fa-lock mr-1"></i>margin</div></div>
+            <div class="materialTile materialTileInternal" title="The material price after discounts, less sub-hire costs"><div class="materialTileValue">{{ sum.total.subtract(sum.subHireCost)|money }}</div><div class="materialTileLabel"><i class="fas fa-lock mr-1"></i>material margin</div></div>
         {% endif %}
     {% endif %}
 </div>

@@ -240,6 +240,7 @@ class bCMS
     elseif ($file["type"] == "jpeg") $type = "image/jpeg";
     elseif ($file["type"] == "jfif") $type = "image/jpeg";
     elseif ($file["type"] == "gif") $type = "image/gif";
+    elseif ($file["type"] == "webp") $type = "image/webp";
     elseif ($file["type"] == "heic") $type = "image/heic";
     elseif ($file["type"] == "heif") $type = "image/heif";
     else return false; // Only supports images
