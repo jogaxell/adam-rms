@@ -1,3 +1,4 @@
+{% import 'common/macros/dayRanges.twig' as dayRanges %}
 <div class="row">
 	<div class="col-lg-6 col-md-6 col-sm-12">
 		<div class="card">
@@ -420,7 +421,7 @@
 									<td style="width: 10px;">{{ booking.projectsResources_quantity }}x</td>
 									<td>{{ booking.crewRoles_name|nbsp }}</td>
 									<td>
-										{{ booking.days }} day{{ booking.days == 1 ? '' : 's' }}, {{ booking.projectsResources_start|userDayMonth }}{% if booking.days > 1 %}&ndash;{{ booking.projectsResources_end|userDayMonth }}{% endif %}{% if booking.projectsResources_title %} &middot; {{ booking.projectsResources_title }}{% endif %}
+										{{ booking.days }} day{{ booking.days == 1 ? '' : 's' }}, {{ dayRanges.user(booking.dayRanges) }}{% if booking.projectsResources_title %} &middot; {{ booking.projectsResources_title }}{% endif %}
 										{% if booking.projectsResources_status == 'cancelled' %}<span class="badge badge-secondary">Cancelled</span>{% endif %}
 										<div class="small text-muted">{% for person in booking.people %}{{ person.users_name1 }} {{ person.users_name2 }}{{ loop.last ? '' : ', ' }}{% else %}Nobody assigned yet{% endfor %}{% if booking.people|length > 0 and booking.people|length < booking.projectsResources_quantity %} ({{ booking.people|length }} of {{ booking.projectsResources_quantity }}){% endif %}</div>
 									</td>
@@ -472,7 +473,7 @@
 						<tbody>
 							{% for booking in FINANCIALS.services %}
 								<tr class="resourceFinanceRow{{ booking.projectsResources_status == 'cancelled' ? ' text-muted' }}" data-resourceid="{{ booking.projectsResources_id }}">
-									<td>{{ booking.name }}<div class="small text-muted">{{ booking.resourceTypes_name }} &middot; {{ booking.projectsResources_start|userDayMonthTime }}</div>{% if booking.projectsResources_status == 'cancelled' %}<span class="badge badge-secondary">Cancelled</span>{% endif %}</td>
+									<td>{{ booking.name }}<div class="small text-muted">{{ booking.resourceTypes_name }} &middot; {{ booking.dayRanges|length > 1 ? dayRanges.user(booking.dayRanges) : booking.projectsResources_start|userDayMonthTime }}</div>{% if booking.projectsResources_status == 'cancelled' %}<span class="badge badge-secondary">Cancelled</span>{% endif %}</td>
 									<td class="text-right text-nowrap">{% if booking.projectsResources_priceMethod == 'hour' %}{{ booking.units }} h{% elseif booking.projectsResources_priceMethod == 'day' %}{{ booking.units }} day{{ booking.units == 1 ? '' : 's' }}{% else %}1{% endif %}</td>
 									<td class="text-right text-nowrap">{{ booking.rate|money }}</td>
 									<td class="text-right text-nowrap">{{ booking.price|money }}</td>
@@ -507,7 +508,7 @@
 							{% for booking in FINANCIALS.transportBookings %}
 								<tr class="resourceFinanceRow{{ booking.projectsResources_status == 'cancelled' ? ' text-muted' }}" data-resourceid="{{ booking.projectsResources_id }}">
 									<td class="text-nowrap">{{ booking.vehicles_name ?: booking.resourceTypes_name }}{% if booking.vehicles_licensePlate %}<br/><small class="text-muted">{{ booking.vehicles_licensePlate }}</small>{% endif %}</td>
-									<td>{% if booking.projectsResources_title %}{{ booking.projectsResources_title }} &middot; {% endif %}{{ booking.projectsResources_start|userDayMonthTime }}{% if booking.projectsResources_priceMethod != 'km' %} <span class="small text-muted d-block">{% if booking.projectsResources_priceMethod == 'flat' %}flat amount{% else %}{{ booking.units }} {{ booking.projectsResources_priceMethod == 'hour' ? 'h' : 'days' }}{% endif %}</span>{% endif %}{% if booking.projectsResources_status == 'cancelled' %} <span class="badge badge-secondary">Cancelled</span>{% endif %}</td>
+									<td>{% if booking.projectsResources_title %}{{ booking.projectsResources_title }} &middot; {% endif %}{{ booking.dayRanges|length > 1 ? dayRanges.user(booking.dayRanges) : booking.projectsResources_start|userDayMonthTime }}{% if booking.projectsResources_priceMethod != 'km' %} <span class="small text-muted d-block">{% if booking.projectsResources_priceMethod == 'flat' %}flat amount{% else %}{{ booking.units }} {{ booking.projectsResources_priceMethod == 'hour' ? 'h' : 'days' }}{% endif %}</span>{% endif %}{% if booking.projectsResources_status == 'cancelled' %} <span class="badge badge-secondary">Cancelled</span>{% endif %}</td>
 									<td class="text-right text-nowrap">{% if booking.projectsResources_priceMethod == 'km' %}{% if booking.projectsResources_km is null %}<span class="text-warning">to enter</span>{% else %}{{ booking.projectsResources_km|number_format(1, '.', ',') }}&nbsp;km{% endif %}{% endif %}</td>
 									<td class="text-right text-nowrap">{{ booking.rate|money }}<div class="small text-muted">{{ {'flat': 'flat', 'hour': 'per hour', 'day': 'per day', 'km': 'per km'}[booking.projectsResources_priceMethod] }}</div></td>
 									<td class="text-right text-nowrap">{{ booking.price|money }}</td>

@@ -135,7 +135,8 @@ test("in Jobs mode a job's row has its bar and periods; people and vehicles are 
   const period = async (project: number, periods: { name: string; start: string; end: string }[]) =>
     (await api("/api/projects/crewmail/periods.php", { projects_id: project, periods } as any)).json.response.periods;
   const mine = await period(id, [{ name: "Load-in", start: `${day(0)} 08:00`, end: `${day(0)} 12:00` }, { name: "Show", start: `${day(1)} 10:00`, end: `${day(1)} 23:00` }]);
-  await period(early, [{ name: "Pre-rig", start: `${day(0)} 09:00`, end: `${day(0)} 17:00` }]);
+  // (stored before periods had to be within the job's dates)
+  dbQuery("INSERT INTO projectsPeriods (projects_id, projectsPeriods_name, projectsPeriods_start, projectsPeriods_end, projectsPeriods_rank) VALUES (?, 'Pre-rig', ?, ?, 0)", [early, `${day(0)} 09:00:00`, `${day(0)} 17:00:00`]);
   await asA.page("/instances/resourceTypes.php");
   const crew = dbQuery<{ id: number }>("SELECT resourceTypes_id id FROM resourceTypes WHERE instances_id = ? AND resourceTypes_kind = 'crew' AND resourceTypes_deleted = 0 LIMIT 1", [a.instanceId])[0].id;
   await api("/api/projects/resources/save.php", { projects_id: id, resourceTypes_id: crew, projectsResources_title: `Rigger ${run}`, users_userid: a.users.limited.id, periods: String(mine[0].projectsPeriods_id) } as any);

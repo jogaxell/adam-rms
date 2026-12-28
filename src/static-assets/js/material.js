@@ -50,6 +50,7 @@ $(function () {
             const scroll = $(window).scrollTop(), listScroll = $(".materialScroll").scrollTop(), line = $(".materialLine.is-current").data("line");
             const panel = $(".jobAttentionPanel:not(.d-none)").attr("id");
             const typed = $(".materialField").filter(function () { return differs($(this)); }).map(function () { return {key: keyOf($(this)), value: $(this).val()}; }).get();
+            const refused = $(".materialField.is-invalid").map(function () { return keyOf($(this)); }).get(); // Stays marked when an earlier save brings the list anew
             const focused = document.activeElement && $(document.activeElement).is(".materialField")
                 ? {key: keyOf($(document.activeElement)), from: document.activeElement.selectionStart, to: document.activeElement.selectionEnd} : null;
             replacing = true; // Taking the focused field away mustn't save what is half typed
@@ -64,6 +65,7 @@ $(function () {
             if (term) { $("#materialAddSearch").val(term); if (searching) search(); }
             if (searching) $("#materialAddSearch").trigger("focus");
             typed.forEach(field => { const $field = fieldOf(field.key); if ($field.length) $field.val(field.value).toggleClass("is-changed", differs($field)); });
+            refused.forEach(key => fieldOf(key).addClass("is-invalid"));
             show();
             $("#materialLine" + line).addClass("is-current");
             if (focused) {

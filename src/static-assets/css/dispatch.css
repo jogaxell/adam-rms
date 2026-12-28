@@ -82,13 +82,14 @@
 .dSteppers { grid-column: 3; grid-row: 1; display: flex; gap: 2px; }
 .dSubStatus { grid-column: 4; grid-row: 1; text-align: right; }
 .dSubHire > .dActions { grid-area: auto; grid-column: 5; grid-row: 1; }
-.dStepper { flex: 1 1 0; min-width: 0; }
+.dStepper { flex: 1 0 auto; }
 .dStepper > small { display: block; font-size: .72rem; line-height: 1.3; color: var(--hb-text-muted); }
 .dStepperRow { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
 .dStepperRow .btn { min-width: 1.6rem; padding-left: .3rem; padding-right: .3rem; }
-.dSubBox { display: flex; align-items: baseline; justify-content: center; min-width: 2.9rem; margin: 0; padding: 0 .2rem; line-height: 1.75rem; font-weight: 600 !important; border: 1px solid var(--hb-border-strong); border-radius: .25rem; background: var(--hb-surface-1); color: var(--hb-text); cursor: text; }
-.dSubBox:focus-within { border-color: #0a7cff; box-shadow: 0 0 0 .15rem rgba(10, 124, 255, .35); }
-.dSubCount { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: right; outline: 0; }
+/* The count reads as plain text, and is typed over when clicked */
+.dSubBox { display: flex; align-items: baseline; justify-content: center; min-width: 2.6rem; margin: 0; font-weight: 700 !important; border-radius: .25rem; cursor: text; }
+.dSubBox:focus-within { box-shadow: 0 0 0 .15rem rgba(10, 124, 255, .5); }
+.dSubCount { flex: none; box-sizing: content-box; min-width: 1ch; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: right; outline: 0; }
 
 /* Sticks to the bottom of the window but keeps its own place below the list, so at the end it covers nothing */
 .dBulk { position: sticky; bottom: .75rem; z-index: 1030; display: flex; align-items: center; gap: .5rem; width: max-content; max-width: 100%; margin: .75rem auto 0; padding: .5rem .75rem; white-space: nowrap; border: 1px solid var(--hb-border-strong); border-radius: 2rem; background: var(--hb-surface-1); color: var(--hb-text); box-shadow: var(--hb-overlay-shadow); }
@@ -97,6 +98,7 @@
 
 @media (min-width: 1200px) and (max-width: 1399.98px) {
     .dCard { --dProgress: 19rem; --dStatus: 6.5rem; --dActions: 11rem; }
+    .dStepperRow .btn { min-width: 1.35rem; padding-left: .15rem; padding-right: .15rem; }
 }
 
 /* Less room: the progress and the counts of a sub-hire take a row of their own, the progress at the right so it lines

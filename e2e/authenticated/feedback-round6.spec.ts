@@ -189,7 +189,7 @@ test("default periods are a list like the default sections", async ({ page, tena
 });
 
 test("the overview lists each period once, and a sub-job shows its main job", async ({ page, asA, tenants: { a, password } }) => {
-  const project = await newProject(asA, a, a.users.full.id, DATES);
+  const project = await newProject(asA, a, a.users.full.id, { start: "2036-03-01 07:00:00", end: "2036-03-05 18:00:00" });
   dbQuery("UPDATE projects SET projects_name = 'Main festival', projects_dates_use_start = '2036-03-02 12:00:00', projects_dates_use_end = '2036-03-03 23:00:00' WHERE projects_id = ?", [project]);
   const sub = await newProject(asA, a, a.users.full.id, { start: "2036-03-03 08:00:00", end: "2036-03-03 20:00:00" });
   dbQuery("UPDATE projects SET projects_name = 'Side stage', projects_parent_project_id = ? WHERE projects_id = ?", [project, sub]);

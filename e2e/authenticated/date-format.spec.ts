@@ -128,7 +128,7 @@ test("server-written dates and the calendars follow the user; documents don't", 
 
 test("the job's periods and the vacancy filter follow the format too", async ({ page, asA, tenants: { a, password } }) => {
   dbQuery("UPDATE users SET users_dateFormat = 'DD/MM/YYYY' WHERE users_userid = ?", [a.users.full.id]);
-  const projectId = await newProject(asA, a, a.users.full.id, { start: "2037-04-02 08:00:00", end: "2037-04-03 20:00:00" });
+  const projectId = await newProject(asA, a, a.users.full.id, { start: "2037-04-02 08:00:00", end: "2037-04-05 20:00:00" });
   await cacheCdn(page.context());
   await login(page, a.users.full.email, password);
 

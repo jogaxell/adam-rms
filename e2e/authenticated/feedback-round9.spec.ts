@@ -149,19 +149,19 @@ test("timelines zoom with the wheel around the pointer, and the page scrolls ove
   await open(page, a.users.full.email, password, "/instances/calendar.php#timeline");
   const tl = page.locator("#timeline");
   await expect(tl.locator(".tl-row").nth(1)).toBeVisible();
-  await tl.evaluate((el) => { el.scrollLeft = 700; });
+  await tl.evaluate((el) => { el.scrollLeft += 700; });
   const box = (await tl.boundingBox())!, x = box.x + box.width * 0.6;
-  const under = () => tl.evaluate((el, at) => { const track = el.querySelector(".tl-track")!.getBoundingClientRect(); return (at - track.left) / track.width; }, x);
+  const under = () => tl.evaluate((el, at) => { const track = el.querySelector(".tl-track")!.getBoundingClientRect(); return (at - track.left) / parseFloat((el as HTMLElement).style.getPropertyValue("--tl-day")); }, x); // In days
   const day = async () => (await tl.locator(".tl-day").first().boundingBox())!.width;
   const [before, place] = [await day(), await under()];
   await page.mouse.move(x, box.y + 15);
   await page.mouse.wheel(0, -200);
   await expect.poll(day).toBeGreaterThan(before * 1.2);
-  expect(Math.abs((await under()) - place)).toBeLessThan(0.005);
+  expect(Math.abs((await under()) - place)).toBeLessThan(0.05);
   for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, 200); await page.waitForTimeout(50); }
-  // The whole month
-  expect(await tl.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(3);
+  // Several months
   const least = await day();
+  expect(box.width / least).toBeGreaterThan(60);
   await page.mouse.move(box.x + 40, box.y + 15);
   await page.mouse.wheel(0, -200);
   await page.waitForTimeout(200);

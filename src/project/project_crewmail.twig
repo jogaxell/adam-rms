@@ -196,7 +196,7 @@ $(function () {
     TimelinePan.onResize(el, showTimeline);
     $("#cmViewSubJobs").on("change", showTimeline);
     // The periods are changed on the project page's card: the schedule follows
-    $(document).on("hbPeriodsChanged", function () { markChanged(); load(function () {}); });
+    $(document).on("hbPeriods", function () { markChanged(); load(function () {}); });
 
     /* ---- Text fields ---- */
     var $fields = $("#cmFields");

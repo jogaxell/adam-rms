@@ -110,6 +110,7 @@ function projectFinancials($project, JobMaterial $material) {
     foreach ($crewBookings as $booking) {
         $booking['slots'] = $crewSlots[$booking['projectsResources_id']] ?? [];
         $booking['days'] = projectFinance::bookingDays($booking);
+        $booking['dayRanges'] = projectFinance::dayRanges($booking);
         $booking['dayRate'] = new Money((int) $booking['projectsResources_dayRate'], new Currency($AUTH->data['instance']['instances_config_currency']));
         $booking['price'] = projectFinance::crewResourcePrice($booking, $AUTH->data['instance']['instances_config_currency']);
         $booking['formattedPrice'] = $moneyFormatter->format($booking['price']);
@@ -138,6 +139,7 @@ function projectFinancials($project, JobMaterial $material) {
         $booking['price'] = projectFinance::resourcePrice($booking, $currency->getCode());
         $booking['rate'] = new Money((int) $booking['projectsResources_rate'], $currency);
         $booking['units'] = projectFinance::resourceUnits($booking) + 0;
+        $booking['dayRanges'] = projectFinance::dayRanges($booking);
         $booking['name'] = $booking['projectsResources_title'] ?: ($booking['vehicles_name'] ?: $booking['resourceTypes_name']);
         $booking['formattedPrice'] = $moneyFormatter->format($booking['price']);
         if ($booking['resourceTypes_kind'] === 'vehicle') {

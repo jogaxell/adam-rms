@@ -155,6 +155,21 @@ class projectFinance
     ksort($days);
     return array_keys($days);
   }
+  /**
+   * The stretches of days a booking is there (v2), so three days within a month aren't written as the whole month
+   * @return array [[first day, last day], ...]
+   */
+  public static function dayRanges($booking)
+  {
+    require_once __DIR__ . '/../Booking/ResourcePeriods.php';
+    $ranges = [];
+    foreach (self::coveredDays(ResourcePeriods::times($booking)) as $day) {
+      $last = count($ranges) - 1;
+      if ($last >= 0 and date("Y-m-d", strtotime($ranges[$last][1] . " +1 day")) === $day) $ranges[$last][1] = $day;
+      else $ranges[] = [$day, $day];
+    }
+    return $ranges;
+  }
   /** The days a booking is charged for (v2): see coveredDays() and ResourcePeriods::times() */
   public static function bookingDays($booking)
   {

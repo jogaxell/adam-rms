@@ -80,6 +80,7 @@ test("api/account/reSendVerificationEmail.php makes a new code only while the em
   await asLimitedA.api("/api/account/reSendVerificationEmail.php");
   expect(codes(), "already verified").toBe(before);
   dbQuery("UPDATE users SET users_emailVerified = 0 WHERE users_userid = ?", [a.users.limited.id]);
+  dbQuery("UPDATE emailVerificationCodes SET emailVerificationCodes_timestamp = DATE_SUB(emailVerificationCodes_timestamp, INTERVAL 1 HOUR) WHERE users_userid = ?", [a.users.limited.id]); // Another one can be had after half a minute
   // No email provider is configured, so sending fails, but the code is made first
   await asLimitedA.api("/api/account/reSendVerificationEmail.php");
   expect(codes()).toBe(before + 1);

@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/common.php';
 require_once __DIR__ . '/../../../common/libs/Booking/ResourcePeriods.php';
+require_once __DIR__ . '/../../../common/libs/Booking/JobTotals.php';
 
 /*
  * Sets the job's periods (Aufbau, Show, Abbau ...): periods[] of {id (empty for new), name, start, end}, in order.
@@ -12,6 +13,8 @@ $project = crewmailProject();
 $periods = $_POST['periods'] ?? [];
 if (!is_array($periods) or count($periods) > 60) crewmailFail("A job can have up to 60 periods");
 $existing = array_column(Crewmail::periods((int) $project['projects_id']), null, 'projectsPeriods_id');
+// Periods are part of the job: a new time has to be within its dates. One stored earlier can stay as it is
+$dates = ResourcePeriods::jobSpan($DBLIB->rawQueryOne("SELECT projects_dates_use_start, projects_dates_use_end, projects_dates_deliver_start, projects_dates_deliver_end FROM projects WHERE projects_id = ?", [$project['projects_id']]));
 $clean = [];
 foreach (array_values($periods) as $rank => $period) {
     if (!is_array($period)) crewmailFail("Periods are not in the right form");
@@ -24,6 +27,13 @@ foreach (array_values($periods) as $rank => $period) {
     if (!$empty and $end <= $start) crewmailFail("\"" . $name . "\" ends before it starts");
     $id = (string) ($period['id'] ?? '');
     if ($id !== '' and !isset($existing[$id])) crewmailFail("That period isn't on this job");
+    if (!$empty and $dates['start'] and $dates['end']) {
+        [$from, $to] = [$start->format('Y-m-d H:i'), $end->format('Y-m-d H:i')];
+        $asBefore = $id !== '' and substr((string) $existing[$id]['projectsPeriods_start'], 0, 16) === $from and substr((string) $existing[$id]['projectsPeriods_end'], 0, 16) === $to;
+        if (!$asBefore and ($from < substr($dates['start'], 0, 16) or $to > substr($dates['end'], 0, 16))) {
+            crewmailFail("\"" . $name . "\" is outside the job's dates (" . DateFormat::dateTime($dates['start'], true) . " - " . DateFormat::dateTime($dates['end'], true) . ")");
+        }
+    }
     $clean[] = ["id" => $id, "row" => ["projectsPeriods_name" => $name, "projectsPeriods_start" => $empty ? null : $start->format('Y-m-d H:i:s'), "projectsPeriods_end" => $empty ? null : $end->format('Y-m-d H:i:s'), "projectsPeriods_rank" => $rank]];
 }
 $DBLIB->startTransaction();
@@ -44,10 +54,13 @@ if ($gone) {
     $DBLIB->rawQuery("UPDATE projectsPeriods SET projectsPeriods_deleted = 1 WHERE projectsPeriods_id IN (" . implode(",", $gone) . ")");
     ResourcePeriods::periodsRemoved($gone);
 }
-Crewmail::changed((int) $project['projects_id']);
+// Crew and vehicles booked for a period follow its new times, also a main or sub-job's
+$followed = ResourcePeriods::periodsMoved($existing, array_column(Crewmail::periods((int) $project['projects_id']), null, 'projectsPeriods_id'));
+if ($followed) JobTotals::refresh(...$followed);
+foreach (array_unique([(int) $project['projects_id'], ...$followed]) as $job) Crewmail::changed($job);
 $DBLIB->commit();
 $bCMS->auditLog("EDIT-PERIODS", "projects", "Periods: " . implode(", ", array_map(fn($p) => $p['row']['projectsPeriods_name'], $clean)), $AUTH->data['users_userid'], null, $project['projects_id']);
-finish(true, null, ["periods" => Crewmail::periods((int) $project['projects_id'])]);
+finish(true, null, ["periods" => Crewmail::periods((int) $project['projects_id']), "bookingsMoved" => (bool) $followed]);
 
 /** @OA\Post(
  *     path="/projects/crewmail/periods.php",

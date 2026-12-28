@@ -169,4 +169,110 @@ class ResourcePeriods
             ) AS counted ON counted.projectsResources_id = s.projectsResources_id
             WHERE s.projectsPeriods_id IN (" . $ids . ") AND counted.slots = 1");
     }
+
+    /** The first and last moment of a job: its delivery dates and its dates in use together. Null where it has none */
+    public static function jobSpan(array $job): array
+    {
+        $starts = array_filter([$job['projects_dates_deliver_start'] ?? null, $job['projects_dates_use_start'] ?? null]);
+        $ends = array_filter([$job['projects_dates_deliver_end'] ?? null, $job['projects_dates_use_end'] ?? null]);
+        return ["start" => $starts ? min($starts) : null, "end" => $ends ? max($ends) : null];
+    }
+
+    /** A time moved by seconds on the clock, so 08:00 stays 08:00 across a change to summer time */
+    private static function moved(string $time, int $seconds): string
+    {
+        return gmdate("Y-m-d H:i:s", strtotime($time . " UTC") + $seconds);
+    }
+    private static function between(string $from, string $to): int
+    {
+        return strtotime($to . " UTC") - strtotime($from . " UTC");
+    }
+
+    /**
+     * Periods got other times: the crew and vehicles booked for them follow. One booked at a time of its own (an hour
+     * earlier, say) stays as far from the period's; one that had nothing to do with it any more gets the period's times.
+     * Call inside a transaction
+     * @param array $before Crewmail::periods() before, by id
+     * @param array $after and after
+     * @return int[] The jobs whose bookings changed
+     */
+    public static function periodsMoved(array $before, array $after): array
+    {
+        global $DBLIB;
+        $bookings = [];
+        foreach ($after as $id => $period) {
+            [$from, $to] = [$before[$id]['projectsPeriods_start'] ?? null, $before[$id]['projectsPeriods_end'] ?? null];
+            [$start, $end] = [$period['projectsPeriods_start'], $period['projectsPeriods_end']];
+            if (!$from or !$to or !$start or !$end or ($from === $start and $to === $end)) continue;
+            foreach ($DBLIB->rawQuery("SELECT s.* FROM projectsResourcesPeriods AS s INNER JOIN projectsResources AS r ON r.projectsResources_id = s.projectsResources_id
+                    WHERE s.projectsPeriods_id = ? AND r.projectsResources_deleted = 0", [$id]) as $slot) {
+                [$slotStart, $slotEnd] = [$slot['projectsResourcesPeriods_start'], $slot['projectsResourcesPeriods_end']];
+                $newStart = self::moved($slotStart, self::between($from, $start));
+                $newEnd = self::moved($slotEnd, self::between($to, $end));
+                if ($slotEnd <= $from or $slotStart >= $to or $newEnd <= $newStart) [$newStart, $newEnd] = [$start, $end];
+                $DBLIB->rawQuery("UPDATE projectsResourcesPeriods SET projectsResourcesPeriods_start = ?, projectsResourcesPeriods_end = ? WHERE projectsResourcesPeriods_id = ?", [$newStart, $newEnd, $slot['projectsResourcesPeriods_id']]);
+                $bookings[] = (int) $slot['projectsResources_id'];
+            }
+        }
+        return self::fitBookings($bookings);
+    }
+
+    /** Sets bookings' start and end to the first and last of their slots. @return int[] The jobs they are on */
+    private static function fitBookings(array $bookings): array
+    {
+        global $DBLIB;
+        $bookings = implode(",", array_unique($bookings));
+        if ($bookings === "") return [];
+        $DBLIB->rawQuery("UPDATE projectsResources AS r INNER JOIN (
+                SELECT projectsResources_id, MIN(projectsResourcesPeriods_start) AS first, MAX(projectsResourcesPeriods_end) AS last FROM projectsResourcesPeriods WHERE projectsResources_id IN (" . $bookings . ") GROUP BY projectsResources_id
+            ) AS slots ON slots.projectsResources_id = r.projectsResources_id SET r.projectsResources_start = slots.first, r.projectsResources_end = slots.last");
+        return array_map('intval', array_column($DBLIB->rawQuery("SELECT DISTINCT projects_id FROM projectsResources WHERE projectsResources_id IN (" . $bookings . ")"), 'projects_id'));
+    }
+
+    /**
+     * A job's dates changed. When it moved (its start and its end both, in the same direction) its periods move by as much
+     * as its start did, and so do the crew and vehicles booked for them or, without a period, within the old dates.
+     * A job that only got longer or shorter leaves them where they are. Call inside a transaction
+     * @param array $before the job's row before
+     * @param array $after and after
+     * @return int[] The jobs whose periods or bookings changed, whose totals the caller works out again
+     */
+    public static function jobMoved(array $before, array $after): array
+    {
+        global $DBLIB;
+        // The dates that decide when the job is: delivery, or without it, in use
+        $main = fn(array $job) => ($job['projects_dates_deliver_start'] and $job['projects_dates_deliver_end']) ? "deliver" : (($job['projects_dates_use_start'] and $job['projects_dates_use_end']) ? "use" : null);
+        $kind = $main($before);
+        if (!$kind or $main($after) !== $kind) return [];
+        [$start, $end] = ["projects_dates_" . $kind . "_start", "projects_dates_" . $kind . "_end"];
+        $shift = self::between($before[$start], $after[$start]);
+        if (!$shift or ($shift > 0) !== (self::between($before[$end], $after[$end]) > 0) or $before[$end] === $after[$end]) return [];
+
+        $projectId = (int) $before['projects_id'];
+        $move = fn(string $table, string $column, string $where, array $values) => $DBLIB->rawQuery("UPDATE " . $table . " SET " . $column . "_start = DATE_ADD(" . $column . "_start, INTERVAL ? SECOND), " . $column . "_end = DATE_ADD(" . $column . "_end, INTERVAL ? SECOND) WHERE " . $where, [$shift, $shift, ...$values]);
+        // Bookings without a period first, while "within the old dates" still holds
+        $span = self::jobSpan($before);
+        $free = array_column($DBLIB->rawQuery("SELECT r.projectsResources_id FROM projectsResources AS r INNER JOIN resourceTypes AS t ON t.resourceTypes_id = r.resourceTypes_id
+            WHERE r.projects_id = ? AND r.projectsResources_deleted = 0 AND t.resourceTypes_kind IN ('crew', 'vehicle') AND r.projectsResources_start < ? AND r.projectsResources_end > ?
+            AND NOT EXISTS (SELECT 1 FROM projectsResourcesPeriods AS s WHERE s.projectsResources_id = r.projectsResources_id)", [$projectId, $span['end'], $span['start']]), 'projectsResources_id');
+        if ($free) $move("projectsResources", "projectsResources", "projectsResources_id IN (" . implode(",", array_map('intval', $free)) . ")", []);
+        // This job's periods, removed ones too as bookings can still be for them
+        $move("projectsPeriods", "projectsPeriods", "projects_id = ? AND projectsPeriods_start IS NOT NULL AND projectsPeriods_end IS NOT NULL", [$projectId]);
+        $slots = $DBLIB->rawQuery("SELECT s.projectsResourcesPeriods_id, s.projectsResources_id FROM projectsResourcesPeriods AS s INNER JOIN projectsResources AS r ON r.projectsResources_id = s.projectsResources_id
+            LEFT JOIN projectsPeriods AS p ON p.projectsPeriods_id = s.projectsPeriods_id
+            WHERE r.projectsResources_deleted = 0 AND (p.projects_id = ? OR (p.projectsPeriods_id IS NULL AND r.projects_id = ?))", [$projectId, $projectId]);
+        if ($slots) $move("projectsResourcesPeriods", "projectsResourcesPeriods", "projectsResourcesPeriods_id IN (" . implode(",", array_map('intval', array_column($slots, 'projectsResourcesPeriods_id'))) . ")", []);
+        return array_values(array_unique([$projectId, ...self::fitBookings(array_map('intval', array_column($slots, 'projectsResources_id')))]));
+    }
+
+    /** jobMoved() for a job whose new dates are already stored, noting that its Crewmail is out of date */
+    public static function followDates(array $before): void
+    {
+        global $DBLIB;
+        $after = $DBLIB->rawQueryOne("SELECT projects_id, projects_dates_use_start, projects_dates_use_end, projects_dates_deliver_start, projects_dates_deliver_end FROM projects WHERE projects_id = ?", [$before['projects_id']]);
+        require_once __DIR__ . '/Crewmail.php';
+        $jobs = self::jobMoved($before, $after);
+        foreach ($jobs as $job) Crewmail::changed($job);
+        if ($jobs) JobTotals::refresh(...$jobs);
+    }
 }

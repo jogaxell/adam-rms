@@ -1,6 +1,7 @@
 {# The timeline (fork), like easyjob's resource view: the dashboard card and the business calendar's timeline view. It
-   shows a month, scrolled sideways (timelinePan.js); the arrows change the month. TIMELINE_PARAMS go to
-   api/dashboard/timeline.php with every move, and their "days" is how many days are in view. TIMELINE_ID tells the ids
+   scrolls sideways without an end (timelinePan.js); the arrows go to the next month. The page comes with this month,
+   others are fetched when they come into view, and only what is around the view is drawn. TIMELINE_PARAMS go to
+   api/dashboard/timeline.php each time, and their "days" is how many days are in view. TIMELINE_ID tells the ids
    apart where a page has more than one (the dashboard) #}
 {% include 'dashboardTimelineStyle.twig' %}
 
@@ -10,11 +11,11 @@
         <div class="card-tools d-flex flex-wrap" style="gap: .4rem">
             {% if TIMELINE_RESOURCES %}
                 <div class="btn-group btn-group-sm btn-group-toggle" role="group" aria-label="Timeline view">
-                    <button type="button" class="btn btn-default{{ (TIMELINE_MODE ?? "jobs") == "jobs" ? " active" }} timelineMode" data-mode="jobs">Jobs</button>
-                    <button type="button" class="btn btn-default{{ (TIMELINE_MODE ?? "jobs") == "lanes" ? " active" }} timelineMode" data-mode="lanes">{% if module('vehicles') %}People &amp; vehicles{% else %}People{% endif %}</button>
+                    <button type="button" class="btn btn-outline-secondary{{ (TIMELINE_MODE ?? "jobs") == "jobs" ? " active" }} timelineMode" data-mode="jobs">Jobs</button>
+                    <button type="button" class="btn btn-outline-secondary{{ (TIMELINE_MODE ?? "jobs") == "lanes" ? " active" }} timelineMode" data-mode="lanes">{% if module('vehicles') %}People &amp; vehicles{% else %}People{% endif %}</button>
                 </div>
             {% endif %}
-            <div class="btn-group btn-group-sm" role="group" aria-label="Change the month">
+            <div class="btn-group btn-group-sm" role="group" aria-label="Go to another month">
                 <button type="button" class="btn btn-default timelineMove" data-move="-1" title="Previous month" aria-label="Previous month"><i class="fas fa-chevron-left"></i></button>
                 <button type="button" class="btn btn-default timelineMove" data-move="0">Today</button>
                 <button type="button" class="btn btn-default timelineMove" data-move="1" title="Next month" aria-label="Next month"><i class="fas fa-chevron-right"></i></button>
@@ -31,7 +32,10 @@
     (function () {
         var suffix = {{ TIMELINE_ID|default("")|json_encode|raw }};
         var $card = $("#timelineCard" + suffix);
-        var data = {{ TIMELINE|json_encode|raw }};
+        var months = {}; // What was fetched, by month ("2026-12")
+        var asked = {}; // Months being fetched
+        (function (first) { months[first.from.substr(0, 7)] = first; })({{ TIMELINE|json_encode|raw }});
+        var now = null; // The server's time
         var mode = {{ (TIMELINE_MODE ?? "jobs")|json_encode|raw }};
         var params = {{ (TIMELINE_PARAMS ?? {})|json_encode|raw }};
         var rootUrl = {{ CONFIG.ROOTURL|json_encode|raw }};
@@ -61,43 +65,102 @@
 
         var el = $("#timeline" + suffix)[0];
         var visible = params.days || 10; // Days in view
-        var dayPx = 90, labelPx = 240;
-        var atDay = null; // Where to scroll to once it can be measured: a day of the month, counted from 0
-        function todayIndex() {
-            var from = parse(data.from), now = parse(data.now);
-            return now.getFullYear() === from.getFullYear() && now.getMonth() === from.getMonth() ? now.getDate() - 1 : 0;
+        var dayPx = 90;
+        // The scroll area is YEARS each way around a month, and moves on when its end comes near. Times on it are counted
+        // in days from its first, by the clock, so a day is a day when summer time starts
+        var YEARS = 3, DAY = 86400000;
+        var origin = null, total = 0;
+        var view = 0; // The first day in view
+        var passing = false; // Drawing while it is still scrolling: what is only passed isn't fetched
+        var drawn = null, spans = []; // The months drawn, and what each row has: [from, to] in days
+        function clock(date) { return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes()); }
+        function dayOf(date) { return (clock(date) - clock(origin)) / DAY; }
+        function dateOf(day) { return new Date(origin.getFullYear(), origin.getMonth(), origin.getDate() + Math.floor(day)); }
+        function monthOf(date, move) { return new Date(date.getFullYear(), date.getMonth() + (move || 0), 1); }
+        function key(date) { return ymd(date).substr(0, 7); }
+        function inView() { return Math.max(1, ((el.clientWidth || 1000) - (parseFloat(el.style.getPropertyValue("--tl-label")) || 240)) / dayPx); }
+        function centre(date) {
+            origin = new Date(date.getFullYear() - YEARS, date.getMonth(), 1);
+            total = Math.round((clock(new Date(date.getFullYear() + YEARS, date.getMonth(), 1)) - clock(origin)) / DAY);
         }
-        function scrollToDay(day) {
-            if (!el.clientWidth) { atDay = day; return; } // Not shown yet
-            atDay = null;
-            el.scrollLeft = day * dayPx;
+        function scrollToView() { if (el.clientWidth) el.scrollLeft = view * dayPx; }
+        // The first days of the months these days are in
+        function monthsBetween(first, last) {
+            var list = [];
+            for (var month = monthOf(dateOf(first)); dayOf(month) <= last; month = monthOf(month, 1)) list.push(month);
+            return list;
         }
 
-        function render() {
-            var from = parse(data.from), to = parse(data.to), now = parse(data.now);
-            var span = to - from;
+        // The months drawn as one: a job, booking or period in two of them is there once
+        function merged(list) {
+            var jobs = {}, lanes = {};
+            list.forEach(function (month) {
+                var part = months[key(month)];
+                if (!part) return;
+                part.projects.forEach(function (project) {
+                    var job = jobs[project.projects_id];
+                    if (!job) job = jobs[project.projects_id] = $.extend({}, project, {periods: {}, booked: {}, statusChanges: []});
+                    project.periods.forEach(function (period) { job.periods[period.id] = period; });
+                    (project.booked || []).forEach(function (time) { job.booked[time.start + time.end] = time; });
+                    job.statusChanges = job.statusChanges.concat(project.statusChanges || []); // Each is in one month
+                });
+                part.lanes.forEach(function (lane) {
+                    var row = lanes[lane.key];
+                    if (!row) row = lanes[lane.key] = {kind: lane.kind, label: lane.label, bookings: {}};
+                    lane.bookings.forEach(function (booking) {
+                        var id = booking.projectsResources_id + " " + booking.start;
+                        row.bookings[id] = $.extend({}, booking, {clash: booking.clash || (row.bookings[id] || {}).clash});
+                    });
+                });
+            });
+            function byStart(a, b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; }
+            function values(object) { return Object.keys(object).map(function (id) { return object[id]; }); }
+            return {
+                jobs: values(jobs).map(function (job) { job.periods = values(job.periods).sort(byStart); job.booked = values(job.booked).sort(byStart); return job; }).sort(function (a, b) {
+                    return (a.slotStart || "") < (b.slotStart || "") ? -1 : (a.slotStart || "") > (b.slotStart || "") ? 1 : a.projects_id - b.projects_id;
+                }),
+                lanes: values(lanes).map(function (lane) { lane.bookings = values(lane.bookings).sort(byStart); return lane; }).sort(function (a, b) {
+                    return a.kind !== b.kind ? (a.kind === "person" ? -1 : 1) : a.label.toLowerCase().localeCompare(b.label.toLowerCase());
+                })
+            };
+        }
+
+        // Draws the months around the view. When zooming, `at` of the way (0 to 1) is to be `x` pixels into the view
+        function render(at, x) {
+            dayPx = TimelinePan.size(el, total, visible, 56).day;
+            if (typeof at === "number") view = Math.max(0, at * total - x / dayPx);
+            var around = Math.max(15, inView());
+            drawn = monthsBetween(Math.max(0, view - around), Math.min(total - 1, view + inView() + around));
+            var from = drawn[0], to = monthOf(drawn[drawn.length - 1], 1);
+            var first = dayOf(from), length = dayOf(to) - first;
+            var data = merged(drawn);
             var days = [];
-            for (var d = 0; d < data.days; d++) days.push(new Date(from.getFullYear(), from.getMonth(), from.getDate() + d));
-            var last = days[days.length - 1];
-            $("#timelineTitle" + suffix).text(from.toLocaleDateString("en-GB", {month: "long", year: "numeric"}));
-            var sized = TimelinePan.size(el, data.days, visible, 56);
-            dayPx = sized.day;
-            labelPx = sized.label;
-            var trackPx = data.days * dayPx;
+            for (var d = 0; d < length; d++) days.push(new Date(from.getFullYear(), from.getMonth(), from.getDate() + d));
+            var trackPx = length * dayPx;
+            var span = length;
+            el.style.setProperty("--tl-from", first * dayPx + "px");
+            el.style.setProperty("--tl-span", trackPx + "px");
+            el.style.setProperty("--tl-day", dayPx + "px");
+            el.style.setProperty("--tl-saturday", (6 - from.getDay()) * dayPx + "px");
+            spans = [];
+            function has(row, start, end) {
+                var s = parse(start), e = parse(end);
+                if (s && e) row.push([dayOf(s), dayOf(e)]);
+            }
 
-            // Where a time range sits on the track, in %, clipped to the window
+            // Where a time range sits on the days drawn, in %, clipped to them
             function place(start, end) {
                 var s = parse(start), e = parse(end);
                 if (!s || !e || e <= from || s >= to) return null;
-                var left = Math.max(0, (s - from) / span), right = Math.min(1, (e - from) / span);
-                return {left: left * 100, width: Math.max(0.25, (right - left) * 100), clipLeft: s < from, clipRight: e > to};
+                var left = Math.max(0, (dayOf(s) - first) / span), right = Math.min(1, (dayOf(e) - first) / span);
+                return {left: left * 100, width: Math.max(0.5 / trackPx * 100, (right - left) * 100), clipLeft: s < from, clipRight: e > to};
             }
             // A bar too narrow for its label gets it beside the bar instead (pack() leaves room for that)
             var NARROW_PX = 60, BESIDE_PX = 160;
             var NARROW = NARROW_PX / trackPx * 100;
             function bar(pos, classes, style, label, title, href) {
                 var narrow = label && pos.width < NARROW && pos.left + pos.width < 100 - BESIDE_PX / trackPx * 100;
-                return '<a class="tl-bar ' + classes + (pos.clipLeft ? " is-clipped-left" : "") + (pos.clipRight ? " is-clipped-right" : "") + '" style="left:' + pos.left + '%;width:' + pos.width + '%;' + (style || "") + '" title="' + esc(title) + '"' + (href ? ' href="' + href + '"' : "") + '>' + (narrow || !label ? "" : '<span class="tl-text">' + esc(label) + '</span>') + '</a>' +
+                return '<a class="tl-bar ' + classes + (narrow ? " is-short" : "") + (pos.clipLeft ? " is-clipped-left" : "") + (pos.clipRight ? " is-clipped-right" : "") + '" style="left:' + pos.left + '%;width:' + pos.width + '%;' + (style || "") + '" title="' + esc(title) + '"' + (href ? ' href="' + href + '"' : "") + '>' + (narrow || !label ? "" : '<span class="tl-text">' + esc(label) + '</span>') + '</a>' +
                     (narrow ? '<a class="tl-beside" style="left:calc(' + (pos.left + pos.width) + '% + 3px)" title="' + esc(title) + '"' + (href ? ' href="' + href + '"' : "") + '>' + esc(label) + '</a>' : "");
             }
             // Status changes (v2): a diamond on the job's lane when each happened; ones too close to tell apart share it
@@ -106,7 +169,7 @@
             function marks(changes) {
                 var groups = [];
                 (changes || []).forEach(function (change) {
-                    var left = (parse(change.at) - from) / span * 100;
+                    var left = (dayOf(parse(change.at)) - first) / span * 100;
                     if (left < 0 || left > 100) return;
                     var last = groups[groups.length - 1];
                     if (last && (left - last.left) * trackPx / 100 < 10) { last.text.push(changeText(change)); last.colour = change.colour; }
@@ -126,21 +189,30 @@
                 var lanes = [];
                 var room = span * BESIDE_PX / trackPx;
                 items.forEach(function (item) {
-                    var s = parse(item.start), e = parse(item.end);
-                    var visualEnd = new Date(Math.max(e, (e - s) < span * NARROW / 100 ? s.getTime() + room : 0));
+                    var s = dayOf(parse(item.start)), e = dayOf(parse(item.end));
+                    var visualEnd = Math.max(e, (e - s) < span * NARROW / 100 ? s + room : 0);
                     for (var i = 0; i < lanes.length; i++) if (lanes[i].end <= s) { lanes[i].items.push(item); lanes[i].end = visualEnd; return; }
                     lanes.push({end: visualEnd, items: [item]});
                 });
                 return lanes;
             }
-            var grid = '<div class="tl-grid">' + days.map(function (day) { return '<div class="' + (day.getDay() % 6 === 0 ? "is-weekend" : "") + '"></div>'; }).join("") + '</div>';
-            var nowLine = (now >= from && now < to) ? '<div class="tl-now" style="left:' + ((now - from) / span * 100) + '%"></div>' : "";
+            var grid = '<div class="tl-grid">' + drawn.map(function (month) { return '<i style="left:' + ((dayOf(month) - first) / span * 100) + '%"></i>'; }).join("") + '</div>';
+            var nowLine = (now >= from && now < to) ? '<div class="tl-now" style="left:' + ((dayOf(now) - first) / span * 100) + '%"></div>' : "";
+            function row(label, lanes, has) {
+                spans.push(has);
+                return '<div class="tl-row">' + label + '<div class="tl-track is-endless"><div class="tl-window">' + grid + nowLine + lanes + '</div></div></div>';
+            }
 
-            var html = '<div class="tl-row tl-head"><div class="tl-label"><b>' + (mode === "jobs" ? "Job" : {{ (module("vehicles") ? "Person / vehicle" : "Person")|json_encode|raw }}) + '</b></div><div class="tl-track">' +
-                days.map(function (day) { return '<div class="tl-day' + (day.getDay() % 6 === 0 ? " is-weekend" : "") + (ymd(day) === ymd(now) ? " is-today" : "") + '">' + (dayPx < 28 ? Dates.weekday(day).charAt(0) : Dates.weekday(day)) + '<br>' + (dayPx < 48 ? day.getDate() : Dates.dayMonth(day)) + '</div>'; }).join("") + '</div></div>';
-            var rows = 0;
+            var html = '<div class="tl-row tl-head"><div class="tl-label"><b>' + (mode === "jobs" ? "Job" : {{ (module("vehicles") ? "Person / vehicle" : "Person")|json_encode|raw }}) + '</b></div><div class="tl-track is-endless"><div class="tl-window">' +
+                days.map(function (day) {
+                    // No room for every day: the months' names and the Mondays' dates
+                    var text = dayPx < 22 ? (day.getDate() === 1 ? "<b>" + day.toLocaleDateString("en-GB", {month: "short"}) + "</b>" : "") + "<br>" + (day.getDay() === 1 ? day.getDate() : "")
+                        : (dayPx < 28 ? Dates.weekday(day).charAt(0) : Dates.weekday(day)) + "<br>" + (dayPx < 48 ? day.getDate() : Dates.dayMonth(day));
+                    return '<div class="tl-day' + (day.getDay() % 6 === 0 ? " is-weekend" : "") + (day.getDate() === 1 ? " is-month" : "") + (dayPx < 22 ? " is-tiny" : "") + (ymd(day) === ymd(now) ? " is-today" : "") + '">' + text + '</div>';
+                }).join("") + '</div></div></div>';
             if (mode === "jobs") {
-                data.projects.forEach(function (project) {
+                data.jobs.forEach(function (project) {
+                    var on = [];
                     var url = rootUrl + "/project/?id=" + project.projects_id;
                     var lanes = '';
                     var slot = place(project.slotStart, project.slotEnd);
@@ -154,70 +226,119 @@
                     } else if (changes) {
                         lanes += '<div class="tl-lane">' + changes + '</div>';
                     }
-                    pack(project.periods).forEach(function (lane) {
-                        lanes += '<div class="tl-lane">' + lane.items.map(function (p) {
-                            var pos = place(p.start, p.end);
-                            return pos ? bar(pos, "is-period", "", p.name, p.name + "\n" + range(p.start, p.end), url) : "";
-                        }).join("") + '</div>';
+                    // Its periods, and who and what is booked outside both them and the job's dates
+                    [[project.periods, "is-period"], [project.booked, "is-period is-booked"]].forEach(function (kind) {
+                        pack(kind[0]).forEach(function (lane) {
+                            lanes += '<div class="tl-lane">' + lane.items.map(function (p) {
+                                var pos = place(p.start, p.end);
+                                has(on, p.start, p.end);
+                                return pos ? bar(pos, kind[1], "", p.name, p.name + "\n" + range(p.start, p.end), url) : "";
+                            }).join("") + '</div>';
+                        });
                     });
                     if (!lanes) return;
-                    rows++;
-                    html += '<div class="tl-row"><div class="tl-label"><a href="' + url + '" title="' + esc(jobLabel(project)) + '">' + esc(jobLabel(project)) + '</a>' +
-                        (project.clients_name ? '<small>' + esc(project.clients_name) + '</small>' : "") + '</div><div class="tl-track">' + grid + nowLine + lanes + '</div></div>';
+                    has(on, project.slotStart, project.slotEnd);
+                    project.statusChanges.forEach(function (change) { has(on, change.at, change.at); });
+                    html += row('<div class="tl-label"><a href="' + url + '" title="' + esc(jobLabel(project)) + '">' + esc(jobLabel(project)) + '</a>' +
+                        (project.clients_name ? '<small>' + esc(project.clients_name) + '</small>' : "") + '</div>', lanes, on);
                 });
             } else {
                 data.lanes.forEach(function (lane) {
-                    rows++;
-                    html += '<div class="tl-row"><div class="tl-label" title="' + esc(lane.label) + '"><i class="fas ' + (lane.kind === "person" ? "fa-user" : "fa-truck") + ' fa-fw text-muted mr-1"></i>' + esc(lane.label) + '</div><div class="tl-track">' + grid + nowLine +
+                    var on = [];
+                    lane.bookings.forEach(function (b) { has(on, b.start, b.end); });
+                    html += row('<div class="tl-label" title="' + esc(lane.label) + '"><i class="fas ' + (lane.kind === "person" ? "fa-user" : "fa-truck") + ' fa-fw text-muted mr-1"></i>' + esc(lane.label) + '</div>',
                         pack(lane.bookings).map(function (packed) {
                             return '<div class="tl-lane">' + packed.items.map(function (b) {
                                 var pos = place(b.start, b.end);
                                 var label = jobLabel(b) + " · " + (b.projectsResources_title || b.crewRoles_name || b.resourceTypes_name);
                                 return pos ? bar(pos, (b.status === "planned" ? "is-planned" : "") + (b.clash ? " is-clash" : ""), "background:" + b.resourceTypes_colour + ";color:" + textColour(b.resourceTypes_colour), label, label + "\n" + range(b.start, b.end) + (b.clash ? "\nClashes with another booking" : ""), rootUrl + "/project/?id=" + b.projects_id + "#resources-view") : "";
                             }).join("") + '</div>';
-                        }).join("") + '</div></div>';
+                        }).join(""), on);
                 });
             }
-            if (!rows) html += '<div class="tl-empty">' + (mode === "jobs" ? "No jobs this month." : "Nobody and nothing is booked this month.") + '</div>';
-            $("#timeline" + suffix).html(html);
-
+            $(el).html(html + '<div class="tl-empty d-none"></div>');
+            settle();
         }
 
-        // The month start is in, scrolled to a day of it (null: today if it is this month, else its first)
-        function load(start, day) {
-            start = new Date(start.getFullYear(), start.getMonth(), 1);
-            var days = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
-            ajaxcall("dashboard/timeline.php", $.extend({}, params, {"start": ymd(start), "days": days}), function (result) {
-                data = result.response;
-                render();
-                scrollToDay(day === undefined ? todayIndex() : day);
+        function title() {
+            var first = dateOf(view + 1 / dayPx), last = dateOf(Math.max(view, view + inView() - 1 / dayPx));
+            var write = function (date, month, year) { return date.toLocaleDateString("en-GB", year ? {month: month, year: "numeric"} : {month: month}); };
+            var text = key(first) === key(last) ? write(first, "long", true) : write(first, "short", first.getFullYear() !== last.getFullYear()) + " – " + write(last, "short", true);
+            $("#timelineTitle" + suffix).text(text);
+        }
+        // Only the rows with something in or near the view are shown, and the months there fetched
+        function settle() {
+            var days = inView(), from = view - days / 2, to = view + days * 1.5, rows = 0;
+            var there = monthsBetween(Math.max(0, from), Math.min(total - 1, to));
+            $(el).children(".tl-row:not(.tl-head)").each(function (i) {
+                var near = spans[i].some(function (time) { return time[0] < to && time[1] > from; });
+                $(this).toggleClass("is-away", !near);
+                if (near) rows++;
             });
+            var waiting = there.some(function (month) { return !months[key(month)]; });
+            $(el).children(".tl-empty").toggleClass("d-none", rows > 0).text(waiting ? "Loading…" : mode === "jobs" ? "No jobs on these days." : "Nobody and nothing is booked on these days.");
+            title();
+            if (el.clientWidth && !passing) there.forEach(fetchMonth);
+        }
+        function fetchMonth(month) {
+            var name = key(month);
+            if (months[name] || asked[name]) return;
+            asked[name] = true;
+            ajaxcall("dashboard/timeline.php", $.extend({}, params, {"start": ymd(month), "days": new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()}), function (result) {
+                months[name] = result.response;
+                if (drawn.some(function (shown) { return key(shown) === name; })) render();
+            }, false);
+        }
+        // Goes to a day, in the middle of the scroll area when it is near an end
+        function go(date) {
+            view = dayOf(date);
+            if (view < 100 || view > total - 200) {
+                centre(date);
+                view = dayOf(date);
+            }
+            render();
+            scrollToView();
         }
 
         $(function () {
-            render();
-            scrollToDay(todayIndex());
+            now = parse(months[Object.keys(months)[0]].now);
+            var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            centre(today);
+            go(today);
             TimelinePan.attach(el, render);
-            // The same day stays at the left when the width changes; one shown only now goes where it should have
-            var keep = null;
-            el.addEventListener("scroll", function () { if (el.clientWidth) keep = el.scrollLeft / dayPx; });
-            function resize() {
-                var day = atDay !== null ? atDay : keep !== null ? keep : todayIndex();
-                render();
-                scrollToDay(day);
-            }
-            TimelinePan.onResize(el, resize);
+            var timer = null, moving = false;
+            el.addEventListener("scroll", function () {
+                if (!el.clientWidth) return;
+                view = el.scrollLeft / dayPx;
+                clearTimeout(timer);
+                timer = setTimeout(function () {
+                    if (view < 100 || view > total - 200) go(dateOf(view));
+                    else settle();
+                }, 150);
+                if (moving) return;
+                moving = true;
+                requestAnimationFrame(function () {
+                    moving = false;
+                    title();
+                    // Past the days drawn: the next ones, before they are in view
+                    if (view < dayOf(drawn[0]) + 3 || view + inView() > dayOf(monthOf(drawn[drawn.length - 1], 1)) - 3) {
+                        passing = true;
+                        render();
+                        passing = false;
+                    }
+                });
+            });
+            // The same day stays at the left when the width changes, also of one shown only now
+            TimelinePan.onResize(el, function () { var day = view; render(); view = day; scrollToView(); });
             $card.find(".timelineMode").on("click", function () {
                 $card.find(".timelineMode").removeClass("active");
                 mode = $(this).addClass("active").data("mode");
-                var left = el.scrollLeft;
                 render();
-                el.scrollLeft = left;
             });
             $card.find(".timelineMove").on("click", function () {
                 var move = parseInt($(this).data("move"), 10);
-                var from = parse(data.from);
-                load(move === 0 ? new Date() : new Date(from.getFullYear(), from.getMonth() + move, 1));
+                asked = {}; // One that failed is tried again
+                go(move === 0 ? today : monthOf(dateOf(view + 1 / dayPx), move));
             });
         });
     })();

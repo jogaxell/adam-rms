@@ -178,13 +178,16 @@ class dashboardTimeline
 
     /**
      * Resource bookings that overlap [from, to), grouped into lanes: one per person and one per vehicle (people
-     * first, by name), with each booking marked when it overlaps another in the same lane.
+     * first, by name), with each booking marked when it overlaps another in the same lane. Of the same jobs as the
+     * timeline lists: $all and $locationId as in liveJobs().
      */
-    static function bookings($instanceId, $from, $to, $locationId = null, array $filter = [])
+    static function bookings($instanceId, $from, $to, $locationId = null, array $filter = [], $all = false)
     {
         global $DBLIB, $bCMS;
         self::skipVehicles($instanceId);
         if ($locationId) $DBLIB->where("projects.locations_id", $locationId);
+        else $DBLIB->where("projects.projects_archived", 0);
+        if (!$all) $DBLIB->where("(projectsStatuses.projectsStatuses_assetsReleased = 0 OR projects.projectsStatuses_id IS NULL)");
         self::filtered($filter);
         $DBLIB->where("projectsResources.instances_id", $instanceId);
         $DBLIB->where("projectsResources.projectsResources_deleted", 0);
@@ -194,11 +197,12 @@ class dashboardTimeline
         $DBLIB->where(self::BOOKED_END . " > ?", [$from]);
         $DBLIB->where("projects.projects_deleted", 0);
         $DBLIB->join("projects", "projectsResources.projects_id=projects.projects_id", "LEFT");
+        $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
         $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
         $DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
         $DBLIB->join("vehicles", "projectsResources.vehicles_id=vehicles.vehicles_id", "LEFT");
         $DBLIB->orderBy(self::BOOKED_START, "ASC");
-        $rows = $DBLIB->get("projectsResources", 2000, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_title", self::BOOKED_START . " AS start", self::BOOKED_END . " AS end", "projectsResources.projectsResources_status AS status", "projectsResources.vehicles_id", "projects.projects_id", "projects.projects_number", "projects.projects_name", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_icon", "resourceTypes.resourceTypes_colour", "crewRoles.crewRoles_name", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate"]);
+        $rows = $DBLIB->get("projectsResources", 2000, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_title", self::BOOKED_START . " AS start", self::BOOKED_END . " AS end", "projectsResources.projectsResources_status AS status", "slot.projectsPeriods_id AS periodId", "projectsResources.vehicles_id", "projects.projects_id", "projects.projects_number", "projects.projects_name", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_icon", "resourceTypes.resourceTypes_colour", "crewRoles.crewRoles_name", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate"]);
         $people = $bCMS->resourcePeople(array_column($rows, 'projectsResources_id'));
         $lanes = [];
         foreach ($rows as $row) {
@@ -230,8 +234,8 @@ class dashboardTimeline
     }
 
     /**
-     * The timeline from $start (a date) for $days days: live jobs whose timeslot or periods overlap it, each with its
-     * periods there, and the people and vehicles lanes (both need $canResources). $all and $locationId as in liveJobs().
+     * The timeline from $start (a date) for $days days: live jobs whose timeslot, periods or bookings overlap it, each
+     * with its periods there and what is booked outside both its timeslot and its periods ("booked"), and the people and vehicles lanes (both need $canResources). $all and $locationId as in liveJobs().
      * Each job has its status changes in those days, unless $statusChanges is false.
      */
     static function timeline($instanceId, $start, $days, $canResources, $all = false, $locationId = null, array $filter = [], $statusChanges = true)
@@ -240,12 +244,17 @@ class dashboardTimeline
         $from = date("Y-m-d 00:00:00", strtotime($start));
         $to = date("Y-m-d 00:00:00", strtotime($from . " +" . (int) $days . " days"));
 
+        $lanes = $canResources ? self::bookings($instanceId, $from, $to, $locationId, $filter, $all) : [];
+        $bookings = [];
+        foreach ($lanes as $lane) foreach ($lane['bookings'] as $booking) $bookings[$booking['projectsResources_id'] . $booking['start']] = $booking;
+
         self::liveJobs($instanceId, $all, $locationId);
         self::filtered($filter);
         $inSlot = "(" . self::SLOT_START . " < ? AND " . self::SLOT_END . " > ?)";
         if ($canResources) {
             $DBLIB->where("(" . $inSlot . " OR EXISTS (SELECT 1 FROM projectsPeriods AS p WHERE p.projects_id = projects.projects_id AND p.projectsPeriods_deleted = 0
-                AND p.projectsPeriods_start < ? AND p.projectsPeriods_end > ?))", [$to, $from, $to, $from]);
+                AND p.projectsPeriods_start < ? AND p.projectsPeriods_end > ?)
+                OR projects.projects_id IN (" . implode(",", [0, ...array_map('intval', array_column($bookings, 'projects_id'))]) . "))", [$to, $from, $to, $from]);
         } else $DBLIB->where($inSlot, [$to, $from]);
         $DBLIB->join("clients", "projects.clients_id=clients.clients_id", "LEFT");
         $DBLIB->join("users", "projects.projects_manager=users.users_userid", "LEFT");
@@ -254,12 +263,12 @@ class dashboardTimeline
         $projects = $DBLIB->get("projects", 200, ["projects.projects_id", "projects.projects_number", "projects.projects_name", "projects.projects_dates_use_start", "projects.projects_dates_use_end", "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", self::SLOT_START . " AS slotStart", self::SLOT_END . " AS slotEnd", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_backgroundColour", "projectsStatuses.projectsStatuses_foregroundColour", "clients.clients_name", "users.users_name1", "users.users_name2"]);
         $byId = [];
         foreach ($projects as $index => $project) {
-            $projects[$index]['periods'] = [];
+            $projects[$index]['periods'] = $projects[$index]['booked'] = [];
             $byId[$project['projects_id']] = $index;
         }
 
-        $lanes = [];
         if ($canResources) {
+            $periods = [];
             if ($byId) {
                 $DBLIB->where("projects_id", array_keys($byId), "IN");
                 $DBLIB->where("projectsPeriods_deleted", 0);
@@ -267,11 +276,24 @@ class dashboardTimeline
                 $DBLIB->where("projectsPeriods_end", $from, ">");
                 $DBLIB->orderBy("projectsPeriods_start", "ASC");
                 $DBLIB->orderBy("projectsPeriods_rank", "ASC");
-                foreach ($DBLIB->get("projectsPeriods", null, ["projects_id", "projectsPeriods_name AS name", "projectsPeriods_start AS start", "projectsPeriods_end AS end"]) as $period) {
-                    $projects[$byId[$period['projects_id']]]['periods'][] = ["name" => $period['name'], "start" => $period['start'], "end" => $period['end']];
+                foreach ($DBLIB->get("projectsPeriods", null, ["projectsPeriods_id AS id", "projects_id", "projectsPeriods_name AS name", "projectsPeriods_start AS start", "projectsPeriods_end AS end"]) as $period) {
+                    $projects[$byId[$period['projects_id']]]['periods'][] = ["id" => (int) $period['id'], "name" => $period['name'], "start" => $period['start'], "end" => $period['end']];
+                    $periods[$period['id']] = $period;
                 }
             }
-            $lanes = self::bookings($instanceId, $from, $to, $locationId, $filter);
+            foreach ($bookings as $booking) {
+                $index = $byId[$booking['projects_id']] ?? null;
+                if ($index === null) continue;
+                $inside = fn($start, $end) => $start and $end and $booking['start'] >= $start and $booking['end'] <= $end;
+                $own = $periods[$booking['periodId']] ?? null;
+                if ($inside($projects[$index]['slotStart'], $projects[$index]['slotEnd']) or ($own and $own['projects_id'] == $booking['projects_id'] and $inside($own['start'], $own['end']))) continue;
+                $name = $booking['crewRoles_name'] ?: ($booking['projectsResources_title'] ?: $booking['resourceTypes_name']);
+                $at = $booking['start'] . $booking['end'];
+                $names = $projects[$index]['booked'][$at]['name'] ?? "";
+                if (!in_array($name, explode(", ", $names), true)) $names = $names === "" ? $name : $names . ", " . $name;
+                $projects[$index]['booked'][$at] = ["name" => $names, "start" => $booking['start'], "end" => $booking['end']];
+            }
+            foreach ($projects as $index => $project) $projects[$index]['booked'] = array_values($project['booked']);
         }
         if ($statusChanges) {
             foreach ($projects as $index => $project) {

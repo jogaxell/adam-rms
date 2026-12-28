@@ -26,7 +26,10 @@ window.TimelinePan = (function () {
         return {day: day, label: label};
     }
 
-    /** Zooms by a factor, keeping the time at clientX where it is. redraw draws the timeline again. False at the limit */
+    /**
+     * Zooms by a factor, keeping the time at clientX where it is. False at the limit. redraw draws the timeline again; it is
+     * told how far along the days (0 to 1) that time is, and how many pixels into the view it stays
+     */
     function zoom(el, factor, clientX, redraw) {
         var limits = el.tlLimits, before = el.tlZoom || 1;
         if (!limits) return false;
@@ -36,7 +39,7 @@ window.TimelinePan = (function () {
         var x = Math.max(0, clientX - el.getBoundingClientRect().left - label);
         var at = (el.scrollLeft + x) / (el.scrollWidth - label);
         el.tlZoom = after;
-        redraw();
+        redraw(at, x);
         el.scrollLeft = at * (el.scrollWidth - label) - x;
         return true;
     }
@@ -140,10 +143,9 @@ window.TimelinePan = (function () {
     function onResize(el, callback) {
         var width = el.clientWidth;
         new ResizeObserver(function () {
-            if (el.clientWidth && el.clientWidth !== width) {
-                width = el.clientWidth;
-                callback();
-            }
+            if (el.clientWidth === width) return;
+            width = el.clientWidth;
+            if (width) callback();
         }).observe(el);
     }
 

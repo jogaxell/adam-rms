@@ -65,8 +65,11 @@ foreach ($subJobs as $job) {
         elseif ($kind === "dates") {
             $result = JobPlan::change([$id => $values], ($_POST['confirmed'] ?? 0) == 1);
         } else {
+            $DBLIB->startTransaction();
             $DBLIB->where("projects_id", $id);
             $result = ["changed" => (bool) $DBLIB->update("projects", $values), "blocked" => false, "problems" => []];
+            if ($result['changed']) ResourcePeriods::followDates($job);
+            $DBLIB->commit();
         }
         if ($values and $result['changed']) {
             Crewmail::prefillPeriods($id);

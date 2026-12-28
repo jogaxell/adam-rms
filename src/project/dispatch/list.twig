@@ -115,7 +115,7 @@
                                                     <div class="dStepperRow">
                                                         {% if canStatus %}
                                                             <button type="button" class="btn btn-sm btn-default dSubStep" data-step="{{ step }}" data-change="-1" aria-label="One less {{ label|lower }}"><i class="fas fa-minus"></i></button>
-                                                            <label class="dSubBox"><input type="text" inputmode="numeric" class="dSubCount" data-step="{{ step }}" value="{{ attribute(subHire, step) }}" style="width: {{ (subHire.quantity ~ '')|length + 1 }}ch" autocomplete="off" aria-label="{{ label }}{{ subHire.supplier ? ' from ' ~ subHire.supplier : ' of the sub-hire' }}">/{{ subHire.quantity }}</label>
+                                                            <label class="dSubBox"><input type="text" inputmode="numeric" class="dSubCount" data-step="{{ step }}" value="{{ attribute(subHire, step) }}" style="width: {{ (attribute(subHire, step) ~ '')|length }}ch" autocomplete="off" aria-label="{{ label }}{{ subHire.supplier ? ' from ' ~ subHire.supplier : ' of the sub-hire' }}">/{{ subHire.quantity }}</label>
                                                             <button type="button" class="btn btn-sm btn-default dSubStep" data-step="{{ step }}" data-change="1" aria-label="One more {{ label|lower }}"><i class="fas fa-plus"></i></button>
                                                         {% else %}<b>{{ attribute(subHire, step) }}/{{ subHire.quantity }}</b>{% endif %}
                                                     </div>

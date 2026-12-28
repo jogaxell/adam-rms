@@ -1,0 +1,3 @@
+{# The days a booking is there, stretch by stretch: "01.12., 24.12. - 25.12." (projectFinance::dayRanges()) #}
+{% macro user(ranges) %}{% for range in ranges %}{{ range[0]|userDayMonth }}{% if range[0] != range[1] %} &ndash; {{ range[1]|userDayMonth }}{% endif %}{{ loop.last ? '' : ', ' }}{% endfor %}{% endmacro %}
+{% macro document(ranges) %}{% for range in ranges %}{{ range[0]|documentDayMonth }}{% if range[0] != range[1] %} - {{ range[1]|documentDayMonth }}{% endif %}{{ loop.last ? '' : ', ' }}{% endfor %}{% endmacro %}

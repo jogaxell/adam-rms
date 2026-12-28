@@ -6,12 +6,17 @@ import { newProject, type Dates } from "../projects";
 import { dbQuery, expect, newSession, test, type Session, type Tenant } from "../tenants";
 
 /**
- * The dashboard and calendar timelines show a month, dragged sideways, with arrows for the other months; a job's spans its own days; a parent job's schedule and Crewmail
+ * The dashboard and calendar timelines scroll sideways without an end, with arrows for the next months; a job's spans its own days; a parent job's schedule and Crewmail
  * include its sub-jobs, and a long schedule goes over several pages.
  */
 
 const crewType = (t: Tenant) => dbQuery<{ id: number }>("SELECT resourceTypes_id id FROM resourceTypes WHERE instances_id = ? AND resourceTypes_kind = 'crew' AND resourceTypes_deleted = 0 ORDER BY resourceTypes_rank, resourceTypes_id LIMIT 1", [t.instanceId])[0].id;
 const monthName = (year: number, month: number) => new Date(year, month, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+/** The title's months start with this one (a view over two months has both) */
+const startsIn = (year: number, month: number) => {
+  const date = new Date(year, month, 1), [long, short] = (["long", "short"] as const).map((style) => date.toLocaleDateString("en-GB", { month: style }));
+  return new RegExp(`^(${long} ${date.getFullYear()}$|${short}( ${date.getFullYear()})? – )`);
+};
 const scrollLeft = (page: Page, id: string) => page.locator(id).evaluate((el) => el.scrollLeft);
 
 async function drag(page: Page, id: string, by: number) {
@@ -31,7 +36,7 @@ async function open(page: Page, email: string, password: string, url: string) {
   await page.goto(url);
 }
 
-test("the dashboard and calendar timelines are dragged through a month; the arrows change it", async ({ page, asA, tenants: { a, password } }) => {
+test("the dashboard and calendar timelines are dragged; the arrows go to the next months", async ({ page, asA, tenants: { a, password } }) => {
   const now = new Date();
   const project = await newProject(asA, a, a.users.full.id, { start: "2035-01-01 08:00:00", end: "2035-01-02 08:00:00" });
   dbQuery("UPDATE projects SET projects_dates_deliver_start = DATE_SUB(NOW(), INTERVAL 3 DAY), projects_dates_deliver_end = DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE projects_id = ?", [project]);
@@ -41,8 +46,7 @@ test("the dashboard and calendar timelines are dragged through a month; the arro
   for (const url of ["/", "/instances/calendar.php#timeline"]) {
     if (url !== "/") await page.goto(url);
     const card = page.locator("#timelineCard"), tl = page.locator("#timeline");
-    await expect(card.locator(".card-title")).toHaveText(monthName(now.getFullYear(), now.getMonth()));
-    await expect(card.locator(".tl-day")).toHaveCount(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate());
+    await expect(card.locator(".card-title")).toHaveText(startsIn(now.getFullYear(), now.getMonth()));
     const day = (await card.locator(".tl-day").first().boundingBox())!.width;
     const shown = (await tl.evaluate((el) => el.clientWidth)) / day;
     expect(shown).toBeGreaterThan(7);
@@ -53,19 +57,20 @@ test("the dashboard and calendar timelines are dragged through a month; the arro
     // Next month starts at its first day; dragging moves through it, and doesn't open what was dragged
     await card.locator(".timelineMove[data-move='1']").click();
     await expect(card.locator(".card-title")).toHaveText(monthName(now.getFullYear(), now.getMonth() + 1));
-    expect(await scrollLeft(page, "#timeline")).toBe(0);
+    const first = await scrollLeft(page, "#timeline");
     const address = page.url();
     await drag(page, "#timeline", -300);
-    expect(await scrollLeft(page, "#timeline")).toBeGreaterThan(250);
+    expect((await scrollLeft(page, "#timeline")) - first).toBeGreaterThan(250);
     await drag(page, "#timeline", 100);
-    expect(await scrollLeft(page, "#timeline")).toBeLessThan(250);
+    expect((await scrollLeft(page, "#timeline")) - first).toBeLessThan(250);
+    await drag(page, "#timeline", 200);
     expect(page.url()).toBe(address);
     await card.locator(".timelineMove[data-move='-1']").click();
     await expect(card.locator(".card-title")).toHaveText(monthName(now.getFullYear(), now.getMonth()));
     await card.locator(".timelineMove[data-move='-1']").click();
     await expect(card.locator(".card-title")).toHaveText(monthName(now.getFullYear(), now.getMonth() - 1));
     await card.locator(".timelineMove[data-move='0']").click();
-    await expect(card.locator(".card-title")).toHaveText(monthName(now.getFullYear(), now.getMonth()));
+    await expect(card.locator(".card-title")).toHaveText(startsIn(now.getFullYear(), now.getMonth()));
     await expect(card.locator(".tl-day.is-today")).toBeInViewport();
   }
   expect(errors).toEqual([]);
@@ -98,7 +103,7 @@ const definition = (page: Page, data: unknown) => page.evaluate((d) => {
 
 test("a parent job's schedule and Crewmail include its sub-jobs, which can be left out", async ({ page, asA, request, tenants: { a, b, password } }) => {
   const asB = await newSession(request, b.users.full.email, password);
-  const { parent, child, name } = await family(asA, a, { start: "2035-05-07 08:00:00", end: "2035-05-08 20:00:00" }, "2035-05-08");
+  const { parent, child, name } = await family(asA, a, { start: "2035-05-07 08:00:00", end: "2035-05-08 23:30:00" }, "2035-05-08");
   const data = async (subJobs?: number) => (await asA.api("/api/projects/crewmail/data.php", { instances_id: a.instanceId, projects_id: parent, ...(subJobs === undefined ? {} : { subJobs }) })).json.response;
   const withSubs = await data();
   expect(withSubs.timeline.groups).toEqual([expect.objectContaining({ projects_id: child, name: expect.stringContaining(name), periods: [expect.objectContaining({ name: "Party" })] })]);

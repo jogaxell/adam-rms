@@ -61,6 +61,8 @@
     window.hbPeriodGroups = {{ PERIODGROUPS|default([])|json_encode|raw }}; // The main job's or the sub-jobs' periods, for it too
     $(function () {
         var pid = {{ project.projects_id }}, canEdit = {{ canEditPeriods ? 'true' : 'false' }};
+        // Periods are within the job's dates (ResourcePeriods::jobSpan())
+        var jobDates = {{ JOBSPAN|default({})|json_encode|raw }};
         var $periods = $("#ownPeriods"), timer = null, saving = false, again = false;
         function pad(n) { return (n < 10 ? "0" : "") + n; }
         function toInput(sql) { return String(sql || "").substr(0, 16).replace(" ", "T"); }
@@ -100,6 +102,30 @@
             $periods.children(":first").find(".periodUp").prop("disabled", true);
             $periods.children(":last").find(".periodDown").prop("disabled", true);
         }
+        function outside(p) {
+            if (!p.start || !p.end || !jobDates.start || !jobDates.end) return false;
+            return p.start < jobDates.start.substr(0, 16) || p.end > jobDates.end.substr(0, 16);
+        }
+        // One stored before a job was shortened stays, marked
+        function markOutside() {
+            var rows = $periods.children();
+            $.each(values(), function (i, p) {
+                var $cell = rows.eq(i).children("[data-label='To']");
+                $cell.children(".periodOutside").remove();
+                if (outside(p)) $cell.append($("<span>").addClass("periodOutside badge badge-warning").text("Outside the job's dates"));
+            });
+        }
+        // Crew and vehicles followed a period: the Crew and Resources tabs show their new times
+        function refreshBookings() {
+            $.get(window.location.pathname + window.location.search).done(function (html) {
+                var $page = $("<div>").append($.parseHTML(html, document, false));
+                $.each(["#crewBookingsTable", "#resourcesTable"], function (i, selector) {
+                    var $new = $page.find(selector).first();
+                    if ($new.length) $(selector).html($new.html());
+                });
+                fillPeriodNames();
+            });
+        }
         function values() {
             return $periods.children().map(function () {
                 var $i = $(this).find("input:not(.datesShown)"); // Not the boxes dates.js puts in front of the date inputs
@@ -115,6 +141,12 @@
                 else if (!p.start !== !p.end) problem = "Give \"" + p.name + "\" both a start and an end, or neither.";
                 else if (p.start && p.end <= p.start) problem = "\"" + p.name + "\" ends before it starts.";
             });
+            markOutside();
+            $.each(periods, function (i, p) {
+                var stored = $.grep(window.hbPeriodCache || [], function (c) { return String(c.projectsPeriods_id) === String(p.id); })[0];
+                var asBefore = stored && toInput(stored.projectsPeriods_start).replace("T", " ") === p.start && toInput(stored.projectsPeriods_end).replace("T", " ") === p.end;
+                if (!problem && !asBefore && outside(p)) problem = "\"" + p.name + "\" is outside the job's dates (" + Dates.dateTime(jobDates.start, true) + " – " + Dates.dateTime(jobDates.end, true) + ").";
+            });
             if (problem) { $("#periodsStatus").text(problem + " Not saved yet."); return; }
             saving = true;
             $(document).one("ajaxError", function () { saving = false; });
@@ -126,6 +158,7 @@
                 fillPeriodNames();
                 $("#periodsStatus").text("Saved.");
                 $(document).trigger("hbPeriods");
+                if (response.response.bookingsMoved) refreshBookings();
                 if (again) { again = false; flush(); }
             }, false);
         }
@@ -145,6 +178,7 @@
             // After the last period's end, else empty until the times are known
             var last = values().pop(), start = last && last.end ? last.end.replace(" ", "T") : "", end = "";
             if (start) { var d = new Date(start + ":00"); d.setHours(d.getHours() + 1); end = local(d); }
+            if (outside({start: start.replace("T", " "), end: end.replace("T", " ")})) start = end = "";
             var $row = periodRow({projectsPeriods_start: start, projectsPeriods_end: end});
             $periods.append($row);
             show();
@@ -154,6 +188,7 @@
         $.each(list, function (i, p) { $periods.append(periodRow(p)); });
         $("#periodsTable").toggleClass("noBookings", $.isEmptyObject(booked));
         show();
+        markOutside();
         fillPeriodNames();
     });
 })();

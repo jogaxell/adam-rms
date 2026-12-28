@@ -46,7 +46,7 @@ test.describe("Content-Security-Policy", () => {
     for (const host of ["adam-rms.com", "stripe.com", "cloudflareinsights.com", "sentry.io", "clarity.ms", "amazonaws.com", "r2.cloudflarestorage.com"]) expect(header).not.toContain(host);
     expect(directives["default-src"]).toEqual(["'none'"]);
     expect(directives["script-src"]).toContain("https://cdnjs.cloudflare.com");
-    expect(directives["frame-src"]).toEqual(["https://www.youtube.com"]);
+    expect(directives["frame-src"]).toEqual(["'self'", "blob:", "data:", "https://www.youtube.com"]); // The documents' previews are blobs
     expect(directives["connect-src"]).toEqual(["'self'", "https://cdnjs.cloudflare.com"]);
   });
 

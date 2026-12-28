@@ -78,7 +78,7 @@ test("the schedule is a timeline with a row per person and vehicle, a bar per bo
 });
 
 test("periods keep the order given and span the timeline; a removed period frees its bookings", async ({ asA, tenants: { a } }) => {
-  const project = await newProject(asA, a, a.users.full.id, DATES);
+  const project = await newProject(asA, a, a.users.full.id, { start: "2036-10-01 08:00:00", end: "2036-10-08 20:00:00" });
   const periods = Array.from({ length: 8 }, (_, i) => ({ name: `Tag ${i + 1}`, start: `2036-10-${String(i + 1).padStart(2, "0")} 08:00`, end: `2036-10-${String(i + 1).padStart(2, "0")} 20:00` }));
   const saved = (await setPeriods(asA, a, project, periods)).json;
   expect(saved.result).toBe(true);

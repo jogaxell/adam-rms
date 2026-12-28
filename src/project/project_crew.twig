@@ -354,7 +354,7 @@
             $(".crewPeoplePerson").each(function () { $(this).prop("disabled", !this.checked && checked >= crewQuantity); });
             $("#crewPeopleHint").text(checked + " of " + crewQuantity + " assigned" + (checked >= crewQuantity ? " - raise the number on the booking to add more" : ""));
         }
-        $(".crewAssignButton").on("click", function () {
+        $("#crewBookingsTable").on("click", ".crewAssignButton", function () {
             var $row = $(this).closest("tr");
             crewId = $row.data("resourceid");
             crewQuantity = parseInt($row.data("quantity"), 10) || 1;
@@ -428,8 +428,8 @@
             $("#crewBulkCount").text(count);
             $("#crewSelectAll").prop("checked", count > 0 && count === $(".crewSelect").length).prop("indeterminate", count > 0 && count < $(".crewSelect").length);
         }
-        $("#crewSelectAll").on("change", function () { $(".crewSelect").prop("checked", this.checked); bulkState(); });
-        $(".crewSelect").on("change", bulkState);
+        $("#crewBookingsTable").on("change", "#crewSelectAll", function () { $(".crewSelect").prop("checked", this.checked); bulkState(); });
+        $("#crewBookingsTable").on("change", ".crewSelect", bulkState);
         $(".crewBulkStatus").on("click", function () { setStatus(selected(), $(this).data("status")); });
         // "Assign people" on the open crew places page opens this booking's dialog
         var toAssign = parseInt(new URLSearchParams(location.search).get("assign"), 10);
@@ -443,12 +443,12 @@
         $("#bookCrewButton").on("click", function () {
             if (window.hbOpenResource) window.hbOpenResource(null, $(this).data("typeid"), "Book crew");
         });
-        $(".crewEditButton").on("click", function () {
+        $("#crewBookingsTable").on("click", ".crewEditButton", function () {
             var id = $(this).closest("tr").data("resourceid");
             var data = $('#resourcesTable tr[data-resourceid="' + id + '"] .editResourceButton').attr("data-resource");
             if (data && window.hbOpenResource) window.hbOpenResource(JSON.parse(data), null, "Change crew booking");
         });
-        $(".crewDeleteButton").on("click", function () {
+        $("#crewBookingsTable").on("click", ".crewDeleteButton", function () {
             var id = $(this).closest("tr").data("resourceid");
             bootbox.confirm({
                 message: "Remove this crew booking? Its price leaves the job's staff costs.",

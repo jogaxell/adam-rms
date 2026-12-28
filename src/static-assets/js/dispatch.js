@@ -361,7 +361,7 @@ $(function () {
         // What is out was picked, and what is back was out
         const values = {};
         order.forEach((name, i) => values[name] = i < order.indexOf(step) ? Math.max(now[i], value) : i > order.indexOf(step) ? Math.min(now[i], value) : value);
-        order.forEach(name => $sub.attr("data-" + name, values[name]).find(".dSubCount[data-step=" + name + "]").val(values[name]));
+        order.forEach(name => $sub.attr("data-" + name, values[name]).find(".dSubCount[data-step=" + name + "]").val(values[name]).each(fitCount));
         subHireSteps($sub.data("subhire"), values).done(answer => reload(answer.result ? null : {type: "warning", title: errorText(answer, "Not saved")})).fail(failed);
     }
     $root.on("click", ".dSubStep", function () {
@@ -369,12 +369,15 @@ $(function () {
         const value = Number($sub.attr("data-" + step)) + Number($(this).data("change"));
         if (value >= 0 && value <= Number($sub.data("quantity"))) setSubCount($sub, step, value);
     });
+    function fitCount() { this.style.width = Math.max(1, this.value.length) + "ch"; } // As wide as its number
+    $root.on("input", ".dSubCount", fitCount);
     function typedCount(input) {
         const $sub = $(input).closest(".dSubHire"), step = input.dataset.step, quantity = Number($sub.data("quantity"));
         const before = Number($sub.attr("data-" + step)), text = input.value.trim();
         if (text === String(before)) return;
         if (!/^\d+$/.test(text) || Number(text) > quantity) {
             input.value = before;
+            fitCount.call(input);
             return void toast.fire({type: "warning", title: "Enter 0 to " + quantity});
         }
         setSubCount($sub, step, Number(text));
@@ -383,7 +386,7 @@ $(function () {
     $root.on("change focusout", ".dSubCount", function () { typedCount(this); });
     $root.on("keydown", ".dSubCount", function (event) {
         if (event.key === "Enter") { event.preventDefault(); typedCount(this); }
-        if (event.key === "Escape") this.value = $(this).closest(".dSubHire").attr("data-" + this.dataset.step);
+        if (event.key === "Escape") { this.value = $(this).closest(".dSubHire").attr("data-" + this.dataset.step); fitCount.call(this); }
     });
     $root.on("click", ".dReturned", function () {
         const $button = $(this).prop("disabled", true);

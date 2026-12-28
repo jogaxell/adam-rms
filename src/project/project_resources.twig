@@ -523,8 +523,8 @@
             $("#newResourceButton").on("click", function () { open(null, $(this).data("typeid")); });
             $(".newResourceOfType").on("click", function (event) { event.preventDefault(); open(null, $(this).data("typeid")); });
             window.hbOpenResource = open; // The Crew tab books and edits crew in this dialog
-            $(".editResourceButton").on("click", function () { open(JSON.parse($(this).attr("data-resource"))); });
-            $(".duplicateResourceButton").on("click", function () {
+            $("#resourcesTable").on("click", ".editResourceButton", function () { open(JSON.parse($(this).attr("data-resource"))); });
+            $("#resourcesTable").on("click", ".duplicateResourceButton", function () {
                 var resource = JSON.parse($(this).closest("tr").find(".editResourceButton").attr("data-resource"));
                 delete resource.projectsResources_id;
                 open(resource, null, "Duplicate resource");
@@ -551,7 +551,7 @@
                 }, false);
                 $(document).one("ajaxComplete", function () { $("#resourceSave").prop("disabled", false); });
             });
-            $(".deleteResourceButton").on("click", function () {
+            $("#resourcesTable").on("click", ".deleteResourceButton", function () {
                 var id = $(this).closest("tr").data("resourceid");
                 bootbox.confirm({
                     message: "Remove this resource from the project?",

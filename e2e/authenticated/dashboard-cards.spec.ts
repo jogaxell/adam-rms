@@ -191,13 +191,14 @@ test("edit mode moves, drags, resizes, hides, adds, sets up and resets cards", a
   const second = page.locator('[data-key="timeline-2"]');
   // Both show the month; the setting is how many of its days are in view, and each moves on its own
   const month = (offset: number) => new Date(new Date().getFullYear(), new Date().getMonth() + offset, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-  await expect(second.locator(".card-title")).toHaveText(month(0));
+  const shortMonth = new Date().toLocaleDateString("en-GB", { month: "short" }); // From today on, which can be over two months
+  await expect(second.locator(".card-title")).toContainText(shortMonth);
   const dayWidth = async (key: string) => (await page.locator(`[data-key="${key}"] .tl-day`).first().boundingBox())!.width;
   expect(await dayWidth("timeline-2")).toBeGreaterThan(await dayWidth("timeline"));
   await page.getByRole("button", { name: "Done" }).click();
   await second.locator(".timelineMove[data-move='1']").click();
   await expect(second.locator(".card-title")).toHaveText(month(1));
-  await expect(page.locator('[data-key="timeline"] .card-title')).toHaveText(month(0));
+  await expect(page.locator('[data-key="timeline"] .card-title')).toContainText(shortMonth);
   await page.getByRole("button", { name: "Edit dashboard" }).click();
   await page.getByRole("button", { name: "Remove Timeline 2" }).click();
   await expect.poll(() => stored(a.users.full.id, a)?.filter((card) => card.id === "timeline").length).toBe(1);

@@ -57,14 +57,19 @@ class Warehouse
     }
 
     /**
-     * The user's other businesses that have an asset with the same barcode or tag: the scan may have meant theirs
+     * The user's other businesses that have an asset with the same barcode or tag: the scan may have meant theirs.
+     * Only those they are a member of (not one a server administrator is looking into) and may see the codes of assets in
      * @return string[] Their names
      */
-    public static function sameCode(string $code, int $ownerInstance, array $instanceIds): array
+    public static function sameCode(string $code, int $ownerInstance): array
     {
-        global $DBLIB;
+        global $DBLIB, $AUTH;
         $code = trim($code);
-        $others = array_diff(array_map('intval', $instanceIds), [$ownerInstance]);
+        $others = [];
+        foreach ($AUTH->data['instances'] as $business) {
+            $id = (int) $business['instances_id'];
+            if ($id !== $ownerInstance and !empty($business['userInstances_id']) and in_array("ASSETS:ASSET_BARCODES:VIEW", $business['permissions'])) $others[] = $id;
+        }
         if ($code === '' or !$others) return [];
         return array_column($DBLIB->rawQuery("SELECT instances_name FROM instances WHERE instances_deleted = 0 AND instances_id IN (" . implode(",", $others) . ") AND EXISTS (
                 SELECT 1 FROM assets WHERE assets.instances_id = instances.instances_id AND assets_deleted = 0 AND (assets_endDate IS NULL OR assets_endDate > ?)
@@ -78,7 +83,7 @@ class Warehouse
         global $AUTH;
         $owner = null;
         if ($ownerInstance !== (int) $AUTH->data['instance']['instances_id']) foreach ($AUTH->data['instances'] as $business) if ((int) $business['instances_id'] === $ownerInstance) $owner = $business['instances_name'];
-        return ["owner" => $owner, "sameCode" => self::sameCode($code, $ownerInstance, $AUTH->data['instance_ids'])];
+        return ["owner" => $owner, "sameCode" => self::sameCode($code, $ownerInstance)];
     }
 
     /** A status of this business, with its step, or null */

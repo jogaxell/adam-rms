@@ -923,9 +923,25 @@ event.preventDefault();
 ajaxcall("instances/switch.php", {
 'instances_id': $(this).data("newinstance")
 }, function (data) {
-location.reload();
+switchedBusiness();
 });
-});{% endif %}
+});
+// Stays on the page when the other business has it too, else goes up the path at the top: the list the record was from, or the dashboard
+function switchedBusiness() {
+var here = new URL(location.href);
+$.each(["instance", "instance_id", "i"], function (i, name) { if (here.searchParams.has(name)) here.searchParams.delete(name); }); // Would show the other business's again
+var places = [here.origin + here.pathname + here.search].concat($("ol.breadcrumb a[href]").map(function () { return this.href; }).get().reverse());
+(function next() {
+var place = places.shift();
+if (!place) return location.assign("{{ CONFIG.ROOTURL|escape("js") }}/");
+$.get(place).done(function (html) {
+if (typeof html !== "string" || html.indexOf('id="' + 'notFound"') >= 0) return next();
+if (place !== here.origin + here.pathname + here.search) return location.assign(place);
+if (here.href === location.href) return location.reload();
+location.assign(here.href);
+}).fail(next);
+})();
+}{% endif %}
 });
 console.log("Welcome to    {{ CONFIG.PROJECT_NAME|escape("js") }}version    {{ VERSION|escape("js") }}");
 			</script>

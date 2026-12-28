@@ -238,7 +238,7 @@ if (isset($_POST['locations_id'])) {
 if (!isset($_POST['text']) or strlen(trim($_POST['text'])) < 1) finish(false, ["code" => "PARAM-ERROR", "message" => "No barcode given"]);
 $text = trim($_POST['text']);
 require_once __DIR__ . '/../../../common/libs/Booking/Warehouse.php';
-$sameCode = ["sameCode" => Warehouse::sameCode($text, (int) $instanceId, $AUTH->data['instance_ids'])];
+$sameCode = ["sameCode" => Warehouse::sameCode($text, (int) $instanceId)];
 
 // 1. An asset's barcode
 $DBLIB->where("assetsBarcodes.assetsBarcodes_value", $text);

@@ -92,6 +92,7 @@ if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
         $PAGEDATA['RESOURCES'][$index]['conflicts'] = $resource['projectsResources_status'] === 'cancelled' ? [] : $bCMS->resourceConflicts($AUTH->data['instance']['instances_id'], array_column($people, 'key'), $resource['vehicles_id'], ResourcePeriods::times($resource), $resource['projectsResources_id']);
     }
     $PAGEDATA['PERIODS'] = Crewmail::periods((int) $PAGEDATA['project']['projects_id']);
+    $PAGEDATA['JOBSPAN'] = ResourcePeriods::jobSpan($PAGEDATA['project']);
     // The main job's bookings for this sub-job's periods, and who is on them
     $PAGEDATA['MAINBOOKINGS'] = $PAGEDATA['project']['projects_parent_project_id']
         ? array_values(array_filter(ResourcePeriods::fromMainJob((int) $PAGEDATA['project']['projects_id']), fn($booking) => $booking['resourceTypes_kind'] === 'crew')) : [];
