@@ -64,7 +64,7 @@ $(function () {
         const $form = $("<form autocomplete='off'><div class='form-group'><label for='labelNewName'>Name</label><input class='form-control' id='labelNewName' maxlength='100' required></div>"
             + "<div class='form-group'><label for='labelNewSize'>Size</label><select class='form-control' id='labelNewSize'>" + options + "</select></div>"
             + "<div class='form-row labelNewOwn d-none'><div class='form-group col'><label for='labelNewW'>Width in mm</label><input type='number' step='0.1' min='5' max='1000' class='form-control' id='labelNewW' value='57'></div><div class='form-group col'><label for='labelNewH'>Height in mm</label><input type='number' step='0.1' min='5' max='1000' class='form-control' id='labelNewH' value='32'></div></div>"
-            + "<div class='form-row'><div class='form-group col labelNewTurn'><label for='labelNewTurn'>Orientation</label><select class='form-control' id='labelNewTurn'><option value='0'>Sideways</option><option value='1'>Upright</option></select></div>"
+            + "<div class='form-row'><div class='form-group col labelNewTurn'><label for='labelNewTurn'>Orientation</label><select class='form-control' id='labelNewTurn'><option value='0'>Landscape</option><option value='1'>Portrait</option></select></div>"
             + "<div class='form-group col'><label for='labelNewDpi'>Printer</label><select class='form-control' id='labelNewDpi'><option value='203'>203 dpi</option><option value='300'>300 dpi</option><option value='600'>600 dpi</option></select></div></div>"
             + "<div class='form-group mb-0'><label for='labelNewLayout'>Start with</label><select class='form-control' id='labelNewLayout'>" + Object.entries(info.layouts).map(([key, name]) => "<option value='" + key + "'>" + Labels.escape(name) + "</option>").join("") + "</select></div><button type='submit' class='d-none' tabindex='-1'></button></form>");
         const changed = () => {
@@ -97,8 +97,8 @@ $(function () {
     function fetchLabels() {
         const current = ++asked, ids = assets();
         $("#labelAssetCount").text(ids.length || "");
-        if (!template || !(ids.length || number("#blanksInput", 0, 500))) { labels = []; return show(); }
-        post("data", {ids: ids.join(","), types: Labels.codeTypes(template.design).join(","), blanks: number("#blanksInput", 0, 500)}).then(answer => {
+        if (!template || !ids.length) { labels = []; return show(); }
+        post("data", {ids: ids.join(","), types: Labels.codeTypes(template.design).join(",")}).then(answer => {
             if (current !== asked) return;
             labels = answer.labels;
             shown = 0;
@@ -129,17 +129,14 @@ $(function () {
     }
     $("#labelPager").on("click", "[data-page]", function () { shown += Number($(this).data("page")); show(); });
     $("#labelCopies, #labelStart").on("input change", show);
-    let timer;
-    $("#blanksInput").on("input change", () => { clearTimeout(timer); timer = setTimeout(fetchLabels, 300); });
     $("#assetSearch").on("change", fetchLabels);
     $("#labelClear").on("click", () => $("#assetSearch").val(null).trigger("change"));
 
     /** The PDF of what the preview shows */
     async function make() {
         const design = template.design, good = labels.filter(values => !Labels.draw(design, values, 0, 0).notes.some(note => note && note.error));
-        const ids = good.filter(values => values.id).map(values => values.id), blank = good.filter(values => !values.id);
-        const answer = ids.length ? await post("data", {ids: ids.join(","), types: Labels.codeTypes(design).join(","), create: 1}) : {labels: []};
-        return Labels.pdf(design, repeated(answer.labels.concat(blank)), skip());
+        const answer = await post("data", {ids: good.map(values => values.id).join(","), types: Labels.codeTypes(design).join(","), create: 1});
+        return Labels.pdf(design, repeated(answer.labels), skip());
     }
     const busy = on => $("#labelOpen, #labelDownload").prop("disabled", on);
     $("#labelOpen").on("click", function () {
@@ -155,9 +152,9 @@ $(function () {
         busy(true);
         make().then(doc => doc.save((template.name.replace(/×/g, "x").replace(/[^\p{L}\p{N}._ -]/gu, "").trim() || "Labels") + ".pdf")).catch(failed).finally(() => busy(false));
     });
-    $(".labelTable").on("click", function () {
+    $("#labelTable").on("click", function () {
         if (!assets().length) return void toast.fire({type: "info", title: "Choose assets first"});
-        window.open(root + "/maintenance/barcodePrint.php?barcodeType=" + $(this).data("type") + "&ids=" + assets().join(","), "_blank");
+        window.open(root + "/maintenance/barcodePrint.php?ids=" + assets().join(","), "_blank");
     });
 
     Labels.load($page.data("assets")).then(async function () {

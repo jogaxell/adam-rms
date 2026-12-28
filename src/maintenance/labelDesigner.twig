@@ -17,7 +17,8 @@
                 <button type="button" class="btn btn-default" id="labelUndo" title="Undo (Ctrl+Z)" aria-label="Undo"><i class="fas fa-undo"></i></button>
                 <button type="button" class="btn btn-default" id="labelRedo" title="Redo (Ctrl+Y)" aria-label="Redo"><i class="fas fa-redo"></i></button>
             </div>
-            <div class="ml-auto d-flex" style="gap: .35rem;">
+            <div class="ml-auto d-flex align-items-center" style="gap: .35rem;">
+                <span class="labelState small mr-1" id="labelState" role="status"></span>
                 <a class="btn btn-sm btn-default" id="labelBack" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php?template={{ LABEL.template.id }}{{ LABEL.sample.id ? '&ids=' ~ LABEL.sample.id }}"><i class="fas fa-print mr-1"></i>Print</a>
                 <button type="button" class="btn btn-sm btn-primary" id="labelSave">Save</button>
             </div>

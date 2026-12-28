@@ -36,7 +36,7 @@ test("a label has the asset's own mass, and the code it already has when it has 
   expect(await printed(asA, a, asset)).toBe(tag);
 });
 
-test("codes of digits get a valid number, blank labels unused ones", async ({ asA, tenants: { a } }) => {
+test("codes of digits get a valid number", async ({ asA, tenants: { a } }) => {
   const asset = await newAsset(asA, a);
   for (const [type, length] of [["EAN_13", 13], ["EAN_8", 8], ["UPC_A", 12]] as const) {
     const code = await printed(asA, a, asset, type);
@@ -45,6 +45,4 @@ test("codes of digits get a valid number, blank labels unused ones", async ({ as
     expect(sum % 10, code).toBe(0);
     expect(await printed(asA, a, asset, type)).toBe(code);
   }
-  const blanks = (await asA.api("/api/labels/data.php", { instances_id: a.instanceId, ids: "", types: "QR_CODE", blanks: 30 })).json.response.labels;
-  expect(new Set(blanks.map((one: any) => one.Code)).size).toBe(30);
 });

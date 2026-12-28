@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
 
-if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS") or !is_numeric($_POST['labelTemplates_id'] ?? null)) die("404");
+if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:LABEL_TEMPLATES:EDIT") or !is_numeric($_POST['labelTemplates_id'] ?? null)) die("404");
 $DBLIB->where("labelTemplates_id", $_POST['labelTemplates_id']);
 $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("labelTemplates_deleted", 0);
@@ -13,7 +13,7 @@ finish(true);
  *     path="/labels/delete.php",
  *     summary="Delete label template",
  *     description="Delete a label template.
-Requires Instance Permission ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS
+Requires Instance Permission ASSETS:ASSET_BARCODES:LABEL_TEMPLATES:EDIT
 ",
  *     operationId="deleteLabelTemplate",
  *     tags={"barcodes"},

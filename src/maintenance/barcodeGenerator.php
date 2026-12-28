@@ -37,7 +37,7 @@ $PAGEDATA['preFetch'] = $chosen;
 $PAGEDATA['LABELS'] = [
     "templates" => LabelTemplates::all($instanceId),
     "layouts" => LabelTemplates::LAYOUTS, "rolls" => LabelTemplates::ROLLS, "sheets" => array_column(LabelTemplates::SHEETS, 0),
-    "canEdit" => $AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS"),
+    "canEdit" => $AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:LABEL_TEMPLATES:EDIT"),
     "logo" => $AUTH->data['instance']['instances_logo'] ? ($bCMS->s3DataUri($AUTH->data['instance']['instances_logo']) ?: null) : null,
 ];
 echo $TWIG->render('maintenance/barcodeGenerator.twig', $PAGEDATA);

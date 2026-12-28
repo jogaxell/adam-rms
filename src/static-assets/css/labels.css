@@ -17,6 +17,9 @@
 
 .labelBar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .5rem; }
 .labelName { width: 16rem; max-width: 100%; }
+.labelState { color: var(--hb-text-muted); white-space: nowrap; }
+.labelState[data-state=open] .fas { color: #fd7e14; font-size: .55rem; vertical-align: middle; }
+.labelState[data-state=saved] .fas { color: #28a745; }
 .labelWork { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: .5rem; align-items: start; }
 .labelStage { overflow: hidden; }
 #labelCanvas { display: flex; justify-content: center; padding: 1rem 0; background: var(--hb-surface-3); outline: 0; user-select: none; }

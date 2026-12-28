@@ -79,6 +79,44 @@ test("the starting templates print codes that scan, a page for each label", asyn
   expect(registered()).toBe(5);
 });
 
+test("bars use the full width of their box, and still scan", async ({ page, asA, tenants: { a, password } }) => {
+  const type = newType(a, "LBLwide", 1);
+  dbQuery("UPDATE assets SET assets_tag = ? WHERE assets_id = ?", [`SCH-05-${type.assets[0]}`, type.assets[0]]);
+  const id = await template(asA, a, { layout: "full", w: 32, h: 57 });
+  for (const dpi of [203, 300]) {
+    const design = { ...designOf(id), dpi };
+    await asA.api("/api/labels/save.php", { instances_id: a.instanceId, labelTemplates_id: id, name: "Wide", design: JSON.stringify(design) });
+    if (dpi === 203) await open(page, a.users.full.email, password, `/maintenance/barcodeGenerator.php?type=${type.id}&template=${id}`, "#labelPrint");
+    else { await page.reload(); await expect(page.locator("#labelPrint[data-ready]")).toBeVisible(); }
+    const box = await page.locator("#labelPreview svg path").first().evaluate((path) => { const { x, width } = (path as SVGPathElement).getBBox(); return { x, width }; });
+    expect(box.width, `${dpi} dpi`).toBeGreaterThan(29.7);
+    expect(box.width).toBeLessThanOrEqual(30.01);
+    expect(await scanPreview(page)).toContain(`Code128 SCH-05-${type.assets[0]}`);
+  }
+});
+
+test("a cable's length is the field named so, and gives the colour", async ({ asA, tenants: { a } }) => {
+  const type = newType(a, "LBLcable", 1), asset = type.assets[0];
+  const colours = dbQuery<{ c: string | null }>("SELECT instances_cableColours c FROM instances WHERE instances_id = ?", [a.instanceId])[0].c;
+  dbQuery("UPDATE instances SET instances_cableColours = ? WHERE instances_id = ?", [JSON.stringify({ 5: { background: "#00aa00", text: "#ffffff" }, 10: { background: "#aa0000", text: "#ffffff" } }), a.instanceId]);
+  const label = async () => (await asA.api("/api/labels/data.php", { instances_id: a.instanceId, ids: asset, types: "" })).json.response.labels[0];
+  dbQuery("UPDATE assetTypes SET assetTypes_definableFields = 'Cores,Cable length' WHERE assetTypes_id = ?", [type.id]);
+  dbQuery("UPDATE assets SET asset_definableFields_1 = '3', asset_definableFields_2 = '10 m' WHERE assets_id = ?", [asset]);
+  expect(await label()).toMatchObject({ Length: "10 m", colour: "#aa0000" });
+  dbQuery("UPDATE assetTypes SET assetTypes_definableFields = 'Meter' WHERE assetTypes_id = ?", [type.id]);
+  dbQuery("UPDATE assets SET asset_definableFields_1 = '5' WHERE assets_id = ?", [asset]);
+  expect(await label()).toMatchObject({ Length: "5 m", colour: "#00aa00" });
+  dbQuery("UPDATE instances SET instances_cableColours = ? WHERE instances_id = ?", [colours, a.instanceId]);
+});
+
+test("the table of barcodes lists the chosen assets", async ({ page, tenants: { a, password } }) => {
+  const type = newType(a, "LBLtable", 2);
+  await open(page, a.users.full.email, password, `/maintenance/barcodeGenerator.php?type=${type.id}`, "#labelPrint");
+  const [table] = await Promise.all([page.waitForEvent("popup"), page.locator("#labelTable").click()]);
+  await expect(table.locator("tr")).toHaveCount(3);
+  await expect(table.locator("table")).toContainText(String(tagOf(type.assets[1])));
+});
+
 test("what a code type can't hold is left out and named", async ({ page, asA, tenants: { a, password } }) => {
   const type = newType(a, "LBLlong", 2);
   dbQuery("UPDATE assets SET assets_tag = ? WHERE assets_id = ?", [`S${type.assets[0]}`, type.assets[0]]);
@@ -116,7 +154,12 @@ test("a label is designed by dragging, and saved", async ({ page, asA, tenants: 
   await expect(moved).toHaveAttribute("x", String(x));
   await page.keyboard.press("ArrowRight");
   await expect(moved).toHaveAttribute("x", String(x + 0.5));
+  await expect(page.locator("#labelState")).toHaveText("Not saved");
   await page.locator("#labelSave").click();
+  await expect(page.locator(".labelSaved")).toContainText("Template saved");
+  await page.locator(".labelSaved .btn", { hasText: "Keep editing" }).click();
+  await expect(page.locator(".labelSaved")).toHaveCount(0);
+  await expect(page.locator("#labelState")).toHaveText(/^Saved \d\d:\d\d$/);
   await expect(page.locator("#labelSave")).toBeDisabled();
   await expect.poll(() => designOf(id).elements.length).toBe(before.length + 1);
   expect(designOf(id).elements.at(-1)).toMatchObject({ kind: "text", text: "Halle {Storage location}", x: x + 0.5, w: 20 });
@@ -137,7 +180,7 @@ test("a label is designed by dragging, and saved", async ({ page, asA, tenants: 
 test("a new template starts from a size and a layout; bad designs are refused", async ({ page, asA, tenants: { a, password } }) => {
   await open(page, a.users.full.email, password, "/maintenance/barcodeGenerator.php", "#labelPrint");
   await page.locator("#labelNew").click();
-  await page.locator("#labelNewName").fill("Dymo upright");
+  await page.locator("#labelNewName").fill("Dymo portrait");
   await page.locator("#labelNewSize").selectOption({ label: "89 × 36 mm (99012)" });
   await expect(page.locator("#labelNewDpi")).toHaveValue("300");
   await page.locator("#labelNewTurn").selectOption("1");

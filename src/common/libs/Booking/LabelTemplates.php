@@ -47,7 +47,7 @@ class LabelTemplates
         [$sheet, $cables] = [self::SHEETS[0], self::SHEETS[2]];
         return [
             "Asset label 57 × 32" => self::layout("full", 57, 32),
-            "Asset label 32 × 57, upright" => self::layout("full", 32, 57),
+            "Asset label 32 × 57" => self::layout("full", 32, 57),
             "Tiny codes, 24 on 57 × 32" => self::layout("tiny", 57, 32),
             "A4 sheet, 8 labels" => self::layout("qr", $sheet[3], $sheet[4], $sheet),
             "A4 sheet, 21 cable labels" => self::layout("cable", $cables[3], $cables[4], $cables),
@@ -83,7 +83,7 @@ class LabelTemplates
             [$x, $y, $f] = [$w / 32, $h / 57, min($w / 32, $h / 57)];
             $side = min(6.5 * $x, 6.5 * $y);
             $elements = [
-                // On an upright label the bars are only as wide as it, so they use all of that
+                // On a portrait label the bars are only as wide as it, so they use all of that
                 $code(1 * $x, 1 * $y, 30 * $x, 45 * $y, "CODE_128", true),
                 $text(8 * $x, 46.5 * $y, 16 * $x, 2.5 * $y, "{Asset ID}", 6 * $f), $text(7.2 * $x, 49 * $y, 17 * $x, 4 * $y, "{Asset type}", 7 * $f, true),
                 $element("image", 1 * $x, 47 * $y, 6 * $x, 6 * $y, ["source" => "logo", "mono" => true]),
@@ -203,9 +203,9 @@ class LabelTemplates
             $values = ["id" => $id, "Code" => $tag !== '' ? $tag : ($stored[$id][0]['assetsBarcodes_value'] ?? ''), "codes" => $codes, "Asset ID" => $tag, "Asset type" => $asset['assetTypes_name'], "Manufacturer" => trim((string) $asset['manufacturers_name']),
                 "Category" => $asset['assetCategories_name'], "Storage location" => $path ? end($path) : '', "Storage path" => implode(" › ", $path), "Weight" => (float) $mass ? (float) $mass . " kg" : '', "Business" => $instance['instances_name']];
             for ($i = 1; $i <= 5; $i++) $values["Field " . $i] = (string) ($asset['asset_definableFields_' . $i] ?? '');
-            // The first field of a cable is its length
-            $length = str_replace(",", ".", trim($values["Field 1"]));
-            if (preg_match('/^\d+(\.\d+)?$/', $length)) $values = self::lengthColour($instance['instances_cableColours'] ?? null, (float) $length) + ["Length" => $values["Field 1"] . " m"] + $values;
+            // A cable's length is its field with that name, otherwise its first one
+            $at = array_key_first(array_filter(explode(",", (string) $asset['assetTypes_definableFields']), fn($name) => preg_match('/length|länge/iu', $name))) ?? 0;
+            if (preg_match('/^(\d+(?:[.,]\d+)?)\s*m?$/', trim((string) ($asset['asset_definableFields_' . ($at + 1)] ?? '')), $length)) $values = self::lengthColour($instance['instances_cableColours'] ?? null, (float) str_replace(",", ".", $length[1])) + ["Length" => $length[1] . " m"] + $values;
             $all[] = $values;
         }
         return $all;
@@ -252,19 +252,5 @@ class LabelTemplates
         $sum = 0;
         foreach (array_reverse(str_split($digits)) as $i => $digit) $sum += $digit * ($i % 2 ? 1 : 3);
         return $digits . (10 - $sum % 10) % 10;
-    }
-
-    /** Codes nothing uses yet, for labels stuck on first and assigned to an asset by scanning them later */
-    public static function blanks(int $count, array $types, array $instance): array
-    {
-        $all = [];
-        while (count($all) < $count) {
-            $value = (string) random_int(100000, 999999);
-            if (isset($all[$value]) or AssetBarcodes::usedBy($value, (int) $instance['instances_id'], 0)) continue;
-            $codes = [];
-            foreach (["EAN_13" => "200000", "EAN_8" => "2", "UPC_A" => "40000"] as $type => $start) if (in_array($type, $types, true)) $codes[$type] = self::checked($start . $value);
-            $all[$value] = ["id" => null, "Code" => $value, "Asset ID" => $value, "Business" => $instance['instances_name'], "codes" => (object) $codes];
-        }
-        return array_values($all);
     }
 }

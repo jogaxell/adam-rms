@@ -1,5 +1,5 @@
 <?php
-/* A list of assets with their codes, on paper. Labels are printed from barcodeGenerator.php */
+/* A plain table of assets with their codes. Labels are printed from barcodeGenerator.php */
 require_once __DIR__ . '/../common/headSecure.php';
 require_once __DIR__ . '/../common/libs/Booking/AssetBarcodes.php';
 if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:VIEW") or !isset($_GET['ids'])) die($TWIG->render('404.twig', $PAGEDATA));
@@ -35,10 +35,11 @@ foreach ($ids as $id) {
     $DBLIB->where("(assets.assets_endDate IS NULL OR assets.assets_endDate >= CURRENT_TIMESTAMP())");
     $asset = $DBLIB->getOne("assets", ["assets.assets_id", "assetTypes.assetTypes_definableFields", "assets.asset_definableFields_1", "assetCategories.assetCategories_name", "assetTypes.assetTypes_name", "assets.assets_mass", "assetTypes.assetTypes_mass", "assets.assets_tag", "assets.assets_storageLocation", "manufacturers.manufacturers_name"]);
     if ($asset) {
-        $barcodeType = isset($_GET['barcodeType']) ? $_GET['barcodeType'] : "CODE_128";
-        // The asset's main code if it has the chosen type, otherwise the one matching its tag, otherwise its newest of that type
-        $asset['barcode'] = $DBLIB->rawQueryOne("SELECT * FROM assetsBarcodes WHERE assets_id = ? AND assetsBarcodes_type = ? AND assetsBarcodes_deleted = 0
-            ORDER BY assetsBarcodes_main DESC, assetsBarcodes_value = ? DESC, assetsBarcodes_added DESC, assetsBarcodes_id DESC LIMIT 1", [$asset['assets_id'], $barcodeType, (string) $asset['assets_tag']]);
+        // The asset's main code, otherwise the one matching its tag, otherwise its newest; with barcodeType only of that type
+        $wanted = is_string($_GET['barcodeType'] ?? null) ? $_GET['barcodeType'] : null;
+        $barcodeType = $wanted ?? "CODE_128";
+        $asset['barcode'] = $DBLIB->rawQueryOne("SELECT * FROM assetsBarcodes WHERE assets_id = ? AND (? IS NULL OR assetsBarcodes_type = ?) AND assetsBarcodes_deleted = 0
+            ORDER BY assetsBarcodes_main DESC, assetsBarcodes_value = ? DESC, assetsBarcodes_added DESC, assetsBarcodes_id DESC LIMIT 1", [$asset['assets_id'], $wanted, $wanted, (string) $asset['assets_tag']]);
         if (!$asset['barcode']) {
             $tagUnusable = ($asset['assets_tag'] === null or $asset['assets_tag'] === '');
             $assetBarcodeData = [

@@ -3,13 +3,13 @@ require_once __DIR__ . '/../common/headSecure.php';
 require_once __DIR__ . '/../common/libs/Booking/LabelTemplates.php';
 
 /* The layout of a label template */
-if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:VIEW") or !$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS")) die($TWIG->render('404.twig', $PAGEDATA));
+if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:VIEW") or !$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:LABEL_TEMPLATES:EDIT")) die($TWIG->render('404.twig', $PAGEDATA));
 $instance = $AUTH->data['instance'];
 $template = is_numeric($_GET['id'] ?? null) ? LabelTemplates::one((int) $_GET['id'], (int) $instance['instances_id']) : null;
 if (!$template) die($TWIG->render('404.twig', $PAGEDATA));
 
 $PAGEDATA['pageConfig'] = ["TITLE" => $template['name'], "BREADCRUMB" => false];
-$PAGEDATA['breadcrumbs'] = [["Assets", "assets.php"], ["Labels", "maintenance/barcodeGenerator.php"], [$template['name']]];
+$PAGEDATA['breadcrumbs'] = [["Barcode scanner", "maintenance/barcode.php"], ["Labels", "maintenance/barcodeGenerator.php"], [$template['name']]];
 
 // A real asset to show it with: the one being printed, or the newest
 $sample = is_numeric($_GET['asset'] ?? null) ? (int) $_GET['asset'] : null;

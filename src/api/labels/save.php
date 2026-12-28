@@ -3,7 +3,7 @@ require_once __DIR__ . '/../apiHeadSecure.php';
 require_once __DIR__ . '/../../common/libs/Booking/LabelTemplates.php';
 
 /* Creates or changes a label template. A new one can start from a layout and a size instead of a design */
-if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS")) die("404");
+if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:LABEL_TEMPLATES:EDIT")) die("404");
 $instanceId = (int) $AUTH->data['instance']['instances_id'];
 $fail = fn(string $message) => finish(false, ["code" => "PARAM-ERROR", "message" => $bCMS->sanitizeString($message)]);
 
@@ -39,7 +39,7 @@ finish(true, null, ["labelTemplates_id" => $id]);
  *     path="/labels/save.php",
  *     summary="Save label template",
  *     description="Create or change a label template.
-Requires Instance Permission ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS
+Requires Instance Permission ASSETS:ASSET_BARCODES:LABEL_TEMPLATES:EDIT
 ",
  *     operationId="saveLabelTemplate",
  *     tags={"barcodes"},

@@ -87,6 +87,37 @@ window.Labels = (function () {
         return found;
     }
 
+    const spreads = new Map();
+    /**
+     * Bars over exactly `total` printer dots: where each bar and space starts, in whole dots. When a module isn't a whole
+     * number of dots, every edge goes to the dot before or after its place, whichever together keep the widths scanners
+     * measure (each bar and space, and each bar with the space after it) closest to the right ones
+     */
+    function spread(key, code, total) {
+        key += "|" + total;
+        if (!spreads.has(key)) {
+            const edges = code.bars.flatMap(([start, width]) => [start, start + width]), last = edges.length - 1, scale = total / code.count;
+            const choices = edges.map((edge, i) => i === 0 ? [0] : i === last ? [total] : [...new Set([Math.floor(edge * scale + 1e-9), Math.ceil(edge * scale - 1e-9)])]);
+            // The best way to each pair of positions of the last two edges
+            let ways = choices[1].filter(at => at > 0).map(at => ({cost: Math.pow(at - edges[1] * scale, 4), before: 0, at: at, from: null}));
+            for (let i = 2; i <= last; i++) {
+                const best = new Map();
+                for (const way of ways) for (const at of choices[i]) {
+                    if (at <= way.at) continue;
+                    const one = at - way.at - (edges[i] - edges[i - 1]) * scale, two = at - way.before - (edges[i] - edges[i - 2]) * scale;
+                    const cost = way.cost + Math.pow(one, 4) + 2 * Math.pow(two, 4), id = way.at + "," + at;
+                    if (!best.has(id) || best.get(id).cost > cost) best.set(id, {cost: cost, before: way.at, at: at, from: way});
+                }
+                ways = [...best.values()];
+            }
+            const found = [];
+            for (let way = ways.reduce((a, b) => b.cost < a.cost ? b : a); way; way = way.from) found.unshift(way.at);
+            if (spreads.size > 5000) spreads.clear();
+            spreads.set(key, [0].concat(found));
+        }
+        return spreads.get(key);
+    }
+
     /* ---- Texts ---- */
 
     /** Fills in {Asset ID} and the others. A separator left standing alone at an end goes with the empty field */
@@ -219,16 +250,17 @@ window.Labels = (function () {
             } else if (element.kind === "code") {
                 try {
                     const content = element.content || "{Code}", text = content === "{Code}" ? String((values.codes || {})[element.format] ?? values.Code ?? "") : fill(content, values);
-                    const code = pattern(element.format, element.format === "CODE_39" ? text.toUpperCase() : text); // Code 39 has capitals only
+                    const written = element.format === "CODE_39" ? text.toUpperCase() : text; // Code 39 has capitals only
+                    const code = pattern(element.format, written);
                     // Positions snap to the printer's dots; [dx, dy] is what that moves
                     const snapped = rect => { const x = Math.round((rect[0] + left) / dot) * dot - left, y = Math.round((rect[1] + top) / dot) * dot - top; return [x, y, rect[2], rect[3]]; };
                     let module, wide, rects;
-                    // Below two dots a bar can't be a bit wider without looking like another one, so then it is whole dots after all
-                    if (code.bars && element.stretch && w / code.count >= 2 * dot) {
-                        module = w / code.count;
-                        const edge = value => Math.round(value * module / dot) * dot;
-                        rects = code.bars.map(([start, width]) => [edge(start), 0, Math.max(dot, edge(start + width) - edge(start)), h]);
-                        wide = edge(code.count);
+                    const total = Math.floor(w / dot + 1e-6);
+                    if (code.bars && element.stretch && total >= code.count) {
+                        const edges = spread(element.format + "|" + written, code, total);
+                        wide = total * dot;
+                        module = wide / code.count;
+                        rects = code.bars.map((bar, i) => [edges[2 * i] * dot, 0, (edges[2 * i + 1] - edges[2 * i]) * dot, h]);
                     } else {
                         const dots = Math.floor((code.bars ? w / code.count : Math.min(w / code.count, h / code.rows)) / dot + 1e-6);
                         if (dots < 1) throw new Error("Too small for " + text);
@@ -257,7 +289,8 @@ window.Labels = (function () {
                     ops.push({op: "rects", colour: "#000000", rects: onLabel(rects), inner: inner});
                     note.module = module;
                     note.needs = code.count * dot;
-                    note.risky = module < (code.bars ? .16 : .2);
+                    // Bars that aren't whole dots wide differ too little below 1.3 dots
+                    note.risky = module < (code.bars ? .16 : .2) || (code.bars && element.stretch && total > code.count && module < 1.3 * dot);
                 } catch (error) {
                     note.error = error.message;
                     ops.push({op: "error", rect: [element.x, element.y, element.w, element.h]});

@@ -42,21 +42,33 @@ $(function () {
     $("#labelUndo").on("click", () => step(past, future));
     $("#labelRedo").on("click", () => step(future, past));
     const unsaved = () => last !== saved || $("#labelName").val() !== savedName;
-    const buttons = () => { $("#labelUndo").prop("disabled", !past.length); $("#labelRedo").prop("disabled", !future.length); $("#labelSave").prop("disabled", !unsaved()); };
+    let saving = false, savedAt = null;
+    function buttons() {
+        const open = unsaved();
+        $("#labelUndo").prop("disabled", !past.length);
+        $("#labelRedo").prop("disabled", !future.length);
+        $("#labelSave").prop("disabled", saving || !open).html(saving ? "<i class='fas fa-spinner fa-spin mr-1'></i>Saving" : "Save");
+        $("#labelState").attr("data-state", saving ? "saving" : open ? "open" : savedAt ? "saved" : "")
+            .html(saving ? "" : open ? "<i class='fas fa-circle mr-1'></i>Not saved" : savedAt ? "<i class='fas fa-check mr-1'></i>Saved " + savedAt : "");
+    }
     $("#labelName").on("input", buttons);
     $(window).on("beforeunload", () => unsaved() ? "Not saved yet" : undefined);
 
     function save(done) {
-        $("#labelSave").prop("disabled", true);
+        if (saving) return;
+        saving = true;
+        buttons();
         const name = $("#labelName").val(), sent = JSON.stringify(design);
         $.ajax({url: root + "/api/labels/save.php", type: "POST", dataType: "json", data: {labelTemplates_id: info.template.id, name: name, design: sent}}).done(function (answer) {
-            if (!answer.result) return void bootbox.alert((answer.error && answer.error.message) || "Not saved");
+            if (!answer.result) return void bootbox.alert({title: "Not saved", message: (answer.error && answer.error.message) || "The template could not be saved"});
             [saved, savedName] = [sent, name];
-            if (done) return done();
-            toast.fire({type: "success", title: "Saved"});
-        }).fail(() => toast.fire({type: "error", title: "Not saved: no connection"})).always(buttons);
+            savedAt = new Date().toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"});
+            if (done) done();
+        }).fail(() => bootbox.alert({title: "Not saved", message: "No connection to the server"})).always(() => { saving = false; buttons(); });
     }
-    $("#labelSave").on("click", () => save());
+    $("#labelSave").on("click", () => save(() => bootbox.dialog({title: "<i class='fas fa-check-circle text-success mr-2'></i>Template saved", message: escape(savedName), onEscape: true, backdrop: true, className: "labelSaved", buttons: {
+        edit: {label: "Keep editing", className: "btn-default"}, print: {label: "Print labels", className: "btn-primary", callback: () => { location.href = $("#labelBack")[0].href; }}
+    }})));
     $("#labelBack").on("click", function (event) {
         if (!unsaved()) return;
         event.preventDefault();
@@ -240,17 +252,17 @@ $(function () {
         let html;
         if (!one) {
             const grid = design.grid, several = Labels.places(design) > 1;
-            html = "<h6 class='font-weight-bold'>Label</h6>"
+            html = "<h6 class='font-weight-bold'>Size</h6>"
                 + row(field(several ? "Page width" : "Width in mm", numeric("page.w", design.page.w)) + field(several ? "Page height" : "Height in mm", numeric("page.h", design.page.h)))
                 + row(field("Printer", select("dpi", design.dpi, info.dpi.map(dpi => [dpi, dpi + " dpi"]))) + "<div class='form-group col d-flex align-items-end'><button type='button' class='btn btn-sm btn-default btn-block' id='labelTurn'><i class='fas fa-redo mr-1'></i>Turn label</button></div>")
-                + "<h6 class='font-weight-bold mt-2'>Labels on a page</h6>"
+                + "<h6 class='font-weight-bold mt-2'>Grid</h6>"
                 + row(field("Columns", numeric("grid.cols", grid.cols, "min='1' max='50' step='1'")) + field("Rows", numeric("grid.rows", grid.rows, "min='1' max='50' step='1'")))
                 + (several ? row(field("Label width", numeric("cell.w", near(design.cell.w))) + field("Label height", numeric("cell.h", near(design.cell.h))))
-                    + row(field("Margin left", numeric("grid.left", grid.left)) + field("Margin top", numeric("grid.top", grid.top)))
-                    + row(field("Gap across", numeric("grid.gapX", grid.gapX)) + field("Gap down", numeric("grid.gapY", grid.gapY)))
+                    + row(field("Margin X", numeric("grid.left", grid.left)) + field("Margin Y", numeric("grid.top", grid.top)))
+                    + row(field("Gap X", numeric("grid.gapX", grid.gapX)) + field("Gap Y", numeric("grid.gapY", grid.gapY)))
                     + "<button type='button' class='btn btn-sm btn-default btn-block' id='labelFill'>Fill the page</button>" : "")
-                + (design.elements.length ? "<h6 class='font-weight-bold mt-3'>On the label</h6><div class='list-group list-group-flush labelElements'>" + design.elements.map((element, i) => "<button type='button' class='list-group-item list-group-item-action' data-select='" + i + "'><i class='fa-fw mr-1 " + {code: "fas fa-qrcode", text: "fas fa-font", image: "far fa-image", box: "far fa-square"}[element.kind] + "'></i>"
-                    + escape(element.kind === "text" ? element.text : element.kind === "code" ? Labels.FORMATS[element.format].name : NAMES[element.kind]) + "</button>").join("") + "</div>" : "");
+                + (design.elements.length ? "<h6 class='font-weight-bold mt-3'>Layers</h6><div class='list-group list-group-flush labelElements'>" + design.elements.map((element, i) => "<button type='button' class='list-group-item list-group-item-action' data-select='" + i + "'><i class='fa-fw mr-1 " + {code: "fas fa-qrcode", text: "fas fa-font", image: "far fa-image", box: "far fa-square"}[element.kind] + "'></i>"
+                    + escape(element.kind === "text" ? element.text : element.kind === "code" ? Labels.FORMATS[element.format].name : NAMES[element.kind]) + "</button>").reverse().join("") + "</div>" : "");
         } else {
             html = "<div class='d-flex align-items-center mb-2'><h6 class='font-weight-bold mb-0 mr-auto'>" + NAMES[one.kind] + "</h6>"
                 + [["labelBackward", "fa-arrow-down", "To the back"], ["labelForward", "fa-arrow-up", "To the front"], ["labelCopy", "fa-copy", "Duplicate (Ctrl+D)"], ["labelRemove", "fa-trash text-danger", "Remove (Del)"]].map(([id, icon, name]) => "<button type='button' class='btn btn-sm btn-tool' id='" + id + "' title='" + name + "' aria-label='" + name + "'><i class='fas " + icon + "'></i></button>").join("") + "</div>";
@@ -264,7 +276,7 @@ $(function () {
             else if (one.kind === "image") html += row(field("Image", select("logo", one.source === "logo" ? 1 : 0, [[1, "Business logo"], [0, "Own image"]]))) + "<input type='file' class='d-none' id='labelFile' accept='image/png,image/jpeg'>"
                 + (one.source === "logo" ? "" : "<button type='button' class='btn btn-sm btn-default mb-2' id='labelUpload'>Choose image…</button>") + check("mono", one.mono, "Black and white");
             else html += row(field("Fill", select("fill", one.fill, [["none", "None"], ["black", "Black"], ["white", "White"], ["length", "Cable length"]])) + field("Line in mm", numeric("border", one.border, "min='0' max='50'")));
-            html += "<div class='labelNote small' role='status'></div>" + row(field("Left", numeric("x", one.x)) + field("Top", numeric("y", one.y)) + field("Turned", select("turn", one.turn, [[0, "0°"], [90, "90°"], [180, "180°"], [270, "270°"]])))
+            html += "<div class='labelNote small' role='status'></div>" + row(field("X", numeric("x", one.x)) + field("Y", numeric("y", one.y)) + field("Turned", select("turn", one.turn, [[0, "0°"], [90, "90°"], [180, "180°"], [270, "270°"]])))
                 + row(field("Width", numeric("w", one.w, "min='0.1'")) + field("Height", numeric("h", one.h, "min='0.1'")) + field("Centre", "<div class='btn-group btn-group-sm d-flex'><button type='button' class='btn btn-default' data-centre='x' title='Centre across' aria-label='Centre across'><i class='fas fa-arrows-alt-h'></i></button><button type='button' class='btn btn-default' data-centre='y' title='Centre down' aria-label='Centre down'><i class='fas fa-arrows-alt-v'></i></button></div>"));
         }
         $side.html(html);

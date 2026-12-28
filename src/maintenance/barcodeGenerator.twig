@@ -21,12 +21,7 @@
         <div class="card">
             <div class="card-header d-flex align-items-center">
                 <h3 class="card-title mr-auto">Assets <span class="badge badge-secondary" id="labelAssetCount"></span></h3>
-                <div class="dropdown">
-                    <button type="button" class="btn btn-sm btn-default dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">List of codes</button>
-                    <div class="dropdown-menu dropdown-menu-right">
-                        {% for type, name in {QR_CODE: 'QR code', CODE_128: 'Code 128', CODE_39: 'Code 39'} %}<button type="button" class="dropdown-item labelTable" data-type="{{ type }}">{{ name }}</button>{% endfor %}
-                    </div>
-                </div>
+                <button type="button" class="btn btn-sm btn-default" id="labelTable">Table of barcodes</button>
                 <button type="button" class="btn btn-sm btn-default ml-1" id="labelClear">Clear</button>
             </div>
             <div class="card-body">
@@ -50,7 +45,6 @@
                 </div>
                 <div class="form-row">
                     <div class="form-group col"><label for="labelCopies">Copies</label><input type="number" class="form-control" id="labelCopies" min="1" max="100" value="1"></div>
-                    <div class="form-group col"><label for="blanksInput">Blank labels</label><input type="number" class="form-control" id="blanksInput" min="0" max="500" value="0" title="New codes, assigned to an asset by scanning them later"></div>
                     <div class="form-group col" id="labelStartGroup"><label for="labelStart">Start at</label><input type="number" class="form-control" id="labelStart" min="1" value="1"></div>
                 </div>
                 <div class="alert alert-warning small d-none" id="labelProblems" role="status"></div>
@@ -75,7 +69,7 @@
                     <table class="table" border="0">
                         <tr>
                             <th>
-                                Length
+                                Length in m
                             </th>
                             <th>
                                 Colour
