@@ -43,7 +43,8 @@ test("the clients page creates and edits with the same form, saving every field"
 
     await fill(page, client);
     await modal.getByText("Supplier: jobs can sub-hire").click();
-    await modal.getByRole("button", { name: "Create client" }).click();
+    // Saving reloads the page: another address before that would be aborted
+    await Promise.all([page.waitForEvent("load"), modal.getByRole("button", { name: "Create client" }).click()]);
     await expect.poll(() => stored(client.Name)).toEqual([{ ...client, business: a.instanceId, supplier: 1 }]);
 
     await page.goto(`/clients.php?q=${stamp}`);
@@ -52,7 +53,8 @@ test("the clients page creates and edits with the same form, saving every field"
     await expect(modal.locator("#clientSupplier")).toBeChecked();
     await modal.getByLabel("Phone").fill("0170 1");
     await modal.getByText("Supplier: jobs can sub-hire").click();
-    await modal.getByRole("button", { name: "Save changes" }).click();
+    // Saving reloads the page: another address before that would be aborted
+    await Promise.all([page.waitForEvent("load"), modal.getByRole("button", { name: "Save changes" }).click()]);
     await expect.poll(() => stored(client.Name)).toEqual([{ ...client, Phone: "0170 1", business: a.instanceId, supplier: 0 }]);
 
     // The form is emptied for the next new client

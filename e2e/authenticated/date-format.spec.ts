@@ -12,9 +12,10 @@ const prefs = (t: Tenant) => dbQuery<{ d: string; t: string }>("SELECT users_dat
 const dates = (projectId: number) => dbQuery<{ s: string; e: string }>(
   "SELECT DATE_FORMAT(projects_dates_use_start, '%Y-%m-%d %H:%i') s, DATE_FORMAT(projects_dates_use_end, '%Y-%m-%d %H:%i') e FROM projects WHERE projects_id = ?", [projectId])[0];
 
-test.afterEach(({ tenants: { a } }) => {
-  dbQuery("UPDATE users SET users_dateFormat = 'DD.MM.YYYY', users_timeFormat = '24' WHERE users_userid = ?", [a.users.full.id]);
-});
+const standard = ({ tenants: { a } }: { tenants: { a: Tenant } }) =>
+  void dbQuery("UPDATE users SET users_dateFormat = 'DD.MM.YYYY', users_timeFormat = '24' WHERE users_userid = ?", [a.users.full.id]);
+test.beforeEach(standard);
+test.afterEach(standard);
 
 test("the format is chosen on the account page and followed by pages and pickers", async ({ page, asA, tenants: { a, password } }) => {
   const errors: string[] = [];
