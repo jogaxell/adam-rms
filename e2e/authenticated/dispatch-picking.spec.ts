@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditOpen, summarise } from "../contrast";
 import { BASE_URL } from "../env";
 import { login } from "../fixtures";
@@ -26,7 +26,7 @@ function barcode(asset: number) {
 const scans = (asset: number) => dbQuery<any>("SELECT s.locationsBarcodes_id location, s.assetsBarcodesScans_barcodeWasScanned scanned FROM assetsBarcodesScans s INNER JOIN assetsBarcodes b ON b.assetsBarcodes_id = s.assetsBarcodes_id WHERE b.assets_id = ? ORDER BY s.assetsBarcodesScans_id", [asset]);
 
 async function open(page: Page, email: string, password: string, project: number, instance?: number) {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, email, password);
   if (instance) await page.request.post("/api/instances/switch.php", { form: { instances_id: String(instance) } });
   await page.goto(`/project/?id=${project}#assets-board`);
@@ -188,7 +188,7 @@ test("a sub-hire is due back only when a date was entered", async ({ page, asA, 
   await book(asA, a, project, type.id, 3);
   const id = linesOf(project)[0].id;
   const due = () => dbQuery<any>("SELECT DATE_FORMAT(projectsSubHires_return, '%Y-%m-%d %H:%i') d FROM projectsSubHires WHERE projects_id = ?", [project])[0].d;
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   await page.goto(`/project/?id=${project}#assets-view`);
   await page.locator(".materialSubHire").first().click();

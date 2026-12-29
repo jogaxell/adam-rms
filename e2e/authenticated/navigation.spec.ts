@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditPage, summarise, type Finding } from "../contrast";
 import { BASE_URL, TEST_USER } from "../env";
 import { login } from "../fixtures";
@@ -38,7 +38,7 @@ const marked = async (page: Page) => (await page.locator(".main-sidebar a.active
 
 test.describe("as business A's full user", () => {
   test.beforeEach(async ({ page, tenants: { a, password } }) => {
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page, a.users.full.email, password);
   });
   for (const c of [...businessPages, { url: () => "/user.php" }, { url: (t: Tenant) => `/maintenance/?asset=${t.assetId}` }]) {
@@ -102,7 +102,7 @@ test.describe("as business A's full user", () => {
 
 test.describe("as the super admin", () => {
   test.beforeEach(async ({ page }) => {
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page, TEST_USER.email, TEST_USER.password);
   });
   for (const url of serverPages) {

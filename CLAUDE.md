@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-AdamRMS is a free, open-source Rental Management System for Theatre, AV & Broadcast. It is a PHP/MySQL web app with a Twig templating layer, jQuery/Bootstrap 4 frontend (all CDN-loaded — no build step), and S3-compatible file storage.
+AdamRMS is a free, open-source Rental Management System for Theatre, AV & Broadcast. It is a PHP/MySQL web app with a Twig templating layer, jQuery/Bootstrap 4 frontend (served from `src/static-assets/npm`, committed — no build step), and S3-compatible file storage.
 
 ## Fork Conventions
 
@@ -32,6 +32,12 @@ Services exposed after starting the devcontainer:
 - `localhost:1025` — SMTP (Mailpit)
 
 There is **no automated test suite**. CI only validates Docker builds and docs.
+
+## Front-end Libraries
+
+Every library and font is served by the app itself, so it works without internet and the Content Security Policy allows no CDN. Never link to one. To add or update a library: change `package.json`, `npm install --ignore-scripts`, `npm run copy-libraries`, update the version in the templates' paths, commit all of it (see `scripts/copy-front-end-libraries.mjs`). `sweetalert2` stays at 8.19.0: 8.19.1 to 11.22.3 contain code that blocks pages for some visitors.
+
+Error messages from the API arrive as safe HTML; anything else a script puts in HTML goes through `escapeHtml()`.
 
 ## Database Migrations
 

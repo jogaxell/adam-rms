@@ -2,7 +2,7 @@ import fs from "fs";
 import { execFileSync } from "child_process";
 import path from "path";
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditOpen, auditPage, auditStates, summarise, type Finding } from "../contrast";
 import { APP_ENV, PHP_BINARY, TEST_USER } from "../env";
 import { login } from "../fixtures";
@@ -107,7 +107,7 @@ for (const mode of MODES) {
       test.setTimeout(900_000);
       setMode(a.users.full.id, mode);
       try {
-        await cacheCdn(page.context());
+        await blockOtherSites(page.context());
         await login(page, a.users.full.email, password);
         const findings: Finding[] = [];
         for (const url of KEY_PAGES) {
@@ -123,7 +123,7 @@ for (const mode of MODES) {
     });
 
     test(`the login page is readable`, async ({ page }) => {
-      await cacheCdn(page.context());
+      await blockOtherSites(page.context());
       await page.emulateMedia({ colorScheme: mode.name });
       const findings = await auditPage(page, "/login/");
       findings.push(...(await auditPage(page, "/login/?signup")));
@@ -138,7 +138,7 @@ for (const mode of MODES) {
       setMode(a.users.full.id, mode);
       setMode(admin.id, mode);
       try {
-        await cacheCdn(page.context());
+        await blockOtherSites(page.context());
         await login(page, a.users.full.email, password);
         const findings: Finding[] = [];
         const visit = async (url: string, name = url) => {
@@ -154,7 +154,7 @@ for (const mode of MODES) {
         await visit("/user.php");
 
         const context = await browser.newContext();
-        await cacheCdn(context);
+        await blockOtherSites(context);
         const own = await context.newPage();
         await login(own, TEST_USER.email, TEST_USER.password);
         await adminCrawl(own, findings);

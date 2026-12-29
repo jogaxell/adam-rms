@@ -1,6 +1,6 @@
 import { execFileSync } from "child_process";
 import path from "path";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { APP_ENV, BASE_URL, PHP_BINARY, TEST_USER } from "../env";
 import { login } from "../fixtures";
 import { dbQuery, expect, newSession, seedTenants, succeeded, test, type Session } from "../tenants";
@@ -121,7 +121,7 @@ test("ticking a permission of a server role gives it to the role's users", async
   expect(succeeded(await give(a.users.limited.id, id))).toBe(true);
   expect((await asLimitedA.page("/server/auditLog.php")).body).toContain(NOT_FOUND);
 
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, TEST_USER.email, TEST_USER.password);
   await page.goto("/server/permissions.php");
   const box = page.locator(`#serverPermissions input[data-positionid="${id}"][data-permissionid="VIEW-AUDIT-LOG"]`);

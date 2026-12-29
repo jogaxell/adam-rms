@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { TEST_USER } from "../env";
 import { login } from "../fixtures";
 import { dbQuery, expect, formData, newSession, seedTenants, succeeded, test, type Result, type Session, type Tenants } from "../tenants";
@@ -228,7 +228,7 @@ test.describe("shared manufacturers and categories", () => {
     const shared = maker(`Maker ${stamp}`);
     const groupId = group(`Group ${stamp}`);
     const unused = category(`Unused ${stamp}`, groupId);
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page, a.users.full.email, tenants.password);
 
     await page.goto(`/manufacturers.php?q=${stamp}`);

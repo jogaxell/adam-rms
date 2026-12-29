@@ -1,6 +1,6 @@
 import { execFileSync } from "child_process";
 import path from "path";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { APP_ENV, PHP_BINARY } from "../env";
 import { login } from "../fixtures";
 import { newProject, type Dates } from "../projects";
@@ -117,7 +117,7 @@ test("periods are ticked in the booking dialog, which shows the days charged", a
   try {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page, a.users.full.email, password);
     await page.goto(`/project/?id=${project}#crew-view`);
     await page.locator("#bookCrewButton").click();

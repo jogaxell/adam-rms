@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditOpen, summarise } from "../contrast";
 import { login } from "../fixtures";
 import { newProject, type Dates } from "../projects";
@@ -40,7 +40,7 @@ async function totals(session: Session, query: string) {
   return amounts;
 }
 async function open(page: Page, email: string, password: string, url: string) {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, email, password);
   await page.goto(url);
 }

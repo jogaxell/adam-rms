@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { BASE_URL } from "../env";
 import { login } from "../fixtures";
 import { dbQuery, expect, newSession, test } from "../tenants";
@@ -78,7 +78,7 @@ test("in the server config, a logo image is dropped or chosen instead of typing 
   setBranding({});
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page); // The seeded super admin
   await page.goto("/server/config.php?section=branding");
   await expect(page.locator("#brandingLogoDrop")).toBeVisible();

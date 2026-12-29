@@ -139,8 +139,8 @@ $(function () {
     }
     function pdfLib() {
         if (!pdfLoading) {
-            pdfLoading = loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/pdfmake.min.js").then(function () {
-                return loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/vfs_fonts.min.js");
+            pdfLoading = loadScript("{{ CONFIG.ROOTURL }}/static-assets/npm/pdfmake/0.2.6/build/pdfmake.min.js").then(function () {
+                return loadScript("{{ CONFIG.ROOTURL }}/static-assets/npm/pdfmake/0.2.6/build/vfs_fonts.js");
             });
             pdfLoading.fail(function () { pdfLoading = null; status("The PDF library could not be loaded.", "danger"); });
         }

@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { assign, type Dates, newAsset, newProject } from "../projects";
 import { dbQuery, expect, test, type Session, type Tenant } from "../tenants";
@@ -212,7 +212,7 @@ test("a duplicated job gets the material, without the chosen assets", async ({ a
 test("the list in the browser: adding, typing, choosing and the filter", async ({ page, tenants: { a, password }, asA }) => {
   const type = newType(a, "Lamp", 3);
   const project = await newProject(asA, a, a.users.full.id, DATES);
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

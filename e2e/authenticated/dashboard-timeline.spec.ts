@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditPage, summarise } from "../contrast";
 import { login } from "../fixtures";
 import { dbQuery, expect, test, type Session, type Tenant } from "../tenants";
@@ -141,7 +141,7 @@ test("in Jobs mode a job's row has its bar and periods; people and vehicles are 
   const crew = dbQuery<{ id: number }>("SELECT resourceTypes_id id FROM resourceTypes WHERE instances_id = ? AND resourceTypes_kind = 'crew' AND resourceTypes_deleted = 0 LIMIT 1", [a.instanceId])[0].id;
   await api("/api/projects/resources/save.php", { projects_id: id, resourceTypes_id: crew, projectsResources_title: `Rigger ${run}`, users_userid: a.users.limited.id, periods: String(mine[0].projectsPeriods_id) } as any);
 
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   for (const url of ["/", "/instances/calendar.php#timeline"]) {
     await page.goto(url);

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditOpen, summarise } from "../contrast";
 import { login } from "../fixtures";
 import { book, type Dates, linesOf, newProject, newType } from "../projects";
@@ -29,7 +29,7 @@ const scanApi = async (session: Session, t: Tenant, project: number, asset: numb
   (await session.api("/api/projects/assets/setStatusByTag.php", { instances_id: t.instanceId, projects_id: project, text: tagOf(asset), assetsAssignments_status: status })).json;
 
 async function open(page: Page, t: Tenant, password: string, project: number) {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, t.users.full.email, password);
   await page.goto(`/project/?id=${project}#assets-board`);
   await page.locator('#nav-bar a[href="#assets-board"]').click();

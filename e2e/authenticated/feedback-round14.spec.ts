@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditPage, summarise } from "../contrast";
 import { login } from "../fixtures";
 import { newProject } from "../projects";
@@ -17,7 +17,7 @@ test("documents write dates as the business chose, and users who haven't chosen 
     user(["YYYY-MM-DD", "24", "en"]);
     expect(await invoice()).toContain("02.03.2037 15:00");
 
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page, a.users.full.email, password);
     await page.goto("/instances/configuration/invoices.php#look");
     await page.locator("#details-dateFormat").selectOption("MM/DD/YYYY");
@@ -55,7 +55,7 @@ test("documents write dates as the business chose, and users who haven't chosen 
 test("the account page saves everything with its one button", async ({ page, asA, tenants: { a, password } }) => {
   const stored = () => dbQuery<{ c: string | null; w: string; s: string }>("SELECT users_company c, users_weekdayNames w, users_calendarStyle s FROM users WHERE users_userid = ?", [a.users.full.id])[0];
   const before = stored();
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   try {
     await page.goto("/user.php#account");

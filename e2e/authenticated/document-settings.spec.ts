@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditPage, summarise } from "../contrast";
 import { login } from "../fixtures";
 import { dbQuery, expect, test, type Session, type Tenant } from "../tenants";
@@ -98,7 +98,7 @@ async function rendered(page: Page, type: string) {
 
 test("the live preview renders every document and follows the form", async ({ page, tenants: { a, password } }) => {
   test.setTimeout(150_000);
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -153,7 +153,7 @@ for (const mode of [{ name: "dark", dark: 1 }, { name: "light", dark: 0 }]) {
     test.setTimeout(150_000);
     dbQuery("UPDATE users SET users_dark_mode = ? WHERE users_userid = ?", [mode.dark, a.users.full.id]);
     try {
-      await cacheCdn(page.context());
+      await blockOtherSites(page.context());
       await login(page, a.users.full.email, password);
       const findings = [];
       for (const tab of ["business", "look", "invoice", "crewmail"]) {

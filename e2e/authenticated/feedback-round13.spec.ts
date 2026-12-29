@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditPage, summarise } from "../contrast";
 import { BASE_URL } from "../env";
 import { login } from "../fixtures";
@@ -19,7 +19,7 @@ const booking = (id: number) => { const row = dbQuery<{ s: string; e: string }>(
 const slotsOf = (id: number) => dbQuery<{ s: string; e: string }>("SELECT projectsResourcesPeriods_start s, projectsResourcesPeriods_end e FROM projectsResourcesPeriods WHERE projectsResources_id = ? ORDER BY 1", [id]).map((x) => [x.s, x.e]);
 
 async function open(page: Page, email: string, password: string, url: string, instance?: number) {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, email, password);
   if (instance) await page.request.post("/api/instances/switch.php", { form: { instances_id: String(instance) } });
   await page.goto(url);

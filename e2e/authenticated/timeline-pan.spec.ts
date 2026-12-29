@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditPage, summarise } from "../contrast";
 import { login } from "../fixtures";
 import { newProject, type Dates } from "../projects";
@@ -30,8 +30,8 @@ async function drag(page: Page, id: string, by: number) {
 }
 
 async function open(page: Page, email: string, password: string, url: string) {
-  await cacheCdn(page.context());
-  await page.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/pdfmake\//, (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
+  await blockOtherSites(page.context());
+  await page.route(/static-assets\/npm\/pdfmake\//, (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
   await login(page, email, password);
   await page.goto(url);
 }

@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { newProject, newType } from "../projects";
 import { dbQuery, expect, test } from "../tenants";
 
 async function open(page: Page, email: string, password: string, url: string) {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, email, password);
   await page.goto(url);
 }

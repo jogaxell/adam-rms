@@ -1,0 +1,36 @@
+{% extends "assets/template.twig" %}
+{% block content %}
+{# How the tags of new assets are made (v2, from upstream), see generateNewTag() in common/head.php #}
+{% set canEdit = "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
+<div class="row">
+    <div class="col-12 col-md-8 offset-md-2">
+        <form class="card" id="assetTagForm">
+            <div class="card-header"><h3 class="card-title">Asset tags</h3></div>
+            <div class="card-body">
+                <div class="form-group mb-0">
+                    <label for="assetTagPattern">Pattern for new assets</label>
+                    <input type="text" class="form-control" id="assetTagPattern" maxlength="200" value="{{ USERDATA.instance.instances_assetTagPattern ?: 'A-{4}' }}" placeholder="A-{4}"{{ canEdit ? '' : ' readonly' }}>
+                    <small class="form-text text-muted"><code>{4}</code> is the counter with at least 4 digits</small>
+                    <p class="mb-0 mt-2" id="assetTagExample" role="status" aria-live="polite"></p>
+                </div>
+            </div>
+            {% if canEdit %}<div class="card-footer"><button type="submit" class="btn btn-primary">Save</button></div>{% endif %}
+        </form>
+    </div>
+</div>
+<script>
+    $(function () {
+        function example() {
+            var match = /^([^{}]*)\{([1-9]|1[0-8])\}([^{}]*)$/.exec($("#assetTagPattern").val() || "A-{4}");
+            var tag = number => match[1] + String(number).padStart(Number(match[2]), "0") + match[3];
+            $("#assetTagExample").text(match ? tag(1) + ", " + tag(2) + ", " + tag(3) + " …" : "One counter is needed, {1} to {18}").toggleClass("text-danger", !match);
+        }
+        $("#assetTagPattern").on("input", example);
+        example();
+        $("#assetTagForm").on("submit", function (event) {
+            event.preventDefault();
+            ajaxcall("instances/editInstance.php", {formData: [{name: "instances_assetTagPattern", value: $("#assetTagPattern").val()}]}, function () { location.reload(); }, false);
+        });
+    });
+</script>
+{% endblock %}

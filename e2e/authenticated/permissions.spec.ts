@@ -150,7 +150,7 @@ const refusedPages: { file: string; url: string | ((a: Tenant) => string); permi
   { file: "training/index.php", url: "/training/", permission: "TRAINING:VIEW" },
   { file: "training/crew.php", url: "/training/crew.php", permission: "TRAINING:VIEW:USER_PROGRESS_IN_MODULES" },
   ...[
-    ["instances/calendarSettings.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"], ["instances/configuration/asset-status.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"],
+    ["instances/calendarSettings.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"], ["instances/configuration/asset-status.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"], ["instances/configuration/asset-tags.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"],
     ["instances/configuration/invoices.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"],
     ["instances/configuration/logo.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"], ["instances/public.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"],
     ["instances/stats.php", "BUSINESS:BUSINESS_STATS:VIEW"], ["instances/trustedDomains.php", "BUSINESS:SETTINGS:EDIT:TRUSTED_DOMAINS"],

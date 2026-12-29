@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { assign, newProject } from "../projects";
 import { dbQuery, expect, test, type Tenant } from "../tenants";
@@ -66,7 +66,7 @@ test("on Asset Dispatch, scanning a location barcode mid-way records the new loc
   try {
     project = await newProject(asA, a, a.users.full.id, { start: "2037-01-05 09:00:00", end: "2037-01-06 18:00:00" });
     await assign(asA, a, project, a.assetId);
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page, a.users.full.email, password);
     await page.goto(`/project/?id=${project}`);
     await page.locator('a[href="#assets-board"]').click();
@@ -99,7 +99,7 @@ test("on Asset Dispatch, scanning a location barcode mid-way records the new loc
 // Browsers only give a page the camera over https (or on localhost). Reached over plain http, the scanner used to
 // say "No camera found on this device", which sent people looking at their hardware (#798)
 test("over plain http the scanner says the camera needs https, and typing a barcode still works", async ({ page, tenants: { a, password } }) => {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   // The test server is on 127.0.0.1, which browsers treat as secure, so pretend otherwise
   await page.addInitScript(() => Object.defineProperty(window, "isSecureContext", { get: () => false }));

@@ -1,7 +1,7 @@
 import { execFileSync } from "child_process";
 import path from "path";
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditOpen, auditPage, summarise } from "../contrast";
 import { APP_ENV, PHP_BINARY } from "../env";
 import { login } from "../fixtures";
@@ -48,7 +48,7 @@ const pay = (session: Session, t: Tenant, project: number, amount: string, type 
   api(session, t)("/api/projects/newPayment.php", { formData: formData({ projects_id: project, payments_amount: amount, payments_type: type, payments_date: "2037-03-01", payments_method: "Cash", payments_comment: `ref ${amount}` }) });
 
 async function open(page: Page, email: string, password: string, url: string) {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, email, password);
   await page.goto(url);
 }
@@ -347,7 +347,7 @@ test("the Crewmail has a section for each chosen sub-job", async ({ page, asA, t
   expect((await data(String(two))).sections.map((s: any) => s.projects_id)).toEqual([two]);
   expect((await data("0")).sections).toEqual([]);
 
-  await page.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/pdfmake\//, (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
+  await page.route(/static-assets\/npm\/pdfmake\//, (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
   await open(page, a.users.full.email, password, `/project/?id=${parent}#crew-view`);
   const list = page.locator("#crewmailCard .cmSubList .cmSubJob");
   await expect(list).toHaveCount(2);

@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { documentSummary, type Dates, expectFinances, type Finances, newProject } from "../projects";
 import { dbQuery, expect, test, type Session, type Tenant } from "../tenants";
@@ -185,7 +185,7 @@ test("in the browser, crew is booked on the Crew tab and people are assigned to 
   const project = await newProject(asA, a, a.users.full.id, DATES);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   await page.goto(`/project/?id=${project}`);
   await page.locator('a.nav-link[href="#crew-view"]').click();
@@ -286,7 +286,7 @@ test("in the browser, someone without an account is added from the Crew tab and 
   const booking = (await ok(api("/api/projects/resources/save.php", { projects_id: project, resourceTypes_id: crewType(a), crewRoles_id: role, projectsResources_quantity: "2", projectsResources_start: `${first} 09:00`, projectsResources_end: `${first} 18:00` }), "booking")).response.projectsResources_id;
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   await page.goto(`/project/?id=${project}`);
   await page.locator('a.nav-link[href="#crew-view"]').click();

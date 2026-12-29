@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditOpen, summarise } from "../contrast";
 import { login } from "../fixtures";
 import { dbQuery, expect, test } from "../tenants";
@@ -7,7 +7,7 @@ import { dbQuery, expect, test } from "../tenants";
 /** The one client form (common/macros/clientForm.twig), and the settings sidebar's way to the business pages */
 
 test.beforeEach(async ({ page, tenants: { a, password } }) => {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
 });
 
@@ -160,7 +160,7 @@ test("Clients, Vehicles and the other business pages are in the settings sidebar
 
 test("someone without settings pages doesn't get a settings menu for the shortcuts alone", async ({ browser, baseURL, tenants: { a, password } }) => {
   const context = await browser.newContext({ baseURL });
-  await cacheCdn(context);
+  await blockOtherSites(context);
   const page = await context.newPage();
   await login(page, a.users.limited.email, password);
   await page.goto("/");

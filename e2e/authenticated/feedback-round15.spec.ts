@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditPage, summarise } from "../contrast";
 import { login } from "../fixtures";
 import { newProject } from "../projects";
@@ -13,7 +13,7 @@ test("an image set in the server settings replaces the moving heads", async ({ p
   const clear = () => dbQuery("DELETE FROM config WHERE config_key = 'BRANDING_LOGIN_BACKGROUND'");
   clear();
   try {
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page); // The seeded super admin
     await page.goto("/server/config.php?section=branding");
     const picture = await page.evaluate(() => {
@@ -29,7 +29,7 @@ test("an image set in the server settings replaces the moving heads", async ({ p
     await Promise.all([page.waitForEvent("domcontentloaded"), page.getByRole("button", { name: "Save" }).click()]);
 
     const context = await browser.newContext({ baseURL });
-    await cacheCdn(context);
+    await blockOtherSites(context);
     const guest = await context.newPage();
     for (const url of ["/login/", "/login/?magiclink"]) {
       await guest.goto(url);
@@ -73,7 +73,7 @@ test("open crew places are put on the public site with a switch, also without cr
     expect((await asA.page(`/project/crew/vacancies.php?job=${project}`)).body).not.toContain("custom-control-input vacancyPublic");
     expect((await asA.api("/api/projects/crew/crewRoles/public.php", { projectsResources_id: booking, public: 1 })).json).toMatchObject({ result: false });
 
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page, a.users.full.email, password);
     await page.goto("/instances/public.php");
     await expect(page.locator("#publicApply")).toContainText("Module: Crew applications");
@@ -140,7 +140,7 @@ test.describe("training", () => {
     const overview = async () => matrix((await asA.page("/training/crew.php")).body, a.users.full.id, id);
     expect(await overview()).toBe("none");
 
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page, a.users.full.email, password);
     await page.goto("/training/?show=todo");
     await expect(page.locator("#trainingTodo")).toHaveText("1");
@@ -179,7 +179,7 @@ test.describe("training", () => {
   test("several people are signed off at once for a module done in person; it expires and can be revoked", async ({ page, asA, tenants: { a, b, password } }) => {
     const name = `Forklift ${Date.now()}`;
     const { id } = await newModule(asA, name, 3, { modules_requiredGroups: [a.positions.limited], modules_validMonths: 1 });
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page, a.users.full.email, password);
     await page.goto(`/training/module.php?id=${id}&users`);
     for (const user of [a.users.full, a.users.limited]) await page.locator(`#user-${user.id} .pick`).check();
@@ -236,7 +236,7 @@ test.describe("training", () => {
   test("a module is created, gets a video step and settings in the browser, readable in light and dark", async ({ page, tenants: { a, password } }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page, a.users.full.email, password);
     await page.goto("/training/");
     await page.getByRole("button", { name: "New module" }).click();

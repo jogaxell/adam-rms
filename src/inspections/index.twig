@@ -113,9 +113,9 @@
             if (unit.templates.length === 1) return open(unit.templates[0].inspectionTemplates_id);
             var buttons = {};
             unit.templates.forEach(function (template, index) {
-                buttons["t" + index] = {label: template.name + (template.overdue ? " (overdue)" : ""), className: "btn-primary", callback: function () { open(template.inspectionTemplates_id); }};
+                buttons["t" + index] = {label: escapeHtml(template.name) + (template.overdue ? " (overdue)" : ""), className: "btn-primary", callback: function () { open(template.inspectionTemplates_id); }};
             });
-            bootbox.dialog({title: "Which inspection for " + unit.assets_tag + "?", message: "Choose a template.", onEscape: true, buttons: buttons});
+            bootbox.dialog({title: "Which inspection for " + escapeHtml(unit.assets_tag) + "?", message: "Choose a template.", onEscape: true, buttons: buttons});
         }, showMessage, done);
     }
     filterUnits();

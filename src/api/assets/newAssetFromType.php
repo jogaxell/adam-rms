@@ -34,7 +34,10 @@ if (isset($array['assets_tag']) and $array['assets_tag'] != null) {
     $DBLIB->where("assets.assets_deleted", 0); //Deleted assets can't be restored, so can be used
     $duplicateAssetTag = $DBLIB->getValue("assets", "count(*)");
     if ($duplicateAssetTag > 0) finish(false, ["code" => "INSERT-FAIL", "message" => "Sorry that tag you chose was a duplicate - please choose another one"]);
-} else $array['assets_tag'] = generateNewTag();
+} else {
+    $array['assets_tag'] = generateNewTag($AUTH->data['instance']['instances_id']);
+    if ($array['assets_tag'] === false) finish(false, ["code" => "TAG-GENERATION-FAIL", "message" => ASSET_TAG_GENERATION_FAILED_MESSAGE]);
+}
 
 if (isset($array['assets_storageLocation']) and $array['assets_storageLocation'] != null) {
     $array['assets_storageLocation'] = (int) $array['assets_storageLocation'];
@@ -49,7 +52,8 @@ if (isset($array['assets_storageLocation']) and $array['assets_storageLocation']
 $DBLIB->startTransaction(); //All or nothing - rolled back by MysqliDb's shutdown handler if anything below finishes early
 $created = [];
 for ($i = 0; $i < $quantity; $i++) {
-    if ($i > 0) $array['assets_tag'] = generateNewTag(); //Sees the tags inserted so far, as they're in the same transaction
+    if ($i > 0) $array['assets_tag'] = generateNewTag($AUTH->data['instance']['instances_id']); //Sees the tags inserted so far, as they're in the same transaction
+    if ($array['assets_tag'] === false) finish(false, ["code" => "TAG-GENERATION-FAIL", "message" => ASSET_TAG_GENERATION_FAILED_MESSAGE]);
     $result = $DBLIB->insert("assets", array_intersect_key($array, array_flip(['assets_tag', 'assetTypes_id', 'assets_notes', 'assets_storageLocation', 'instances_id', 'asset_definableFields_1', 'asset_definableFields_2', 'asset_definableFields_3', 'asset_definableFields_4', 'asset_definableFields_5', 'asset_definableFields_6', 'asset_definableFields_7', 'asset_definableFields_8', 'asset_definableFields_9', 'asset_definableFields_10'])));
     if (!$result) finish(false, ["code" => "INSERT-FAIL", "message" => "Could not insert asset"]);
 

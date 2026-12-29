@@ -1,7 +1,7 @@
 {% extends "assets/template.twig" %}
 {% block htmlIncludes %}
     <!--Sortable-->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.12.1/jquery-ui.min.js" integrity="sha256-KM512VNnjElC30ehFwehXjx1YCHPiQkOPmqnrWtpccM=" crossorigin="anonymous"></script>
+    <script src="{{ CONFIG.ROOTURL }}/static-assets/npm/jquery-ui/1.14.2/dist/jquery-ui.min.js"></script>
     <!-- Resolve conflict in jQuery UI tooltip with Bootstrap tooltip -->
     <script>
         $.widget.bridge('uibutton', $.ui.button)
@@ -227,8 +227,8 @@
                             };
                         }
                     },
-                    templateResult: input => $('<span><i class="' + input.id + '"></i>&nbsp;' + input.text + '</span>'),
-                    templateSelection: input => $('<span><i class="' + input.id + '"></i></span>')
+                    templateResult: input => $('<span><i class="' + escapeHtml(input.id) + '"></i>&nbsp;' + escapeHtml(input.text) + '</span>'),
+                    templateSelection: input => $('<span><i class="' + escapeHtml(input.id) + '"></i></span>')
                 });
             });
             $('.modal').on('hidden.bs.modal', function () {

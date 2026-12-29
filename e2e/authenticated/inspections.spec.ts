@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { assign, newProject, newType, type Dates } from "../projects";
 import { dbQuery, expect, formData, newSession, test, type Session, type Tenant } from "../tenants";
@@ -230,7 +230,7 @@ test("the form says while typing whether it will pass, and after saving the next
     { label: "Resistance", kind: "reading", unit: "Ω", max: "0.3" },
   ]) });
   const context = await browser.newContext();
-  await cacheCdn(context);
+  await blockOtherSites(context);
   const page = await context.newPage();
   await login(page, a.users.full.email, seeded.password);
   const uploads: string[] = [];
@@ -354,7 +354,7 @@ test("in the browser: a dropdown is set up with one option per line, and judged 
   const type = newType(a, "Dropdown screen", 1);
   const t = await template(asA, a, [type.id], { name: `Dropdown screen ${Date.now()}`, checks: JSON.stringify([{ label: "Lamp", kind: "dropdown", choices: [{ label: "Bright", pass: true }, { label: "Dim", pass: false }] }]) });
   const context = await browser.newContext();
-  await cacheCdn(context);
+  await blockOtherSites(context);
   const page = await context.newPage();
   await login(page, a.users.full.email, seeded.password);
 

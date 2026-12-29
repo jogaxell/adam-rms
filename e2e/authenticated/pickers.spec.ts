@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { newProject } from "../projects";
 import { dbQuery, expect, test } from "../tenants";
@@ -10,7 +10,7 @@ import { dbQuery, expect, test } from "../tenants";
  */
 
 test.beforeEach(async ({ page, tenants: { a, password } }) => {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
 });
 

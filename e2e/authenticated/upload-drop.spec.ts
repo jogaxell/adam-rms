@@ -1,7 +1,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { dbQuery, expect, test } from "../tenants";
 
@@ -38,7 +38,7 @@ async function dropOnPage(page: import("@playwright/test").Page, name: string, t
 }
 
 test("an image dropped anywhere on the asset type page goes to its thumbnail uploader", async ({ page, tenants: { a, password } }) => {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   await page.goto(`/asset.php?id=${a.assetTypeId}`);
   await expect(page.locator("#thumbnail")).not.toHaveClass(/active/);
@@ -59,7 +59,7 @@ test("an image dropped anywhere on the asset type page goes to its thumbnail upl
 });
 
 test("a file that isn't an image isn't taken by an image uploader", async ({ page, tenants: { a, password } }) => {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   await page.goto(`/asset.php?id=${a.assetTypeId}`);
   await dropOnPage(page, "notes.txt", "text/plain", btoa("hello"));

@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { BASE_URL } from "../env";
 import { dbQuery, expect, newSession, seedTenants, test, type Session } from "../tenants";
@@ -69,7 +69,7 @@ test("another business can't touch a comment or a message", async ({ playwright,
 
 test("comments and messages are edited in place and deleted on their pages", async ({ browser, seeded, tenants: { a } }) => {
   const context = await browser.newContext();
-  await cacheCdn(context);
+  await blockOtherSites(context);
   const page = await context.newPage();
   await login(page, a.users.full.email, seeded.password);
 

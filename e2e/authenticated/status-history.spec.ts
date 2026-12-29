@@ -1,6 +1,6 @@
 import { execFileSync } from "child_process";
 import path from "path";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { APP_ENV, PHP_BINARY } from "../env";
 import { login } from "../fixtures";
 import { dbQuery, expect, succeeded, test, type Session, type Tenant } from "../tenants";
@@ -93,7 +93,7 @@ test("markers show on the dashboard and calendar timelines, and can be switched 
   const id = await job(asA, a, `History "marker" ${run}`);
   dbQuery("UPDATE projects SET projects_dates_deliver_start = NOW(), projects_dates_deliver_end = DATE_ADD(NOW(), INTERVAL 2 DAY) WHERE projects_id = ?", [id]);
   await call(asA, a)("/api/projects/changeStatus.php", { projects_id: id, projectsStatuses_id: a.projectStatusIds.second });
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   const row = () => page.locator(".tl-row", { hasText: `History "marker" ${run}` });
   for (const url of ["/", "/instances/calendar.php"]) {

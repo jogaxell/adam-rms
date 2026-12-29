@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { dbQuery, expect, jobNumbersOn, seedTenants, test, type Session, type Tenant } from "../tenants";
 import { login } from "../fixtures";
 
@@ -118,7 +118,7 @@ test("the New Project form shows the next number, and the settings offer example
   const p = nextPrefix();
   await setFormat(asA, `${p}{N}`, { subJobs: "letters" });
   const context = await browser.newContext();
-  await cacheCdn(context);
+  await blockOtherSites(context);
   const page = await context.newPage();
   await login(page, a.users.full.email, seeded.password);
 
@@ -146,7 +146,7 @@ test("without the job number permission the form shows the number read-only", as
   await setFormat(asA, `${p}{N}`);
   dbQuery("UPDATE instancePositions SET instancePositions_actions = CONCAT(instancePositions_actions, ',PROJECTS:CREATE') WHERE instancePositions_id = ?", [a.positions.limited]);
   const context = await browser.newContext();
-  await cacheCdn(context);
+  await blockOtherSites(context);
   const page = await context.newPage();
   await login(page, a.users.limited.email, seeded.password);
   await page.goto("/project/new.php");

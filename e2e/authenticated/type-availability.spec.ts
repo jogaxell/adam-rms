@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditOpen, auditPage, summarise } from "../contrast";
 import { BASE_URL } from "../env";
 import { login } from "../fixtures";
@@ -34,7 +34,7 @@ const removeCategory = (category: number) => {
 };
 
 async function open(page: Page, email: string, password: string, url: string) {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, email, password);
   await page.goto(url);
 }

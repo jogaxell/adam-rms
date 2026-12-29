@@ -1,6 +1,6 @@
 import { execFileSync } from "child_process";
 import path from "path";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { APP_ENV, PHP_BINARY } from "../env";
 import { login } from "../fixtures";
 import { book, newProject, newType, type Dates } from "../projects";
@@ -60,7 +60,7 @@ test("the dialog lists what comes with a type: older links, and what particular 
     dbQuery("DELETE FROM packagesItems WHERE packages_id = ? AND assetTypes_id = ?", [made, rack.id]);
   }
 
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   await page.goto(`/project/?id=${project}#assets-view`);
   await page.locator('#nav-bar a[href="#assets-view"]').click();
@@ -163,7 +163,7 @@ test("in the browser: pick, type a quantity, choose the reference items, split w
   await link(asA, a, head.id, rope.id, 2);
   await asA.api("/api/assets/linkAlternative.php", { instances_id: a.instanceId, assetTypes_id: head.id, alternativeAssetTypes_id: spare.id });
   const project = await newProject(asA, a, a.users.full.id, DATES);
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

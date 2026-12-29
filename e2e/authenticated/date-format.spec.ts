@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { newProject } from "../projects";
 import { dbQuery, expect, test, type Tenant } from "../tenants";
@@ -20,7 +20,7 @@ test.afterEach(standard);
 test("the format is chosen on the account page and followed by pages and pickers", async ({ page, asA, tenants: { a, password } }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   const projectId = await newProject(asA, a, a.users.full.id, { start: "2037-03-04 08:00:00", end: "2037-03-05 20:00:00" });
   expect(prefs(a)).toEqual({ d: "DD.MM.YYYY", t: "24" });
@@ -74,7 +74,7 @@ test("the format is chosen on the account page and followed by pages and pickers
 
 test("day-first formats reach the server as the same dates", async ({ page, asA, tenants: { a, password } }) => {
   dbQuery("UPDATE users SET users_dateFormat = 'DD/MM/YYYY' WHERE users_userid = ?", [a.users.full.id]);
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
 
   await page.goto("/project/new.php");
@@ -111,7 +111,7 @@ test("server-written dates and the calendars follow the user; documents don't", 
   }
   expect(prefs(a)).toEqual({ d: "YYYY-MM-DD", t: "12" });
 
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   await page.goto("/");
   expect(await page.evaluate("Dates.dateTime('2037-03-04 15:00:00')")).toBe("2037-03-04 3:00 pm");
@@ -131,7 +131,7 @@ test("server-written dates and the calendars follow the user; documents don't", 
 test("the job's periods and the vacancy filter follow the format too", async ({ page, asA, tenants: { a, password } }) => {
   dbQuery("UPDATE users SET users_dateFormat = 'DD/MM/YYYY' WHERE users_userid = ?", [a.users.full.id]);
   const projectId = await newProject(asA, a, a.users.full.id, { start: "2037-04-02 08:00:00", end: "2037-04-05 20:00:00" });
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
 
   await page.goto(`/project/?id=${projectId}`);

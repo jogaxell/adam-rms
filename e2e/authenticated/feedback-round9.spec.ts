@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditOpen, summarise } from "../contrast";
 import { BASE_URL } from "../env";
 import { login } from "../fixtures";
@@ -20,7 +20,7 @@ function step(t: Tenant, name: "prepared" | "out" | "back") {
 }
 
 async function open(page: Page, email: string, password: string, url: string, instance?: number) {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, email, password);
   if (instance) await page.request.post("/api/instances/switch.php", { form: { instances_id: String(instance) } });
   await page.goto(url);

@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { book, newProject, newType, type Dates } from "../projects";
 import { dbQuery, expect, newSession, test, type Session, type Tenant } from "../tenants";
@@ -92,7 +92,7 @@ test("the list asks for quantity, supplier and cost only, shows icons, and count
   expect((await subHire(asA, a, project, line, { projectsSubHires_id: id, quantity: 2, cost: "15" })).json.result).toBe(true);
   expect(dbQuery<any>("SELECT projectsSubHires_reference r, DATE_FORMAT(projectsSubHires_return, '%Y-%m-%d %H:%i') back FROM projectsSubHires WHERE projectsSubHires_id = ?", [id])[0]).toMatchObject({ r: "OLD-7", back: "2036-08-07 10:00" });
 
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   await page.goto(`/project/?id=${project}#assets-view`);
   const row = page.locator(".materialSubHireRow");

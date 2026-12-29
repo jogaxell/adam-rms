@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditOpen, summarise } from "../contrast";
 import { login } from "../fixtures";
 import { book, type Dates, effectStatus, linesOf, newProject, newType } from "../projects";
@@ -19,7 +19,7 @@ const sectionsOf = (project: number) =>
 const exported = async (session: Session, project: number) => (await session.page(`/api/projects/material/export.php?projects_id=${project}`)).body.replace(/^\uFEFF/, "").trim().split("\n");
 
 async function openMaterial(page: Page, t: Tenant, password: string, project: number) {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, t.users.full.email, password);
   await page.goto(`/project/?id=${project}#assets-view`);
   await page.locator('#nav-bar a[href="#assets-view"]').click();
@@ -293,7 +293,7 @@ test("the tab bar holds only the tabs; status, dates, client and venue are on th
   const project = await newProject(asA, a, a.users.full.id, DATES);
   await book(asA, a, project, type.id, 5);
   const [{ name }] = dbQuery<{ name: string }>("SELECT projects_name name FROM projects WHERE projects_id = ?", [project]);
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   await page.goto(`/project/?id=${project}`);
   const tabs = page.locator("#nav-bar a");
@@ -321,7 +321,7 @@ test("each page says what is its own to sort out", async ({ page, asA, tenants: 
     VALUES (?, 'e2e', 'Old quote', 'quote', 'pdf', 1, 21, '2024-01-01 00:00:00', ?, 0)`, [a.instanceId, project]);
   dbQuery(`INSERT INTO projectsResources (instances_id, projects_id, resourceTypes_id, projectsResources_quantity, projectsResources_start, projectsResources_end, projectsResources_deleted)
     SELECT instances_id, ?, resourceTypes_id, 2, ?, ?, 0 FROM resourceTypes WHERE instances_id = ? AND resourceTypes_kind = 'crew' LIMIT 1`, [project, DATES.start, DATES.end, a.instanceId]);
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   await page.goto(`/project/?id=${project}`);
   const tab = (href: string) => page.locator(`#nav-bar a[href="${href}"]`).click();
@@ -389,7 +389,7 @@ test("the job page is readable in light and dark mode", async ({ page, asA, tena
   await book(asA, a, project, scarce.id, 3);
   await api(asA, a, "addText", project, { name: "Text" });
   await asA.api("/api/projects/changeStatus.php", { instances_id: a.instanceId, projects_id: project, projectsStatuses_id: effectStatus(a, "hold"), confirmed: 1 });
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   try {
     for (const dark of [0, 1]) {

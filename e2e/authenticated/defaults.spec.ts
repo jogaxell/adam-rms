@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { BASE_URL, TEST_USER } from "../env";
 import { login } from "../fixtures";
 import { dbQuery, expect, mentions, newSession, test, type Session, type Tenant } from "../tenants";
@@ -162,7 +162,7 @@ test("roles are listed with their users, can be renamed and reordered, and delet
 });
 
 test("the roles list edits and deletes in the browser", async ({ page, context }) => {
-  await cacheCdn(context);
+  await blockOtherSites(context);
   const admin = await newSession(page.request, TEST_USER.email, TEST_USER.password);
   const id = await newBusiness(admin);
   try {
@@ -204,7 +204,7 @@ test.describe("first setup screen", () => {
   const value = (key: string) => dbQuery<Row>("SELECT config_value FROM config WHERE config_key = ?", [key])[0]?.config_value;
 
   test("asks about telemetry (Off unless chosen) and not for a NanoID; one is made only once something is sent", async ({ page, context, playwright }) => {
-    await cacheCdn(context);
+    await blockOtherSites(context);
     await page.goto("/");
     const mode = page.locator("select[name=TELEMETRY_MODE]");
     await expect(page.getByText("Send anonymous usage statistics to Bithell Studios?")).toBeVisible();
@@ -242,7 +242,7 @@ test.describe("first setup screen", () => {
 
   test("server config hides the show-url and notes settings while telemetry is off", async ({ page }) => {
     dbQuery("REPLACE INTO config (config_key, config_value) VALUES ('AUTH_JWTKey', ?)", [saved.find((r) => r.config_key === "AUTH_JWTKey")!.config_value]);
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page);
     await page.goto("/server/config.php#privacy");
     await expect(page.locator("#TELEMETRY_MODE")).toHaveValue("Off");

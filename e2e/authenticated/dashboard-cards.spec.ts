@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { dbQuery, expect, newSession, seedTenants, succeeded, test, type Session, type Tenant } from "../tenants";
 import { BASE_URL } from "../env";
@@ -132,7 +132,7 @@ test("a role's custom page still replaces the dashboard", async ({ asLimitedA, t
 });
 
 async function open(page: Page, email: string, password: string) {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, email, password);
   await page.goto("/");
 }
@@ -280,7 +280,8 @@ test("edit mode moves, drags, removes and adds tiles, and At a glance can be add
   await page.locator('.dashTileMenu [data-add="quotes"]').click();
   await expect(tile("quotes")).toBeVisible();
   await page.getByRole("button", { name: "Settings of tile Quotes awaiting confirmation" }).click();
-  await page.locator(".dashSettingsForm [data-multi='statuses'] label").first().click();
+  await expect(page.locator(".bootbox.show")).toHaveCSS("opacity", "1"); // A click while the dialog slides in can miss
+  await page.locator(".dashSettingsForm [data-multi='statuses'] input").first().check({ force: true });
   await page.locator(".bootbox").getByRole("button", { name: "Save" }).click();
   await expect.poll(() => (stored(a.users.full.id, a)?.find((card) => card.id === "glance")?.settings?.tiles as Tile[] | undefined)?.find((t) => t.id === "quotes")?.settings).toMatchObject({ statuses: [expect.any(String)] });
   expect(storedTiles(a.users.full.id, a)).toEqual(["overdue", "upcoming", "ongoing", "maintenance", "crew", "quotes"]);

@@ -43,6 +43,7 @@ class SettingsMenu
             ["Categories", "instances/customCategories.php", "fas fa-folder", ["ASSETS:ASSET_CATEGORIES:VIEW"], null],
             ["Manufacturers", "manufacturers.php", "fas fa-industry", ["ASSETS:MANUFACTURERS:CREATE", "ASSETS:MANUFACTURERS:EDIT"], null],
             ["Locations", "location/", "fas fa-map-marked-alt", ["LOCATIONS:VIEW"], null],
+            ["Asset tags", "instances/configuration/asset-tags.php", "fas fa-hashtag", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], null],
             ["Asset statuses", "instances/configuration/asset-status.php", "fas fa-traffic-light", ["BUSINESS:BUSINESS_SETTINGS:VIEW"], null],
             ["Import", "instances/importAssets.php", "fas fa-file-upload", ["ASSETS:IMPORT"], null],
         ],

@@ -3,7 +3,7 @@ import net from "net";
 import os from "os";
 import path from "path";
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { newProject, type Dates } from "../projects";
 import { dbQuery, expect, test, type Session, type Tenant } from "../tenants";
@@ -19,9 +19,9 @@ const periodsOf = (project: number) =>
 const crewType = (t: Tenant) => dbQuery<{ id: number }>("SELECT resourceTypes_id id FROM resourceTypes WHERE instances_id = ? AND resourceTypes_kind = 'crew' AND resourceTypes_deleted = 0 ORDER BY resourceTypes_rank, resourceTypes_id LIMIT 1", [t.instanceId])[0].id;
 
 async function openProject(page: Page, email: string, password: string, project: number, hash = "") {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   // The PDF library comes from a CDN: a stand-in that makes a small PDF is enough to store and send one
-  await page.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/pdfmake\//, (route) => route.fulfill({
+  await page.route(/static-assets\/npm\/pdfmake\//, (route) => route.fulfill({
     contentType: "application/javascript",
     body: route.request().url().includes("vfs_fonts") ? "" : 'window.pdfMake = {createPdf: function () { return {getBlob: function (done) { done(new Blob(["%PDF-1.4 e2e"], {type: "application/pdf"})); }, download: function () {}}; }};',
   }));

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditOpen, summarise } from "../contrast";
 import { login } from "../fixtures";
 import { book, linesOf, newProject, newType, type Dates } from "../projects";
@@ -15,7 +15,7 @@ import { dbQuery, expect, newSession, test, type Session, type Tenant } from "..
 const DATES: Dates = { start: "2036-03-02 09:00:00", end: "2036-03-04 18:00:00" };
 
 async function open(page: Page, email: string, password: string, url: string) {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, email, password);
   await page.goto(url);
 }

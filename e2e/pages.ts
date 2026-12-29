@@ -45,6 +45,7 @@ export const businessPages: PageCase[] = [
   { url: () => "/instances/calendar.php" },
   { url: () => "/instances/calendarSettings.php" },
   { url: () => "/instances/configuration/asset-status.php" },
+  { url: () => "/instances/configuration/asset-tags.php" },
   { url: () => "/instances/configuration/invoices.php" },
   { url: () => "/instances/configuration/logo.php" },
   { url: () => "/instances/customCategories.php" },

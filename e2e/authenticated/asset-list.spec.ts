@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { BASE_URL } from "../env";
 import { auditOpen, summarise } from "../contrast";
 import { login } from "../fixtures";
@@ -87,7 +87,7 @@ test("booking a type, a package and a case from the asset list is the same as on
     const [viaJob, viaList, probeJob, probeList] = [await newJob("01"), await newJob("03"), await newJob("01"), await newJob("03")];
     dbQuery("UPDATE projects SET projectsStatuses_id = ? WHERE projects_id IN (?, ?)", [a.projectStatusIds.first, probeJob, probeList]);
     const before = await freeFor(asA, a, probeJob, types);
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page, a.users.full.email, password);
 
     /* A type: more than there is, with the optional item ticked and an alternative for the rest, into the second section */
@@ -165,7 +165,7 @@ test("case types and assets inside cases are booked from the list as on the job"
   for (const i of [0, 1, 2, 3]) await post(asA, a, "assets/linkAsset", { assets_id: receiver.assets[i], assets_linkedTo: rack.assets[i < 2 ? 0 : 1] });
   const viaJob = await newProject(asA, a, a.users.full.id, dates("10"));
   const viaList = await newProject(asA, a, a.users.full.id, dates("11"));
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   const same = () => expect.poll(() => booked(viaList)).toEqual(booked(viaJob));
 
@@ -237,7 +237,7 @@ test("another business's stock is booked from the list as on the job", async ({ 
   const session = await newSession(request, sharedUser.email, password);
   const viaJob = await newProject(session, a, sharedUser.id, dates("05"));
   const viaList = await newProject(session, a, sharedUser.id, dates("07"));
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, sharedUser.email, password);
   await page.request.post("/api/instances/switch.php", { form: { instances_id: String(a.instanceId) } });
 
@@ -265,7 +265,7 @@ test("the table view lists packages, types without assets and assets in cases, a
   const packageName = `Lvpack ${run}`;
   await post(asA, a, "packages/save", { name: packageName, items: JSON.stringify([{ assetTypes_id: rack.id, quantity: 1 }]) });
   const project = await newProject(asA, a, a.users.full.id, dates("09"));
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   const results = page.locator("#assetSearchResults");
   try {
@@ -317,7 +317,7 @@ test("the table view lists packages, types without assets and assets in cases, a
     // Another browser of the same user starts with the table
     const context = await (browser as Browser).newContext({ baseURL: BASE_URL });
     const fresh = await context.newPage();
-    await cacheCdn(context);
+    await blockOtherSites(context);
     await login(fresh, a.users.full.email, password);
     await fresh.goto(`/assets.php?simple_keyword=Lv`);
     await expect(fresh.locator("table.assetList")).toBeVisible();

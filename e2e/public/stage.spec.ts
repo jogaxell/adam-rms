@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 
 /** The login pages' moving heads carry on where they are when switching between logging in and signing up */
 const heads = () => [...document.querySelectorAll(".stage-head")].map((head) => {
@@ -12,7 +12,7 @@ const heads = () => [...document.querySelectorAll(".stage-head")].map((head) => 
 });
 
 test("the beams run by the clock, not from the start of the page", async ({ page }) => {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   for (const url of ["/login/", "/login/?signup", "/login/?magiclink"]) {
     await page.goto(url);
     await page.waitForTimeout(300);
@@ -23,7 +23,7 @@ test("the beams run by the clock, not from the start of the page", async ({ page
 });
 
 test("with reduced motion the heads stand still", async ({ page }) => {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/login/");
   expect(await page.evaluate(() => document.querySelector(".stage-head")!.getAnimations().length)).toBe(0);

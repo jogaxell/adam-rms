@@ -1,7 +1,7 @@
 import { execFileSync } from "child_process";
 import path from "path";
 import { test, expect } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { BASE_URL, PHP_BINARY } from "../env";
 import { login } from "../fixtures";
 import { dbQuery } from "../tenants";
@@ -45,9 +45,12 @@ test.describe("Content-Security-Policy", () => {
     const { header, directives } = await policy(request);
     for (const host of ["adam-rms.com", "stripe.com", "cloudflareinsights.com", "sentry.io", "clarity.ms", "amazonaws.com", "r2.cloudflarestorage.com"]) expect(header).not.toContain(host);
     expect(directives["default-src"]).toEqual(["'none'"]);
-    expect(directives["script-src"]).toContain("https://cdnjs.cloudflare.com");
+    // Every library and font is served from this installation, so no CDN is allowed
+    for (const host of ["cdnjs.cloudflare.com", "fonts.googleapis.com", "fonts.gstatic.com"]) expect(header).not.toContain(host);
+    expect(directives["script-src"]).toEqual(["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://www.youtube.com", "https://*.ytimg.com"]);
+    expect(directives["font-src"]).toEqual(["'self'", "data:"]);
     expect(directives["frame-src"]).toEqual(["'self'", "blob:", "data:", "https://www.youtube.com"]); // The documents' previews are blobs
-    expect(directives["connect-src"]).toEqual(["'self'", "https://cdnjs.cloudflare.com"]);
+    expect(directives["connect-src"]).toEqual(["'self'"]);
   });
 
   test("allows the extra sources set in config, and ignores anything that isn't a host", async ({ request }) => {
@@ -88,7 +91,7 @@ test.describe("Content-Security-Policy", () => {
     page.on("console", (message) => {
       if (/Content Security Policy/i.test(message.text())) violations.push(message.text());
     });
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page);
     await expect(page.locator("body")).toBeVisible();
     await page.waitForLoadState("load");
@@ -118,7 +121,7 @@ test.describe("the session cookie", () => {
   });
 
   test("still carries a login", async ({ page }) => {
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await login(page);
     const cookie = (await page.context().cookies()).find((c) => c.name === "PHPSESSID");
     expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Lax", secure: false });

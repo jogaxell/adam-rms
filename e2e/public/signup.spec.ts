@@ -1,6 +1,6 @@
 import net from "net";
 import { test, expect, type Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { dbQuery, newSession, seedTenants, type Tenants } from "../tenants";
 
 /** The login card, signing up, and verifying an email address with the emailed code or link. */
@@ -56,7 +56,7 @@ test.afterAll(() => {
   mailServer.close();
 });
 test.beforeEach(async ({ page }) => {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   emails.length = 0;
   config({
     EMAILS_ENABLED: "Enabled", EMAILS_PROVIDER: "SMTP", EMAILS_SMTP_SERVER: "127.0.0.1", EMAILS_SMTP_ENCRYPTION: "None",

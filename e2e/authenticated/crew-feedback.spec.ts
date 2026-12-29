@@ -1,6 +1,6 @@
 import { mkdirSync } from "fs";
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { auditPage, summarise } from "../contrast";
 import { login } from "../fixtures";
 import { newProject, type Dates } from "../projects";
@@ -30,7 +30,7 @@ const period = async (session: Session, t: Tenant, project: number, name: string
   (await session.api("/api/projects/crewmail/periods.php", { instances_id: t.instanceId, projects_id: project, periods: [{ id: "", name, start, end }] })).json.response.periods[0].projectsPeriods_id as number;
 
 async function open(page: Page, email: string, password: string, url: string) {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, email, password);
   await page.goto(url);
 }

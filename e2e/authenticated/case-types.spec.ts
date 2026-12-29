@@ -1,4 +1,4 @@
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { book, linesOf, newProject, newType, type Dates } from "../projects";
 import { dbQuery, expect, newSession, test, type Session, type Tenant } from "../tenants";
@@ -187,7 +187,7 @@ test("scanning an asset inside a case asks the same question", async ({ asA, ten
 test("in the browser: the question, the block, and the two Contents lists", async ({ asA, page, tenants: { a, password } }) => {
   const { rack, receiver } = await racks(asA, a, "CT Ui");
   const project = await newJob(asA, a);
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
 
   await page.goto(`/project/?id=${project}#assets-view`);

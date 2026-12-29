@@ -1,5 +1,5 @@
 import { BASE_URL, TEST_USER } from "../env";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { dbQuery, expect, formData, newSession, succeeded, test, type Session, type Tenant } from "../tenants";
 
@@ -104,7 +104,7 @@ test("a server page saves its own settings only", async ({ asA }) => {
 });
 
 test("server pages have a sidebar of their own, one entry each", async ({ page }) => {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page);
   const sidebar = page.locator(".main-sidebar .nav-sidebar");
   await page.goto("/");
@@ -122,7 +122,7 @@ test("server pages have a sidebar of their own, one entry each", async ({ page }
 });
 
 test("job settings are their own entry under Jobs, and save", async ({ page, tenants: { a, password } }) => {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   const row = () => dbQuery<{ block: number; sort: string | null }>("SELECT instances_blockOverbooking block, instances_projectsSidebarSort sort FROM instances WHERE instances_id = ?", [a.instanceId])[0];
   const before = row();

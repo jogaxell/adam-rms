@@ -1,6 +1,6 @@
 import fs from "fs";
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { login } from "../fixtures";
 import { newType } from "../projects";
 import { dbQuery, expect, test, type Session, type Tenant } from "../tenants";
@@ -15,7 +15,7 @@ async function template(session: Session, t: Tenant, values: Record<string, unkn
   return answer.json.response.labelTemplates_id as number;
 }
 async function open(page: Page, email: string, password: string, url: string, ready: string) {
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, email, password);
   await page.goto(url);
   await expect(page.locator(`${ready}[data-ready]`)).toBeVisible();
@@ -204,7 +204,7 @@ test("the camera scanner reads Micro QR and the other codes", async ({ page, ten
     navigator.mediaDevices.enumerateDevices = async () => [{ kind: "videoinput", deviceId: "one", label: "Test camera", groupId: "" } as any];
     navigator.mediaDevices.getUserMedia = async () => canvas.captureStream(15);
   });
-  await cacheCdn(page.context());
+  await blockOtherSites(page.context());
   await login(page, a.users.full.email, password);
   await page.goto("/maintenance/barcode.php");
   await page.addScriptTag({ url: "/static-assets/libs/bwip-js/bwip-js.v4.11.4.min.js" });
