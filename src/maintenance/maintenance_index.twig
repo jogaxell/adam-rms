@@ -4,7 +4,7 @@
     <div class="card-header">
         <h3 class="card-title">Maintenance jobs</h3>
         <div class="card-tools listTools">
-            <a class="btn btn-tool" href="{{ CONFIG.LINKS_USERGUIDEURL }}assets/maintenance" target="_blank">Help</a>
+            <a class="btn btn-tool" href="{{ guide('assets/maintenance.md') }}" target="_blank">Help</a>
             <form class="input-group input-group-sm listSearch" method="GET">
                 {{ keepGet(['show', 'completed', 'all', 'mine', 'asset']) }}
                 <input type="text" name="q" class="form-control" placeholder="Search jobs or asset tags" title="Search titles, descriptions, job numbers and the tags and names of the assets" aria-label="Search jobs" value="{{ search }}" />

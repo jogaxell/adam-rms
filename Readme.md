@@ -10,6 +10,7 @@
 
 This is a fork of [adam-rms/adam-rms](https://github.com/adam-rms/adam-rms). Everything below is added on top of upstream:
 
+- **A guide that matches this version** — every page has a *Help* link to its page in [`docs/guide`](docs/guide/README.md): everyday work, business and server settings, installation, https, updates and backups, with screenshots.
 - **You always know where you are**: every page has a path top left (*Home / Inspections / Templates*; on a phone *‹ Inspections*) and the sidebar keeps its section marked on sub-pages, so there is no hunting for back buttons.
 - **Crew planning follow-ups**: the main job's crew booked into a sub-job's period shows in the sub-job's Crew tab, schedule and Crewmail, marked with the main job; a job's schedule spans its own days; booking status changes with one click or for several at once; *Open crew places* lists every unfilled place with filters and *Assign people*; weekday names in English or German per user
 - **Main jobs and sub-jobs that work together** — the main job's Finance tab lists each sub-job with its total, payments and what is outstanding (payments on a sub-job count towards the main job), and its overview has a table of them. A new status or new dates can be passed on to chosen sub-jobs, quotes, invoices, picking lists and Crewmails can cover them with a section each, and sub-jobs can book for their own periods and the main job's.
@@ -126,6 +127,8 @@ AdamRMS Open Source is a free rental management system for theatre, AV and broad
 
 ## Self-hosting with Docker
 
+The [guide](docs/guide/README.md) has it step by step: [installation](docs/guide/install/docker.md), [address, https and Cloudflare](docs/guide/install/https.md), [updating](docs/guide/install/updating.md) and [backups](docs/guide/install/backups.md). In short:
+
 ```sh
 cp .env.example .env                           # set DB_PASSWORD and DB_ROOT_PASSWORD, and CONFIG_ROOTURL if it isn't http://localhost:8080
 cp docker-compose.example.yml docker-compose.yml   # your own copy (git ignores it), to change as you like
@@ -145,14 +148,14 @@ To keep files in an S3 bucket (MinIO, included: Pigsty's maintained `pgsty/silo`
 
 From 2019 to 2026 this codebase ran two things: the hosted AdamRMS service, and the installations people hosted themselves. The hosted service now runs on a new version of AdamRMS at [adam-rms.com](https://adam-rms.com), which is a separate product built on different code. This repository carries on as AdamRMS Open Source.
 
-- **Self-hosted.** You install it on your own server from a pre-built Docker image. See the [self-hosting guide](https://open-source.adam-rms.com/self-hosting).
+- **Self-hosted.** You install it on your own server from a pre-built Docker image. See the [installation guide](docs/guide/install/docker.md).
 - **Maintained by its community.** Fixes, features and documentation come from the people who use it. See [Contributing](#contributing).
 - **Supported by its community.** Ask questions in [GitHub Discussions](https://github.com/adam-rms/adam-rms/discussions) and report bugs in [issues](https://github.com/adam-rms/adam-rms/issues). There is no email support.
 - **Free and open source**, under the [AGPLv3](LICENSE).
 
 The `main` branch is AdamRMS Open Source. The [`dash.adam-rms.com`](https://github.com/adam-rms/adam-rms/tree/dash.adam-rms.com) branch is the version that ran the hosted service, kept while its customers move to the new version.
 
-🌐 **Website**: [open-source.adam-rms.com](https://open-source.adam-rms.com) · 📖 **Docs**: [User Guide](https://open-source.adam-rms.com/docs/v1) · 📊 **Usage Stats**: [Telemetry Dashboard](https://telemetry.bithell.studio/projects/adam-rms)
+🌐 **Website**: [open-source.adam-rms.com](https://open-source.adam-rms.com) · 📖 **Docs**: [Guide](docs/guide/README.md) · 📊 **Usage Stats**: [Telemetry Dashboard](https://telemetry.bithell.studio/projects/adam-rms)
 
 ## Key Features
 

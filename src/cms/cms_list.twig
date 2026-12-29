@@ -16,7 +16,7 @@
                         {{ (includeArchived ? "Archived")}} CMS Pages
                     </h3>
                     <div class="card-tools listTools">
-<a href="{{ CONFIG.LINKS_USERGUIDEURL }}cms/cms-pages" target="_blank" class="btn btn-tool">Help</a>
+<a href="{{ guide('pages.md') }}" target="_blank" class="btn btn-tool">Help</a>
 {% if "CMS:CMS_PAGES:EDIT:CUSTOM_DASHBOARDS"|instancePermissions %}<a href="customDashboards.php" class="btn btn-outline-secondary btn-sm"><i class="fas fa-th-large mr-1"></i>Custom dashboards</a>{% endif %}
 
 <button type="button" class="btn btn-primary btn-sm text-nowrap" data-toggle="modal" data-target="#editModalNEW"><i class="fas fa-plus mr-1"></i>New page</button>

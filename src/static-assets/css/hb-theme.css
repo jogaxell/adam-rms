@@ -373,6 +373,10 @@ body .uppy-Dashboard-browse, [data-uppy-theme="dark"] .uppy-Dashboard-browse { c
 /* Breadcrumbs (fork): the path to the page, top left of every page */
 .content-header:has(#breadcrumbs) { padding-top: .5rem; padding-bottom: .5rem; }
 #breadcrumbs .breadcrumb { margin: 0 0 .25rem; padding: 0; background: transparent; font-size: .9rem; line-height: 1.5rem; }
+#breadcrumbs { display: flex; align-items: flex-start; }
+#breadcrumbs .breadcrumb { flex: 1 1 auto; min-width: 0; }
+#pageHelp { flex: 0 0 auto; margin-left: 1rem; font-size: .9rem; line-height: 1.5rem; color: #0062cc; }
+.dark-mode #pageHelp { color: #6cb2ff; }
 #breadcrumbs .breadcrumb-item { min-width: 0; overflow-wrap: anywhere; }
 #breadcrumbs .breadcrumb-item a { color: #0062cc; }
 .dark-mode #breadcrumbs .breadcrumb-item a { color: #6cb2ff; }
@@ -382,7 +386,7 @@ body .uppy-Dashboard-browse, [data-uppy-theme="dark"] .uppy-Dashboard-browse { c
 	#breadcrumbs .breadcrumb:has(.crumbParent) .breadcrumb-item:not(.crumbParent) { display: none; }
 	#breadcrumbs .crumbParent { padding-left: 0; }
 	#breadcrumbs .crumbParent::before { content: "\2039"; font-size: 1.25rem; line-height: 1.4rem; padding-right: .4rem; }
-	#breadcrumbs .crumbParent a { display: inline-block; min-height: 2rem; line-height: 2rem; }
+	#breadcrumbs .crumbParent a, #pageHelp { display: inline-block; min-height: 2rem; line-height: 2rem; }
 }
 /* The sidebar's marker on the account page */
 .main-sidebar .user-panel a.active { background: rgba(255, 255, 255, .12); border-radius: .25rem; }

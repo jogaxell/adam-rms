@@ -713,11 +713,11 @@ $configStructureArray = [
     "form" => [
       "type" => "url",
       "default" => function () {
-        return "https://open-source.adam-rms.com/docs/v1/user-guide/";
+        return "https://github.com/jogaxell/adam-rms/blob/v2/docs/guide/";
       },
       "name" => "User guide URL",
       "group" => "Customisation",
-      "description" => "The URL of the user guide, which is linked to from the help buttons",
+      "description" => "Where the Help links go: the folder with the guide's pages (docs/guide in the repository)",
       "required" => false,
       "maxlength" => 255,
       "minlength" => 0,
@@ -729,7 +729,7 @@ $configStructureArray = [
       }
     ],
     "specialRequest" => false,
-    "default" => "https://open-source.adam-rms.com/docs/v1/user-guide/",
+    "default" => "https://github.com/jogaxell/adam-rms/blob/v2/docs/guide/",
     "envFallback" => false,
   ],
   "LINKS_SUPPORTURL" => [

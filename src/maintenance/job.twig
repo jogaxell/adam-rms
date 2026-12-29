@@ -113,7 +113,7 @@
                     <button type="button" class="btn btn-default" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="More actions"><i class="fas fa-ellipsis-h"></i><span class="sr-only">More actions</span></button>
                     <div class="dropdown-menu dropdown-menu-right">
                         {% if "MAINTENANCE_JOBS:EDIT:NAME"|instancePermissions %}<a class="dropdown-item" id="editJobName" href="#"><i class="fas fa-pen fa-fw mr-2"></i>Rename</a>{% endif %}
-                        <a class="dropdown-item" href="{{ CONFIG.LINKS_USERGUIDEURL }}assets/maintenance" target="_blank"><i class="far fa-question-circle fa-fw mr-2"></i>Help</a>
+                        <a class="dropdown-item" href="{{ guide('assets/maintenance.md#working-on-it') }}" target="_blank"><i class="far fa-question-circle fa-fw mr-2"></i>Help</a>
                         {% if "MAINTENANCE_JOBS:DELETE"|instancePermissions %}
                             <div class="dropdown-divider"></div>
                             <a class="dropdown-item text-danger" id="deleteJob" href="#"><i class="fas fa-trash fa-fw mr-2"></i>Delete job</a>

@@ -10,6 +10,10 @@ AdamRMS is a free, open-source Rental Management System for Theatre, AV & Broadc
 
 This repo is a fork of [`adam-rms/adam-rms`](https://github.com/adam-rms/adam-rms). Whenever a change adds or alters behaviour that upstream does not have, add (or update) a one-line bullet in the **Fork Improvements** list at the top of `Readme.md` — what it does, and the value it gives the user. Keep it to one or two lines, and merge into an existing bullet rather than adding a near-duplicate.
 
+## The Guide
+
+`docs/guide/` is what users read: every page's *Help* link opens it on GitHub. When a change alters what a page says or does, change its guide page (and screenshot) with it. A new page gets an entry in `src/common/libs/Help.php`; `e2e/authenticated/help-links.spec.ts` checks links, headings and pictures.
+
 ## Development Setup
 
 The canonical dev environment is GitHub Codespaces / VS Code Dev Container (`.devcontainer/`), which automatically provisions PHP 8.3 + Apache, MySQL 8.0, a local S3 mock, phpMyAdmin, and Mailpit.

@@ -307,6 +307,17 @@ $TWIG->addFunction(new \Twig\TwigFunction('trainingStates', function () {
     require_once __DIR__ . '/Training.php';
     return Training::STATES;
 }));
+// The guide (v2): guide('jobs/jobs.md') is a page's address, currentGuide() the current page's (see Help)
+$TWIG->addFunction(new \Twig\TwigFunction('guide', function (string $page = '') {
+    global $CONFIG;
+    require_once __DIR__ . '/Help.php';
+    return Help::url($CONFIG, $page);
+}));
+$TWIG->addFunction(new \Twig\TwigFunction('currentGuide', function () {
+    global $CONFIG;
+    require_once __DIR__ . '/Help.php';
+    return Help::current($CONFIG);
+}));
 $TWIG->addFunction(new \Twig\TwigFunction('trainingTodo', function () {
     global $AUTH;
     if (!$AUTH->login or !$AUTH->data['instance']) return 0;

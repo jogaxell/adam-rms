@@ -809,6 +809,8 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 										</li>
 									{% endfor %}
 								</ol>
+								{% set help = currentGuide() %}
+								{% if help %}<a id="pageHelp" href="{{ help.url }}" target="_blank" rel="noopener"{% if help.tabs %} data-tabs="{{ help.tabs|json_encode }}"{% endif %}><i class="far fa-question-circle mr-1"></i>Help</a>{% endif %}
 							</nav>
 						{% endif %}
 						{%  if pageConfig.BREADCRUMB == true and pageConfig.TITLE != null %}
@@ -861,6 +863,8 @@ $('[data-toggle="popover"]').popover({html: true});
 			.empty().append(onTab ? $("<a>").attr("href", url).text(name) : $("<span>").attr("data-url", url).text(name));
 		if (onTab) $("<li>").addClass("breadcrumb-item crumbTab active").attr("aria-current", "page")
 			.append($("<span>").text($tab.clone().children().remove().end().text().trim())).appendTo($crumbs);
+		var help = ($("#pageHelp").data("tabs") || {})[tab];
+		$("#pageHelp").toggleClass("d-none", !help).attr("href", help || "#");
 	}
 	$job.parent().on("click", ".crumbParent a[href='" + url + "']", function (event) {
 		if (!$("#nav-bar a[href='#details-view']").length) return;
