@@ -154,12 +154,12 @@ test("another business's job, period or Crewmail can't be used", async ({ asA, r
 test("the Crewmail's look is the business's own and only settings editors can change it", async ({ asA, asLimitedA, tenants: { a } }) => {
   const save = (session: Session, values: Record<string, unknown>) => session.api("/api/instances/crewmailSettings.php", { instances_id: a.instanceId, ...values } as any);
   try {
-    const saved = (await save(asA, { texts: { title: "Crew Info", confidential: "" }, accent: "#112233", logo: "" })).json;
+    const saved = (await save(asA, { texts: { title: "Crew Info", confidential: "" }, accent: "#112233", showLogo: "0" })).json;
     expect(saved.result).toBe(true);
-    expect(saved.response.settings).toMatchObject({ accent: "#112233", logo: null, texts: { title: "Crew Info", confidential: "The contents of this document are only for the people it was sent to." } });
+    expect(saved.response.settings).toMatchObject({ accent: "#112233", showLogo: false, texts: { title: "Crew Info", confidential: "The contents of this document are only for the people it was sent to." } });
     expect((await save(asA, { accent: "red" })).json.result).toBe(false);
-    // A logo must be an image uploaded as this business's Crewmail logo
-    expect((await save(asA, { logo: 999999 })).json.result).toBe(false);
+    // Left out, the logo stays as it was
+    expect((await save(asA, { texts: {} })).json.response.settings.showLogo).toBe(false);
     expect((await save(asLimitedA, { texts: { title: "Nope" }, accent: "#000000" })).json.result).toBe(false);
   } finally {
     dbQuery("UPDATE instances SET instances_crewmailSettings = NULL, instances_documentSettings = NULL WHERE instances_id = ?", [a.instanceId]);

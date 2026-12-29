@@ -340,6 +340,7 @@ test("the calendar is Timeline or Classic as each user chooses, everywhere", asy
   await page.locator('.nav-link[href="#account"]').click();
   const reloaded = page.waitForEvent("load"); // The page reloads once it is saved
   await page.locator("#users_calendarStyle").selectOption("classic");
+  await page.locator("#account-form [type=submit]").click();
   await reloaded;
   await expect.poll(() => style(a.users.full.id)).toBe("classic");
   await page.goto("/instances/calendar.php");

@@ -1,0 +1,6 @@
+{# The options of a date format, time format or weekday names box: a user's (account) and a business's (documents) #}
+{% macro options(kind, chosen) %}{% set choices = {
+    dateFormat: {"DD.MM.YYYY": "DD.MM.YYYY - 31.12.2026", "DD/MM/YYYY": "DD/MM/YYYY - 31/12/2026", "MM/DD/YYYY": "MM/DD/YYYY - 12/31/2026", "YYYY-MM-DD": "YYYY-MM-DD - 2026-12-31"},
+    timeFormat: {"24": "24 hours - 15:00", "12": "12 hours - 3:00 pm"},
+    weekdays: {en: "English - Mon, Tue, Wed", de: "German - Mo, Di, Mi"}
+}[kind] %}{% for value, label in choices %}<option value="{{ value }}"{{ value ~ '' == chosen ? " selected" }}>{{ label }}</option>{% endfor %}{% endmacro %}

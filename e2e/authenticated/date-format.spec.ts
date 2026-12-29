@@ -55,9 +55,10 @@ test("the format is chosen on the account page and followed by pages and pickers
   await page.goto("/user.php");
   await page.locator('.nav-link[href="#account"]').click();
   await expect(page.locator("#users_dateFormat")).toHaveValue("DD.MM.YYYY");
-  await Promise.all([page.waitForEvent("load"), page.locator("#users_dateFormat").selectOption("MM/DD/YYYY")]);
-  await page.locator('.nav-link[href="#account"]').click();
-  await Promise.all([page.waitForEvent("load"), page.locator("#users_timeFormat").selectOption("12")]);
+  await page.locator("#users_dateFormat").selectOption("MM/DD/YYYY");
+  await page.locator("#users_timeFormat").selectOption("12");
+  expect(prefs(a)).toEqual({ d: "DD.MM.YYYY", t: "24" }); // Not before Save
+  await Promise.all([page.waitForEvent("load"), page.locator("#account-form [type=submit]").click()]);
   expect(prefs(a)).toEqual({ d: "MM/DD/YYYY", t: "12" });
 
   await page.goto(`/project/?id=${projectId}`);

@@ -91,7 +91,7 @@ $(function () {
 		const boxes = column => grid.find('.permission[data-positionid="' + column + '"]');
 		const dependencies = box => String(box.data("dependencies") || "").split(",").filter(Boolean);
 
-		// Which permissions wait on another one, and how much of each group is ticked
+		// Marks the permissions that need another one, which is ticked with them
 		function refresh(column) {
 			const enabled = {};
 			boxes(column).filter(":checked").each(function () { enabled[$(this).data("permissionid")] = true; });
@@ -99,10 +99,24 @@ $(function () {
 				const box = $(this), cell = box.closest("td");
 				cell.find(".dependencyBadge").remove();
 				dependencies(box).reverse().forEach(function (dependency) {
-					if (!enabled[dependency]) cell.prepend($('<span class="badge badge-warning dependencyBadge">*</span>').attr("title", "Requires " + dependency + " to be enabled first"), " ");
+					if (!enabled[dependency]) cell.prepend($('<span class="badge badge-warning dependencyBadge">*</span>').attr("title", "Also selects " + dependency), " ");
 				});
-				box.prop("disabled", box.is("[data-locked]") || cell.find(".dependencyBadge").length > 0);
+				// Can't be ticked while something it needs can't be
+				box.prop("disabled", box.is("[data-locked]") || (!box.is(":checked") && missing(column, box).is("[data-locked]")));
 			});
+		}
+		// What a permission needs that isn't ticked, and what that needs
+		function missing(column, box) {
+			const all = boxes(column), found = {};
+			(function look(one) {
+				dependencies(one).forEach(function (key) {
+					const needed = all.filter(function () { return $(this).data("permissionid") === key; });
+					if (found[key] || !needed.length || needed.is(":checked")) return;
+					found[key] = needed[0];
+					look(needed);
+				});
+			})(box);
+			return $(Object.values(found));
 		}
 
 		// Saves in the background and leaves the page where it is (#485); a failed save puts the ticks back
@@ -150,7 +164,8 @@ $(function () {
 		grid.on("change", ".permission", function () {
 			const box = $(this), column = box.data("positionid"), on = box.is(":checked");
 			if (!on) return save(column, box, false);
-			confirmCautions(box, function () { save(column, box, true); }, function () { box.prop("checked", false); refresh(column); });
+			const all = box.add(missing(column, box));
+			confirmCautions(all, function () { save(column, all, true); }, function () { box.prop("checked", false); refresh(column); });
 		});
 
 		grid.find(".permission").map(function () { return $(this).data("positionid"); }).get().filter((v, i, a) => a.indexOf(v) === i).forEach(refresh);

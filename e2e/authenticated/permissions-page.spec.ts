@@ -19,32 +19,28 @@ test("ticking a permission on the business permissions page saves it without rel
 
   const box = (permission: string) => page.locator(`input[type=checkbox][data-positionid="${a.positions.limited}"][data-permissionid="${permission}"]`);
   const waitingOn = page.locator("td", { has: box(EDIT) }).locator(".badge-warning");
-  await expect(box(EDIT)).toBeDisabled();
-  await expect(waitingOn).toHaveAttribute("title", `Requires ${VIEW} to be enabled first`);
-
-  await box(VIEW).click();
-  await expect.poll(actions).toContain(VIEW);
-  // What depends on it can now be ticked
   await expect(box(EDIT)).toBeEnabled();
+  await expect(waitingOn).toHaveAttribute("title", `Also selects ${VIEW}`);
+
+  // Ticking one that needs another ticks both
+  await box(EDIT).click();
+  await expect.poll(actions).toEqual(expect.arrayContaining([VIEW, EDIT]));
+  await expect(box(VIEW)).toBeChecked();
   await expect(waitingOn).toHaveCount(0);
   await expect(page.locator("#loading")).toBeHidden();
   expect(await samePage()).toBe(true);
 
-  await box(EDIT).click();
-  await expect.poll(actions).toContain(EDIT);
-  await expect(page.locator("#loading")).toBeHidden();
-
-  // Taking VIEW away again leaves EDIT ticked but locked until VIEW is back, as the page shows it when it's loaded
+  // Taking VIEW away again leaves EDIT ticked and marked, as the page shows it when it's loaded
   await box(VIEW).click();
   await expect.poll(actions).not.toContain(VIEW);
-  await expect(box(EDIT)).toBeDisabled();
+  await expect(box(EDIT)).toBeEnabled();
   await expect(box(EDIT)).toBeChecked();
-  await expect(waitingOn).toHaveAttribute("title", `Requires ${VIEW} to be enabled first`);
+  await expect(waitingOn).toHaveAttribute("title", `Also selects ${VIEW}`);
   expect(await samePage()).toBe(true);
 
   await page.reload();
   await expect(box(VIEW)).not.toBeChecked();
-  await expect(box(EDIT)).toBeDisabled();
+  await expect(box(EDIT)).toBeEnabled();
   await expect(box(EDIT)).toBeChecked();
   await expect(waitingOn).toHaveCount(1);
 

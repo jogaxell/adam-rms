@@ -111,8 +111,11 @@ test("over plain http the scanner says the camera needs https, and typing a barc
   await expect(warning).toContainText("The camera only works when");
   await expect(warning).toContainText("https://");
   await expect(warning).not.toContainText("No camera found");
-  await warning.locator(".bootbox-accept").click();
-  await expect(warning).toHaveCount(0);
+  // A dialog that is still opening doesn't close
+  await expect(async () => {
+    if (await warning.count()) await warning.locator(".bootbox-accept").click({ timeout: 1000 });
+    await expect(warning).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
 
   // The page only looks the asset up, so it doesn't record a scan
   const before = scanCount(a);

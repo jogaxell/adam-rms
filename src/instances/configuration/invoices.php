@@ -35,14 +35,13 @@ $DBLIB->where("projects_deleted", 0);
 $DBLIB->orderBy("projects_id", "DESC");
 $PAGEDATA['DOCUMENTS']['latestJob'] = $AUTH->instancePermissionCheck("PROJECTS:VIEW") ? $DBLIB->getOne("projects", ["projects_id", "projects_name"]) : null;
 
-// The Crewmail: texts (a text equal to its default is not shown as an own text) and own logo
+// The Crewmail: texts (a text equal to its default is not shown as an own text) and logo
 if ($instance['modules']['crew']) {
     $crewmail = Crewmail::settings($instance);
     $PAGEDATA['CREWMAIL'] = [
         "defaults" => Crewmail::TEXTS,
         "texts" => array_filter($crewmail['texts'], fn($text, $key) => $text !== Crewmail::TEXTS[$key], ARRAY_FILTER_USE_BOTH),
-        "logoId" => $crewmail['logo'],
-        "logo" => $crewmail['logo'] ? $bCMS->s3DataUri($crewmail['logo']) : null,
+        "showLogo" => $crewmail['showLogo'],
         "latestJob" => $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW"),
     ];
 }

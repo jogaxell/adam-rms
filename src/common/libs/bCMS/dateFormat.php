@@ -2,7 +2,7 @@
 
 /**
  * How dates and times are written (fork). Screens follow the signed-in user's choice (Account), documents and messages
- * sent to others always use the standard: DD.MM.YYYY and the 24 hour clock. Only for display - what is stored and sent
+ * sent to others the business's (Documents & invoices), which is also what a user who hasn't chosen gets. Only for display - what is stored and sent
  * to the server stays in machine formats. The browser's half is static-assets/js/dates.js
  */
 class DateFormat
@@ -20,25 +20,49 @@ class DateFormat
         "en" => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
         "de" => ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"],
     ];
-    private const STANDARD = ["date" => "DD.MM.YYYY", "time" => "24"];
+    /** A business's choices, stored in instances_documentSettings when they aren't the standard */
+    public const CHOICES = ["dateFormat" => ["DD.MM.YYYY", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"], "timeFormat" => self::TIMES, "weekdays" => ["en", "de"]];
+    public const STANDARD = ["dateFormat" => "DD.MM.YYYY", "timeFormat" => "24", "weekdays" => "en"];
+    /** The business whose choice counts where nobody is signed in (its public pages) */
+    public static ?array $instance = null;
 
-    /** The signed-in user's choice, or the standard when nobody is signed in */
+    /** How a business writes dates and times: the current one unless another is given */
+    public static function business(?array $instance = null): array
+    {
+        global $AUTH;
+        static $read = [];
+        $instance ??= self::$instance ?? (isset($AUTH) && is_array($AUTH->data['instance'] ?? null) ? $AUTH->data['instance'] : []);
+        $json = (string) ($instance['instances_documentSettings'] ?? '');
+        if (isset($read[$json])) return $read[$json];
+        $stored = json_decode($json, true);
+        $business = self::STANDARD;
+        foreach (self::CHOICES as $key => $choices) if (in_array($stored[$key] ?? null, $choices, true)) $business[$key] = $stored[$key];
+        return $read[$json] = $business;
+    }
+    private static function standard(): array
+    {
+        $business = self::business();
+        return ["date" => $business['dateFormat'], "time" => $business['timeFormat'], "weekdays" => $business['weekdays']];
+    }
+
+    /** The signed-in user's choice, or the business's where they haven't chosen or nobody is signed in */
     public static function preferences(): array
     {
         global $AUTH;
         $user = isset($AUTH) && is_array($AUTH->data ?? null) ? $AUTH->data : [];
+        $standard = self::standard();
         return [
-            "date" => isset(self::DATES[$user['users_dateFormat'] ?? '']) ? $user['users_dateFormat'] : self::STANDARD['date'],
-            "time" => in_array($user['users_timeFormat'] ?? '', self::TIMES, true) ? $user['users_timeFormat'] : self::STANDARD['time'],
-            "weekdays" => isset(self::WEEKDAYS[$user['users_weekdayNames'] ?? '']) ? $user['users_weekdayNames'] : "en",
+            "date" => isset(self::DATES[$user['users_dateFormat'] ?? '']) ? $user['users_dateFormat'] : $standard['date'],
+            "time" => in_array($user['users_timeFormat'] ?? '', self::TIMES, true) ? $user['users_timeFormat'] : $standard['time'],
+            "weekdays" => isset(self::WEEKDAYS[$user['users_weekdayNames'] ?? '']) ? $user['users_weekdayNames'] : $standard['weekdays'],
         ];
     }
 
-    /** The short name of a date's weekday, in the signed-in user's choice (also where the date itself is standard) */
-    public static function weekday($value): string
+    /** The short name of a date's weekday, as the signed-in user or, for documents, the business writes it */
+    public static function weekday($value, bool $standard = false): string
     {
         $timestamp = self::timestamp($value);
-        return $timestamp === null ? "" : self::WEEKDAYS[self::preferences()['weekdays']][(int) date("w", $timestamp)];
+        return $timestamp === null ? "" : self::WEEKDAYS[($standard ? self::standard() : self::preferences())['weekdays']][(int) date("w", $timestamp)];
     }
 
     /** @param string|int|\DateTimeInterface|null $value @return int|null Null for no date */
@@ -55,12 +79,12 @@ class DateFormat
     {
         $timestamp = self::timestamp($value);
         if ($timestamp === null) return "";
-        $preferences = $standard ? self::STANDARD : self::preferences();
+        $preferences = $standard ? self::standard() : self::preferences();
         $parts = [];
         if ($date === "full") $parts[] = self::DATES[$preferences['date']][0];
         elseif ($date === "dayMonth") $parts[] = self::DATES[$preferences['date']][1];
         if ($time) $parts[] = $preferences['time'] === "12" ? ($seconds ? "g:i:s a" : "g:i a") : ($seconds ? "H:i:s" : "H:i");
-        return ($weekday ? self::weekday($timestamp) . " " : "") . date(implode(" ", $parts), $timestamp);
+        return ($weekday ? self::weekday($timestamp, $standard) . " " : "") . date(implode(" ", $parts), $timestamp);
     }
 
     public static function date($value, bool $weekday = false, bool $standard = false): string

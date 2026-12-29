@@ -22,6 +22,16 @@ if (!$currentUserData) finish(false, ["message" => "User not found error"]);
 $array["users_email"] = strtolower($array["users_email"]);
 $array["users_username"] = strtolower($array["users_username"]);
 
+// How the signed-in user sees dates and calendars (fork). An empty choice: as the business writes them
+$display = [];
+if ($userid == $AUTH->data['users_userid']) {
+    foreach (["users_dateFormat" => ["", ...array_keys(DateFormat::DATES)], "users_timeFormat" => ["", ...DateFormat::TIMES], "users_weekdayNames" => ["", ...array_keys(DateFormat::WEEKDAYS)], "users_calendarStyle" => ["timeline", "classic"]] as $field => $choices) {
+        if (!array_key_exists($field, $array)) continue;
+        $display[$field] = (string) $array[$field];
+        if (!in_array($display[$field], $choices, true)) finish(false, ["code" => "PARAM-ERROR", "message" => "Choose the date format, time format, weekday names and calendar style from the lists"]);
+    }
+}
+
 // Restrict the fields that can be edited
 $array = array_intersect_key($array, array_flip(["users_username", "users_name1", "users_name2", "users_company", "users_email", "users_social_facebook", "users_social_twitter", "users_social_instagram", "users_social_linkedin", "users_social_snapchat"]));
 
@@ -39,6 +49,7 @@ if ($array["users_email"] != $currentUserData["users_email"]) $array["users_emai
 else $array["users_emailVerified"] = $currentUserData["users_emailVerified"];
 
 $DBLIB->where("users_userid", $userid);
+$array += $display;
 $result = $DBLIB->update("users", $array, 1);
 if (!$result) finish(false, ["code" => "UPDATE-FAIL", "message"=> "Could not update account details"]);
 else {

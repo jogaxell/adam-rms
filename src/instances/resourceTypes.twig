@@ -10,8 +10,7 @@
                 </div>
             </div>
             <div class="card-body p-0 table-responsive">
-                <p class="text-muted px-3 pt-3 mb-2">The presets resources are booked from on a project's <i>Resources</i> tab. Each resource has its own date and time; a crew type can be linked to a person{% if module('vehicles') %} and a vehicle type to a vehicle{% endif %}, and a person{% if module('vehicles') %} or vehicle{% endif %} booked twice at the same time is flagged.</p>
-                <ul class="small text-muted px-3 pl-4 mb-2" id="resourceKindHelp">
+                <ul class="small text-muted px-3 pl-4 pt-3 mb-2" id="resourceKindHelp">
                     {% for kind, label in kinds %}{% if kind != 'vehicle' or module('vehicles') %}<li><b>{{ label }}:</b> {{ kindHelp[kind] }}</li>{% endif %}{% endfor %}
                     {% if module('finance') %}<li>Anything but crew can have a price: a new resource starts with its type's, and each booking can change it. Priced vehicles appear under Transport on quotes and invoices, the rest under Services.</li>{% endif %}
                 </ul>

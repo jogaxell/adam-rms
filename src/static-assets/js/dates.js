@@ -24,7 +24,6 @@
     var dateFormat = preferences.date;
     var hour12 = preferences.time === "12";
     var timeFormat = hour12 ? "h:mm a" : "HH:mm";
-    var dayMonthFormat = {"DD.MM.YYYY": "DD.MM.", "DD/MM/YYYY": "DD/MM", "MM/DD/YYYY": "MM/DD", "YYYY-MM-DD": "MM-DD"}[dateFormat];
     var SERVER = "DD MMM YYYY hh:mm A"; // What the date and time boxes have always sent
 
     // Takes a moment, a Date, or a date as the database and the API write it. Null for none
@@ -33,13 +32,16 @@
         var moment_ = moment(value);
         return moment_.isValid() ? moment_ : null;
     }
-    function writer(format) {
+    function writer(format, names) {
+        names = names || weekdays;
         return function (value, weekday) {
             var moment_ = read(value);
-            return moment_ ? (weekday ? weekdays.short[moment_.day()] + " " : "") + moment_.format(format) : "";
+            return moment_ ? (weekday ? names.short[moment_.day()] + " " : "") + moment_.format(format) : "";
         };
     }
+    var DAY_MONTH = {"DD.MM.YYYY": "DD.MM.", "DD/MM/YYYY": "DD/MM", "MM/DD/YYYY": "MM/DD", "YYYY-MM-DD": "MM-DD"};
 
+    var dayMonthFormat = DAY_MONTH[dateFormat];
     var Dates = {
         preferences: preferences,
         dateFormat: dateFormat,
@@ -57,6 +59,19 @@
         time: writer(timeFormat),
         dateTime: writer(dateFormat + " " + timeFormat),
         dayMonthTime: writer(dayMonthFormat + " " + timeFormat),
+        /** The same writers for a business's choice {dateFormat, timeFormat, weekdays}: documents don't follow the user's */
+        business: function (choice) {
+            var clock = choice.timeFormat === "12" ? "h:mm a" : "HH:mm", names = WEEKDAYS[choice.weekdays] || WEEKDAYS.en;
+            return {
+                hour12: choice.timeFormat === "12",
+                weekday: function (value) { return names.short[read(value).day()]; },
+                date: writer(choice.dateFormat, names),
+                dayMonth: writer(DAY_MONTH[choice.dateFormat], names),
+                time: writer(clock, names),
+                dateTime: writer(choice.dateFormat + " " + clock, names),
+                shortDateTime: writer(choice.dateFormat.replace("YYYY", "YY") + " " + clock, names)
+            };
+        },
         /** What the user typed or picked (in their format), in the format the server takes. Unreadable text is passed on */
         toServer: function (text, format) {
             var moment_ = moment(text, Dates.dateTimeFormat);

@@ -21,6 +21,17 @@ class DocumentSettings
         $settings['accent'] = is_string($stored['accent'] ?? null) && preg_match('/^#[0-9a-fA-F]{6}$/', $stored['accent']) ? $stored['accent'] : null;
         foreach (["paymentDays", "quoteDays"] as $key) $settings[$key] = is_int($stored[$key] ?? null) ? $stored[$key] : null;
         $settings['invoiceNumber'] = !empty($stored['invoiceNumber']);
+        return $settings + DateFormat::business($instance);
+    }
+    private static function dates(array $settings, array $submitted): array
+    {
+        foreach (DateFormat::CHOICES as $key => $choices) {
+            if (!array_key_exists($key, $submitted)) continue;
+            if (!in_array(self::string($submitted[$key]), array_map('strval', $choices), true)) throw new InvalidArgumentException("Choose a date format, a time format and weekday names from the lists");
+            $settings[$key] = (string) $submitted[$key];
+        }
+        // Only what isn't the standard is stored
+        foreach (DateFormat::STANDARD as $key => $standard) if ($settings[$key] === $standard) unset($settings[$key]);
         return $settings;
     }
 
@@ -47,6 +58,7 @@ class DocumentSettings
             $settings[$key] = $value === '' ? null : (int) $value;
         }
         if (array_key_exists('invoiceNumber', $submitted)) $settings['invoiceNumber'] = in_array($submitted['invoiceNumber'], ['1', 1, true, 'true'], true);
+        $settings = self::dates($settings, $submitted);
         $settings = array_filter($settings, fn($value) => $value !== null and $value !== '' and $value !== false);
         return $settings ? json_encode($settings, JSON_UNESCAPED_UNICODE) : null;
     }
@@ -113,10 +125,10 @@ class DocumentSettings
         }
         if (isset($post['crewmail']) and is_array($post['crewmail'])) {
             $settings = Crewmail::settings($instance);
-            $logo = array_key_exists('logo', $post['crewmail']) ? self::string($post['crewmail']['logo']) : (string) $settings['logo'];
+            $logo = array_key_exists('showLogo', $post['crewmail']) ? in_array($post['crewmail']['showLogo'], ['1', 1, true, 'true'], true) : $settings['showLogo'];
             $texts = $post['crewmail']['texts'] ?? [];
             if (!is_array($texts)) throw new InvalidArgumentException("Invalid texts");
-            $changes['instances_crewmailSettings'] = Crewmail::encodeSettings((int) $instance['instances_id'], $texts, $logo === '' ? null : (int) $logo);
+            $changes['instances_crewmailSettings'] = Crewmail::encodeSettings($texts, $logo);
         }
         return $changes;
     }

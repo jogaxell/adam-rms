@@ -11,10 +11,10 @@ require_once __DIR__ . '/../../common/libs/Booking/Crewmail.php';
 if (!$AUTH->instancePermissionCheck("BUSINESS:BUSINESS_SETTINGS:EDIT")) finish(false, ["code" => "AUTH-ERROR", "message" => "No auth for action"]);
 $texts = $_POST['texts'] ?? [];
 if (!is_array($texts)) finish(false, ["code" => "PARAM-ERROR", "message" => "Invalid texts"]);
-$logo = (string) ($_POST['logo'] ?? '');
+$showLogo = isset($_POST['showLogo']) ? in_array($_POST['showLogo'], ['1', 'true'], true) : Crewmail::settings($AUTH->data['instance'])['showLogo'];
 try {
     if (isset($_POST['accent'])) $accent = DocumentSettings::encode($AUTH->data['instance'], ["accent" => $_POST['accent']]);
-    Crewmail::saveSettings((int) $AUTH->data['instance']['instances_id'], $texts, $logo === '' ? null : (int) $logo);
+    Crewmail::saveSettings((int) $AUTH->data['instance']['instances_id'], $texts, $showLogo);
     if (isset($_POST['accent'])) {
         $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
         $DBLIB->update("instances", ["instances_documentSettings" => $accent]);

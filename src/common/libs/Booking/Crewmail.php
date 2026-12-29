@@ -30,7 +30,7 @@ class Crewmail
     /** What a new business's jobs start with */
     public const DEFAULT_PERIODS = ["Load-in", "Show", "Load-out"];
 
-    /** The business's Crewmail settings: texts (defaults filled in), the business's accent colour (null: none), own logo */
+    /** The business's Crewmail settings: texts (defaults filled in), the business's accent colour (null: none), whether it has the business logo, and how the business writes dates */
     public static function settings(array $instance): array
     {
         $stored = json_decode((string) ($instance['instances_crewmailSettings'] ?? ''), true);
@@ -41,35 +41,28 @@ class Crewmail
             $texts[$key] = $value === '' ? $default : $value;
         }
         $accent = DocumentSettings::read($instance)['accent'];
-        $logo = isset($stored['logo']) && is_int($stored['logo']) ? $stored['logo'] : null;
-        return ["texts" => $texts, "accent" => $accent, "ink" => $accent ? DocumentSettings::ink($accent) : null, "logo" => $logo];
+        return ["texts" => $texts, "accent" => $accent, "ink" => $accent ? DocumentSettings::ink($accent) : null, "showLogo" => ($stored['showLogo'] ?? true) !== false, "dates" => DateFormat::business($instance)];
     }
 
-    /** The Crewmail's logo as a data URI for the PDF: its own, else the business logo, else none */
+    /** The Crewmail's logo as a data URI for the PDF: the business logo, or none */
     public static function logoDataUri(array $instance): ?string
     {
         global $bCMS;
-        $own = self::settings($instance)['logo'];
-        foreach ([$own, $instance['instances_logo'] ?? null] as $fileId) {
-            if (!$fileId) continue;
-            $uri = $bCMS->s3DataUri($fileId);
-            if ($uri) return $uri;
-        }
-        return null;
+        if (empty($instance['instances_logo']) or !self::settings($instance)['showLogo']) return null;
+        return $bCMS->s3DataUri($instance['instances_logo']) ?: null;
     }
 
-    /** Checks and stores the texts and own logo */
-    public static function saveSettings(int $instanceId, array $texts, ?int $logo): void
+    /** Checks and stores the texts and whether the logo is on it */
+    public static function saveSettings(int $instanceId, array $texts, bool $showLogo): void
     {
         global $DBLIB;
         $DBLIB->where("instances_id", $instanceId);
-        $DBLIB->update("instances", ["instances_crewmailSettings" => self::encodeSettings($instanceId, $texts, $logo)]);
+        $DBLIB->update("instances", ["instances_crewmailSettings" => self::encodeSettings($texts, $showLogo)]);
     }
 
-    /** The checked texts and own logo, as instances_crewmailSettings stores them */
-    public static function encodeSettings(int $instanceId, array $texts, ?int $logo): string
+    /** The checked texts and whether the logo is on it, as instances_crewmailSettings stores them */
+    public static function encodeSettings(array $texts, bool $showLogo): string
     {
-        global $DBLIB;
         $clean = [];
         foreach (self::TEXTS as $key => $default) {
             if (!isset($texts[$key]) or !is_string($texts[$key])) continue;
@@ -78,10 +71,7 @@ class Crewmail
             if (mb_strlen($value) > ($key === "emailText" ? 5000 : 300)) throw new BookingException("A text is too long");
             if ($value !== '' and $value !== $default) $clean[$key] = $value;
         }
-        // Its own logo: an image uploaded as a Crewmail logo (file type 28) of this business
-        if ($logo !== null and !$DBLIB->rawQueryOne("SELECT s3files_id FROM s3files WHERE s3files_id = ? AND s3files_meta_type = 28 AND s3files_meta_subType = ? AND instances_id = ?
-            AND s3files_extension IN ('png', 'jpg', 'jpeg') AND s3files_meta_deleteOn IS NULL", [$logo, $instanceId, $instanceId])) throw new BookingException("That logo was not found - upload a PNG or JPEG");
-        return json_encode(["texts" => $clean, "logo" => $logo], JSON_UNESCAPED_UNICODE);
+        return json_encode(["texts" => $clean, "showLogo" => $showLogo], JSON_UNESCAPED_UNICODE);
     }
 
     /**
@@ -146,7 +136,7 @@ class Crewmail
     /** The email that goes with the Crewmail: the business's subject and text with {job}, {date} and {manager} filled in */
     public static function email(array $settings, array $job): array
     {
-        $day = fn($date) => $date ? date("d.m.Y", strtotime($date)) : "";
+        $day = fn($date) => DateFormat::date($date, false, true);
         $dates = $day($job['start']);
         if ($day($job['end']) !== "" and $day($job['end']) !== $dates) $dates = trim($dates . " - " . $day($job['end']), " -");
         $fill = ["{job}" => $job['heading'], "{date}" => $dates, "{manager}" => $job['projectLead']];

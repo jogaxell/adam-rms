@@ -105,9 +105,10 @@ test("weekday names are English or German, as the user chooses", async ({ page, 
   try {
     await open(page, a.users.full.email, password, "/user.php");
     await page.locator('.nav-link[href="#account"]').click();
-    await expect(page.locator("#users_weekdayNames")).toHaveValue("en");
-    await Promise.all([page.waitForEvent("load"), page.locator("#users_weekdayNames").selectOption("de")]);
-    await page.locator('.nav-link[href="#account"]').click();
+    await expect(page.locator("#users_weekdayNames")).toHaveValue("");
+    await page.locator("#users_weekdayNames").selectOption("de");
+    await Promise.all([page.waitForEvent("load"), page.locator("#account-form [type=submit]").click()]);
+    await expect(page.locator("#account")).toBeVisible(); // Still the same tab
     await page.screenshot({ path: `${SHOTS}/account-weekdays.png`, fullPage: true });
     await expect(page.locator("#users_weekdayNames")).toHaveValue("de");
     expect(await tab()).toContain("Di 04.09. 10:00");

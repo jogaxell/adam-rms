@@ -10,13 +10,12 @@ window.CrewmailPdf = (function () {
     var LINE = "#cccccc", ROW = "#f6f6f6", PAGE_WIDTH = 515, LANDSCAPE_WIDTH = 761;
     var BANDS = ["#dbe7f5", "#fbeecb", "#e0f0dc", "#f1e0f2"];
 
-    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    var writes = Dates; // How dates are written: the user's way on the page, the business's in the PDF (dates.js)
 
     // "2026-09-20 12:00:00" as "20.09.26 12:00", or "20.09.2026 12:00" when long, with the business's text after it
     function date(text, long, clock) {
-        var m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(text || "");
-        if (!m) return "";
-        return m[3] + "." + m[2] + "." + (long ? m[1] : m[1].slice(2)) + " " + m[4] + ":" + m[5] + (clock ? " " + clock : "");
+        if (!parse(text)) return "";
+        return (long ? writes.dateTime(text) : writes.shortDateTime(text)) + (clock && !writes.hour12 ? " " + clock : "");
     }
 
     // Black or white text, whichever reads better on the accent colour
@@ -143,8 +142,8 @@ window.CrewmailPdf = (function () {
         var m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(value || "");
         return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : null;
     }
-    function hm(d) { return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
-    function dm(d) { return pad(d.getDate()) + "." + pad(d.getMonth() + 1) + "."; }
+    function hm(d) { return writes.time(d); }
+    function dm(d) { return writes.dayMonth(d); }
     function sameDay(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
     function times(start, end) {
         var s = parse(start), e = parse(end);
@@ -200,7 +199,7 @@ window.CrewmailPdf = (function () {
         }
         return {
             ticks: marks.slice(0, -1).map(function (d, i) {
-                var day = Dates.weekday(d) + " " + dm(d);
+                var day = writes.weekday(d) + " " + dm(d);
                 // In a stretch of days, midnight is named by its day
                 if (window_) return { x: (d - start) / span, label: window_.every > 1 && i % window_.every ? "" : step >= 24 || d.getHours() === 0 ? day : hm(d), day: "", midnight: d.getHours() === 0, weekend: d.getDay() % 6 === 0, width: (next(d) - d) / span };
                 return { x: (d - start) / span, label: step >= 24 ? day : hm(d), day: step < 24 && (i === 0 || !sameDay(d, marks[i - 1])) ? day : "", midnight: d.getHours() === 0 };
@@ -219,6 +218,7 @@ window.CrewmailPdf = (function () {
      * The timeline as HTML for the job page. options: window (see layout()), trackPx its width, link(projects_id) for a sub-job's address
      */
     function timelineHtml(timeline, options) {
+        writes = Dates;
         options = options || {};
         var tl = layout(timeline, options.window);
         if (!tl) return "";
@@ -426,6 +426,7 @@ window.CrewmailPdf = (function () {
 
     function docDefinition(data) {
         var t = data.settings.texts;
+        writes = Dates.business(data.settings.dates);
         var content = cover(data, t).concat(general(data, t), fieldPages(data, t), subJobPages(data, t));
         content = colourTitles(content.concat(schedule(data, t)), data.settings.ink);
         return {
@@ -458,7 +459,7 @@ window.CrewmailPdf = (function () {
             },
             fields: [{
                 projectsCrewmailFields_id: 1, projectsCrewmailFields_title: t.firstField,
-                projectsCrewmailFields_body: "Hello everyone,\nwe are doing the sound for the summer festival.\n\n**Schedule 20.09.2026:**\n12:00 Load-in\n15:00 Soundcheck\n17:00 Show\n\n# PA\n- 2x Loudspeaker 12\"\n- 2x Subwoofer 18\"\n- 3x Monitor wedge"
+                projectsCrewmailFields_body: "Hello everyone,\nwe are doing the sound for the summer festival.\n\n**Schedule " + Dates.business(settings.dates).date(periods[0].start) + ":**\n12:00 Load-in\n15:00 Soundcheck\n17:00 Show\n\n# PA\n- 2x Loudspeaker 12\"\n- 2x Subwoofer 18\"\n- 3x Monitor wedge"
             }],
             timeline: {
                 from: periods[0].start, to: periods[2].end, periods: periods,

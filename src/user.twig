@@ -157,66 +157,49 @@
                                         <div class="input-group-prepend"><span class="input-group-text"><i class="fab fa-snapchat-ghost"></i></span></div>
                                         <input type="text" class="form-control" name="users_social_snapchat" value="{{ user.users_social_snapchat }}">
                                     </div><br/>
+                                    {% if user.users_userid == USERDATA.users_userid %}
+                                    {# How dates and times are shown and picked (fork). Empty: as the business writes them #}
+                                    {% import 'common/macros/dateChoices.twig' as dateChoices %}
+                                    <hr/>
+                                    <div class="form-row">
+                                        {% for field, setting in {users_dateFormat: ["Date format", "dateFormat"], users_timeFormat: ["Time format", "timeFormat"], users_weekdayNames: ["Weekday names", "weekdays"]} %}
+                                        <div class="form-group col-sm-6">
+                                            <label for="{{ field }}">{{ setting[0] }}:</label>
+                                            <select class="custom-select" id="{{ field }}" name="{{ field }}">
+                                                <option value="">Business default</option>
+                                                {{ dateChoices.options(setting[1], attribute(user, field)) }}
+                                            </select>
+                                        </div>
+                                        {% endfor %}
+                                        <div class="form-group col-sm-6">
+                                            <label for="users_calendarStyle">Calendar style:</label>
+                                            <select class="custom-select" id="users_calendarStyle" name="users_calendarStyle">
+                                                <option value="timeline"{{ user.users_calendarStyle != "classic" ? " selected" }}>Modern - in the style of the dashboard timeline</option>
+                                                <option value="classic"{{ user.users_calendarStyle == "classic" ? " selected" }}>Classic</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <small class="form-text text-muted mt-n2 mb-3">Quotes, invoices and other documents always use business defaults.</small>
+                                    {% endif %}
                                     <input type="hidden" name="users_userid" value="{{ user.users_userid }}" />
                                     <button type="submit" class="btn btn-default">Save</button>
+                                    <span class="text-muted small ml-2" id="accountState" role="status"></span>
                                 </form>
-                                {% if user.users_userid == USERDATA.users_userid %}
-                                    <hr/>
-                                    {# How dates and times are shown and picked (fork) #}
-                                    <div class="form-row">
-                                        <div class="form-group col-sm-6">
-                                            <label for="users_dateFormat">Date format:</label>
-                                            <select class="custom-select" id="users_dateFormat">
-                                                {% for format in ["DD.MM.YYYY", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"] %}
-                                                    <option value="{{ format }}"{{ datePreferences().date == format ? " selected" }}>{{ format }} - {{ "2026-12-31"|date({"DD.MM.YYYY": "d.m.Y", "DD/MM/YYYY": "d/m/Y", "MM/DD/YYYY": "m/d/Y", "YYYY-MM-DD": "Y-m-d"}[format]) }}</option>
-                                                {% endfor %}
-                                            </select>
-                                        </div>
-                                        <div class="form-group col-sm-6 order-1">
-                                            <label for="users_weekdayNames">Weekday names:</label>
-                                            <select class="custom-select" id="users_weekdayNames">
-                                                <option value="en"{{ datePreferences().weekdays == "en" ? " selected" }}>English - Mon, Tue, Wed</option>
-                                                <option value="de"{{ datePreferences().weekdays == "de" ? " selected" }}>German - Mo, Di, Mi</option>
-                                            </select>
-                                        </div>
-                                        <div class="form-group col-sm-6">
-                                            <label for="users_timeFormat">Time format:</label>
-                                            <select class="custom-select" id="users_timeFormat">
-                                                <option value="24"{{ datePreferences().time == "24" ? " selected" }}>24 hours - 15:00</option>
-                                                <option value="12"{{ datePreferences().time == "12" ? " selected" }}>12 hours - 3:00 pm</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <small class="form-text mt-n2 mb-3">For what you see and pick. Quotes, invoices and other documents always use DD.MM.YYYY and 24 hours; weekday names (also in the Crewmail you make) are the ones chosen here. Saved as soon as you choose.</small>
-                                    <script>
-                                        $(function () {
-                                            $("#users_dateFormat, #users_timeFormat, #users_weekdayNames").on("change", function () {
-                                                ajaxcall("account/dateFormat.php", {date: $("#users_dateFormat").val(), time: $("#users_timeFormat").val(), weekdays: $("#users_weekdayNames").val()}, function () { location.reload(); });
-                                            });
-                                        });
-                                    </script>
-                                    <div class="form-group mb-0">
-                                        <label for="users_calendarStyle">Look of calendars:</label>
-                                        <select class="custom-select" id="users_calendarStyle">
-                                            <option value="timeline"{{ user.users_calendarStyle != "classic" ? " selected" }}>Modern - in the style of the dashboard timeline</option>
-                                            <option value="classic"{{ user.users_calendarStyle == "classic" ? " selected" }}>Classic</option>
-                                        </select>
-                                        <small class="form-text">For the business calendar and the calendars on your dashboard and profile. Saved as soon as you choose.</small>
-                                    </div>
-                                    <script>
-                                        $(function () {
-                                            $("#users_calendarStyle").on("change", function () {
-                                                ajaxcall("account/calendarStyle.php", {style: this.value}, function () { location.reload(); });
-                                            });
-                                        });
-                                    </script>
-                                {% endif %}
                                 <script>
                                     $(document).ready(function() {
+                                        var display = function () { return $("#account-form select").serialize(); }, shown = display();
+                                        if (location.hash === "#account") $('.nav-link[href="#account"]').tab("show");
+                                        $("#account-form").on("input change", function () { $("#accountState").text(""); });
                                         $("#account-form").on("submit", function(e){
                                             e.preventDefault();
                                             var formData = $(this).serializeArray();
-                                            ajaxcall("account/basicDetails.php", {formData});
+                                            ajaxcall("account/basicDetails.php", {formData}, function () {
+                                                if (display() !== shown) { // The page itself has dates and a calendar
+                                                    history.replaceState(null, "", "#account");
+                                                    return location.reload();
+                                                }
+                                                $("#accountState").html("<i class='fas fa-check text-success mr-1'></i>Saved " + Dates.time(new Date()));
+                                            }, false);
                                         });
                                     });
                                 </script>

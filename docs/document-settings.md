@@ -9,8 +9,7 @@ Crewmail), and what was decided for each. Page: *Settings → Documents & invoic
 | Setting | Stored in | Used by |
 |---|---|---|
 | Name, address, phone, email, website | `instances_*` | Head of quote, invoice, delivery note, picking list, return note; company footer. Name also in page headers and the Crewmail file name. Edited under General; shown read-only here |
-| Logo | `instances_logo` | All documents (per document on/off), Crewmail unless it has its own, location labels. Uploaded on *Logo & email header*; shown here with a link |
-| Crewmail logo | `instances_crewmailSettings.logo` | Crewmail only. Optional override |
+| Logo | `instances_logo` | All documents (per document on/off), the Crewmail (on/off, `instances_crewmailSettings.showLogo`), location labels. Uploaded on *Logo & email header*; shown here with a link |
 | Invoice footer, quote footer | `instances_termsAndPayment`, `instances_quoteTerms` | Grey box at the end. Now takes placeholders and `{due_date}` |
 | Title, text before the details, page footer | `instances_documentTexts` | All five |
 | Text at the end | `instances_documentTexts` | Delivery note, picking list, return note |
@@ -33,6 +32,7 @@ Old columns and keys are left in place.
 |---|---|
 | Delivery note: print additional hires, sales, staff, transport, jobs, footer | Did nothing: a delivery note never shows money |
 | Crewmail *Colour* as it was | Did nothing: `crewmail.js` never used it. Replaced by the accent colour, which is used |
+| A logo of the Crewmail's own | One logo for the business; the Crewmail prints it or not. An uploaded file stays stored |
 | Text fields a document never prints (e.g. a picking list's *Grand total*) | Did nothing |
 | The HTML imitation of a document, and the link to the latest job's PDF | Replaced by the live preview |
 
@@ -48,6 +48,7 @@ Stored values of removed fields are kept.
 | Days to pay | Invoice: *Due date* |
 | Days a quote is valid | Quote: *Valid until* |
 | Invoice number (job number and version) | Invoice |
+| Date format, time format, weekday names | All documents, the Crewmail and emails, and the screens of users who haven't chosen their own |
 | Accent colour | Titles and headings, darkened if too light to read |
 
 One change shows without any setting: quote, invoice and delivery note now print their date (set the label to `-` to

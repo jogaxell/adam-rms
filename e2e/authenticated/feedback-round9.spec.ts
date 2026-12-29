@@ -154,7 +154,7 @@ test("timelines zoom with their buttons around the middle and with a pinch; the 
   const under = () => tl.evaluate((el, at) => { const track = el.querySelector(".tl-track")!.getBoundingClientRect(); return (at - track.left) / parseFloat((el as HTMLElement).style.getPropertyValue("--tl-day")); }, x); // In days
   const day = async () => (await tl.locator(".tl-day").first().boundingBox())!.width;
   const [before, place] = [await day(), await under()];
-  await page.mouse.move(x, box.y + 15);
+  await page.mouse.move(x, (await tl.boundingBox())!.y + 15);
   await page.mouse.wheel(0, -200);
   await page.waitForTimeout(200);
   expect(await day()).toBe(before);
@@ -164,7 +164,7 @@ test("timelines zoom with their buttons around the middle and with a pinch; the 
   expect(Math.abs((await under()) - place)).toBeLessThan(0.05);
   // A trackpad's pinch comes as ctrl + wheel
   const zoomed = await day();
-  await page.mouse.move(x, box.y + 15);
+  await page.mouse.move(x, (await tl.boundingBox())!.y + 15);
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, -30);
   await page.keyboard.up("Control");

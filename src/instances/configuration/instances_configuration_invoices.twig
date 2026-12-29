@@ -1,10 +1,10 @@
 {% extends "assets/template.twig" %}
 {% block content %}
+{% import 'common/macros/dateChoices.twig' as dateChoices %}
 {% set canEdit = "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
 {% set off = not canEdit ? ' disabled' : '' %}
 {% set finance = module('finance') %}
 {% set crew = module('crew') %}
-{% set canUpload = canEdit and CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 %}
 {% set d = DOCUMENTS.details %}
 {% set instance = USERDATA.instance %}
 <style>
@@ -39,7 +39,6 @@
             <div class="tab-pane active" id="business" role="tabpanel">
                 <div class="card">
                     <div class="card-body">
-                        <p class="text-muted small">What your documents say about you. Name, address and contact are the business's basics, used beyond documents.</p>
                         <h6>Address and contact</h6>
                         <dl class="row small mb-2" id="businessBasics">
                             {% for label, value in {"Business name": instance.instances_name, "Address": instance.instances_address, "Phone": instance.instances_phone, "Email": instance.instances_email, "Website": instance.instances_website} %}
@@ -48,7 +47,7 @@
                             {% endfor %}
                         </dl>
                         <p><a href="{{ CONFIG.ROOTURL }}/instances/settings.php">Edit in General settings</a></p>
-                        <p class="text-muted small mb-0">The details below print at the foot of every page of {{ finance ? 'quotes, invoices and ' }}delivery notes, once any of them is filled in. All are optional.</p>
+                        <p class="text-muted small mb-0">Printed at the foot of {{ finance ? 'quotes, invoices and ' }}delivery notes.</p>
                         <h6>Tax and register</h6>
                         <div class="form-row">
                             {% for key, label in {vatId: "VAT ID", taxNumber: "Tax number", managingDirector: "Managing director", register: "Company registration"} %}
@@ -98,6 +97,12 @@
                                 <label class="form-check-label" for="logoOn-{{ type }}">{{ label }}</label>
                             </div>
                             {% endfor %}
+                            {% if crew %}
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" id="logoOn-crewmail"{{ CREWMAIL.showLogo ? ' checked' }}{{ off }}>
+                                <label class="form-check-label" for="logoOn-crewmail">Crewmail</label>
+                            </div>
+                            {% endif %}
                         </div>
 
                         <h6 class="mt-4">Accent colour</h6>
@@ -106,24 +111,16 @@
                             <label class="form-check-label" for="accentOn">Colour titles and headings</label>
                         </div>
                         <input type="color" class="form-control" style="max-width: 8rem;" id="accent" aria-label="Accent colour" value="{{ d.accent ?: '#1F6FB2' }}"{{ off }}>
-                        <small class="form-text text-muted">On every document, the Crewmail included. A light colour is darkened so it stays readable on paper.</small>
 
-                        {% if crew %}
-                        <h6 class="mt-4">Crewmail logo</h6>
-                        <p class="small text-muted mb-2">{{ CREWMAIL.logoId ? "The Crewmail has its own logo instead of the business logo." : "The Crewmail uses the business logo. It can have its own." }}</p>
-                        {% if CREWMAIL.logo %}<img src="{{ CREWMAIL.logo }}" alt="Crewmail logo" class="p-1 rounded border mb-2" style="max-height: 70px; max-width: 100%; background: #fff;">{% endif %}
-                        {% if canEdit and CREWMAIL.logoId %}<div><button type="button" class="btn btn-sm btn-default mb-2" id="crewmailLogoReset">Use business logo</button></div>{% endif %}
-                        {% if canUpload %}
-                            <details{{ CREWMAIL.logoId ? ' open' }}>
-                                <summary class="small">Upload a logo for the Crewmail</summary>
-                                {% embed 'assets/templates/uppy.twig' with {'publicBool': false, 'type': 'CREWMAIL-LOGO', 'paste': false, 'typeId': 28, 'subTypeId': instance.instances_id, 'fileLimit': 1, 'imagesOnly': true } %}
-                                    {% block success %}
-                                        documentsSaveCrewmailLogo(responseJson.id);
-                                    {% endblock %}
-                                {% endembed %}
-                            </details>
-                        {% endif %}
-                        {% endif %}
+                        <h6 class="mt-4">Dates and times</h6>
+                        <div class="form-row">
+                            {% for key, label in {dateFormat: "Date format", timeFormat: "Time format", weekdays: "Weekday names"} %}
+                            <div class="form-group col-sm-6">
+                                <label for="details-{{ key }}">{{ label }}</label>
+                                <select class="custom-select" id="details-{{ key }}" data-detail="{{ key }}"{{ off }}>{{ dateChoices.options(key, attribute(d, key)) }}</select>
+                            </div>
+                            {% endfor %}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -134,7 +131,7 @@
                 <div class="card">
                     <div class="card-body">
                         <h6>Texts</h6>
-                        <p class="small text-muted mb-2">Empty uses the default shown in grey; a single <code>-</code> leaves the text out. Placeholders:
+                        <p class="small text-muted mb-2">Placeholders:
                             {% for placeholder, meaning in DOCUMENTS.placeholders %}<code title="{{ meaning }}">{{ placeholder }}</code>{{ not loop.last ? ' ' }}{% endfor %}{% if type == 'invoice' %} <code title="Due date (footer only)">{due_date}</code>{% endif %}
                         </p>
                         {# "Text at the end" of a quote or invoice is its footer; one left over from before stays editable #}
@@ -156,7 +153,6 @@
                         <div class="form-group">
                             <label for="details-paymentDays">Days to pay</label>
                             <input type="number" min="0" max="365" step="1" class="form-control" style="max-width: 10rem;" id="details-paymentDays" data-detail="paymentDays" value="{{ d.paymentDays }}" placeholder="None"{{ off }}>
-                            <small class="form-text text-muted">Prints the due date. Use <code>{due_date}</code> in the footer to name it there.</small>
                         </div>
                         <div class="form-check mb-2">
                             <input class="form-check-input" type="checkbox" id="details-invoiceNumber" data-detail="invoiceNumber"{{ d.invoiceNumber ? ' checked' }}{{ off }}>
@@ -171,7 +167,6 @@
                         {% endif %}
 
                         <h6>Printed by default</h6>
-                        <p class="small text-muted mb-2">What is ticked when you print from a job; you can still change it there.</p>
                         <div class="row">
                             {% for key, option in DOCUMENTS.options %}
                                 {% if key != 'instancelogo' and DOCUMENTS.ticked[type][key] is defined %}
@@ -210,7 +205,6 @@
             <div class="tab-pane" id="crewmail" role="tabpanel">
                 <div class="card">
                     <div class="card-body">
-                        <p class="small text-muted">The PDF for the crew, made in the Crew tab of a job. Empty uses the default shown in grey.</p>
                         <h6>Texts</h6>
                         {% for key in ['title', 'confidential', 'firstField', 'emailSubject'] %}
                             <div class="form-group">
@@ -221,7 +215,7 @@
                         <div class="form-group">
                             <label for="crewmailText-emailText">Email text</label>
                             <textarea class="form-control crewmailText" id="crewmailText-emailText" data-key="emailText" maxlength="5000" rows="7" placeholder="{{ CREWMAIL.defaults.emailText }}"{{ off }}>{{ CREWMAIL.texts.emailText ?? '' }}</textarea>
-                            <small class="form-text text-muted">Filled in when a Crewmail is sent. <code>{job}</code> is the job's number and name, <code>{date}</code> its dates and <code>{manager}</code> the project manager; they work in the subject too.</small>
+                            <small class="form-text text-muted">Placeholders: <code>{job}</code> is the job's number and name, <code>{date}</code> its dates and <code>{manager}</code> the project manager.</small>
                         </div>
                         <details>
                             <summary>Headings and labels</summary>
@@ -288,7 +282,6 @@
 {% if crew %}<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/crewmail.js'|withFileVersion }}"></script>{% endif %}
 <script>
     $(function () {
-        var crewmailLogo = {{ crew and CREWMAIL.logoId ? CREWMAIL.logoId : 'null' }};
         var dirty = false, timer = null, request = 0, pdf = null;
 
         // Everything in the form, as instances/documentSettings.php and documentPreview.php take it
@@ -309,7 +302,7 @@
             data.texts = JSON.stringify(texts);
             data.defaults = JSON.stringify(ticks);
             if ($("#crewmail").length) {
-                data.crewmail = {texts: {}, logo: crewmailLogo === null ? "" : crewmailLogo};
+                data.crewmail = {texts: {}, showLogo: $("#logoOn-crewmail").prop("checked") ? 1 : 0};
                 $(".crewmailText").each(function () { data.crewmail.texts[$(this).data("key")] = $(this).val(); });
             }
             return data;
@@ -319,12 +312,6 @@
             ajaxcall("instances/documentSettings.php", form(), function () { dirty = false; done(); }, false);
         }
         $("#documentSave").on("click", function () { save(function () { location.reload(); }); });
-        // A new Crewmail logo reloads the page, so what was typed is saved first
-        window.documentsSaveCrewmailLogo = function (id) {
-            crewmailLogo = id;
-            save(function () { location.reload(); });
-        };
-        $("#crewmailLogoReset").on("click", function () { window.documentsSaveCrewmailLogo(null); });
 
         /* ---- The live preview ---- */
         function fail(mine, message) {
@@ -344,8 +331,7 @@
                     pdf = made;
                     window.documentPreviewDefinition = definition; // for the tests
                     $("#documentPreviewFrame").attr("src", url).attr("data-type", $("#previewType").val()).attr("data-rendered", mine);
-                    $("#previewState").text("Not saved until you press Save").removeClass("text-danger");
-                    if (!dirty) $("#previewState").text("As your documents look now");
+                    $("#previewState").text(dirty ? "Not saved until you press Save" : "").removeClass("text-danger");
                     $("#previewOpen").prop("disabled", false);
                 });
             } catch (error) {
@@ -379,8 +365,7 @@
             clearTimeout(timer);
             timer = setTimeout(preview, 600);
         }
-        $("#documentSettings").on("input change", "input:not([type=file]), textarea", function () {
-            if ($(this).closest(".uppy-Root").length) return;
+        $("#documentSettings").on("input change", "input, select, textarea", function () {
             if (this.id === "accent") $("#accentOn").prop("checked", true);
             changed();
         });

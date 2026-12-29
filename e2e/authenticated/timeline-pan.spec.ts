@@ -47,7 +47,7 @@ test("the dashboard and calendar timelines are dragged; the arrows go to the nex
     if (url !== "/") await page.goto(url);
     const card = page.locator("#timelineCard"), tl = page.locator("#timeline");
     await expect(card.locator(".card-title")).toHaveText(startsIn(now.getFullYear(), now.getMonth()));
-    const day = (await card.locator(".tl-day").first().boundingBox())!.width;
+    const day = await tl.evaluate((el) => parseFloat((el as HTMLElement).style.getPropertyValue("--tl-day")));
     const shown = (await tl.evaluate((el) => el.clientWidth)) / day;
     expect(shown).toBeGreaterThan(7);
     expect(shown).toBeLessThan(18);
