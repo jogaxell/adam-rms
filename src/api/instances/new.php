@@ -65,7 +65,7 @@ try {
 
 $bCMS->resourceTypes($instance); // The default resource types (fork)
 require_once __DIR__ . '/../../common/libs/Booking/Inspections.php';
-Inspections::addSample((int) $instance); // A DGUV V3 template to complete
+Inspections::addSample((int) $instance); // An example template to complete
 
 finish(true, null, ["instanceid" => $instance]);
 

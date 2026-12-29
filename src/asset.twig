@@ -735,6 +735,7 @@
                                         <th>{{ field }}</th>
                                     {% endfor %}
                                     <th>Storage Location</th>
+                                    <th>Current location</th>
                                     <th>Value</th>
                                     {% if module('finance') %}<th>Cost/day</th>{% endif %}
                                     {% if module('finance') and not ASSET_INSTANCE.instances_hideWeekRates %}<th>Cost/week</th>{% endif %}
@@ -751,6 +752,10 @@
                                             <td>{{ thisasset['asset_definableFields_' ~ loop.index] }}</td>
                                         {% endfor %}
                                         <td>{% if thisasset.storage_location is defined and thisasset.storage_location|length > 0 %}{{ thisasset.storage_location[0].locations_name }}{% else %}-{% endif %}</td>
+                                        <td class="currentLocation">{% set seen = thisasset.lastSeen %}{% if thisasset.outOn %}
+                                            {% if thisasset.outOn.instances_id == USERDATA.instance.instances_id and "PROJECTS:VIEW"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ thisasset.outOn.projects_id }}">{{ thisasset.outOn.projects_name }}</a>{% else %}Out on a job{% endif %}{% if thisasset.outOn.assetsAssignments_missing %} <span class="badge badge-danger">Missing</span>{% endif %}
+                                            {% elseif seen and (seen.locations_name or seen.assetTypes_name or seen.assetsBarcodes_customLocation) %}<span title="{{ seen.assetsBarcodesScans_timestamp|userDateTime }}">{{ seen.locations_name ?: (seen.assetTypes_name ? 'Inside ' ~ seen.assetTypes_name ~ ' (' ~ seen.assets_tag|aTag ~ ')' : seen.assetsBarcodes_customLocation) }}</span>
+                                            {% else %}-{% endif %}</td>
                                         <td>
                                             {{ (thisasset.assets_value ?: asset.assetTypes_value)|money(ASSET_INSTANCE['instances_config_currency']) }}
                                         </td>
@@ -871,7 +876,7 @@
                                             <div class="form-group">
                                                 <label for="addNewType-bufferHours">Hours needed after a return</label>
                                                 <input type="number" step="1" min="0" name="assetTypes_bufferHours" value="{{ asset.assetTypes_bufferHours ?: '' }}" class="form-control" id="addNewType-bufferHours" />
-                                                <small class="form-text text-muted">Only a hint: jobs starting sooner after a return are marked, not blocked.</small>
+                                                <small class="form-text text-muted">Jobs starting sooner after a return are marked, not blocked.</small>
                                             </div>
                                             <div class="form-group">
                                                 <label>Category</label>

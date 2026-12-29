@@ -359,12 +359,10 @@
                         <input type="checkbox" class="custom-control-input" id="maintenanceJobsflagAssets" {{ job.maintenanceJobs_flagAssets == 1 ? 'checked' }} {{ not canFlag ? 'disabled' }}>
                         <label class="custom-control-label" for="maintenanceJobsflagAssets">Flag the assets</label>
                     </div>
-                    <div class="switchHelp">They show a warning wherever they're listed, but can still be booked.</div>
                     <div class="custom-control custom-switch">
                         <input type="checkbox" class="custom-control-input" id="maintenanceJobsblockAssets" {{ job.maintenanceJobs_blockAssets == 1 ? 'checked' }} {{ not canBlock ? 'disabled' }}>
                         <label class="custom-control-label" for="maintenanceJobsblockAssets">Block the assets</label>
                     </div>
-                    <div class="switchHelp">They can't be added to projects until the block is lifted.</div>
                     {% if job.maintenanceJobsStatuses_id == 2 %}
                         <small class="text-muted">Closing a job lifts its flag and block.</small>
                     {% endif %}

@@ -143,27 +143,35 @@ test("the availability charts have scales, and an asset's calendar fills its box
   expect(await page.content()).toContain("not chosen yet");
 });
 
-test("timelines zoom with the wheel around the pointer, and the page scrolls over the names", async ({ page, asA, tenants: { a, password } }) => {
+test("timelines zoom with their buttons around the middle and with a pinch; the wheel scrolls the page", async ({ page, asA, tenants: { a, password } }) => {
   const project = await newProject(asA, a, a.users.full.id, DATES);
   dbQuery("UPDATE projects SET projects_dates_deliver_start = DATE_SUB(NOW(), INTERVAL 1 DAY), projects_dates_deliver_end = DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE projects_id = ?", [project]);
   await open(page, a.users.full.email, password, "/instances/calendar.php#timeline");
   const tl = page.locator("#timeline");
   await expect(tl.locator(".tl-row").nth(1)).toBeVisible();
   await tl.evaluate((el) => { el.scrollLeft += 700; });
-  const box = (await tl.boundingBox())!, x = box.x + box.width * 0.6;
+  const box = (await tl.boundingBox())!, x = box.x + 240 + (box.width - 240) / 2;
   const under = () => tl.evaluate((el, at) => { const track = el.querySelector(".tl-track")!.getBoundingClientRect(); return (at - track.left) / parseFloat((el as HTMLElement).style.getPropertyValue("--tl-day")); }, x); // In days
   const day = async () => (await tl.locator(".tl-day").first().boundingBox())!.width;
   const [before, place] = [await day(), await under()];
   await page.mouse.move(x, box.y + 15);
   await page.mouse.wheel(0, -200);
+  await page.waitForTimeout(200);
+  expect(await day()).toBe(before);
+  const button = (kind: string) => page.locator(`.timelineZoom[data-zoom=${kind}]`);
+  await button("in").click();
   await expect.poll(day).toBeGreaterThan(before * 1.2);
   expect(Math.abs((await under()) - place)).toBeLessThan(0.05);
-  for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, 200); await page.waitForTimeout(50); }
+  // A trackpad's pinch comes as ctrl + wheel
+  const zoomed = await day();
+  await page.mouse.move(x, box.y + 15);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -30);
+  await page.keyboard.up("Control");
+  await expect.poll(day).toBeGreaterThan(zoomed);
+  for (let i = 0; i < 20 && await button("out").isEnabled(); i++) await button("out").click();
+  await expect(button("out")).toBeDisabled();
   // Several months
   const least = await day();
   expect(box.width / least).toBeGreaterThan(60);
-  await page.mouse.move(box.x + 40, box.y + 15);
-  await page.mouse.wheel(0, -200);
-  await page.waitForTimeout(200);
-  expect(await day()).toBe(least);
 });

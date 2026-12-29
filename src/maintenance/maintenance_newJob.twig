@@ -74,14 +74,12 @@
                                             <input type="checkbox" class="custom-control-input" id="jobFlagInput" name="maintenanceJobs_flagAssets" value="1">
                                             <label class="custom-control-label" for="jobFlagInput">Flag the assets</label>
                                         </div>
-                                        <div class="switchHelp">They show a warning, but can still be booked.</div>
                                     {% endif %}
                                     {% if "MAINTENANCE_JOBS:EDIT:ASSET_BLOCKS"|instancePermissions %}
                                         <div class="custom-control custom-switch">
                                             <input type="checkbox" class="custom-control-input" id="jobBlockInput" name="maintenanceJobs_blockAssets" value="1">
                                             <label class="custom-control-label" for="jobBlockInput">Block the assets</label>
                                         </div>
-                                        <div class="switchHelp">They can't be added to projects until the job is closed or the block lifted.</div>
                                     {% endif %}
                                 </div>
                             {% endif %}

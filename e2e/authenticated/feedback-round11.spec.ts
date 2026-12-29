@@ -85,7 +85,7 @@ test("the document settings have no German texts", async ({ asA }) => {
   for (const word of ["Kleinunternehmer", "UStG", "USt-Id", "Steuernummer", "Geschäftsführer", "Handelsregister", "Moin", "Produktion", "Kunde", "Fahrzeug", "Zeitraum"]) expect(body, word).not.toContain(word);
 });
 
-test("the cable colours open, and a row can be added and saved", async ({ page, tenants: { a, password } }) => {
+test("the cable colours open, and a new row saves by itself", async ({ page, tenants: { a, password } }) => {
   const before = dbQuery<{ c: string | null }>("SELECT instances_cableColours c FROM instances WHERE instances_id = ?", [a.instanceId])[0].c;
   await open(page, a.users.full.email, password, "/maintenance/barcodeGenerator.php");
   await expect(page.locator("#addNewCableColourOption")).toBeHidden();
@@ -93,8 +93,9 @@ test("the cable colours open, and a row can be added and saved", async ({ page, 
   await page.locator("#addNewCableColourOption").click();
   await page.locator("#cableColours [data-type=length]").last().fill("77");
   await page.locator("#cableColours [data-type=colour]").last().evaluate((input) => (window as any).$(input).spectrum("set", "#123456"));
-  await page.locator("#cableColours [type=submit]").click();
-  await expect(page.locator(".bootbox")).toContainText("Cable colours saved");
+  await page.locator("#cableColours [data-type=length]").last().press("Tab");
+  await page.locator("#cableColours [data-type=colour]").last().evaluate((input) => (window as any).$(input).trigger("change"));
+  await expect(page.locator("#cableColoursState")).toHaveText(/^Saved \d\d:\d\d$/);
   expect(JSON.parse(dbQuery<{ c: string }>("SELECT instances_cableColours c FROM instances WHERE instances_id = ?", [a.instanceId])[0].c)["77"].background).toBe("#123456");
   dbQuery("UPDATE instances SET instances_cableColours = ? WHERE instances_id = ?", [before, a.instanceId]);
 });

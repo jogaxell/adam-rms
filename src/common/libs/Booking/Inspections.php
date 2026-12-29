@@ -12,29 +12,29 @@ class Inspections
 {
     public const KINDS = ['yesno', 'choice', 'dropdown', 'text', 'reading'];
 
-    /** The sample DGUV V3 checks for portable equipment: label, kind, unit, choices. The same as in migration 20261221170000 */
-    public const DGUV_V3 = [
-        ["Sichtprüfung: Gehäuse unbeschädigt", "yesno", null, null],
-        ["Anschlussleitung und Stecker unbeschädigt", "yesno", null, null],
-        ["Zugentlastung und Knickschutz in Ordnung", "yesno", null, null],
-        ["Typenschild und Kennzeichnung lesbar", "yesno", null, null],
-        ["Schutzklasse", "choice", null, [["label" => "I", "pass" => true], ["label" => "II", "pass" => true], ["label" => "III", "pass" => true]]],
-        ["Schutzleiterwiderstand", "reading", "Ω", null],
-        ["Isolationswiderstand", "reading", "MΩ", null],
-        ["Schutzleiterstrom / Ersatzableitstrom", "reading", "mA", null],
-        ["Berührungsstrom", "reading", "mA", null],
-        ["Funktionsprüfung bestanden", "yesno", null, null],
-        ["Messgerät (Typ, Seriennummer)", "text", null, null],
+    /** The sample checks for portable electrical equipment: label, kind, unit, choices. Older samples got these texts in migration 20261229120000 */
+    public const SAMPLE = [
+        ["Housing undamaged", "yesno", null, null],
+        ["Cable and plug undamaged", "yesno", null, null],
+        ["Strain relief in order", "yesno", null, null],
+        ["Labels readable", "yesno", null, null],
+        ["Protection class", "choice", null, [["label" => "I", "pass" => true], ["label" => "II", "pass" => true], ["label" => "III", "pass" => true]]],
+        ["Protective conductor resistance", "reading", "Ω", null],
+        ["Insulation resistance", "reading", "MΩ", null],
+        ["Protective conductor current", "reading", "mA", null],
+        ["Touch current", "reading", "mA", null],
+        ["Works as it should", "yesno", null, null],
+        ["Test device (model, serial number)", "text", null, null],
     ];
 
-    /** Gives a new business the sample DGUV V3 template, without limits or an interval */
+    /** Gives a new business the sample template, without limits or an interval */
     public static function addSample(int $instanceId): void
     {
         global $DBLIB;
-        $templateId = $DBLIB->insert("inspectionTemplates", ["instances_id" => $instanceId, "inspectionTemplates_name" => "DGUV V3 (Beispiel)",
-            "inspectionTemplates_description" => "Prüfung ortsveränderlicher elektrischer Betriebsmittel. Grenzwerte und Prüffrist legt eure Elektrofachkraft je nach Gerät und Einsatz fest."]);
+        $templateId = $DBLIB->insert("inspectionTemplates", ["instances_id" => $instanceId, "inspectionTemplates_name" => "Electrical equipment (example)",
+            "inspectionTemplates_description" => "Safety test of portable electrical equipment. Limits and interval are set by a qualified electrician."]);
         if (!$templateId) return;
-        foreach (self::DGUV_V3 as $rank => [$label, $kind, $unit, $choices]) {
+        foreach (self::SAMPLE as $rank => [$label, $kind, $unit, $choices]) {
             $DBLIB->insert("inspectionChecks", ["inspectionTemplates_id" => $templateId, "inspectionChecks_rank" => $rank, "inspectionChecks_label" => $label, "inspectionChecks_kind" => $kind,
                 "inspectionChecks_unit" => $unit, "inspectionChecks_choices" => $choices === null ? null : json_encode($choices, JSON_UNESCAPED_UNICODE)]);
         }

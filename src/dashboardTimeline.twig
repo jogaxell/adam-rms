@@ -15,6 +15,10 @@
                     <button type="button" class="btn btn-outline-secondary{{ (TIMELINE_MODE ?? "jobs") == "lanes" ? " active" }} timelineMode" data-mode="lanes">{% if module('vehicles') %}People &amp; vehicles{% else %}People{% endif %}</button>
                 </div>
             {% endif %}
+            <div class="btn-group btn-group-sm" role="group" aria-label="Zoom">
+                <button type="button" class="btn btn-default timelineZoom" data-zoom="out" title="Zoom out" aria-label="Zoom out"><i class="fas fa-minus"></i></button>
+                <button type="button" class="btn btn-default timelineZoom" data-zoom="in" title="Zoom in" aria-label="Zoom in"><i class="fas fa-plus"></i></button>
+            </div>
             <div class="btn-group btn-group-sm" role="group" aria-label="Go to another month">
                 <button type="button" class="btn btn-default timelineMove" data-move="-1" title="Previous month" aria-label="Previous month"><i class="fas fa-chevron-left"></i></button>
                 <button type="button" class="btn btn-default timelineMove" data-move="0">Today</button>
@@ -305,7 +309,7 @@
             var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
             centre(today);
             go(today);
-            TimelinePan.attach(el, render);
+            TimelinePan.attach(el, render, $card.find(".timelineZoom").get());
             var timer = null, moving = false;
             el.addEventListener("scroll", function () {
                 if (!el.clientWidth) return;

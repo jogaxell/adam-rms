@@ -513,6 +513,12 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 									</li>
 								{% endif %}
 								{% if USERDATA.instances|length > 0 %}
+									<li class="nav-item">
+										<a href="{{ CONFIG.ROOTURL }}/instances/calendar.php" class="nav-link">
+											<i class="nav-icon far fa-calendar-alt"></i>
+											<p>Calendar</p>
+										</a>
+									</li>
 									<li class="nav-item has-treeview">
 										<a href="#" class="nav-link">
 											<i class="nav-icon fas fa-city"></i>
@@ -522,15 +528,6 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 											</p>
 										</a>
 										<ul class="nav nav-treeview">
-											<li class="nav-item">
-												<a href="{{ CONFIG.ROOTURL }}/instances/calendar.php" class="nav-link">
-													<i class="nav-icon far fa-calendar-alt"></i>
-													<p>
-														Calendar
-													</p>
-												</a>
-											</li>
-
 											{% if "CLIENTS:VIEW"|instancePermissions %}
 												<li class="nav-item">
 													<a href="{{ CONFIG.ROOTURL }}/clients.php" class="nav-link">

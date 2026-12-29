@@ -1,8 +1,8 @@
 /*
  * Sideways panning for the timelines (v2): the dashboard's and the business calendar's (dashboardTimeline.twig) and the
  * job's (project_crewmail.twig). The timeline is an ordinary horizontal scroll area, so swiping, trackpads, shift + wheel
- * and the arrow keys work by themselves; this adds dragging with the mouse, zooming with the wheel or two fingers, and
- * sizes the days.
+ * and the arrow keys work by themselves; this adds dragging with the mouse, zooming with buttons or two fingers, and sizes
+ * the days. The wheel alone scrolls the page, as everywhere.
  */
 window.TimelinePan = (function () {
     var PHONE = "(max-width: 575.98px)";
@@ -19,6 +19,9 @@ window.TimelinePan = (function () {
         var least = Math.min(day, Math.max(room / days, 12)), most = Math.max(day, room);
         el.tlZoom = Math.min(most / day, Math.max(least / day, el.tlZoom || 1));
         el.tlLimits = {least: least / day, most: most / day};
+        (el.tlButtons || []).forEach(function (button) {
+            button.disabled = button.dataset.zoom === "in" ? el.tlZoom >= el.tlLimits.most * .999 : el.tlZoom <= el.tlLimits.least * 1.001;
+        });
         day *= el.tlZoom;
         el.classList.toggle("is-narrow", day < 48);
         el.style.setProperty("--tl-label", label + "px");
@@ -44,7 +47,7 @@ window.TimelinePan = (function () {
         return true;
     }
 
-    function attachZoom(el, redraw) {
+    function attachZoom(el, redraw, buttons) {
         var pending = 1, x = 0, frame = null;
         function soon(factor, clientX) {
             pending *= factor;
@@ -57,21 +60,20 @@ window.TimelinePan = (function () {
                 zoom(el, by, x, redraw);
             });
         }
-        // Scrolling the page with the wheel doesn't stop at a timeline that comes by under the pointer
-        var elsewhere = 0;
-        document.addEventListener("wheel", function (event) { if (!el.contains(event.target)) elsewhere = Date.now(); }, {passive: true, capture: true});
+        // The buttons (data-zoom "in" or "out") zoom around the middle of what is in view
+        el.tlButtons = Array.prototype.slice.call(buttons || []);
+        el.tlButtons.forEach(function (button) {
+            button.addEventListener("click", function () {
+                var track = el.querySelector(".tl-track"), box = el.getBoundingClientRect(), label = track ? track.offsetLeft : 0;
+                zoom(el, button.dataset.zoom === "in" ? 1.5 : 1 / 1.5, box.left + label + (el.clientWidth - label) / 2, redraw);
+            });
+        });
         el.addEventListener("wheel", function (event) {
-            if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || !el.tlLimits) return; // Sideways
-            if (!event.ctrlKey) {
-                if (event.target.closest(".tl-label")) return; // Over the names the page scrolls
-                if (Date.now() - elsewhere < 350) { elsewhere = Date.now(); return; }
-                var now = el.tlZoom || 1;
-                if (event.deltaY > 0 ? now <= el.tlLimits.least * 1.001 : now >= el.tlLimits.most * .999) return; // Nothing left to zoom
-            }
+            if (!event.ctrlKey || !el.tlLimits) return;
             event.preventDefault();
             var pixels = event.deltaY * (event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? 400 : 1);
             // A trackpad's pinch comes as ctrl + wheel in small steps
-            soon(Math.exp(-Math.max(-150, Math.min(150, pixels)) * (event.ctrlKey && Math.abs(pixels) < 50 ? .01 : .002)), event.clientX);
+            soon(Math.exp(-Math.max(-150, Math.min(150, pixels)) * (Math.abs(pixels) < 50 ? .01 : .002)), event.clientX);
         }, {passive: false});
         // Two fingers
         var apart = 0;
@@ -99,11 +101,11 @@ window.TimelinePan = (function () {
         }, {passive: false});
     }
 
-    /** Drag with the mouse; a drag doesn't open what was under the pointer. With redraw, the timeline can be zoomed too */
-    function attach(el, redraw) {
+    /** Drag with the mouse; a drag doesn't open what was under the pointer. With redraw, the timeline can be zoomed too, also with these buttons */
+    function attach(el, redraw, buttons) {
         if (el.tlPan) return;
         el.tlPan = true;
-        if (redraw) attachZoom(el, redraw);
+        if (redraw) attachZoom(el, redraw, buttons);
         var startX = 0, startScroll = 0, down = false, moved = false;
         function move(event) {
             if (!down) return;

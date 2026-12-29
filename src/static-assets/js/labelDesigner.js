@@ -66,9 +66,7 @@ $(function () {
             if (done) done();
         }).fail(() => bootbox.alert({title: "Not saved", message: "No connection to the server"})).always(() => { saving = false; buttons(); });
     }
-    $("#labelSave").on("click", () => save(() => bootbox.dialog({title: "<i class='fas fa-check-circle text-success mr-2'></i>Template saved", message: escape(savedName), onEscape: true, backdrop: true, className: "labelSaved", buttons: {
-        edit: {label: "Keep editing", className: "btn-default"}, print: {label: "Print labels", className: "btn-primary", callback: () => { location.href = $("#labelBack")[0].href; }}
-    }})));
+    $("#labelSave").on("click", () => save());
     $("#labelBack").on("click", function (event) {
         if (!unsaved()) return;
         event.preventDefault();

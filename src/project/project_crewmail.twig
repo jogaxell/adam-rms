@@ -32,6 +32,10 @@
                         <input type="checkbox" class="custom-control-input" id="cmViewSubJobs" checked>
                         <label class="custom-control-label font-weight-normal" for="cmViewSubJobs">Show sub-jobs</label>
                     </div>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Zoom">
+                        <button type="button" class="btn btn-default timelineZoom" data-zoom="out" title="Zoom out" aria-label="Zoom out"><i class="fas fa-minus"></i></button>
+                        <button type="button" class="btn btn-default timelineZoom" data-zoom="in" title="Zoom in" aria-label="Zoom in"><i class="fas fa-plus"></i></button>
+                    </div>
                 </div>
             </div>
             <div class="card-body p-0">
@@ -191,7 +195,7 @@ $(function () {
         }));
         el.scrollLeft = at;
     }
-    TimelinePan.attach(el, showTimeline);
+    TimelinePan.attach(el, showTimeline, $("#cmTimelineCard .timelineZoom").get());
     el.addEventListener("scroll", function () { if (el.clientWidth && dayPx) keep = el.scrollLeft / dayPx; });
     TimelinePan.onResize(el, showTimeline);
     $("#cmViewSubJobs").on("change", showTimeline);

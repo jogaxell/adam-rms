@@ -156,10 +156,8 @@ test("a label is designed by dragging, and saved", async ({ page, asA, tenants: 
   await expect(moved).toHaveAttribute("x", String(x + 0.5));
   await expect(page.locator("#labelState")).toHaveText("Not saved");
   await page.locator("#labelSave").click();
-  await expect(page.locator(".labelSaved")).toContainText("Template saved");
-  await page.locator(".labelSaved .btn", { hasText: "Keep editing" }).click();
-  await expect(page.locator(".labelSaved")).toHaveCount(0);
   await expect(page.locator("#labelState")).toHaveText(/^Saved \d\d:\d\d$/);
+  await expect(page.locator(".modal.show")).toHaveCount(0); // Said next to the button, not in a pop-up
   await expect(page.locator("#labelSave")).toBeDisabled();
   await expect.poll(() => designOf(id).elements.length).toBe(before.length + 1);
   expect(designOf(id).elements.at(-1)).toMatchObject({ kind: "text", text: "Halle {Storage location}", x: x + 0.5, w: 20 });

@@ -84,6 +84,17 @@ if ($storageIds) {
     $storage = array_column($DBLIB->get('locations', null, ['locations_id', 'locations_name']), null, 'locations_id');
 }
 
+// Where each unit is now, for the type's list: the job it is out on, else where it was last scanned or set to be
+$outOn = $lastSeen = [];
+if (!$single and $assetIds and (int) $instanceId === (int) $AUTH->data['instance']['instances_id']) {
+    foreach ($DBLIB->rawQuery("SELECT assetsAssignments.assets_id, assetsAssignments.assetsAssignments_missing, projects.projects_id, projects.projects_name, projects.instances_id FROM assetsAssignments
+        INNER JOIN projects ON projects.projects_id = assetsAssignments.projects_id
+        LEFT JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
+        WHERE assetsAssignments.assets_id IN (" . implode(",", $anyAsset) . ") AND assetsAssignments_deleted = 0 AND (assetsAssignmentsStatus_step = 'out' OR assetsAssignments_missing IS NOT NULL) AND projects_deleted = 0 AND projects_archived = 0
+        ORDER BY projects.projects_dates_deliver_start, projects.projects_id") as $row) $outOn[$row['assets_id']] = $row;
+    $lastSeen = AssetInfo::latestScans($assetIds);
+}
+
 $PAGEDATA['assets'] = [];
 $PAGEDATA['calendarEvents'] = [];
 $showStatus = !empty($AUTH->data['instance']['calendarSettings']['showProjectStatus']);
@@ -102,6 +113,8 @@ foreach ($assets as $asset) {
     $asset['flagsblocks'] = $marks[$id];
     $asset['fileCount'] = $fileCounts[$id] ?? 0;
     $asset['storage_location'] = isset($storage[$asset['assets_storageLocation']]) ? [$storage[$asset['assets_storageLocation']]] : [];
+    $asset['outOn'] = $outOn[$id] ?? null;
+    $asset['lastSeen'] = $lastSeen[$id] ?? null;
     if ($single) foreach ($assignments[$id] ?? [] as $row) if ($row['projects_dates_deliver_start'] and $row['projects_dates_deliver_end']) $PAGEDATA['calendarEvents'][] = $event($bCMS->aTag($asset['assets_tag']), $row);
     $PAGEDATA['assets'][] = $asset;
 }

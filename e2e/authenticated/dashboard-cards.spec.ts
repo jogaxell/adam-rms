@@ -193,7 +193,7 @@ test("edit mode moves, drags, resizes, hides, adds, sets up and resets cards", a
   const month = (offset: number) => new Date(new Date().getFullYear(), new Date().getMonth() + offset, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   const shortMonth = new Date().toLocaleDateString("en-GB", { month: "short" }); // From today on, which can be over two months
   await expect(second.locator(".card-title")).toContainText(shortMonth);
-  const dayWidth = async (key: string) => (await page.locator(`[data-key="${key}"] .tl-day`).first().boundingBox())!.width;
+  const dayWidth = async (key: string) => page.locator(`[data-key="${key}"] .tl`).evaluate((el) => parseFloat((el as HTMLElement).style.getPropertyValue("--tl-day")));
   expect(await dayWidth("timeline-2")).toBeGreaterThan(await dayWidth("timeline"));
   await page.getByRole("button", { name: "Done" }).click();
   await second.locator(".timelineMove[data-move='1']").click();

@@ -58,6 +58,8 @@ $(function () {
         fetchLabels();
     }
 
+    $(document).on("cableColours", () => fetchLabels()); // Changed further down the page
+
     $("#labelNew").on("click", function () {
         const options = info.rolls.map(([group, sizes], g) => "<optgroup label='" + Labels.escape(group) + "'>" + sizes.map((one, i) => "<option value='roll-" + g + "-" + i + "'>" + Labels.escape(one[0]) + "</option>").join("") + "</optgroup>").join("")
             + "<optgroup label='A4 sheets'>" + info.sheets.map((name, i) => "<option value='sheet-" + i + "'>" + Labels.escape(name) + "</option>").join("") + "</optgroup><option value='own'>Own size</option>";

@@ -3,7 +3,7 @@ import { cacheCdn } from "../cdn";
 import { auditPage, summarise } from "../contrast";
 import { BASE_URL } from "../env";
 import { login } from "../fixtures";
-import { newProject, newType, type Dates } from "../projects";
+import { assign, newProject, newType, type Dates } from "../projects";
 import { dbQuery, expect, newSession, test, type Session, type Tenant } from "../tenants";
 
 /** Feedback round 13: switching business on a record's page, codes of other businesses, the endless timeline, periods within the job's dates */
@@ -200,5 +200,45 @@ test("staff on days apart is written with those days, on the Finance tab and the
     expect(written).toContain(`Driver ${run}, 3 days (01.12., 24.12. - 25.12.)`);
   } finally {
     dbQuery("UPDATE crewRoles SET crewRoles_deleted = 1 WHERE crewRoles_id = ?", [role]);
+  }
+});
+
+test("the units of a type show where each one is: out on a job, scanned somewhere, or unknown", async ({ asA, tenants: { a } }) => {
+  await asA.page("/instances/resourceTypes.php");
+  const type = newType(a, "R13where", 3);
+  const cell = async (unit: number) => {
+    const body = (await asA.page(`/asset.php?id=${type.id}`)).body, row = body.split("<tr>").find((part) => part.includes(`&asset=${type.assets[unit]}&`))!;
+    return row.split('class="currentLocation">')[1].split("</td>")[0].replace(/<[^>]*>/g, "").trim();
+  };
+  expect(await cell(0)).toBe("-");
+  dbQuery("INSERT INTO assetsBarcodes (assetsBarcodes_value, assetsBarcodes_type, assets_id, users_userid, assetsBarcodes_added) VALUES (?, 'CODE_128', ?, ?, NOW())", [`R13W${run}`, type.assets[1], a.users.full.id]);
+  const [{ id: code }] = dbQuery<{ id: number }>("SELECT MAX(assetsBarcodes_id) id FROM assetsBarcodes WHERE assets_id = ?", [type.assets[1]]);
+  dbQuery("INSERT INTO assetsBarcodesScans (assetsBarcodes_id, assetsBarcodesScans_timestamp, users_userid, assetsBarcodes_customLocation) VALUES (?, NOW(), ?, 'Truck 2')", [code, a.users.full.id]);
+  expect(await cell(1)).toBe("Truck 2");
+  const project = await newProject(asA, a, a.users.full.id, DATES);
+  dbQuery("UPDATE projects SET projects_name = ? WHERE projects_id = ?", [`Where ${run}`, project]);
+  expect((await assign(asA, a, project, type.assets[1])).json.result).toBe(true);
+  expect(await cell(1)).toBe("Truck 2"); // Booked, but still here
+  dbQuery("INSERT INTO assetsAssignmentsStatus (instances_id, assetsAssignmentsStatus_name, assetsAssignmentsStatus_step, assetsAssignmentsStatus_order) VALUES (?, 'out round 13', 'out', 99)", [a.instanceId]);
+  dbQuery("UPDATE assetsAssignments SET assetsAssignmentsStatus_id = (SELECT MAX(assetsAssignmentsStatus_id) FROM assetsAssignmentsStatus WHERE instances_id = ?) WHERE projects_id = ?", [a.instanceId, project]);
+  expect(await cell(1)).toBe(`Where ${run}`);
+  dbQuery("UPDATE assetsAssignments SET assetsAssignments_missing = NOW() WHERE projects_id = ?", [project]);
+  expect(await cell(1)).toBe(`Where ${run} Missing`);
+  expect(await cell(2)).toBe("-");
+  dbQuery("UPDATE assetsAssignmentsStatus SET assetsAssignmentsStatus_deleted = 1 WHERE assetsAssignmentsStatus_name = 'out round 13'");
+});
+
+test("the 404 page's lamps switch, and the calendar has its own place in the sidebar", async ({ page, tenants: { a, password } }) => {
+  await open(page, a.users.full.email, password, "/404.php");
+  const lamps = page.locator(".lamp"), say = page.locator("#lampsSay");
+  for (const lamp of await lamps.all()) if ((await lamp.getAttribute("aria-pressed")) === "false") await lamp.dispatchEvent("click");
+  await expect(say).toHaveText("All lamps on. Still no page.");
+  for (const lamp of await lamps.all()) await lamp.dispatchEvent("click");
+  await expect(say).toHaveText("Blackout. Now nobody will find it.");
+  await expect(page.locator(".main-sidebar .nav-link[href$='/instances/calendar.php']")).toHaveCount(1);
+  await expect(page.locator(".main-sidebar .nav-treeview .nav-link[href$='/instances/calendar.php']")).toHaveCount(0);
+  for (const dark of [1, 0]) {
+    dbQuery("UPDATE users SET users_dark_mode = ? WHERE users_userid = ?", [dark, a.users.full.id]);
+    expect(summarise(await auditPage(page, "/404.php", `404, dark=${dark}`))).toEqual([]);
   }
 });
