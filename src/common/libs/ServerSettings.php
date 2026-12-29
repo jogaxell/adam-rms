@@ -11,7 +11,7 @@ class ServerSettings
     /** page => [the cards on it: title => the settings' keys] */
     private const PAGES = [
         "general" => ["Server address & time" => ["ROOTURL", "TIMEZONE"], "Links" => ["LINKS_USERGUIDEURL", "LINKS_SUPPORTURL", "LINKS_TERMSOFSERVICEURL", "LINKS_SOURCECODEURL", "FOOTER_ANALYTICS"]],
-        "branding" => ["Branding" => ["PROJECT_NAME", "BRANDING_TITLE", "BRANDING_ACCENT_COLOUR", "BRANDING_LOGO"]],
+        "branding" => ["Branding" => ["PROJECT_NAME", "BRANDING_TITLE", "BRANDING_ACCENT_COLOUR", "BRANDING_LOGO", "BRANDING_LOGIN_BACKGROUND"]],
         "email" => ["Email" => "Email"],
         "files" => ["File storage" => "File Storage"],
         "signin" => ["Sign-up & sessions" => ["AUTH_SIGNUP_ENABLED", "AUTH_SESSION_LIFETIME_DAYS", "AUTH_SESSION_BIND_IP"]],

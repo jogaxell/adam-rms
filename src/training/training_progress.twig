@@ -1,116 +1,128 @@
 {% extends "assets/template.twig" %}
 {% block content %}
-    <div class="row">
-        <div class="col-md-3">
-            <div class="card card-default card-outline">
-                <div class="card-header">
-                    <h3 class="card-title">{{ module.modules_name }}</h3>
+{% import 'training/macros.twig' as training %}
+{% set stepped = module.modules_type != 3 %}
+{# Modules used to get a fixed first step that tells the learning objectives #}
+{% set objectives = module.modules_learningObjectives and not (stepped and module.steps|filter(step => step.modulesSteps_locked == 1)|length > 0) %}
+<style>
+    #trainingSteps .list-group-item { display: flex; align-items: baseline; gap: .6rem; width: 100%; text-align: left; }
+    #trainingSteps .list-group-item .fa-fw { flex: none; }
+    #trainingSteps .list-group-item:disabled { opacity: .65; }
+    #trainingSteps .list-group-item.active { background: #0069d9; border-color: #0069d9; color: #fff; } /* Bootstrap's own blue is too light for white text */
+    #trainingSteps .list-group-item.active .text-muted, #trainingSteps .list-group-item.active .text-success { color: inherit !important; }
+    .moduleStep .card-body { font-size: 1.05rem; line-height: 1.6; overflow-wrap: anywhere; }
+    .moduleStep .card-body img { max-width: 100%; height: auto; }
+    .moduleStep .card-body iframe { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 0; }
+    .moduleStep .card-body table { max-width: 100%; }
+    @media (min-width: 992px) { #trainingSide { position: sticky; top: 4.5rem; } }
+</style>
+<div class="card">
+    <div class="card-header"><h3 class="card-title">{{ module.modules_name }}</h3></div>
+    {{ training.tabs(module, 'module') }}
+</div>
+<div class="row">
+    <div class="col-lg-4 col-xl-3">
+        <div class="card" id="trainingSide">
+            <div class="card-body">
+                <div class="d-flex flex-wrap mb-2" style="gap: .35rem;">{{ training.state(PROGRESS) }}{% if PROGRESS.required %}<span class="badge badge-warning trainingRequired">Required</span>{% endif %}</div>
+                <div class="small text-muted mb-2">
+                    <span class="d-block">{{ TYPES[module.modules_type]|default('') }}{% if module.minutes > 0 %} &middot; {{ module.minutes }} min{% endif %}</span>
+                    {{ training.dates(PROGRESS) }}
+                    {% for certification in PROGRESS.certifications|filter(c => not c.userModulesCertifications_revoked)|slice(0, 1) %}<span class="d-block">Signed off by {{ certification.approver }}, {{ certification.userModulesCertifications_timestamp|userDate }}</span>{% endfor %}
                 </div>
-                <div class="card-body">
-                    <ol>
-                        {% for step in module.steps %}
-                            <li>
-                                <a href="#" class="stepSelector" data-id="{{ step.modulesSteps_id }}" {% if step.modulesSteps_id in module.allStepsCompleted %}data-selectable="true"{% else %}data-selectable="false"{% endif %}>
-                                    {{ step.modulesSteps_name}}
-                                    {% if step.modulesSteps_id in module.allStepsCompleted %}
-                                        ✔
-                                    {% endif %}
-                                </a>
-                            </li>
-                        {% endfor %}
-                    </ol>
-                </div>
+                {% if stepped %}<div id="trainingProgress">{{ training.bar(PROGRESS) }}</div>{% endif %}
+                {% if PROGRESS.repeatable %}<button type="button" class="btn btn-primary btn-sm mt-2" id="trainingRepeat"><i class="fas fa-redo mr-1"></i>Repeat</button>{% endif %}
+            </div>
+            {% if stepped and module.steps %}
+            <div class="list-group list-group-flush" id="trainingSteps">
+                {% for step in module.steps %}
+                    {% set done = step.modulesSteps_id in PROGRESS.stepsDone %}
+                    <button type="button" class="list-group-item list-group-item-action stepSelector" data-id="{{ step.modulesSteps_id }}" data-done="{{ done ? 1 : 0 }}">
+                        <i class="fa-fw {{ done ? 'fas fa-check-circle text-success' : 'far fa-circle text-muted' }}"></i>
+                        <span class="flex-grow-1">{{ step.modulesSteps_name }}</span>
+                        {% if step.modulesSteps_completionTime > 0 %}<small class="text-muted text-nowrap">{{ step.modulesSteps_completionTime }} min</small>{% endif %}
+                    </button>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-8 col-xl-9">
+        {% if module.modules_description or objectives %}
+        <div class="card" id="moduleAbout">
+            <div class="card-body">
+                {% if module.modules_description %}<p class="{{ objectives ? '' : 'mb-0' }}">{{ module.modules_description|nl2br }}</p>{% endif %}
+                {% if objectives %}<h5>Learning objectives</h5><p class="mb-0">{{ module.modules_learningObjectives|nl2br }}</p>{% endif %}
             </div>
         </div>
-        <div class="col-md-9">
+        {% endif %}
+        {% if stepped %}
             {% for step in module.steps %}
-            <div class="card card-default card-outline moduleStep" data-id="{{ step.modulesSteps_id }}">
-                <div class="card-header">
-                    <h3 class="card-title">{{ step.modulesSteps_name}}</h3>
-                </div>
+            <div class="card moduleStep" data-id="{{ step.modulesSteps_id }}" style="display: none;" tabindex="-1">
+                <div class="card-header"><h3 class="card-title">{{ step.modulesSteps_name }}</h3><div class="card-tools text-muted small">{{ loop.index }} / {{ loop.length }}</div></div>
                 <div class="card-body">
                     {% embed ('training/types/' ~ step.modulesSteps_type ~ '.twig') with {'content': step.modulesSteps_content, 'step': step } %}
                     {% endembed %}
                 </div>
-                <div class="card-footer">
-                    <button class="btn btn-default markCompleted" disabled data-id="{{ step.modulesSteps_id }}" {% if loop.last != true %}data-next="{{ module.steps[loop.index]['modulesSteps_id'] }}"{% endif %} {% if step.modulesSteps_id in module.allStepsCompleted %}style="display:none;"{% endif %}>Mark as Completed ✔</button>
+                <div class="card-footer d-flex">
+                    <button type="button" class="btn btn-default stepBack{{ loop.first ? ' d-none' }}"><i class="fas fa-arrow-left mr-1"></i>Back</button>
+                    <button type="button" class="btn btn-primary markCompleted ml-auto" disabled data-id="{{ step.modulesSteps_id }}">{% if loop.last %}<i class="fas fa-check mr-1"></i>Finish{% else %}Next<i class="fas fa-arrow-right ml-1"></i>{% endif %}</button>
                 </div>
             </div>
             {% endfor %}
-            <div class="card card-default card-outline" id="completedModule">
-                <div class="card-header">
-                    <h3 class="card-title">Module Complete</h3>
-                </div>
-                <div class="card-body">
-                    Congratulations this module has been completed 🎉!
-                    {% if module.modules_type != 1 %}
-                    This module also requires certification which might involve practical training - contact an administrator to be certified
-                    {% endif %}
-                    <br/><br/><i class="fas fa-arrow-left"></i> The steps for this module will continue to be available for you to consult in the future
+            {% if module.steps %}
+            <div class="card" id="completedModule" style="display: none;" tabindex="-1">
+                <div class="card-body text-center py-5">
+                    <i class="fas fa-check-circle fa-3x text-success mb-3"></i>
+                    <h4>{{ module.modules_type == 2 and PROGRESS.state != 'done' ? 'All steps done - waiting for sign-off' : 'Done' }}</h4>
+                    <a href="{{ CONFIG.ROOTURL }}/training/" class="btn btn-default mt-2">Back to training</a>
                 </div>
             </div>
-        </div>
-    </div>
-<script>
-    $(document).ready(function () {
-        {% set done = false %}
-        {% for step in module.steps %}
-            {% if step.modulesSteps_id in module.allStepsCompleted %}
-                $(".moduleStep[data-id={{ step.modulesSteps_id }}]").hide();
-            {% elseif done %}
-                $(".moduleStep[data-id={{ step.modulesSteps_id }}]").hide();
             {% else %}
-                {% set done = true %}
+            <div class="card"><div class="card-body listEmpty"><i class="fas fa-list-ol fa-2x"></i>No steps yet.</div></div>
             {% endif %}
-        {% endfor %}
-        if ( $( ".moduleStep:visible" ).length < 1 ) {
-            $( "#completedModule" ).show();
-        } else {
-            $( "#completedModule" ).hide();
+        {% endif %}
+    </div>
+</div>
+<script>
+    $(function () {
+        var $steps = $(".stepSelector");
+        function isDone(i) { return $steps.eq(i).attr("data-done") === "1"; }
+        function firstOpen() { for (var i = 0; i < $steps.length; i++) if (!isDone(i)) return i; return -1; }
+        // Which step is open: any that is done, or the first that isn't. -1: the end
+        function show(i, focus) {
+            var open = firstOpen(), $card = i < 0 ? $("#completedModule") : $(".moduleStep").eq(i);
+            $(".moduleStep, #completedModule").hide();
+            $card.show();
+            $steps.each(function (n) { $(this).toggleClass("active", n === i).prop("disabled", !isDone(n) && n !== open).attr("aria-current", n === i ? "step" : null); });
+            if (focus) { $card.trigger("focus"); if ($card[0]) $card[0].scrollIntoView({block: "nearest"}); }
         }
-        $(".stepSelector").click(function () {
-            //Allow them to return to the current step
-            var currentid = $( ".moduleStep:visible" ).data("id");
-            if (currentid) {
-                $(".stepSelector[data-id=" + currentid + "]").data("selectable","true");
-            }
-            //Move to the step selected
-            if ($(this).data("selectable")) {
-                $(".moduleStep").hide();
-                $( "#completedModule" ).hide();
-                $(".moduleStep[data-id=" + $(this).data("id") + "]").show();
-            }
-        });
-        $(".markCompleted").click(function () {
-            var id = $(this).data("id");
-            var next = $(this).data("next");
-            ajaxcall("training/completeStep.php", {"id":id}, function (data) {
-                $(".stepSelector[data-id=" + id + "]").append("✔");
-                $(".stepSelector[data-id=" + id + "]").data("selectable","true");
-                $(".markCompleted[data-id=" + id + "]").hide();
-                $(".moduleStep").hide();
-                //Select the next step
-                if (next) {
-                    while ($(".stepSelector[data-id=" + next + "]").data("selectable")) {
-                        next = $(".markCompleted[data-id=" + next + "]").data("next");
-                    }
-                    if (next) {
-                        $(".moduleStep[data-id=" + next + "]").show();
-                        $(".stepSelector[data-id=" + next + "]").data("selectable","true");
-                    } else {
-                        $( "#completedModule" ).show();
-                    }
-                } else {
-                    $( "#completedModule" ).show();
-                }
+        function progress() {
+            var done = $steps.filter("[data-done=1]").length, percent = Math.floor(done / $steps.length * 100);
+            $("#trainingProgress .progress").attr("aria-valuenow", done).find(".progress-bar").css("width", percent + "%").toggleClass("bg-success", percent === 100);
+            $("#trainingProgress .small").text(done + " / " + $steps.length);
+        }
+        if ($steps.length) show(firstOpen());
+        $steps.on("click", function () { show($steps.index(this), true); });
+        $(".stepBack").on("click", function () { show($(".stepBack").index(this) - 1, true); });
+        $(".markCompleted").on("click", function () {
+            var i = $(".markCompleted").index(this), $button = $(this);
+            // Steps are worked through in order, so after one that was done already comes the next, or the end
+            if (isDone(i)) { show(i + 1 < $steps.length ? i + 1 : firstOpen(), true); return; }
+            $button.prop("disabled", true);
+            ajaxcall("training/completeStep.php", {"id": $button.data("id")}, function () {
+                $button.prop("disabled", false);
+                $steps.eq(i).attr("data-done", "1").children("i").attr("class", "fa-fw fas fa-check-circle text-success");
+                progress();
+                if (firstOpen() === -1) location.reload(); // Everything is done: the page says so
+                else show(firstOpen(), true);
             });
         });
+        $("#trainingRepeat").on("click", function () { ajaxcall("training/repeat.php", {modules_id: {{ module.modules_id }}}, function () { location.reload(); }); });
     });
     function unlockCompleteStep(id) {
-        if (id) {
-            $(".markCompleted[data-id=" + id + "]").prop('disabled', false);
-        }
+        if (id) $(".markCompleted[data-id=" + id + "]").prop('disabled', false);
     }
 </script>
-    {% embed ('training/types/youtubePageFooter.twig') %}{% endembed %}
+{% embed ('training/types/youtubePageFooter.twig') %}{% endembed %}
 {% endblock %}

@@ -194,6 +194,7 @@ const writeCases: WriteCase[] = [
   },
   { endpoint: "/api/projects/crew/crewRoles/accept.php", params: (t) => ({ projectsVacantRolesApplications_id: t.vacancyApplicationId }) },
   { endpoint: "/api/projects/crew/crewRoles/reject.php", params: (t) => ({ projectsVacantRolesApplications_id: t.vacancyApplicationId }) },
+  { endpoint: "/api/projects/crew/crewRoles/public.php", params: (t) => ({ projectsVacantRoles_id: t.vacantRoleId, public: 0 }) },
   { endpoint: "/api/projects/crew/crewRoles/apply.php", params: (t) => ({ formData: formData({ projectsVacantRoles_id: t.vacantRoleId, projectsVacantRolesApplications_applicantComment: "Applied by e2e" }) }) },
   { endpoint: "/api/projects/crew/sortRank.php", params: (t) => ({ projects_id: t.projectId, order: [t.crewAssignmentId] }) },
   { endpoint: "/api/projects/changeProjectDeliverDates.php", params: (t) => ({ projects_id: t.projectId, projects_dates_deliver_start: "2031-01-01 09:00", projects_dates_deliver_end: "2031-01-05 09:00" }) },
@@ -232,7 +233,14 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/modules/steps/sortRank.php", params: (t) => ({ order: [t.moduleStepId] }) },
   { endpoint: "/api/training/certify.php", params: (t) => ({ userid: t.users.limited.id, modules_id: t.moduleId, comment: "Certified by e2e" }) },
   { endpoint: "/api/training/revokeAll.php", params: (t) => ({ userid: t.users.limited.id, modules_id: t.moduleId }) },
-  { endpoint: "/api/training/completeStep.php", params: (t) => ({ id: t.moduleStepId }) },
+  {
+    endpoint: "/api/training/completeStep.php",
+    params: (t) => {
+      dbQuery("DELETE FROM userModules WHERE modules_id = ?", [t.moduleId]); // A step that is done already keeps its date
+      return { id: t.moduleStepId };
+    },
+  },
+  { endpoint: "/api/training/repeat.php", params: (t) => ({ modules_id: t.moduleId }), control: false }, // Only once it has expired, see feedback-round15
   // Files
   { endpoint: "/api/file/rename.php", params: (t) => ({ s3files_id: t.fileId, s3files_name: "Renamed by e2e" }) },
   { endpoint: "/api/file/delete.php", params: (t) => ({ s3files_id: t.fileId }) },

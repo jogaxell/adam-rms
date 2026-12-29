@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/Training.php';
 
 if (!isset($_POST['id'])) finish(false, ["code" => "AUTH-ERROR", "message"=> "No auth for action"]);
 
@@ -12,29 +13,13 @@ $DBLIB->where("modules.modules_deleted", 0);
 $step = $DBLIB->getone("modulesSteps",["modulesSteps.modulesSteps_id","modulesSteps.modules_id"]);
 if (!$step) finish(false, ["message"=> "Can't find step"]);
 
-$DBLIB->orderBy("userModules_updated","DESC");
-$DBLIB->where("users_userid", $AUTH->data['users_userid']);
-$DBLIB->where("modules_id",$step['modules_id']);
-$progress = $DBLIB->getone("userModules",["userModules_stepsCompleted","userModules_id"]);
-if (!$progress) {
-    $insert = $DBLIB->insert("userModules",[
-        "userModules_stepsCompleted" =>$step['modulesSteps_id'],
-        "users_userid" => $AUTH->data['users_userid'],
-        "modules_id" => $step['modules_id'],
-        "userModules_started" => date('Y-m-d H:i:s'),
-        "userModules_updated" => date('Y-m-d H:i:s')
-    ]);
-    if (!$insert) finish(false, ["message"=> "Could not add progress"]);
-    else finish(true);
-} else {
-    $progress["userModules_stepsCompleted"] = explode(",",$progress["userModules_stepsCompleted"]);
-    if (!in_array($step['modulesSteps_id'],$progress["userModules_stepsCompleted"])) array_push($progress["userModules_stepsCompleted"],$step['modulesSteps_id']);
-    $progress["userModules_stepsCompleted"] = implode(",",$progress["userModules_stepsCompleted"]);
-    $DBLIB->where("userModules_id",$progress["userModules_id"]);
-    $update = $DBLIB->update("userModules",["userModules_stepsCompleted"=>$progress["userModules_stepsCompleted"],"userModules_updated" => date('Y-m-d H:i:s')]);
-    if (!$update) finish(false, ["message"=> "Could not update progress"]);
-    else finish(true);
-}
+// A module that is offered to them; drafts only for those who see drafts
+$module = Training::modules((int) $AUTH->data['instance']['instances_id'], $AUTH->instancePermissionCheck("TRAINING:VIEW:DRAFT_MODULES") ? null : true, (int) $step['modules_id'])[(int) $step['modules_id']] ?? null;
+$me = Training::me($AUTH->data);
+if (!$module or ($me['positions'] and !Training::offeredTo($module, $me) and !$AUTH->instancePermissionCheck("TRAINING:EDIT"))) finish(false, ["message"=> "Can't find step"]);
+$error = Training::completeStep($module, (int) $step['modulesSteps_id'], (int) $AUTH->data['users_userid']);
+if ($error) finish(false, ["message"=> $error]);
+finish(true);
 
 /** @OA\Post(
  *     path="/training/completeStep.php", 

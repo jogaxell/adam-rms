@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "test": "playwright test",
+    "test:parallel": "node parallel.mjs",
     "test:ui": "playwright test --ui",
     "test:headed": "playwright test --headed"
   },

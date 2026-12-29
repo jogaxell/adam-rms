@@ -44,6 +44,7 @@ const writeCases: ApiCase[] = [
   { endpoint: "/api/projects/crew/crewRoles/apply.php", permission: "PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES", params: (a) => ({ formData: formData({ projectsVacantRoles_id: a.vacantRoleId }) }) },
   { endpoint: "/api/projects/crew/crewRoles/accept.php", permission: "PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT", params: (a) => ({ projectsVacantRolesApplications_id: a.vacancyApplicationId }) },
   { endpoint: "/api/projects/crew/crewRoles/reject.php", permission: "PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT", params: (a) => ({ projectsVacantRolesApplications_id: a.vacancyApplicationId, message: "e2e" }) },
+  { endpoint: "/api/projects/crew/crewRoles/public.php", permission: "PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT", params: (a) => ({ projectsVacantRoles_id: a.vacantRoleId, public: 0 }) },
   { endpoint: "/api/projects/changeProjectDeliverDates.php", permission: "PROJECTS:EDIT:DATES", params: (a) => ({ projects_id: a.projectId, projects_dates_deliver_start: "2031-01-01 09:00", projects_dates_deliver_end: "2031-01-05 09:00" }) },
   { endpoint: "/api/projects/changeProjectFinanceDurationMaths.php", permission: "PROJECTS:EDIT:DATES", params: (a) => ({ projects_id: a.projectId, projects_dates_finances_days: 3, projects_dates_finances_weeks: 1 }) },
   { endpoint: "/api/projects/assets/setStatusByTag.php", permission: "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS", params: (a) => ({ projects_id: a.projectId, text: a.assetTag, assetsAssignments_status: a.assignmentStatusId }) },
@@ -147,6 +148,7 @@ const refusedPages: { file: string; url: string | ((a: Tenant) => string); permi
   { file: "cms/log.php", url: (a) => `/cms/log.php?p=${a.cmsPageId}`, permission: "CMS:CMS_PAGES:VIEW:ACCESS_LOG" },
   { file: "cms/customDashboards.php", url: "/cms/customDashboards.php", permission: "CMS:CMS_PAGES:EDIT:CUSTOM_DASHBOARDS" },
   { file: "training/index.php", url: "/training/", permission: "TRAINING:VIEW" },
+  { file: "training/crew.php", url: "/training/crew.php", permission: "TRAINING:VIEW:USER_PROGRESS_IN_MODULES" },
   ...[
     ["instances/calendarSettings.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"], ["instances/configuration/asset-status.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"],
     ["instances/configuration/invoices.php", "BUSINESS:BUSINESS_SETTINGS:VIEW"],

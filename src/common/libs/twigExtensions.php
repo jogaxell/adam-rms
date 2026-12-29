@@ -302,6 +302,22 @@ $TWIG->addFunction(new \Twig\TwigFunction('module', function (string $key) {
     if (!$AUTH->login or !$AUTH->data['instance']) return true;
     return (Modules::enabled($AUTH->data['instance'])[$key] ?? true) === true;
 }));
+// Training: the states someone can be in with a module, and how many required ones the user still has to do
+$TWIG->addFunction(new \Twig\TwigFunction('trainingStates', function () {
+    require_once __DIR__ . '/Training.php';
+    return Training::STATES;
+}));
+$TWIG->addFunction(new \Twig\TwigFunction('trainingTodo', function () {
+    global $AUTH;
+    if (!$AUTH->login or !$AUTH->data['instance']) return 0;
+    require_once __DIR__ . '/Training.php';
+    return Training::todoCount($AUTH->data);
+}));
+// The server's own background for the login pages, or null for the moving heads
+$TWIG->addFunction(new \Twig\TwigFunction('loginBackground', function () {
+    require_once __DIR__ . '/LoginBackground.php';
+    return LoginBackground::url();
+}));
 // The server settings sidebar (v2), see ServerSettings
 $TWIG->addFunction(new \Twig\TwigFunction('serverSettingsMenu', function () {
     global $AUTH, $CONFIG;

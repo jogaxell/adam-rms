@@ -13,14 +13,21 @@ if (strlen($array['modulesSteps_id']) <1) finish(false, ["code" => "PARAM-ERROR"
 if ($array['modulesSteps_show']) $array['modulesSteps_show'] = 1;
 else $array['modulesSteps_show'] = 0;
 
-$array['modulesSteps_content'] = $bCMS->cleanString($array['modulesSteps_content']);
+if (!empty($array['modulesSteps_deleted'])) unset($array['modulesSteps_content'], $array['modulesSteps_show']); // Deleting keeps what it was
+elseif (array_key_exists('modulesSteps_content', $array)) $array['modulesSteps_content'] = $bCMS->cleanString((string) $array['modulesSteps_content']);
 
 $DBLIB->where("modules.modules_deleted", 0);
 $DBLIB->where("modules.instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->join("modules","modules.modules_id=modulesSteps.modules_id","LEFT");
 $DBLIB->where("modulesSteps.modulesSteps_id",$array['modulesSteps_id']);
-$id = $DBLIB->getOne("modulesSteps",["modulesSteps_id"]);
+$id = $DBLIB->getOne("modulesSteps",["modulesSteps_id", "modulesSteps_type"]);
 if (!$id) finish(false);
+if (empty($array['modulesSteps_name'])) unset($array['modulesSteps_name']);
+if ($id['modulesSteps_type'] == 3 and isset($array['modulesSteps_content'])) { // The link or the video's code
+    require_once __DIR__ . '/../../../common/libs/Training.php';
+    $array['modulesSteps_content'] = Training::youtube((string) $array['modulesSteps_content']);
+    if (!$array['modulesSteps_content']) finish(false, ["message" => "Please enter a YouTube link"]);
+}
 
 $DBLIB->where("modulesSteps.modulesSteps_id",$id['modulesSteps_id']);
 $update = $DBLIB->update("modulesSteps", $array,1);

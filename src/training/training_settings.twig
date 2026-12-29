@@ -1,0 +1,82 @@
+{% extends "assets/template.twig" %}
+{% block content %}
+{% import 'training/macros.twig' as training %}
+{% import 'common/macros/pickers.twig' as picker %}
+{% set files = CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 %}
+<div class="card">
+    <div class="card-header"><h3 class="card-title">{{ module.modules_name }}</h3></div>
+    {{ training.tabs(module, 'settings') }}
+</div>
+<form id="moduleForm">
+    <input type="hidden" name="modules_id" value="{{ module.modules_id }}">
+    <input type="hidden" name="requirements" value="1">
+    <div class="row">
+        <div class="col-lg-7">
+            <div class="card">
+                <div class="card-header"><h3 class="card-title">Module</h3></div>
+                <div class="card-body">
+                    <div class="custom-control custom-switch mb-3"><input type="checkbox" class="custom-control-input" id="moduleShow" name="modules_show"{{ module.modules_show ? ' checked' }}><label class="custom-control-label" for="moduleShow">Published</label></div>
+                    <div class="form-group"><label for="moduleName">Name</label><input type="text" class="form-control" id="moduleName" name="modules_name" maxlength="500" value="{{ module.modules_name }}" required></div>
+                    <div class="form-group"><label for="moduleType">Type</label>
+                        <select class="custom-select" id="moduleType" name="modules_type">{% for type, name in TYPES %}<option value="{{ type }}"{{ type == module.modules_type ? ' selected' }}>{{ name }}</option>{% endfor %}</select>
+                    </div>
+                    <div class="form-group"><label for="moduleDescription">Description</label><textarea class="form-control" id="moduleDescription" name="modules_description" rows="3">{{ module.modules_description }}</textarea></div>
+                    <div class="form-group mb-0"><label for="moduleObjectives">Learning objectives</label><textarea class="form-control" id="moduleObjectives" name="modules_learningObjectives" rows="5">{{ module.modules_learningObjectives }}</textarea></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card">
+                <div class="card-header"><h3 class="card-title">Required</h3></div>
+                <div class="card-body">
+                    <div class="form-group"><label for="requiredGroups">For roles</label>{{ picker.position(positions, module.requiredGroups, {name: 'modules_requiredGroups', id: 'requiredGroups', multiple: true}) }}</div>
+                    <div class="form-group"><label for="requiredUsers">For people</label>{{ picker.list('user', people, module.requiredUsers, {name: 'modules_requiredUsers', id: 'requiredUsers', multiple: true}) }}</div>
+                    <div class="form-group mb-0"><label for="dueDays">Do within</label><div class="input-group"><input type="number" class="form-control" id="dueDays" name="modules_dueDays" min="1" max="3650" step="1" value="{{ module.modules_dueDays }}"><div class="input-group-append"><span class="input-group-text">days</span></div></div></div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header"><h3 class="card-title">Validity and visibility</h3></div>
+                <div class="card-body">
+                    <div class="form-group"><label for="validMonths">Repeat after</label><div class="input-group"><input type="number" class="form-control" id="validMonths" name="modules_validMonths" min="1" max="600" step="1" value="{{ module.modules_validMonths }}" placeholder="Never"><div class="input-group-append"><span class="input-group-text">months</span></div></div></div>
+                    <div class="form-group mb-0"><label for="visibleTo">Visible to</label>{{ picker.position(positions, module.visibleTo, {name: 'modules_visibleToGroups', id: 'visibleTo', multiple: true, placeholder: 'Everyone'}) }}</div>
+                </div>
+            </div>
+            <input type="hidden" name="modules_thumbnail" id="moduleThumbnail" value="{{ module.modules_thumbnail }}">
+            {% if files %}
+            <div class="card">
+                <div class="card-header"><h3 class="card-title">Picture</h3></div>
+                <div class="card-body">
+                    <div id="moduleThumbnailNow" class="mb-2"{{ module.modules_thumbnail ? '' : ' style="display: none;"' }}>
+                        {% if module.modules_thumbnail %}<img src="{{ module.modules_thumbnail|s3URL("small") }}" alt="" style="max-width: 100%; max-height: 9rem;">{% endif %}
+                        <button type="button" class="btn btn-default btn-sm" id="moduleThumbnailRemove"><i class="fas fa-times mr-1"></i>Remove</button>
+                    </div>
+                    {% embed 'assets/templates/uppy.twig' with {'type': 'MODULE-THUMBNAIL', 'paste': false, 'typeId': 12, 'imagesOnly': true, 'fileLimit': 1 } %}
+                        {% block success %}
+                            $("#moduleThumbnail").val(responseJson.id);
+                        {% endblock %}
+                    {% endembed %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="d-flex mb-3" style="gap: .5rem;">
+        <button type="submit" class="btn btn-primary"><i class="fas fa-save mr-1"></i>Save</button>
+        <button type="button" class="btn btn-outline-danger ml-auto" id="moduleDelete">Delete module</button>
+    </div>
+</form>
+<script>
+    $(function () {
+        $("#moduleForm").on("submit", function (event) {
+            event.preventDefault();
+            ajaxcall("modules/edit.php", {formData: $(this).serializeArray()}, function () { location.reload(); }, false);
+        });
+        $("#moduleThumbnailRemove").on("click", function () { $("#moduleThumbnail").val(""); $("#moduleThumbnailNow").hide(); });
+        $("#moduleDelete").on("click", function () {
+            bootbox.confirm({message: "Delete this module?", buttons: {confirm: {label: "Delete", className: "btn-danger"}, cancel: {label: "Cancel"}}, callback: function (yes) {
+                if (yes) ajaxcall("modules/edit.php", {formData: [{name: "modules_id", value: {{ module.modules_id }}}, {name: "modules_deleted", value: 1}]}, function () { window.location.href = "{{ CONFIG.ROOTURL }}/training/"; });
+            }});
+        });
+    });
+</script>
+{% endblock %}

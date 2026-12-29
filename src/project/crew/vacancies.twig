@@ -81,6 +81,16 @@
                     <td class="text-nowrap">
                         {% if row.open > 0 %}<span class="badge badge-warning vacancyOpen">{{ row.open }} open</span>{% endif %}
                         {% if row.quantity %}<span class="d-block small text-muted">{{ row.people }} of {{ row.quantity }} assigned</span>{% endif %}
+                        {# On the public site: the booking's places, or a vacancy that has no booking #}
+                        {% set single = row.vacancies[0] ?? null %}
+                        {% if CAN_PUBLISH and SHOW == 'open' and (row.projectsResources_id or (single and not single.projectsResources_id)) %}
+                            {% set key = row.projectsResources_id ? 'r' ~ row.projectsResources_id : 'v' ~ single.projectsVacantRoles_id %}
+                            {% set limited = row.vacancies|filter(v => v.projectsVacantRoles_visibleToGroups is not null)|length > 0 and row.vacancies|filter(v => v.projectsVacantRoles_visibleToGroups is null)|length == 0 %}
+                            <div class="custom-control custom-switch mt-1"{% if limited %} title="Limited to some roles"{% endif %}>
+                                <input type="checkbox" class="custom-control-input vacancyPublic" id="public_{{ key }}" data-booking="{{ row.projectsResources_id }}" data-vacancy="{{ row.projectsResources_id ? '' : single.projectsVacantRoles_id }}"{{ (row.projectsResources_id ? row.projectsResources_id in PUBLIC.bookings : single.projectsVacantRoles_id in PUBLIC.vacancies) ? ' checked' }}{{ limited ? ' disabled' }}>
+                                <label class="custom-control-label font-weight-normal" for="public_{{ key }}">Public site</label>
+                            </div>
+                        {% endif %}
                     </td>
                     <td class="project-actions text-right text-nowrap">
                         {% if CAN_ASSIGN and row.projectsResources_id and row.quantity %}
@@ -88,12 +98,15 @@
                         {% elseif CAN_ASSIGN and not row.vacancies %}
                             <a class="btn btn-primary btn-sm mb-1 vacancyAssign" href="{{ CONFIG.ROOTURL }}/project/?id={{ row.projects_id }}#crew-view"><i class="fas fa-user-plus mr-1"></i>Assign people</a>
                         {% endif %}
+                        {% if applications and CAN_RECRUIT and row.projectsResources_id and not row.vacancies %}
+                            <a class="btn btn-default btn-sm mb-1 vacancyFind" href="{{ CONFIG.ROOTURL }}/project/crew/vacantCrew.php?id={{ row.projects_id }}&booking={{ row.projectsResources_id }}"><i class="fas fa-search mr-1"></i>Find people</a>
+                        {% endif %}
                         {% for vacancy in row.vacancies %}
                             <div class="mb-1">
                                 {% if applications and vacancy.applicationText %}<span class="badge mr-1 {{ vacancy.applicationText == 'Accepted' ? 'badge-success' : (vacancy.applicationText == 'Waiting for a decision' ? 'badge-info' : 'badge-secondary') }} vacancyMine">{{ vacancy.applicationText }}</span>{% endif %}
                                 <div class="btn-group">
                                     <a class="btn btn-default btn-sm" href="{{CONFIG.ROOTURL}}/project/crew/vacancy.php?id={{ vacancy.projectsVacantRoles_id }}">More Info</a>
-                                    {% if vacancy.projects_manager == USERDATA.users_userid and "PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT"|instancePermissions %}<a href="vacantCrew.php?id={{ vacancy.projects_id }}" class="btn btn-secondary btn-sm">Manage</a>{% endif %}
+                                    {% if CAN_RECRUIT %}<a href="vacantCrew.php?id={{ vacancy.projects_id }}" class="btn btn-secondary btn-sm">Manage</a>{% endif %}
                                     {% if applications and not vacancy.application and not vacancy.state.closed %}
                                         <a class="btn btn-success btn-sm vacancyApply" href="{{CONFIG.ROOTURL}}/project/crew/vacancy.php?id={{ vacancy.projectsVacantRoles_id }}">{{ vacancy.projectsVacantRoles_firstComeFirstServed ? "Sign Up" : "Apply" }}</a>
                                     {% endif %}
@@ -110,6 +123,11 @@
 </div>
 <script>
     $(function () {
+        $(".vacancyPublic").on("change", function () {
+            ajaxcall("projects/crew/crewRoles/public.php", {
+                projectsResources_id: $(this).data("booking"), projectsVacantRoles_id: $(this).data("vacancy"), "public": this.checked ? 1 : 0
+            }, function () { location.reload(); }, true);
+        });
         $("#vacancyRole, #vacancyJob").on("change", function () { $("#vacancyFilter").trigger("submit"); });
     });
 </script>

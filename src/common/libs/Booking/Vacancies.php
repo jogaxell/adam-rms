@@ -12,7 +12,6 @@ require_once __DIR__ . '/Crewmail.php';
  */
 class Vacancies
 {
-    /** Whether crew can apply for this business's vacancies */
     /**
      * Whether this user may see and decide a vacancy's applications: "project manager only" limits it to the job's
      * manager, a list of users to them and the manager (same rule as the applications page)
@@ -26,6 +25,7 @@ class Vacancies
         return true;
     }
 
+    /** Whether crew can apply for this business's vacancies */
     public static function applicationsOn(array $instance): bool
     {
         return Modules::enabled($instance)['crewApplications'];
@@ -68,6 +68,75 @@ class Vacancies
             GROUP BY projects.projects_id, c.crewAssignments_role LIMIT 500", [date("Y-m-d H:i:s"), $instanceId]);
         foreach ($listed as $row) $places[] = $row + ["projectsResources_id" => null, "quantity" => null, "people" => null, "slots" => []];
         return $places;
+    }
+
+    /** Whether the business has its public list of open crew places switched on */
+    public static function publicSiteOn(array $instance): bool
+    {
+        $public = $instance['publicData'] ?? json_decode((string) ($instance['instances_publicConfig'] ?? ''), true);
+        return !empty($public['enabled']) and !empty($public['enableVacancies']);
+    }
+
+    /**
+     * The vacancies on the business's public site, soonest first, each with "state" (describe()): marked public, open
+     * to everyone, with places left on a job that is still to come
+     * @return array<int, array>
+     */
+    public static function onPublicSite(int $instanceId): array
+    {
+        global $DBLIB;
+        $roles = $DBLIB->rawQuery("SELECT projectsVacantRoles.*, projects.projects_name, projects.projects_manager, clients.clients_name, users.users_name1, users.users_name2, main.projects_name AS mainName
+            FROM projectsVacantRoles INNER JOIN projects ON projects.projects_id = projectsVacantRoles.projects_id
+            LEFT JOIN projects AS main ON main.projects_id = projects.projects_parent_project_id AND main.projects_deleted = 0 AND main.projects_archived = 0
+            LEFT JOIN clients ON clients.clients_id = projects.clients_id LEFT JOIN users ON users.users_userid = projects.projects_manager
+            LEFT JOIN projectsStatuses ON projectsStatuses.projectsStatuses_id = projects.projectsStatuses_id
+            WHERE projects.instances_id = ? AND projects.projects_deleted = 0 AND projects.projects_archived = 0
+                AND (projectsStatuses.projectsStatuses_assetsReleased = 0 OR projects.projectsStatuses_id IS NULL)
+                AND projectsVacantRoles_deleted = 0 AND projectsVacantRoles_open = 1 AND projectsVacantRoles_showPublic = 1 AND projectsVacantRoles_visibleToGroups IS NULL
+            ORDER BY projectsVacantRoles_added", [$instanceId]);
+        $listed = [];
+        foreach ($roles as $role) {
+            $role['state'] = self::describe($role);
+            // Not for a time that has passed, though the job may go on
+            if (!$role['state']['closed'] and (!$role['state']['end'] or strtotime($role['state']['end']) >= time())) $listed[] = $role;
+        }
+        usort($listed, fn($a, $b) => [$a['state']['start'] ?? '9999', $a['projects_id'], $a['projectsVacantRoles_name']] <=> [$b['state']['start'] ?? '9999', $b['projects_id'], $b['projectsVacantRoles_name']]);
+        return $listed;
+    }
+
+    /**
+     * Puts a crew booking's open places on the public site, or takes them off. Without a vacancy that can still be
+     * filled, one is made for them. Returns what went wrong, or null
+     */
+    public static function setPublic(int $projectId, int $resourceId, bool $public): ?string
+    {
+        global $DBLIB;
+        $booking = self::booking($projectId, $resourceId);
+        if (!$booking) return "The crew booking has been removed or cancelled";
+        $vacancies = $DBLIB->rawQuery("SELECT * FROM projectsVacantRoles WHERE projects_id = ? AND projectsResources_id = ? AND projectsVacantRoles_deleted = 0 ORDER BY projectsVacantRoles_id DESC", [$projectId, $resourceId]);
+        if (!$public) {
+            $DBLIB->rawQuery("UPDATE projectsVacantRoles SET projectsVacantRoles_showPublic = 0 WHERE projects_id = ? AND projectsResources_id = ?", [$projectId, $resourceId]);
+            return null;
+        }
+        $open = (int) $booking['projectsResources_quantity'] - (int) $booking['people'];
+        if ($open < 1) return "Everyone on the crew booking is assigned already";
+        $limited = false;
+        foreach ($vacancies as $vacancy) {
+            if (!in_array(self::describe($vacancy)['closed'], [null, "hidden"], true)) continue;
+            if ($vacancy['projectsVacantRoles_visibleToGroups'] !== null) {
+                $limited = true;
+                continue;
+            }
+            $DBLIB->where("projectsVacantRoles_id", $vacancy['projectsVacantRoles_id']);
+            return $DBLIB->update("projectsVacantRoles", ["projectsVacantRoles_open" => 1, "projectsVacantRoles_showPublic" => 1]) ? null : "Could not change the vacancy";
+        }
+        if ($limited) return "The vacancy for these places is limited to some roles";
+        return $DBLIB->insert("projectsVacantRoles", [
+            "projects_id" => $projectId, "projectsResources_id" => $resourceId, "projectsVacantRoles_added" => date("Y-m-d H:i:s"),
+            "projectsVacantRoles_name" => $booking['crewRoles_name'] ?: ($booking['projectsResources_title'] ?: "Crew"),
+            "projectsVacantRoles_slots" => $open, "projectsVacantRoles_open" => 1, "projectsVacantRoles_showPublic" => 1,
+            "projectsVacantRoles_privateToPM" => 1, "projectsVacantRoles_collectPhone" => 1, "projectsVacantRoles_fileUploads" => 1,
+        ]) ? null : "Could not add the vacancy";
     }
 
     /** The job's crew booking with this id, unless it was removed or cancelled; "people" is how many are on it */

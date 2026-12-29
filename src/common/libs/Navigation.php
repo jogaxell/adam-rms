@@ -34,6 +34,7 @@ class Navigation
         "inspections/record.php" => ["Inspections", "inspections/"],
         "training/index.php" => ["Training", "training/"],
         "training/module.php" => ["Training", "training/"],
+        "training/crew.php" => ["Training", "training/"],
         "cms/list.php" => ["Pages", "cms/list.php"],
         "cms/customDashboards.php" => ["Pages", "cms/list.php"],
         "cms/edit.php" => ["Pages", "cms/list.php"],
@@ -193,12 +194,16 @@ class Navigation
             case 'inspections/record.php':
                 $add(isset($page['record']['assets_tag']) ? "Record " . $page['record']['assets_tag'] : "Record");
                 break;
+            case 'training/crew.php':
+                $add("Crew");
+                break;
             case 'training/module.php':
                 $module = $page['module'] ?? null;
                 if (!$module) break;
                 $add($module['modules_name'], "training/module.php?id=" . $module['modules_id']);
                 if (isset($_GET['steps'])) $add("Steps");
-                elseif (isset($_GET['users'])) $add("Users");
+                elseif (isset($_GET['users'])) $add("Crew");
+                elseif (isset($_GET['settings'])) $add("Settings");
                 break;
             case 'cms/list.php':
                 if (isset($_GET['archive'])) $add("Archive");

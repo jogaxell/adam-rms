@@ -7,7 +7,8 @@ require_once __DIR__ . '/../../common/libs/Booking/Vacancies.php';
  *
  * Who sees what: the places of jobs' bookings for those who see resources (they see them on the jobs anyway); advertised
  * vacancies for those who may view and apply for them, as before. With Crew applications off it is a list to read,
- * with "Assign people" for those who may: nothing can be applied for or advertised.
+ * with "Assign people" for those who may: nothing can be applied for.
+ * Those who may recruit choose here what the public site lists (when it's on), whether or not applications are.
  */
 $canPlaces = $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW");
 $canVacancies = $AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES");
@@ -27,6 +28,15 @@ $job = (int) (is_scalar($_GET['job'] ?? null) ? $_GET['job'] : 0);
 $PAGEDATA += ["SHOW" => $show, "FROM" => $from, "TO" => $to, "ROLE" => $role, "JOB" => $job, "CAN_VACANCIES" => $canVacancies,
     "CAN_ASSIGN" => $AUTH->instancePermissionCheck("PROJECTS:RESOURCES:EDIT") and $AUTH->instancePermissionCheck("PROJECTS:VIEW"),
     "CAN_OPEN_JOB" => $AUTH->instancePermissionCheck("PROJECTS:VIEW")];
+
+// What the public site lists: by crew booking, and vacancies without one
+$PAGEDATA['CAN_RECRUIT'] = $AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT");
+$PAGEDATA['CAN_PUBLISH'] = ($PAGEDATA['CAN_RECRUIT'] and Vacancies::publicSiteOn($AUTH->data['instance']));
+$PAGEDATA['PUBLIC'] = ["bookings" => [], "vacancies" => []];
+if ($PAGEDATA['CAN_PUBLISH']) foreach (Vacancies::onPublicSite($instanceId) as $listed) {
+    if ($listed['projectsResources_id']) $PAGEDATA['PUBLIC']['bookings'][] = (int) $listed['projectsResources_id'];
+    else $PAGEDATA['PUBLIC']['vacancies'][] = (int) $listed['projectsVacantRoles_id'];
+}
 
 $vacancies = [];
 if ($canVacancies) {

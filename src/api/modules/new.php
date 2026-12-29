@@ -1,23 +1,20 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/Training.php';
 
 if (!$AUTH->instancePermissionCheck("TRAINING:CREATE")) die("404");
 
-$array = [];
-foreach ($_POST['formData'] as $item) {
-    if ($item['value'] == '') $item['value'] = null;
-    $array[$item['name']] = $item['value'];
-}
-if (strlen($array['modules_name']) <1) finish(false, ["code" => "PARAM-ERROR", "message"=> "No data for action"]);
-if ($array['modules_show']) $array['modules_show'] = 1;
-else $array['modules_show'] = 0;
+$input = Training::input(is_array($_POST['formData'] ?? null) ? $_POST['formData'] : [], (int) $AUTH->data['instance']['instances_id'], null);
+if (isset($input['error']) or !isset($input['values']['modules_name'])) finish(false, ["code" => "PARAM-ERROR", "message"=> $input['error'] ?? "No data for action"]);
+$array = ["modules_deleted" => 0] + $input['values'] + ["modules_type" => Training::ONLINE];
 $array['instances_id'] = $AUTH->data['instance']['instances_id'];
 $array['modules_id'] = null;
 $array['users_userid'] = $AUTH->data['users_userid'];
 $insert = $DBLIB->insert("modules", $array);
-if (!$insert) finish(false, ["message" => $DBLIB->getLastError()]);
+if (!$insert) finish(false, ["message" => "Could not add the module"]);
 
-$insertStep = $DBLIB->insert("modulesSteps", [
+// With learning objectives, a first step that tells them
+if (!empty($array['modules_learningObjectives'])) $DBLIB->insert("modulesSteps", [
     "modules_id" => $insert,
     "modulesSteps_show" => 1,
     "modulesSteps_name" => "Introduction",
@@ -29,7 +26,7 @@ $insertStep = $DBLIB->insert("modulesSteps", [
 ]);
 
 $bCMS->auditLog("INSERT", "modules", json_encode($array), $AUTH->data['users_userid']);
-finish(true);
+finish(true, null, ["modules_id" => $insert]);
 
 /** @OA\Post(
  *     path="/modules/new.php", 

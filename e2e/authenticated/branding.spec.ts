@@ -9,7 +9,7 @@ import { dbQuery, expect, newSession, test } from "../tenants";
  * Bithell copyright stay either way.
  */
 
-const keys = ["BRANDING_TITLE", "BRANDING_ACCENT_COLOUR", "BRANDING_LOGO"];
+const keys = ["BRANDING_TITLE", "BRANDING_ACCENT_COLOUR", "BRANDING_LOGO", "BRANDING_LOGIN_BACKGROUND"];
 function setBranding(values: Record<string, string>) {
   dbQuery(`DELETE FROM config WHERE config_key IN (${keys.map(() => "?").join(",")})`, keys);
   for (const [key, value] of Object.entries(values)) dbQuery("INSERT INTO config (config_key, config_value) VALUES (?, ?)", [key, value]);

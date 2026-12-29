@@ -1,31 +1,28 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/Training.php';
 
 if (!$AUTH->instancePermissionCheck("TRAINING:EDIT")) die("404");
 
-$array = [];
-$array['modules_visibleToGroups'] = [];
-foreach ($_POST['formData'] as $item) {
-    if ($item['value'] == '') $item['value'] = null;
+$formData = is_array($_POST['formData'] ?? null) ? $_POST['formData'] : [];
+$id = 0;
+foreach ($formData as $item) if (($item['name'] ?? '') === 'modules_id' and is_scalar($item['value'] ?? null)) $id = (int) $item['value'];
+if (!$id) finish(false, ["code" => "PARAM-ERROR", "message"=> "No data for action"]);
+$current = Training::modules((int) $AUTH->data['instance']['instances_id'], null, $id)[$id] ?? null;
+if (!$current) finish(false);
 
-    if ($item['name'] == 'modules_visibleToGroups') array_push($array['modules_visibleToGroups'],$item['value']);
-    else $array[$item['name']] = $item['value'];
-}
-unset($array['instances_id']); //Modules can't be moved to another business
-if (strlen($array['modules_id']) <1) finish(false, ["code" => "PARAM-ERROR", "message"=> "No data for action"]);
-if ($array['modules_show']) $array['modules_show'] = 1;
-else $array['modules_show'] = 0;
-
-if ($array['modules_visibleToGroups'] == []) $array['modules_visibleToGroups'] = null;
-else $array['modules_visibleToGroups'] = implode(",",$array['modules_visibleToGroups']);
+$input = Training::input($formData, (int) $AUTH->data['instance']['instances_id'], $current);
+if (isset($input['error'])) finish(false, ["message" => $input['error']]);
+$array = $input['values'];
+if (!empty($array['modules_deleted'])) $array = ["modules_deleted" => 1]; //Deleting changes nothing else
 
 $DBLIB->where("modules.modules_deleted", 0);
 $DBLIB->where("modules.instances_id", $AUTH->data['instance']['instances_id']);
-$DBLIB->where("modules.modules_id",$array['modules_id']);
+$DBLIB->where("modules.modules_id", $id);
 $update = $DBLIB->update("modules", $array,1);
 if (!$update) finish(false);
 
-$bCMS->auditLog("UPDATE", "modules", json_encode($array), $AUTH->data['users_userid']);
+$bCMS->auditLog("UPDATE", "modules", json_encode(["modules_id" => $id] + $array), $AUTH->data['users_userid']);
 finish(true);
 
 /** @OA\Post(

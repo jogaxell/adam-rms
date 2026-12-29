@@ -1,6 +1,7 @@
 {# The login pages, and the email verification page shown to a signed in user (index_emailVerified.twig), who gets
    their own light or dark choice rather than the device's #}
 {% set customLogo = BRANDING.logo ? (BRANDING.logo starts with '/' ? CONFIG.ROOTURL ~ BRANDING.logo : BRANDING.logo) : null %}
+{% set loginBackground = loginBackground() %}
 <!DOCTYPE html>
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:og="http://ogp.me/ns#" xmlns:fb="https://www.facebook.com/2008/fbml"{% if USERDATA %} data-theme="{{ USERDATA.users_dark_mode ? 'dark' : 'light' }}"{% endif %}>
 	<head>
@@ -81,12 +82,20 @@
 			#errorMessageBox p { margin: 0; }
 			.login-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; color: #d5d9e6; text-shadow: 0 1px 3px #000; }
 			.login-footer a { color: #d5d9e6; }
+			/* An own background: any picture, so the footer brings its own dark ground */
+			#loginBackground { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 0; background: center / cover no-repeat; }
+			#loginBackground ~ .login-shell .login-footer { background: rgba(8, 10, 20, .74); color: #fff; }
+			#loginBackground ~ .login-shell .login-footer a { color: #fff; }
 			.login-footer-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 		</style>
 		{% include 'assets/templates/brandingStyle.twig' %}
 	</head>
 	<body class="login-page">
-		{% include 'login/stage.twig' %}
+		{% if loginBackground %}
+			<div id="loginBackground" aria-hidden="true" style="background-image: url('{{ loginBackground }}');"></div>
+		{% else %}
+			{% include 'login/stage.twig' %}
+		{% endif %}
 		<div class="login-shell">
 			<main class="login-main">
 				<div id="masterBox">

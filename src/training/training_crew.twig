@@ -1,0 +1,82 @@
+{% extends "assets/template.twig" %}
+{% block content %}
+{% import 'training/macros.twig' as training %}
+{% import 'common/macros/listFilter.twig' as listFilter %}
+<style>
+    #trainingMatrix { width: auto; min-width: 100%; border-collapse: separate; border-spacing: 0; }
+    #trainingMatrix th, #trainingMatrix td { vertical-align: middle; }
+    #trainingMatrix thead th { min-width: 7rem; max-width: 11rem; white-space: normal; vertical-align: bottom; text-transform: none; letter-spacing: 0; }
+    #trainingMatrix .who { position: sticky; left: 0; z-index: 1; min-width: 11rem; max-width: 14rem; background: var(--hb-surface-1, #fff); border-right: 1px solid var(--hb-border, #dee2e6); }
+    .trainingCell { display: inline-flex; align-items: center; justify-content: center; min-width: 2.2rem; height: 2.2rem; padding: 0 .1rem; border-radius: .5rem; border: 2px solid transparent; }
+    .trainingCell .badge { font-size: .85rem; padding: .45em .5em; }
+    .trainingCell.is-required { border-color: var(--warning); }
+    .trainingCell.is-overdue { border-color: var(--danger); }
+    .trainingLegend { display: flex; flex-wrap: wrap; gap: .35rem 1rem; }
+</style>
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">Crew training</h3>
+        <div class="card-tools listTools">
+            <form method="get" class="d-inline-block" id="matrixFilter">
+                {% if ONLY_REQUIRED %}<input type="hidden" name="required" value="">{% endif %}{% if ONLY_MISSING %}<input type="hidden" name="missing" value="">{% endif %}
+                <select class="custom-select custom-select-sm" name="role" aria-label="Role" onchange="this.form.submit()"><option value="">All roles</option>{% for id, name in ROLES %}<option value="{{ id }}"{{ id == ROLE ? ' selected' }}>{{ name }}</option>{% endfor %}</select>
+            </form>
+            {% if REMIND %}<button type="button" class="btn btn-default btn-sm text-nowrap" id="trainingRemind"><i class="far fa-envelope mr-1"></i>Remind {{ REMIND|length }} {{ REMIND|length == 1 ? 'person' : 'people' }}</button>{% endif %}
+        </div>
+    </div>
+    {% set role = ROLE ? '&role=' ~ ROLE %}
+    {{ listFilter.bar([{label: "All", url: './', active: false}, {label: "To do", url: './?show=todo', active: false}, {label: "Done", url: './?show=done', active: false}, {label: "Crew", url: '?', active: true}],
+        [{label: "Required modules", url: '?' ~ (ONLY_REQUIRED ? '' : 'required') ~ (ONLY_MISSING ? '&missing') ~ role, on: ONLY_REQUIRED}, {label: "People with something missing", url: '?' ~ (ONLY_MISSING ? '' : 'missing') ~ (ONLY_REQUIRED ? '&required') ~ role, on: ONLY_MISSING}]) }}
+    {% if ROWS and MODULES %}
+    <div class="table-responsive">
+        <table class="table table-hover mb-0" id="trainingMatrix">
+            <thead><tr>
+                <th class="who">Name</th><th style="min-width: 5rem;">Required</th>
+                {% for id, module in MODULES %}<th class="text-center"><a href="module.php?id={{ id }}&users">{{ module.modules_name }}</a><span class="d-block small text-muted font-weight-normal">{{ DONE[id] }} of {{ ASKED[id] }} done</span></th>{% endfor %}
+            </tr></thead>
+            <tbody>
+            {% for row in ROWS %}
+                <tr data-user="{{ row.person.users_userid }}">
+                    <th class="who font-weight-normal" scope="row">{{ row.person.name }}<span class="d-block small text-muted">{{ row.person.role }}</span></th>
+                    <td class="text-nowrap">{% if row.required %}<span class="badge {{ row.missing ? 'badge-warning' : 'badge-success' }} requiredCount">{{ row.required - row.missing }} / {{ row.required }}</span>{% endif %}</td>
+                    {% for id, module in MODULES %}
+                        {% set cell = row.cells[id] %}
+                        {% set state = trainingStates()[cell.state] %}
+                        <td class="text-center" data-module="{{ id }}" data-state="{{ cell.state }}">
+                            {% if cell.offered or cell.state != 'none' %}
+                                {% set text = state[0] ~ (cell.required ? ', required') ~ (cell.date and cell.state != 'expired' ? ', done ' ~ cell.date|userDate) ~ (cell.expires ? (cell.state == 'expired' ? ' ' : ', valid until ') ~ cell.expires|userDate) ~ (cell.due and not cell.expires ? ', due ' ~ cell.due|userDate) %}
+                                <a href="module.php?id={{ id }}&users#user-{{ row.person.users_userid }}" class="trainingCell{{ cell.overdue ? ' is-overdue' : (cell.todo ? ' is-required') }}" title="{{ text }}" aria-label="{{ row.person.name }}, {{ module.modules_name }}: {{ text }}">
+                                    {%- if cell.state == 'started' and cell.stepsTotal -%}<span class="badge {{ state[1] }}">{{ cell.stepsDone|length }}/{{ cell.stepsTotal }}</span>
+                                    {%- else -%}<span class="badge {{ cell.expiring ? 'badge-warning' : state[1] }}"><i class="{{ state[2] }} fa-fw"></i></span>{%- endif -%}
+                                </a>
+                            {% endif %}
+                        </td>
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer small trainingLegend">
+        {% for state in trainingStates() %}<span><span class="badge {{ state[1] }}"><i class="{{ state[2] }} fa-fw"></i></span> {{ state[0] }}</span>{% endfor %}
+        <span><span class="badge badge-warning"><i class="fas fa-check fa-fw"></i></span> Expires soon</span>
+        <span><span class="trainingCell is-required" style="min-width: 1.3rem; height: 1.3rem; vertical-align: middle;"></span> Required</span>
+        <span><span class="trainingCell is-overdue" style="min-width: 1.3rem; height: 1.3rem; vertical-align: middle;"></span> Overdue</span>
+    </div>
+    {% else %}
+    <div class="card-body listEmpty"><i class="fas fa-user-graduate fa-2x"></i>{{ MODULES ? (ONLY_MISSING ? 'Nobody has anything missing.' : 'Nobody.') : (ONLY_REQUIRED ? 'No module is required.' : 'No training modules yet.') }}</div>
+    {% endif %}
+</div>
+{% if REMIND %}
+<script>
+    $(function () {
+        $("#trainingRemind").on("click", function () {
+            var people = {{ REMIND|json_encode|raw }};
+            bootbox.confirm({message: "Email {{ REMIND|length }} {{ REMIND|length == 1 ? 'person' : 'people' }} the required training they are missing?", buttons: {confirm: {label: "Send"}, cancel: {label: "Cancel"}}, callback: function (yes) {
+                if (yes) ajaxcall("training/remind.php", {userids: people}, function (result) { $("#trainingRemind").prop("disabled", true).text("Sent to " + result.response.sent); }, false);
+            }});
+        });
+    });
+</script>
+{% endif %}
+{% endblock %}

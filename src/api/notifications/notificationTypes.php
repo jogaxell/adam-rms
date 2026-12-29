@@ -130,6 +130,14 @@ $NOTIFICATIONTYPES =
       "canDisable" => true
     ],
     [
+      "id" => 50,
+      "group" => "Training",
+      "name" => "Reminder of required training",
+      "methods" => [1],
+      "default" => true,
+      "canDisable" => true
+    ],
+    [
       "id" => 30,
       "group" => "Business - Users",
       "name" => "User added to Business using a signup code",

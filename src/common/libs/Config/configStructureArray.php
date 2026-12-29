@@ -685,6 +685,30 @@ $configStructureArray = [
     "default" => "",
     "envFallback" => "CONFIG_BRANDING_LOGO",
   ],
+  "BRANDING_LOGIN_BACKGROUND" => [
+    "form" => [
+      "type" => "text",
+      "default" => function () {
+        return "";
+      },
+      "name" => "Branding: login page background",
+      "description" => "An image shown on the login pages instead of the moving heads.",
+      "group" => "Customisation",
+      "required" => false,
+      "maxlength" => 1400000,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        require_once __DIR__ . '/../LoginBackground.php';
+        $value = trim((string) $value);
+        if (LoginBackground::valid($value)) return ["valid" => true, "value" => $value, "error" => ''];
+        return ["valid" => false, "value" => null, "error" => "Please use a PNG, JPG or WebP image"];
+      }
+    ],
+    "specialRequest" => true, // Up to 1.4 MB, and only the login pages need it
+    "default" => "",
+    "envFallback" => "CONFIG_BRANDING_LOGIN_BACKGROUND",
+  ],
   "LINKS_USERGUIDEURL" => [
     "form" => [
       "type" => "url",

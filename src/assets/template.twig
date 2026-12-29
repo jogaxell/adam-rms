@@ -500,7 +500,8 @@ ignoreURLs: ['searchUser.php'] // Ignore user searches
 									<li class="nav-item">
 										<a href="{{ CONFIG.ROOTURL}}/training/" class="nav-link">
 											<i class="nav-icon fas fa-graduation-cap"></i>
-											<p>Training</p>
+											{% set trainingTodo = trainingTodo() %}
+											<p>Training{% if trainingTodo > 0 %}<span class="right badge badge-warning" id="trainingTodo" title="{{ trainingTodo }} required">{{ trainingTodo }}</span>{% endif %}</p>
 										</a>
 									</li>
 								{% endif %}

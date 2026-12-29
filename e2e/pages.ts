@@ -93,6 +93,8 @@ export const businessPages: PageCase[] = [
   { url: (t) => `/training/module.php?id=${t.moduleId}` },
   { url: (t) => `/training/module.php?id=${t.moduleId}&steps` },
   { url: (t) => `/training/module.php?id=${t.moduleId}&users` },
+  { url: (t) => `/training/module.php?id=${t.moduleId}&settings` },
+  { url: () => "/training/crew.php" },
 ];
 
 export const serverPages: string[] = [

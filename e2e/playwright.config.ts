@@ -16,6 +16,7 @@ import { APP_ENV, BASE_URL, PHP_BINARY, PORT } from "./env";
  *
  * Run tests (from e2e/):
  *   npm test
+ *   npm run test:parallel [parts] [spec filters]   the suite split over several databases and servers, much faster
  */
 
 /**
@@ -48,8 +49,12 @@ const launchOptions = {
   ...(httpsProxy && { proxy: { server: httpsProxy, bypass: "127.0.0.1,localhost" } }),
 };
 
+/** Set by parallel.mjs, so the parts of a split run don't write over each other */
+const PART = process.env.E2E_PART ? `/part-${process.env.E2E_PART}` : "";
+
 export default defineConfig({
   testDir: ".",
+  outputDir: `test-results${PART}`,
   globalSetup: "./globalSetup.ts",
   // The suite shares one database, so run tests one at a time until tests
   // are written to be independent of each other.
@@ -60,9 +65,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: [
-    ["html", { outputFolder: "playwright-report", open: "never" }],
+    ["html", { outputFolder: `playwright-report${PART}`, open: "never" }],
     ["list"],
-    ["json", { outputFile: "playwright-report/results.json" }],
+    ["json", { outputFile: `playwright-report${PART}/results.json` }],
     ...(process.env.CI ? [["github"] as ["github"]] : []),
   ],
 
@@ -70,12 +75,12 @@ export default defineConfig({
     baseURL: BASE_URL,
     ignoreHTTPSErrors: !!httpsProxy,
     trace: "retain-on-failure",
-    video: "retain-on-failure",
-    screenshot: "on",
+    video: "off",
+    screenshot: "only-on-failure",
   },
 
   webServer: {
-    command: `${PHP_BINARY} -S 127.0.0.1:${PORT} -t ../src`,
+    command: `${PHP_BINARY} -d opcache.enable_cli=1 -d opcache.revalidate_freq=0 -S 127.0.0.1:${PORT} -t ../src`,
     url: `${BASE_URL}/login/`,
     env: APP_ENV,
     reuseExistingServer: !process.env.CI,
