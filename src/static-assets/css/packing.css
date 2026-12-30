@@ -1,0 +1,50 @@
+/* The scanner page's jobs, item list and pen (packing.js), and the connection screen (serverConnection.js) */
+.pkTitle { display: flex; justify-content: space-between; font-size: .95rem; font-weight: 700; margin: .7rem .2rem .3rem; }
+.pkTitle span { font-weight: 400; opacity: .75; }
+.pkCard { background: var(--hb-surface-1, #fff); border: 1px solid var(--hb-border, #dee2e6); border-radius: .4rem; overflow: hidden; }
+.pkJob, .pkLine { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .5rem .6rem; border: 0; border-top: 1px solid var(--hb-border, #dee2e6); background: none; color: inherit; text-align: left; }
+.pkJob:first-child, .pkLine:first-child { border-top: 0; }
+.pkJob:hover, button.pkLine:hover { background: rgba(128, 128, 128, .12); }
+.pkJob:focus-visible, button.pkLine:focus-visible { outline: 2px solid #007bff; outline-offset: -2px; }
+.pkWhen { flex: 0 0 3.6rem; font-weight: 600; font-size: .85rem; line-height: 1.2; }
+.pkText { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.pkText > strong, .pkText > small { display: block; }
+.pkCount, .pkQuantity { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pkBar { display: block; height: .25rem; margin-top: .3rem; border-radius: 1rem; background: rgba(128, 128, 128, .25); overflow: hidden; }
+.pkBar i { display: block; height: 100%; background: #28a745; }
+.pkChips { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .2rem; }
+.pkLine { min-height: 2.6rem; padding-top: .35rem; padding-bottom: .35rem; padding-left: calc(.6rem + var(--depth, 0) * 1rem); }
+.pkQuantity { min-width: 3.4rem; font-size: 1.05rem; }
+.pkQuantity small { font-size: .8em; }
+.pkName { font-weight: 600; }
+.pkLine-text .pkName { font-weight: 400; font-style: italic; }
+.pkLine-text .pkQuantity, .pkLine-package .pkQuantity { display: none; }
+.pkLine.is-done .pkQuantity, .pkLine.is-done > i { color: #1e7e34; }
+.dark-mode .pkLine.is-done .pkQuantity, .dark-mode .pkLine.is-done > i { color: #5fd07a; }
+.pkLine.is-hit { box-shadow: inset 4px 0 0 #28a745; }
+.pkComment { display: table; margin-top: .2rem; padding: .05rem .4rem; border-radius: .25rem; background: #fff3cd; color: #664d03; font-size: .85rem; }
+.pkFull { display: flex; align-items: center; justify-content: center; gap: .6rem; padding: .7rem; margin-bottom: .5rem; border-radius: .4rem; background: #1e7e34; color: #fff; font-size: 1.1rem; }
+.pkUnits { max-height: 55vh; overflow-y: auto; }
+#packingHead { display: flex; align-items: center; gap: .5rem; margin-bottom: .3rem; }
+#packingHead .btn { flex: none; white-space: nowrap; }
+#packingHead .pkText { font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#packingHead .pkBar { margin-top: .15rem; }
+.packingChoice { display: flex; gap: .3rem; }
+.packingChoice > select { flex: 1 1 auto; min-width: 0; }
+.packingChoice > .btn { flex: none; }
+#packingAmount .btn { min-height: 2.2rem; }
+.packing-open #checkInLog:not(.is-open) .alert:nth-child(n+2) { display: none; }
+.packing-open .barcode-lookup-top h1 { display: none; }
+.packing-open #barcodeMode { flex: 1 1 auto; }
+
+.connectionLost { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1.5rem; text-align: center; background: #f4f6f9; color: #212529; outline: 0; }
+.connectionLost > i { position: relative; font-size: 3.5rem; color: #c82333; }
+.connectionLost > i::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: .35rem solid; transform: rotate(45deg); }
+.connectionLost strong { font-size: 1.5rem; line-height: 1.2; }
+.dark-mode .connectionLost { background: var(--hb-bg, #000); color: #e9ecef; }
+.dark-mode .connectionLost > i { color: #ff8a80; }
+@media (max-width: 400px), (max-width: 575.98px) and (max-height: 560px) {
+    #packingHead { margin-bottom: .2rem; }
+    #packingHead .btn { min-height: 2.1rem; min-width: 2.6rem; }
+    .pkWhen { flex-basis: 3.2rem; }
+}

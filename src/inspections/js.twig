@@ -1,5 +1,5 @@
 {# Shared by the inspection pages: post to the API without ajaxcall's reload on errors, and look a scanned code up #}
-<script src="{{ CONFIG.ROOTURL }}/static-assets/js/scanFeedback.js"></script>
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/scanFeedback.js'|withFileVersion }}"></script>
 <script>
     function inspectionPost(path, data, ok, fail) {
         $.ajax({url: "{{ CONFIG.ROOTURL }}/api/inspections/" + path, type: "POST", data: data, cache: false,

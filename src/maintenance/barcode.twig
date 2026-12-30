@@ -1,6 +1,7 @@
 {% extends "assets/template.twig" %}
 {% block htmlIncludes %}
     <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/handheld.css'|withFileVersion }}">
+    <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/packing.css'|withFileVersion }}">
     <style>
         /* Barcode Lookup: compact for handheld scanners - the scan bar stays in view while the result scrolls */
         #content-wrapper > .content-header {
@@ -152,14 +153,6 @@
         #barcodeMode .btn {
             white-space: nowrap;
         }
-        .checkOutChoice {
-            display: grid;
-            grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-            gap: .3rem;
-        }
-        .checkOutChoice .select2-container {
-            width: 100% !important;
-        }
         #checkInLog .ci-undone {
             opacity: .85;
         }
@@ -200,14 +193,17 @@
                 <button type="button" class="btn btn-sm btn-default" data-scan-sound-toggle></button>
                 <a class="btn btn-sm btn-default" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php" title="Labels" aria-label="Labels"><i class="fas fa-tags"></i><span class="d-none d-sm-inline ml-1">Labels</span></a>
             </div>
+            <div id="packingHead" class="d-none">
+                <button type="button" class="btn btn-sm btn-default" id="packingBack" title="Jobs" aria-label="Jobs"><i class="fas fa-chevron-left"></i></button>
+                <div class="pkText"><span id="packingName"></span><span class="pkBar"><i id="packingBar"></i></span></div>
+                <span class="pkCount" id="packingCount"></span>
+                <button type="button" class="btn btn-sm btn-default d-none" id="packingPen" aria-pressed="false"><i class="fas fa-pen mr-1"></i>Pen</button>
+            </div>
             {% if checkOut is defined %}
                 <div class="checkout-only mb-1" style="display: none;">
-                    {% if checkOut.jobs and checkOut.statuses %}
-                        {% import 'common/macros/pickers.twig' as picker %}
-                        {% set jobItems = [] %}
-                        {% for job in checkOut.jobs %}{% set jobItems = jobItems|merge([{id: job.projects_id, text: '#' ~ (job|jobNumber) ~ ' ' ~ job.projects_name ~ (job.clients_name ? ' · ' ~ job.clients_name : '') ~ (job.projects_dates_deliver_start ? ' · ' ~ job.projects_dates_deliver_start|userDayMonth ~ (job.projects_dates_deliver_end ? ' – ' ~ job.projects_dates_deliver_end|userDayMonth : '') : '')}]) %}{% endfor %}
-                        <div class="checkOutChoice">
-                            <div>{{ picker.list('project', jobItems, null, {id: 'checkOutJob', class: 'form-control-sm', label: 'Job'}) }}</div>
+                    {% if checkOut.statuses %}
+                        <input type="hidden" id="checkOutJob">
+                        <div class="packingChoice">
                             <select class="form-control form-control-sm" id="checkOutStatus" aria-label="Status to set">
                                 {% for status in checkOut.statuses %}
                                     <option value="{{ status.assetsAssignmentsStatus_id }}" data-step="{{ status.assetsAssignmentsStatus_step }}">{{ status.assetsAssignmentsStatus_name }}</option>
@@ -218,21 +214,19 @@
                             <i class="fas fa-box mr-2"></i><span class="flex-grow-1">Packing into <b class="checkOutPackingName"></b></span>
                             <button type="button" class="btn btn-xs btn-light ml-2" id="checkOutPackingStop">Stop</button>
                         </div>
-                    {% elseif not checkOut.statuses %}
-                        <div class="alert alert-warning mb-0 py-1 px-2 small">There are no asset statuses to set yet. Add some in <a class="alert-link" href="{{ CONFIG.ROOTURL }}/instances/configuration/asset-status.php">Settings, asset statuses</a>.</div>
                     {% else %}
-                        <div class="alert alert-info mb-0 py-1 px-2 small">No current job has material to check out.</div>
+                        <div class="alert alert-warning mb-0 py-1 px-2 small">There are no asset statuses to set yet. Add some in <a class="alert-link" href="{{ CONFIG.ROOTURL }}/instances/configuration/asset-status.php">Settings, asset statuses</a>.</div>
                     {% endif %}
                 </div>
             {% endif %}
             {% if checkInStatuses is defined %}
                 <div class="checkin-only mb-1" style="display: none;">
                     {% if checkInStatuses.back %}
-                        <select class="form-control form-control-sm" id="checkInStatus" aria-label="Status to set">
+                        <div class="packingChoice"><select class="form-control form-control-sm" id="checkInStatus" aria-label="Status to set">
                             {% for status in checkInStatuses.back %}
                                 <option value="{{ status.assetsAssignmentsStatus_id }}">{{ status.assetsAssignmentsStatus_name }}</option>
                             {% endfor %}
-                        </select>
+                        </select></div>
                     {% else %}
                         <div class="alert alert-warning mb-0 py-1 px-2 small">No status means "back" yet, so nothing can be checked in. Give one in <a class="alert-link" href="{{ CONFIG.ROOTURL }}/instances/configuration/asset-status.php">Settings, asset statuses</a>.</div>
                     {% endif %}
@@ -241,6 +235,9 @@
                     {% endif %}
                 </div>
             {% endif %}
+            <div class="btn-group btn-group-sm btn-block mb-1 d-none" id="packingAmount" role="group" aria-label="Units per tap">
+                {% for value, label in {'1': "1", '5': "5", 'all': "All", 'units': "Units…"} %}<button type="button" class="btn btn-default" data-amount="{{ value }}">{{ label }}</button>{% endfor %}
+            </div>
             <div id="barcodeScannerBox">
                 {% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "barcodeScanned", "scannerIdSuffix": ""} %}
                 {% endembed %}
@@ -248,6 +245,8 @@
             <div class="barcode-lookup-history lookup-only" id="barcodeLookupHistory" aria-label="Recent lookups"></div>
         </div>
         <div id="checkInLog" class="scan-log-only" style="display: none;" aria-live="polite"></div>
+        <button type="button" class="btn btn-link btn-sm p-0 mb-1 d-none" id="packingEarlier"></button>
+        <div id="packing" data-root="{{ CONFIG.ROOTURL }}" style="display: none;"></div>
         <div id="barcodeLookupResult" class="lookup-only" aria-live="polite">
             <div class="text-center text-muted py-4 px-2">
                 <i class="fas fa-search fa-2x mb-2"></i>
@@ -276,7 +275,9 @@
             </div>
         </div>
     </div>
-    <script src="{{ CONFIG.ROOTURL }}/static-assets/js/scanFeedback.js"></script>
+    <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/scanFeedback.js'|withFileVersion }}"></script>
+    <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/serverConnection.js'|withFileVersion }}"></script>
+    <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/packing.js'|withFileVersion }}"></script>
     <script>
         var barcodeLookupPermissions = {
             associate: {{ "ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS"|instancePermissions ? 'true' : 'false' }},
@@ -594,7 +595,8 @@
         var barcodeMode = "lookup";
         function setBarcodeMode(mode) {
             barcodeMode = $("#barcodeMode [data-mode='" + mode + "']").length ? mode : "lookup";
-            var canScan = barcodeMode === "lookup" || (barcodeMode === "checkin" ? $("#checkInStatus option").length > 0 : $("#checkOutJob option").length > 0 && $("#checkOutStatus option").length > 0);
+            packing.show(barcodeMode);
+            var canScan = barcodeMode === "lookup" || (barcodeMode === "checkin" ? $("#checkInStatus option").length > 0 : !!$("#checkOutJob").val() && $("#checkOutStatus option").length > 0);
             $("#barcodeMode [data-mode]").each(function () {
                 $(this).toggleClass("btn-primary", $(this).data("mode") === barcodeMode).toggleClass("btn-default", $(this).data("mode") !== barcodeMode);
             });
@@ -610,6 +612,7 @@
             var line = lookupEl("div", "alert alert-" + (checkInClasses[outcome] || "danger"));
             $("#checkInLog").prepend(line).children().slice(50).remove();
             scanFeedback(checkInClasses[outcome] ? outcome : "problem");
+            packing.logged();
             return line;
         }
         // One scan's text: the tag (or code) and what became of it, then the details small. Returns the row, for buttons
@@ -640,6 +643,7 @@
                 } else row = scanRow(line, value, response.outcome === "unknown" ? "Unknown code" : "", [response.outcome === "unknown" ? "" : plainText(response.message)], null);
                 if (response.project) scanJobLink(row, response.project);
                 if (response.outcome === "done") {
+                    packing.changed();
                     // It may be listed under an earlier scan as still to come back
                     $("#checkInLog .ci-item[data-assignment='" + parseInt(response.undo.assetsAssignments_id, 10) + "']").each(function () {
                         $(this).find(".ci-missing").remove();
@@ -678,7 +682,6 @@
             return "Not changed";
         }
         function checkOutResult(result, value, data, retried) {
-            var jobName = $("#checkOutJob option:selected").text();
             if (result && result.result) {
                 var response = result.response || {};
                 var line = checkInLine(response.already ? "already" : "done");
@@ -689,6 +692,8 @@
                     lookupEl("div", "scanOther").text($("<div>").html(response.inspection).text()).appendTo(line.removeClass("alert-success").addClass("alert-warning"));
                     scanFeedback("problem");
                 }
+                if (response.undo) $("<button>").attr("type", "button").addClass("btn btn-xs btn-light co-undo").data("undo", response.undo).text("Undo").appendTo(line.find(".scanRow"));
+                packing.changed();
                 // A case: what is scanned next goes into it, until packing stops
                 if (response.inside !== null && response.inside !== undefined) checkOutPackInto(response.assets_id, aTag(response.assets_tag));
                 return;
@@ -696,6 +701,7 @@
             var error = (result && result.error) || {};
             if (error.code === "PACKAGEADDED") {
                 lookupEl("div").text($("<div>").html(error.message).text()).appendTo(checkInLine("done"));
+                packing.changed();
                 return;
             }
             var line = checkInLine(error.code === "NOTFOUND" ? "unknown" : "problem");
@@ -767,6 +773,8 @@
         function checkInUndo(button) {
             var line = button.closest(".alert");
             checkInPost("undo.php", {undo: JSON.stringify(button.data("undo"))}, button, function () {
+                scanFeedback("undo");
+                packing.changed();
                 line.addClass("ci-undone").find(".ci-contents").remove();
                 button.replaceWith(lookupEl("span", "badge badge-secondary", "Undone"));
             });
@@ -775,6 +783,7 @@
             var missing = button.data("missing") ? 0 : 1;
             checkInPost("missing.php", {"assignments[]": button.data("id"), missing: missing}, button, function () {
                 button.data("missing", missing).text(missing ? "Found" : "Missing");
+                packing.changed();
             });
         }
 
@@ -854,15 +863,15 @@
             $("#checkOutPackingStop").on("click", function () { checkOutPackInto(null); });
             $("#checkOutJob").on("change", function () {
                 checkOutPackInto(null);
-                try { localStorage.setItem("adamrms.checkOutJob", this.value); } catch (e) {}
                 $("#checkInLog").empty();
+                packing.open(this.value);
+                $("#barcodeScannerBox").toggle(!!this.value);
+                if (this.value) window.barcodeScanner[""].focus();
             });
             $("#checkOutStatus").on("change", function () {
                 try { localStorage.setItem("adamrms.checkOutStatus", this.value); } catch (e) {}
             });
             try {
-                var savedJob = parseInt(localStorage.getItem("adamrms.checkOutJob"), 10);
-                if (savedJob && $("#checkOutJob option[value='" + savedJob + "']").length) $("#checkOutJob").val(savedJob);
                 var savedOut = parseInt(localStorage.getItem("adamrms.checkOutStatus"), 10);
                 if (savedOut && $("#checkOutStatus option[value='" + savedOut + "']").length) $("#checkOutStatus").val(savedOut);
                 else $("#checkOutStatus option[data-step='out']").first().prop("selected", true);
@@ -872,7 +881,17 @@
                 if (savedStatus && $("#checkInStatus option[value='" + parseInt(savedStatus, 10) + "']").length) $("#checkInStatus").val(parseInt(savedStatus, 10));
             } catch (e) {}
             setBarcodeMode(function () { try { return localStorage.getItem("adamrms.barcodeMode"); } catch (e) {} }());
-            $("#checkInLog").on("click", ".ci-undo", function () { checkInUndo($(this)); })
+            $("#checkInLog").on("click", ".co-undo", function () {
+                var button = $(this).prop("disabled", true);
+                $.post("{{ CONFIG.ROOTURL }}/api/projects/assets/undoStatus.php", {undo: JSON.stringify(button.data("undo"))}).done(function (result) {
+                    if (!result.result) return void button.replaceWith(lookupEl("span", "small", plainText(result.error && result.error.message) || "Not undone"));
+                    scanFeedback("undo");
+                    button.closest(".alert").addClass("ci-undone");
+                    button.replaceWith(lookupEl("span", "badge badge-secondary", "Undone"));
+                    packing.changed();
+                }).fail(function () { button.prop("disabled", false); });
+            })
+                .on("click", ".ci-undo", function () { checkInUndo($(this)); })
                 .on("click", ".ci-missing", function () { checkInMissing($(this)); })
                 .on("click", ".ci-assign", function () { openAssignModal({value: $(this).data("code"), type: $(this).data("type")}); });
 

@@ -13,7 +13,7 @@ Put the cursor in the field at the top and scan. Each scan moves a unit one step
 - The latest scan appears on top with *Undo*.
 - A unit that isn't on the list can be added with one tap. If it is out on another job, you are told which.
 
-Handheld scanners work without tapping anything: the field keeps the cursor, and fast scans are queued. The loudspeaker switches the sounds on and off for the device you are using. The camera button scans with a phone; it needs an [https address](../install/https.md).
+Handheld scanners work without tapping anything: the field keeps the cursor, and fast scans are queued. The loudspeaker has a switch for each [sound](../assets/barcode-scanner.md#sounds). The camera button scans with a phone; it needs an [https address](../install/https.md).
 
 ## Without scanning
 

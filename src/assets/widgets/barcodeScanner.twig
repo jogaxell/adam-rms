@@ -108,6 +108,7 @@
             }
         }
         function enqueue(value, type) {
+            if (window.serverConnection && window.serverConnection.lost) return; // The screen says so (serverConnection.js)
             queue.push({value: value, type: type});
             updateQueueBadge();
             pump();
@@ -118,7 +119,7 @@
         var keyboardOn = false;
         try { keyboardOn = localStorage.getItem("adamrms.scanKeyboard") === "1"; } catch (e) {}
         function widgetUsable() {
-            if (!$root.is(":visible")) return false;
+            if (!$root.is(":visible") || (window.serverConnection && window.serverConnection.lost)) return false;
             // Any other modal (including bootbox dialogs) open on top means the user is busy with something else
             var foreignModalOpen = $(".modal").filter(function() {
                 if ($ownModal.length && this === $ownModal[0]) return false;

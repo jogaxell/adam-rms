@@ -115,6 +115,19 @@ $(function () {
     let reloads = 0, timer = null, mouseDown = false;
     // Replacing the list between the press and the release of a button would lose the click
     $(document).on("mousedown touchstart", () => { mouseDown = true; }).on("mouseup touchend touchcancel dragend contextmenu", () => { mouseDown = false; });
+    /** What is left to pick, to take out and to bring back */
+    function left() {
+        const count = filter => Number($root.find(".dFilter[data-filter='" + filter + "'] b").text()) || 0;
+        return {pick: count("pick"), out: count("pick") + count("checkout"), back: count("pick") + count("checkout") + count("out") + count("checkin")};
+    }
+    function finished(before, now) {
+        const step = ["back", "out", "pick"].find(step => before[step] && !now[step]);
+        if (!step) return;
+        scanFeedback("finish");
+        toast.fire({type: "success", title: {pick: "Fully packed", out: "Everything is out", back: "Everything is back"}[step]});
+    }
+    $(document).on("serverConnection:back", () => reload());
+
     function reload(note) {
         changed = true;
         if (note) toast.fire(note);
@@ -130,11 +143,13 @@ $(function () {
                 if (mouseDown || (typing && String(active.value) !== String($(active).closest(".dSubHire").attr("data-" + active.dataset.step)))) return void setTimeout(() => put(html), 100);
                 const focused = typing ? {sub: $(active).closest(".dSubHire").data("subhire"), step: active.dataset.step} : null;
                 const scroll = $(window).scrollTop();
+                const before = left();
                 $("#dispatchList").replaceWith(html);
+                finished(before, left());
                 show();
                 if (focused) $root.find(".dSubHire[data-subhire='" + focused.sub + "'] .dSubCount[data-step=" + focused.step + "]").trigger("focus").trigger("select");
                 $(window).scrollTop(scroll);
-            }).fail(() => location.reload());
+            }).fail(answer => { if (answer.status) location.reload(); }); // Without a connection the screen says so, and it is fetched again after
         }, 100);
     }
     $(document).on("show.bs.tab", "#nav-bar a", function () {
@@ -205,6 +220,7 @@ $(function () {
             post("projects/assets/undoStatus.php", {undo: JSON.stringify(response.undo)}).done(function (result) {
                 if (!result.result) return void $button.replaceWith($("<span class='text-danger'>").text(errorText(result, "Not undone")));
                 delete recent[data.text];
+                scanFeedback("undo");
                 $button.replaceWith($("<span class='text-muted'>").text("Undone"));
                 reload();
             }).fail(() => $button.prop("disabled", false));

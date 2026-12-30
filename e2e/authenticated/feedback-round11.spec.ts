@@ -57,8 +57,10 @@ test("a job number that is taken leaves the new job's form as it was typed", asy
   await page.locator("#saveButton").click();
   const alert = page.locator(".bootbox-alert");
   await expect(alert).toContainText("is already used by");
-  await alert.locator(".btn-primary").click();
-  await expect(alert).toHaveCount(0);
+  await expect(async () => { // A dialog that is still opening doesn't close
+    if (await alert.count()) await alert.locator(".btn-primary").click({ timeout: 1000 });
+    await expect(alert).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
   await expect(page.locator("#projects_name")).toHaveValue("Kept by e2e");
   await expect(page.locator("#projects_description")).toHaveValue("Also kept");
   await page.locator("#projects_number").fill(`${taken}-2`);
