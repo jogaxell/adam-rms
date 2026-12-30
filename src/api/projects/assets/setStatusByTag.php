@@ -19,6 +19,7 @@ $assetId = (int) $asset['assets_id'];
 $assetInfo = ["assets_id" => $assetId, "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']] + Warehouse::scanOwner((string) $_POST['text'], (int) $asset['instances_id']);
 scanOtherJob($projectId, $assetId, $assetInfo);
 $inspection = scanInspection($projectId, $assetId, $status, $assetInfo);
+$scanned = $assetId;
 $bound = scanClaim($projectId, $assetId, $assetInfo, $short);
 // The scanner pages show this field as the scan's warning
 if ($short) $inspection = trim($inspection . " " . $short . " of what comes with it " . ($short == 1 ? "is" : "are") . " not free.");
@@ -26,7 +27,8 @@ $unit = scanUnit($projectId, $assetId);
 if (!$unit) scanNotOnJob($assetInfo);
 $packedInto = scanPackInto($projectId, $unit, $assetId);
 $already = ($unit['assetsAssignmentsStatus_id'] == $status['assetsAssignmentsStatus_id'] and !$bound);
-$undo = $already ? null : scanUndo($unit, $projectId, $assetId, $status);
+// Undo takes a unit this scan chose off the job again, unless its case was booked instead
+$undo = $already ? null : scanUndo($unit, $projectId, $assetId, $status) + ["chosen" => ($bound and $assetId === $scanned)];
 if ($unit['assetsAssignmentsStatus_id'] != $status['assetsAssignmentsStatus_id']) {
     if (!scanSetStatus($unit, $assetId, $projectId, $status['assetsAssignmentsStatus_id'], $status['assetsAssignmentsStatus_step'] === 'back')) finish(false, ["message" => "Asset not assigned to project", "code" => "NOTASSIGNED"]);
     $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", $unit['assetsAssignments_id'] . " set from " . $unit['assetsAssignmentsStatus_id'] . " to " . $status['assetsAssignmentsStatus_id'] . " by direct tag entry", $AUTH->data['users_userid'], null, $projectId);

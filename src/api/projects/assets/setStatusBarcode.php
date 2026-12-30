@@ -51,6 +51,7 @@ if (!$recordLocationOnly) {
 $status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id'], $projectId, $assetId); // Before choosing the asset, so a bad status doesn't change the job
 scanOtherJob($projectId, $assetId, $assetInfo);
 $inspection = scanInspection($projectId, $assetId, $status, $assetInfo);
+$scanned = $assetId;
 $bound = scanClaim($projectId, $assetId, $assetInfo, $short);
 // The scanner pages show this field as the scan's warning
 if ($short) $inspection = trim($inspection . " " . $short . " of what comes with it " . ($short == 1 ? "is" : "are") . " not free.");
@@ -94,7 +95,8 @@ if ($recordLocationOnly and $locationType != "") {
 $packedInto = scanPackInto($projectId, $unit, $assetId);
 // A scan that finds the status already set is a success too
 $already = ($unit['assetsAssignmentsStatus_id'] == $status['assetsAssignmentsStatus_id'] and !$bound);
-$undo = $already ? null : scanUndo($unit, $projectId, $assetId, $status);
+// Undo takes a unit this scan chose off the job again, unless its case was booked instead
+$undo = $already ? null : scanUndo($unit, $projectId, $assetId, $status) + ["chosen" => ($bound and $assetId === $scanned)];
 if (!$already and !scanSetStatus($unit, $assetId, $projectId, $status['assetsAssignmentsStatus_id'], $status['assetsAssignmentsStatus_step'] === 'back')) scanNotOnJob($assetInfo);
 $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", "set to " . $status['assetsAssignmentsStatus_id'] . " by barcode scan", $AUTH->data['users_userid'], null, $projectId);
 $inside = scanInside($projectId, $assetId, $status);

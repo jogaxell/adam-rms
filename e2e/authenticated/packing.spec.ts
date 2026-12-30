@@ -16,7 +16,6 @@ const statusOf = (t: Tenant, step: string) => {
 };
 const api = (session: Session, t: Tenant) => async (endpoint: string, params: Record<string, unknown>) =>
   (await session.api(`/api/${endpoint}.php`, { instances_id: t.instanceId, ...params } as any)).json;
-const units = (project: number) => dbQuery<any>("SELECT assetsAssignmentsStatus_id status FROM assetsAssignments WHERE projects_id = ? AND assetsAssignments_deleted = 0", [project]);
 const tagOf = (asset: number) => dbQuery<{ tag: string }>("SELECT assets_tag tag FROM assets WHERE assets_id = ?", [asset])[0].tag;
 
 let jobs = 0;
@@ -42,58 +41,100 @@ async function open(page: Page, t: Tenant, password: string) {
 }
 const heard = (page: Page) => page.evaluate(() => (window as any).heard as string[]);
 
-test("the pen sets chosen, sub-hired and free units, only as many as there are, and can be undone", async ({ asA, tenants: { a } }) => {
+const onJob = (project: number) => dbQuery<any>("SELECT assets_id id, assetsAssignmentsStatus_id status FROM assetsAssignments WHERE projects_id = ? AND assetsAssignments_deleted = 0 ORDER BY assets_id", [project]);
+
+test("the pen sets exactly the units given, never any by itself, and undo takes them off the job again", async ({ asA, tenants: { a } }) => {
   const call = api(asA, a), out = statusOf(a, "out"), back = statusOf(a, "back"), prepared = statusOf(a, "prepared");
-  const { project, line } = await job(asA, a, 3, 5);
-  dbQuery("INSERT INTO projectsSubHires (projects_id, projectsLines_id, projectsSubHires_quantity, projectsSubHires_added) VALUES (?, ?, 2, NOW())", [project, line]);
-  const hired = () => dbQuery<any>("SELECT projectsSubHires_prepared p, projectsSubHires_out o, projectsSubHires_back b FROM projectsSubHires WHERE projects_id = ?", [project])[0];
+  const { type, project, line } = await job(asA, a, 4, 3);
   const pen = (params: object) => call("warehouse/pen", { projects_id: project, projectsLines_id: line, ...params });
 
-  // Sub-hired ones have no codes, so they go first; then free ones are chosen
-  const first = await pen({ status: prepared, quantity: 3 });
-  expect(first.response, JSON.stringify(first)).toMatchObject({ count: 3, subHired: 2 });
-  expect(hired()).toEqual({ p: 2, o: 0, b: 0 });
-  expect(units(project)).toEqual([{ status: prepared }]);
-  expect((await call("warehouse/job", { projects_id: project })).response.job).toMatchObject({ total: 5, picked: 3, out: 0, back: 0 });
+  // Asked for a number, or for nothing: refused, and nothing is on the job
+  for (const params of [{ status: out }, { status: out, quantity: 2 }, { status: out, quantity: "all" }]) expect((await pen(params)).error.code).toBe("NOUNITS");
+  expect(onJob(project)).toEqual([]);
 
-  const rest = await pen({ status: out, quantity: "all" });
-  expect(rest.response).toMatchObject({ count: 5, subHired: 2 });
-  expect(hired()).toEqual({ p: 2, o: 2, b: 0 });
-  expect(units(project).every((unit) => unit.status === out)).toBe(true);
-  expect((await pen({ status: out, quantity: 1 })).error.message).toBe("Nothing left to do here");
+  const list = (await call("warehouse/penUnits", { projects_id: project, projectsLines_id: line, status: out })).response;
+  expect(list.open).toBe(3);
+  expect(list.units.map((unit: any) => unit.assets_id).sort()).toEqual([...type.assets].sort());
+  expect((await pen({ status: out, assets_id: type.assets })).error.message).toContain("Only 3 more");
 
-  // The list counts the same
-  const listed = (await call("warehouse/jobs", {})).response.jobs.find((entry: any) => entry.id === project);
-  expect(listed).toMatchObject({ total: 5, picked: 5, out: 5, back: 0, group: "gone" });
-  expect((await call("warehouse/jobs", { mode: "checkin" })).response.jobs.find((entry: any) => entry.id === project)).toMatchObject({ out: 5, back: 0, group: "out" });
+  const first = await pen({ status: prepared, assets_id: [type.assets[2]] });
+  expect(first.response, JSON.stringify(first)).toMatchObject({ count: 1, tags: [tagOf(type.assets[2])] });
+  const second = await pen({ status: out, assets_id: [type.assets[2], type.assets[3]] });
+  expect(onJob(project)).toEqual([{ id: type.assets[2], status: out }, { id: type.assets[3], status: out }]);
 
-  // Undo: the one that was prepared is prepared again, the two that were free have no status
-  expect((await call("warehouse/penUndo", { undo: JSON.stringify(rest.response.undo) })).response).toEqual({ failed: 0 });
-  expect(hired()).toEqual({ p: 2, o: 0, b: 0 });
-  expect(units(project).filter((unit) => unit.status === prepared)).toHaveLength(1);
-  expect(units(project).filter((unit) => unit.status === out)).toHaveLength(0);
-  expect((await call("warehouse/penUndo", { undo: JSON.stringify(rest.response.undo) })).error.code).toBe("CONFLICT");
+  // Undo: the one that was prepared is prepared again, the one chosen by this is off the job, and the line still wants three
+  expect((await call("warehouse/penUndo", { undo: JSON.stringify(second.response.undo) })).response).toEqual({ failed: 0 });
+  expect(onJob(project)).toEqual([{ id: type.assets[2], status: prepared }]);
+  expect((await call("warehouse/job", { projects_id: project })).response.job).toMatchObject({ total: 3, picked: 1, out: 0 });
+  expect((await call("warehouse/penUndo", { undo: JSON.stringify(second.response.undo) })).error.code).toBe("CONFLICT");
 
-  // Back: only what is out
-  expect((await pen({ status: back, quantity: "all" })).error.message).toBe("Nothing of this is out");
-  await pen({ status: out, quantity: "all" });
-  expect((await pen({ status: back, quantity: 4 })).response.count).toBe(4);
-  expect((await call("warehouse/job", { projects_id: project })).response.job).toMatchObject({ out: 5, back: 4 });
+  // Back: also only those named, and only what is out
+  await pen({ status: out, assets_id: [type.assets[2], type.assets[3]] });
+  expect((await call("warehouse/penUnits", { projects_id: project, projectsLines_id: line, status: back })).response).toMatchObject({ open: 0, units: [{ assets_id: type.assets[2] }, { assets_id: type.assets[3] }] });
+  expect((await pen({ status: back, quantity: "all" })).error.code).toBe("NOUNITS");
+  expect((await pen({ status: back, assets_id: [type.assets[0]] })).error.code).toBe("CONFLICT");
+  expect((await pen({ status: back, assets_id: [type.assets[3]] })).response.count).toBe(1);
+  expect(onJob(project)).toEqual([{ id: type.assets[2], status: out }, { id: type.assets[3], status: back }]);
 });
 
-test("the pen takes exactly the units ticked, and another business gets nothing", async ({ asA, tenants: { a, b, password }, playwright, baseURL }) => {
+test("undoing a scan that chose the unit takes it off the job too", async ({ asA, tenants: { a } }) => {
   const call = api(asA, a), out = statusOf(a, "out");
-  const { type, project, line } = await job(asA, a, 3, 1);
-  const list = await call("warehouse/penUnits", { projects_id: project, projectsLines_id: line, status: out });
-  expect(list.response.units.map((unit: any) => unit.assets_id).sort()).toEqual([...type.assets].sort());
-  expect((await call("warehouse/pen", { projects_id: project, projectsLines_id: line, status: out, assets_id: type.assets.slice(0, 2) })).error.message).toContain("Only 1 more");
-  expect((await call("warehouse/pen", { projects_id: project, projectsLines_id: line, status: out, assets_id: [type.assets[2]] })).response.count).toBe(1);
-  expect(dbQuery("SELECT assets_id id FROM assetsAssignments WHERE projects_id = ? AND assetsAssignments_deleted = 0", [project])).toEqual([{ id: type.assets[2] }]);
+  const { type, project } = await job(asA, a, 2, 1);
+  const scan = await call("projects/assets/setStatusByTag", { projects_id: project, text: tagOf(type.assets[1]), assetsAssignments_status: out });
+  expect(onJob(project)).toEqual([{ id: type.assets[1], status: out }]);
+  expect((await call("projects/assets/undoStatus", { undo: JSON.stringify(scan.response.undo) })).result).toBe(true);
+  expect(onJob(project)).toEqual([]);
+  // The right one fits now
+  expect((await call("projects/assets/setStatusByTag", { projects_id: project, text: tagOf(type.assets[0]), assetsAssignments_status: out })).result).toBe(true);
+});
 
+test("sub-hired units have no asset, so the pen counts them", async ({ asA, tenants: { a } }) => {
+  const call = api(asA, a), out = statusOf(a, "out"), back = statusOf(a, "back");
+  const { project, line } = await job(asA, a, 1, 3);
+  dbQuery("INSERT INTO projectsSubHires (projects_id, projectsLines_id, projectsSubHires_quantity, projectsSubHires_added) VALUES (?, ?, 2, NOW())", [project, line]);
+  const hired = () => dbQuery<any>("SELECT projectsSubHires_id id, projectsSubHires_prepared p, projectsSubHires_out o, projectsSubHires_back b FROM projectsSubHires WHERE projects_id = ?", [project])[0];
+  const id = hired().id, pen = (params: object) => call("warehouse/pen", { projects_id: project, projectsLines_id: line, ...params });
+  expect((await pen({ status: out, subHires: { [id]: 3 } })).error.message).toContain("Only 2 sub-hired");
+  const sent = await pen({ status: out, subHires: { [id]: 2 } });
+  expect(sent.response).toMatchObject({ count: 2, subHired: 2, tags: [] });
+  expect(hired()).toMatchObject({ p: 2, o: 2, b: 0 });
+  expect(onJob(project)).toEqual([]); // No own unit was taken for them
+  expect((await call("warehouse/jobs", { mode: "checkin" })).response.jobs.find((entry: any) => entry.id === project)).toMatchObject({ out: 2, back: 0 });
+  await pen({ status: back, subHires: { [id]: 1 } });
+  expect(hired()).toMatchObject({ o: 2, b: 1 });
+  expect((await call("warehouse/penUndo", { undo: JSON.stringify(sent.response.undo) })).error.code).toBe("CONFLICT");
+});
+
+test("an asset that maintenance blocks after it was chosen doesn't go out by scan, pen or status, and a flag warns", async ({ asA, tenants: { a } }) => {
+  const call = api(asA, a), out = statusOf(a, "out"), prepared = statusOf(a, "prepared"), back = statusOf(a, "back");
+  const { type, project, line } = await job(asA, a, 3, 3);
+  const pen = (status: number, assets: number[]) => call("warehouse/pen", { projects_id: project, projectsLines_id: line, status, assets_id: assets });
+  expect((await pen(prepared, type.assets.slice(0, 2))).result).toBe(true);
+  const maintenance = (asset: number, block: number) =>
+    dbQuery("INSERT INTO maintenanceJobs (maintenanceJobs_assets, maintenanceJobs_title, maintenanceJobs_timestamp_added, maintenanceJobs_user_creator, maintenanceJobs_priority, maintenanceJobs_deleted, maintenanceJobsStatuses_id, instances_id, maintenanceJobs_blockAssets, maintenanceJobs_flagAssets) VALUES (?, 'Broken fuse', NOW(), ?, 5, 0, 1, ?, ?, ?)",
+      [String(asset), a.users.full.id, a.instanceId, block, 1 - block]);
+  maintenance(type.assets[0], 1);
+  maintenance(type.assets[1], 0);
+
+  const scan = (asset: number, status: number) => call("projects/assets/setStatusByTag", { projects_id: project, text: tagOf(asset), assetsAssignments_status: status });
+  expect((await scan(type.assets[0], out)).error).toMatchObject({ code: "BLOCKED", message: "Blocked by maintenance: Broken fuse" });
+  expect((await pen(out, [type.assets[0]])).error.message).toContain("blocked by maintenance (Broken fuse)");
+  const unit = dbQuery<{ id: number }>("SELECT assetsAssignments_id id FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0", [project, type.assets[0]])[0].id;
+  expect((await call("projects/assets/setStatus", { assetsAssignments_id: unit, assetsAssignments_status: out })).error.code).toBe("BLOCKED");
+  expect(onJob(project).find((entry) => entry.id === type.assets[0]).status).toBe(prepared);
+
+  expect((await scan(type.assets[1], out)).response.inspection).toBe("Flagged by maintenance: Broken fuse.");
+  // What is out can always come back
+  dbQuery("UPDATE assetsAssignments SET assetsAssignmentsStatus_id = ? WHERE assetsAssignments_id = ?", [out, unit]);
+  expect((await scan(type.assets[0], back)).result).toBe(true);
+});
+
+test("another business gets nothing of a job", async ({ asA, tenants: { a, b, password }, playwright, baseURL }) => {
+  const { type, project, line } = await job(asA, a, 1, 1);
   const request = await playwright.request.newContext({ baseURL });
   const other = api(await newSession(request, b.users.full.email, password), b);
   expect((await other("warehouse/job", { projects_id: project })).error.code).toBe("NOTFOUND");
-  expect((await other("warehouse/pen", { projects_id: project, projectsLines_id: line, status: statusOf(b, "out") })).error.code).toBe("NOTFOUND");
+  expect((await other("warehouse/pen", { projects_id: project, projectsLines_id: line, status: statusOf(b, "out"), assets_id: type.assets })).error.code).toBe("NOTFOUND");
   expect((await other("warehouse/jobs", {})).response.jobs.map((entry: any) => entry.id)).not.toContain(project);
   await request.dispose();
 });
@@ -118,19 +159,39 @@ test("check out: choose a job, scan, use the pen, and hear when it is fully pack
   await expect(row.locator(".pkQuantity")).toHaveText("1/3");
   await expect(row).toHaveClass(/is-hit/);
 
+  await expect(row.locator(".pkTag.is-there")).toHaveText([tagOf(type.assets[0])]);
+
+  // The pen: which one is always chosen
   await page.locator("#packingPen").click();
+  const dialog = page.locator(".bootbox"), confirm = dialog.locator(".dPickConfirm"), units = () => onJob(project).map((unit) => unit.id);
   await row.click();
+  await expect(confirm).toBeDisabled();
+  expect(units()).toEqual([type.assets[0]]);
+  await dialog.getByLabel(tagOf(type.assets[2])).check();
+  await expect(confirm).toHaveText("Pick 1");
+  await confirm.click();
   await expect(row.locator(".pkQuantity")).toHaveText("2/3");
+  expect(units()).toEqual([type.assets[0], type.assets[2]]);
+  await expect(page.locator("#checkInLog .alert").first()).toContainText(tagOf(type.assets[2]));
   await page.locator("#checkInLog .alert").first().getByRole("button", { name: "Undo" }).click();
   await expect(row.locator(".pkQuantity")).toHaveText("1/3");
-  await page.locator("[data-amount=all]").click();
+  expect(units()).toEqual([type.assets[0]]);
+
+  // Scanned while the list is open: that one is ticked, and its Enter presses nothing
   await row.click();
+  await expect(dialog).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.keyboard.type(tagOf(type.assets[1]));
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByLabel(tagOf(type.assets[1]))).toBeChecked();
+  await dialog.getByLabel(tagOf(type.assets[2])).check();
+  await confirm.click();
   await expect(page.locator(".pkFull")).toContainText("Fully packed");
   await expect(page.locator(".pkFull")).toContainText("3 of 3");
   await expect(row).toHaveCount(0); // Under Left
   await page.locator(".pkView[data-view=all]").click();
   await expect(row).toHaveClass(/is-done/);
-  await expect.poll(() => heard(page)).toEqual(["done", "done", "undo", "done", "finish"]);
+  await expect.poll(() => heard(page)).toEqual(["done", "done", "undo", "done", "done", "finish"]);
 
   // Remembered on this device until another job is chosen
   await page.reload();

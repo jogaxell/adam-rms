@@ -32,18 +32,18 @@ $valid = array_column($status, 'instances_id');
 $units = array_filter($units, fn($unit) => in_array($unit['instances_id'], $valid));
 if (!$units) finish(false, ["message" => "Status not found", "code" => "STATUSNOTFOUND"]);
 
-// As when scanned: what failed an inspection that blocks doesn't leave the warehouse
+// As when scanned: what maintenance or a failed inspection blocks doesn't leave the warehouse
 $skipped = [];
 if (in_array($status[0]['assetsAssignmentsStatus_step'], ['prepared', 'out'], true)) {
-    require_once __DIR__ . '/../../../common/libs/Booking/Inspections.php';
+    require_once __DIR__ . '/../../../common/libs/Booking/AssetInfo.php';
     $moving = array_filter($units, fn($unit) => $unit['assetsAssignmentsStatus_id'] != $_POST['assetsAssignments_status']);
-    $failures = Inspections::failures(array_column($moving, 'assets_id'));
+    $marks = AssetInfo::marks(array_column($moving, 'assets_id'));
     foreach ($moving as $key => $unit) {
-        if (!array_filter($failures[$unit['assets_id']] ?? [], fn($failure) => $failure['effect'] === 'block')) continue;
+        if (!$marks[$unit['assets_id']]['COUNT']['BLOCK']) continue;
         $skipped[] = (int) $unit['assetsAssignments_id'];
         unset($units[$key]);
     }
-    if (!$units) finish(false, ["message" => "Not changed: it failed an inspection and has to pass again.", "code" => "INSPECTIONDUE"]);
+    if (!$units) finish(false, ["message" => "Not changed: blocked by maintenance or a failed inspection.", "code" => "BLOCKED"]);
 }
 $ids = array_column($units, 'assetsAssignments_id');
 // Asked for when a case takes what is in it along, as a scan does

@@ -13,7 +13,7 @@ The loudspeaker opens a switch for each sound. They are kept on the device.
 | Sound | When |
 |---|---|
 | Success | The scan worked. Two short beeps instead: it had that status already |
-| Alert | Look at the screen: not on this job, out on another one, an inspection is due |
+| Alert | Look at the screen: not on this job, out on another one, blocked or flagged by maintenance, an inspection is due |
 | Error and undo | The code isn't known, or something was undone |
 | Fully packed | Nothing is left to do on the job |
 | Connection lost | The server doesn't answer |
@@ -28,7 +28,7 @@ Shows what you scanned and changes nothing: where it is, where it belongs, which
 
 1. Choose a job. *Going out* are the jobs of the next ten days, the soonest first; *Out now* are those with everything out.
 2. Choose the status to set, e.g. *Prepping* while packing or *Dispatched* when loading.
-3. Scan. The list shows what is left, with the comments from the job. *All* shows the finished lines too.
+3. Scan. The list shows what is left, which assets are on each line and the comments from the job. *All* shows the finished lines too.
 
 - *Undo* takes back a scan.
 - Something the job doesn't have on its list can be added with one tap.
@@ -36,7 +36,11 @@ Shows what you scanned and changes nothing: where it is, where it belongs, which
 
 ### Without a code
 
-*Pen* is for things without a sticker. Choose how many each tap counts (*1*, *5* or *All*), then tap the line. Units already chosen for the job are taken first, then sub-hired ones, then any that are free. If it matters which ones, choose *Units…* and tick them.
+*Pen* is for things that can't be scanned. Tap the line, tick the assets you took and confirm. Assets already chosen for the job stand first. AdamRMS never chooses for you, so the job always says which ones are out.
+
+Sub-hired things have no asset, so you enter how many.
+
+*Undo* also takes the asset off the job again if it was only chosen by that scan or tick.
 
 ## Check in
 

@@ -1,0 +1,89 @@
+/*
+ * A dialog with a list of units to tick (v2): Asset Dispatch and the scanner page. A filter for long lists and "Select all".
+ * No more new ones (not yet on the line) than it still wants are ticked. counts are things without units, as sub-hired ones.
+ * unitDialog({title, verb, note, empty, open, rows: [{value, tag, isNew, usable, fill($text)}], counts: [{id, label, max}], done(values, counts)})
+ */
+window.unitDialog = function (options) {
+    const $body = $("<div>");
+    if (options.note) $("<p class='small text-muted mb-2'>").text(options.note).appendTo($body);
+    const $search = $("<input type='search' class='form-control form-control-sm mb-2' placeholder='Filter…' aria-label='Filter the units'>");
+    if (options.rows.length > 8) $search.appendTo($body);
+    const $all = $("<input type='checkbox' class='dPickAllBox'>");
+    if (options.rows.length) $("<label class='dPickAll'>").append($all, $("<span>").text(options.open && options.rows.filter(unit => unit.usable && unit.isNew).length > options.open ? "Select " + (options.open + options.rows.filter(unit => unit.usable && !unit.isNew).length) : "Select all")).appendTo($body);
+    const $list = $("<div class='dPickList'>").appendTo($body);
+    options.rows.forEach(function (unit) {
+        const $row = $("<label class='dPickRow'>").toggleClass("is-disabled", !unit.usable).appendTo($list);
+        $("<input type='checkbox'>").val(unit.value).prop("disabled", !unit.usable).data({"new": !!unit.isNew, tag: unit.tag}).appendTo($row);
+        unit.fill($("<span>").appendTo($row));
+    });
+    const counted = (options.counts || []).map(function (item) {
+        const $count = $("<input type='text' inputmode='numeric' class='form-control text-center' value='0'>").attr("aria-label", item.label);
+        const set = value => { $count.val(Math.min(item.max, Math.max(0, parseInt(value, 10) || 0))); update(); };
+        const step = (change, icon, label) => $("<button type='button' class='btn btn-default'>").attr("aria-label", label).append($("<i class='fas'>").addClass(icon)).on("click", () => set(Number($count.val()) + change));
+        $count.on("change", function () { set(this.value); }).on("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); set(this.value); } });
+        $("<div class='dPickCount'>").attr("data-count", item.id).append($("<span>").text(item.label), $("<div class='input-group input-group-sm'>").append(
+            $("<div class='input-group-prepend'>").append(step(-1, "fa-minus", "One less")), $count, $("<div class='input-group-append'>").append($("<span class='input-group-text'>").text("/ " + item.max), step(1, "fa-plus", "One more")))).appendTo($body);
+        return {id: item.id, value: () => Number($count.val()) || 0};
+    });
+    if (!options.rows.length && !counted.length) $list.text(options.empty);
+    $list.toggleClass("d-none", !options.rows.length && counted.length > 0);
+    const dialog = bootbox.dialog({
+        title: $("<div>").text(options.title).html(), message: $body, onEscape: true, scrollable: true,
+        buttons: {
+            cancel: {label: "Cancel", className: "btn-default"},
+            ok: {label: options.verb, className: "btn-primary dPickConfirm", callback: function () {
+                const chosen = $list.find("input:checked").map((i, el) => Number(el.value)).get();
+                const counts = Object.fromEntries(counted.map(item => [item.id, item.value()]).filter(item => item[1] > 0));
+                if (!chosen.length && !Object.keys(counts).length) return false;
+                options.done(chosen, counts);
+            }},
+        },
+    });
+    const usable = () => $list.children(".dPickRow:not(.d-none):not(.is-disabled)").find("input");
+    const update = function () {
+        const $checked = $list.find("input:checked");
+        const chosen = $checked.filter((i, el) => $(el).data("new")).length;
+        $list.find("input").each(function () {
+            if ($(this).data("new") && !this.checked && !$(this).closest(".dPickRow").hasClass("is-disabled")) this.disabled = chosen >= options.open;
+        });
+        const $shown = usable(), ticked = $shown.filter(":checked").length;
+        const full = ticked > 0 && !$shown.filter(":not(:checked):not(:disabled)").length;
+        $all.prop({checked: full, indeterminate: !full && ticked > 0, disabled: !$shown.length});
+        const total = $checked.length + counted.reduce((sum, item) => sum + item.value(), 0);
+        dialog.find(".dPickConfirm").prop("disabled", !total).text(total ? options.verb + " " + total : options.verb);
+    };
+    $all.on("change", function () {
+        const on = this.checked, $shown = usable();
+        $shown.filter((i, el) => !on || !$(el).data("new")).prop("checked", on);
+        if (on) {
+            let left = options.open - $list.find("input:checked").filter((i, el) => $(el).data("new")).length;
+            $shown.filter((i, el) => $(el).data("new") && !el.checked).each(function () { if (left > 0) { this.checked = true; left--; } });
+        }
+        update();
+    });
+    $list.on("change", "input", update);
+    $search.on("input", function () {
+        const term = this.value.toLowerCase();
+        $list.children(".dPickRow").each(function () { $(this).toggleClass("d-none", !$(this).text().toLowerCase().includes(term)); });
+        update();
+    });
+    // A scan while the list is open ticks that unit. Its Enter must not press a button
+    let typed = "", last = 0;
+    dialog[0].addEventListener("keydown", function (event) {
+        if ($(event.target).is("input[type=search], input[type=text]") || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (Date.now() - last > 300) typed = "";
+        last = Date.now();
+        if (event.key.length === 1 && (event.key !== " " || typed)) typed += event.key;
+        else if (event.key === "Enter" && typed.length > 1) {
+            event.preventDefault();
+            event.stopPropagation();
+            const $box = $list.find("input").filter((i, el) => String($(el).data("tag") || "").toLowerCase() === typed.toLowerCase());
+            if ($box.length && !$box[0].disabled) $box.prop("checked", true);
+            if (window.scanFeedback) scanFeedback(!$box.length ? "unknown" : $box[0].checked ? "done" : "problem");
+            if ($box.length) $box[0].scrollIntoView({block: "center"});
+            typed = "";
+            update();
+        }
+    }, true);
+    update();
+};

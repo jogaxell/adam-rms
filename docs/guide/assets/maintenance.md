@@ -11,7 +11,7 @@ Faults and repairs. Each one is a maintenance job with the assets it is about, s
 | Switch | Effect |
 |---|---|
 | Flag the assets | They are marked with a warning, but can still be booked |
-| Block the assets | They can't go out until the job is closed. Jobs that have them booked are marked |
+| Block the assets | They can't be picked or checked out until the job is closed. Jobs that have them booked are marked |
 
 ## Working on it
 

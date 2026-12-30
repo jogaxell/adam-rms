@@ -22,9 +22,11 @@
 .pkLine.is-done .pkQuantity, .pkLine.is-done > i { color: #1e7e34; }
 .dark-mode .pkLine.is-done .pkQuantity, .dark-mode .pkLine.is-done > i { color: #5fd07a; }
 .pkLine.is-hit { box-shadow: inset 4px 0 0 #28a745; }
+.pkTag { padding: 0 .35rem; border: 1px solid var(--hb-border-strong, #adb5bd); border-radius: .25rem; font-size: .8rem; font-weight: 600; }
+.pkTag.is-there { border-color: #1e7e34; background: #1e7e34; color: #fff; }
+.pkTag.is-missing { text-decoration: line-through; }
 .pkComment { display: table; margin-top: .2rem; padding: .05rem .4rem; border-radius: .25rem; background: #fff3cd; color: #664d03; font-size: .85rem; }
 .pkFull { display: flex; align-items: center; justify-content: center; gap: .6rem; padding: .7rem; margin-bottom: .5rem; border-radius: .4rem; background: #1e7e34; color: #fff; font-size: 1.1rem; }
-.pkUnits { max-height: 55vh; overflow-y: auto; }
 #packingHead { display: flex; align-items: center; gap: .5rem; margin-bottom: .3rem; }
 #packingHead .btn { flex: none; white-space: nowrap; }
 #packingHead .pkText { font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -32,7 +34,6 @@
 .packingChoice { display: flex; gap: .3rem; }
 .packingChoice > select { flex: 1 1 auto; min-width: 0; }
 .packingChoice > .btn { flex: none; }
-#packingAmount .btn { min-height: 2.2rem; }
 .packing-open #checkInLog:not(.is-open) .alert:nth-child(n+2) { display: none; }
 .packing-open .barcode-lookup-top h1 { display: none; }
 .packing-open #barcodeMode { flex: 1 1 auto; }

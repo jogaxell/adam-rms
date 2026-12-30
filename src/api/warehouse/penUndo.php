@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/jobCommon.php';
 
-/* Takes back what pen.php set, as long as nobody changed it since. Units stay chosen for the job */
+/* Takes back what pen.php set, as long as nobody changed it since. Units it chose go off the job again */
 $instanceId = (int) $AUTH->data['instance']['instances_id'];
 $undo = json_decode((string) ($_POST['undo'] ?? ''), true);
 $back = ($_POST['mode'] ?? '') === 'checkin';
@@ -18,7 +18,10 @@ foreach (array_slice((array) ($undo['units'] ?? []), 0, 1000) as $unit) {
         $unit['missing'] = null;
         foreach ($unit['inside'] ?? [] as $key => $inside) if (is_array($inside)) $unit['inside'][$key]['missing'] = null;
     }
-    if (Warehouse::undo($unit, $instanceId, (int) $AUTH->data['users_userid'], "set by hand undone", $permission)) $done++;
+    if (Warehouse::undo($unit, $instanceId, (int) $AUTH->data['users_userid'], "set by hand undone", $permission)) {
+        $done++;
+        scanRelease($unit, (int) $project['projects_id']);
+    }
     else $failed++;
 }
 $fields = ["prepared", "out", "back"];

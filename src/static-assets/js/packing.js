@@ -3,7 +3,7 @@
  * the pen for what has no code. Fetched again after every scan. Uses the page's scan log (checkInLine, scanRow, lookupEl)
  */
 window.packing = (function () {
-    var root = null, mode = null, chosen = {checkout: null, checkin: null}, shown = null, turn = 0, timer = null, everything = false, pen = false, amount = "1", logOpen = false;
+    var root = null, mode = null, chosen = {checkout: null, checkin: null}, shown = null, turn = 0, timer = null, everything = false, pen = false, logOpen = false;
     var GROUPS = {checkout: [["soon", "Going out"], ["later", "Later"], ["gone", "Out now"]], checkin: [["due", "Due back"], ["out", "Out"]]};
     var FULL = {prepared: "Fully packed", out: "Everything is out", checkin: "Everything is back"};
 
@@ -22,6 +22,8 @@ window.packing = (function () {
         var done = step() === "out" ? counts.out : counts.picked;
         return {done: done, total: counts.total, left: Math.max(0, counts.total - done)};
     }
+
+    function reached(unit) { return unit.rank >= {prepared: 1, out: 2, checkin: 3}[step()]; }
 
     /* ---- The jobs ---- */
 
@@ -67,6 +69,12 @@ window.packing = (function () {
         Object.keys(row.problems || {}).forEach(function (problem) { chips.append(el("span", "badge " + (problem === "Inspection due" ? "badge-warning" : "badge-danger"), row.problems[problem] + " " + problem.toLowerCase())); });
         if (row.subHired) chips.append(el("span", "badge badge-secondary", row.subHired + " sub-hired"));
         if (chips.children().length) chips.appendTo(text);
+        // Which assets it is about: those there already are filled
+        if (row.units.length) {
+            var tags = el("span", "pkChips pkTags").appendTo(text);
+            row.units.slice(0, 12).forEach(function (unit) { el("span", "pkTag" + (reached(unit) ? " is-there" : "") + (unit.missing ? " is-missing" : ""), aTag(unit.tag)).appendTo(tags); });
+            if (row.units.length > 12) el("span", "small", "+" + (row.units.length - 12)).appendTo(tags);
+        }
         if (row.comment) el("span", "pkComment", row.comment).appendTo(text);
         if (usable) $row.append(icon("fa-plus")).attr("aria-label", row.name + ", " + now.done + " of " + now.total);
         else if (counted && !now.left) $row.append(icon("fa-check"));
@@ -115,10 +123,6 @@ window.packing = (function () {
         var open = !!job();
         $("#packingHead").toggleClass("d-none", !open);
         $("#packingPen").toggleClass("d-none", !open).toggleClass("btn-primary", pen).toggleClass("btn-default", !pen).attr("aria-pressed", pen ? "true" : "false");
-        $("#packingAmount").toggleClass("d-none", !open || !pen).find("[data-amount]").each(function () {
-            var on = $(this).data("amount").toString() === amount;
-            $(this).toggleClass("btn-primary", on).toggleClass("btn-default", !on).attr("aria-pressed", on ? "true" : "false");
-        });
         $(".barcode-lookup").toggleClass("packing-open", open);
         drawLog();
     }
@@ -189,7 +193,7 @@ window.packing = (function () {
             var response = answer.response;
             var $line = checkInLine(response.warnings.length ? "problem" : "done");
             if (response.warnings.length) $line.removeClass("alert-danger").addClass("alert-warning");
-            var $row = scanRow($line, response.count + "× " + name, response.assetsAssignmentsStatus_name, [response.subHired ? response.subHired + " sub-hired" : "", response.inside ? response.inside + " inside" : ""], null);
+            var $row = scanRow($line, response.tags.length && response.tags.length <= 6 ? response.tags.map(aTag).join(", ") : response.count + "× " + name, response.assetsAssignmentsStatus_name, [name, response.subHired ? response.subHired + " sub-hired" : "", response.inside ? response.inside + " inside" : ""], null);
             response.warnings.forEach(function (warning) { el("div", "scanOther", warning).appendTo($line); });
             $("<button type='button' class='btn btn-xs btn-light pk-undo'>").data({undo: response.undo, mode: forMode}).text("Undo").appendTo($row);
         }).fail(function () {
@@ -199,27 +203,29 @@ window.packing = (function () {
             load();
         });
     }
+    /* Nothing goes out or comes back without saying which: the units are ticked, only sub-hired ones are counted */
     function chooseUnits(lineId, name) {
+        $("#packing .pkLine").prop("disabled", true);
         api("penUnits.php", {projects_id: job(), projectsLines_id: lineId, status: status().val()}).done(function (answer) {
             if (!answer || !answer.result) return void scanRow(checkInLine("problem"), name, "", [plain(answer && answer.error && answer.error.message) || "Could not be loaded"], null);
-            var $list = el("div", "pkUnits");
-            answer.response.units.forEach(function (unit, index) {
-                var $box = $("<input type='checkbox' class='custom-control-input'>").attr({id: "pkUnit" + index, value: unit.assets_id}).prop("disabled", unit.reason !== null);
-                var $label = $("<label class='custom-control-label font-weight-normal d-block'>").attr("for", "pkUnit" + index).append(el("strong", null, aTag(unit.tag)), document.createTextNode(unit.chosen ? " · chosen" : ""));
-                var small = [unit.location, unit.reason || unit.warning].filter(Boolean).join(" · ");
-                if (small) el("small", "d-block " + (unit.reason || unit.warning ? "text-danger" : "text-muted"), small).appendTo($label);
-                el("div", "custom-control custom-checkbox py-1").append($box, $label).appendTo($list);
+            var response = answer.response;
+            unitDialog({
+                title: name, verb: {prepared: "Pick", out: "Check out", checkin: "Check in"}[step()], open: response.open, empty: mode === "checkin" ? "Nothing of this is out" : "No units to choose",
+                rows: response.units.map(function (unit) {
+                    return {value: unit.assets_id, tag: aTag(unit.tag), isNew: !unit.chosen, usable: unit.reason === null && (unit.chosen || response.open > 0), fill: function ($text) {
+                        $text.append(el("b", null, aTag(unit.tag)));
+                        if (unit.chosen && mode !== "checkin") $text.append(el("span", "badge badge-info ml-2", "chosen for this line"));
+                        if (unit.location) $text.append(el("small", null, unit.location));
+                        if (unit.reason) $text.append(el("small", "text-danger", unit.reason));
+                        if (unit.warning) $text.append(el("small", "text-warning", unit.warning));
+                    }};
+                }),
+                counts: response.subHires.map(function (subHire) { return {id: subHire.id, label: "Sub-hired" + (subHire.supplier ? " from " + subHire.supplier : ""), max: subHire.left}; }),
+                done: function (ids, counts) { set(lineId, name, {"assets_id": ids, subHires: counts}); }
             });
-            if (!answer.response.units.length) el("p", "text-muted mb-0", "No units to choose").appendTo($list);
-            bootbox.dialog({
-                title: el("span", null, name).prop("outerHTML"), message: $list, onEscape: true, animate: false, scrollable: true,
-                buttons: {cancel: {label: "Cancel", className: "btn-default"}, ok: {label: $("<span>").text(status().find("option:selected").text()).html(), className: "btn-primary", callback: function () {
-                    var ids = $list.find("input:checked").map(function () { return this.value; }).get();
-                    if (!ids.length) return false;
-                    set(lineId, name, {"assets_id": ids});
-                }}}
-            });
-        });
+        }).fail(function () {
+            scanRow(checkInLine("problem"), name, "No connection", [], null);
+        }).always(function () { $("#packing .pkLine").prop("disabled", false); });
     }
 
     $(function () {
@@ -235,9 +241,7 @@ window.packing = (function () {
             everything = $(this).data("view") === "all";
             redraw();
         }).on("click", "button.pkLine", function () {
-            var name = $(this).find(".pkName").text(), id = $(this).data("line");
-            if (amount === "units") chooseUnits(id, name);
-            else set(id, name, {quantity: amount});
+            chooseUnits($(this).data("line"), $(this).find(".pkName").text());
         }).on("input", "#pkSearch", function () {
             var term = this.value.trim().toLowerCase();
             $("#packing .pkJob").each(function () { $(this).toggleClass("d-none", this.textContent.toLowerCase().indexOf(term) < 0); });
@@ -249,7 +253,6 @@ window.packing = (function () {
             else open(null);
         });
         $("#packingPen").on("click", function () { pen = !pen; redraw(); });
-        $("#packingAmount").on("click", "[data-amount]", function () { amount = $(this).data("amount").toString(); redraw(); });
         $("#packingEarlier").on("click", function () { logOpen = !logOpen; drawLog(); });
         $("#checkOutStatus, #checkInStatus").on("change", function () { job() ? redraw() : load(); });
         $("#checkInLog").on("click", ".pk-undo", function () {
@@ -274,7 +277,7 @@ window.packing = (function () {
             pen = false;
             if (!mode) {
                 turn++;
-                $("#packingHead, #packingPen, #packingAmount, #packingEarlier").addClass("d-none");
+                $("#packingHead, #packingPen, #packingEarlier").addClass("d-none");
                 $(".barcode-lookup").removeClass("packing-open");
                 return;
             }

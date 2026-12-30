@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../../apiHeadSecure.php';
-require_once __DIR__ . '/../../../common/libs/Booking/Warehouse.php';
+require_once __DIR__ . '/scan.php';
 
 /* Takes back the last scan on a job: puts the unit (and, for a case, what was in it) back to the status it had */
 if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS")) die("404");
@@ -15,6 +15,8 @@ if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN")) {
 if (!Warehouse::undo($undo, (int) $AUTH->data['instance']['instances_id'], (int) $AUTH->data['users_userid'], "scan undone", "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS")) {
     finish(false, ["code" => "CONFLICT", "message" => "It was changed again since, so nothing was undone."]);
 }
+$unit = $DBLIB->rawQueryOne("SELECT projects_id FROM assetsAssignments WHERE assetsAssignments_id = ?", [(int) $undo['assetsAssignments_id']]); // Checked by undo()
+scanRelease($undo, (int) $unit['projects_id']);
 finish(true);
 
 /** @OA\Post(

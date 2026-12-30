@@ -84,7 +84,7 @@ class Packing
     /**
      * One job's lines with how many of each are picked, out and back
      * @param array $project A projects row, checked to belong to the user's business
-     * @return array{job: array, sections: array} sections: name and rows, each with kind (type, package or text), quantity, name, comment, depth, short, problems and its own counts
+     * @return array{job: array, sections: array} sections: name and rows, each with kind (type, package or text), quantity, name, comment, depth, short, problems, its own counts and units (tag, rank as in DispatchList::RANKS, missing)
      */
     public static function job(array $project): array
     {
@@ -105,7 +105,8 @@ class Packing
                 $own = ["total" => (int) $row['own']['total'], "picked" => (int) $row['own']['picked'], "out" => (int) $row['own']['gone'], "back" => (int) $row['own']['back'], "missing" => $missing];
                 foreach ($own as $key => $value) $sums[$key] += $value;
                 $rows[] = ["id" => (int) $row['id'], "kind" => $row['kind'], "name" => $row['name'], "quantity" => $row['quantity'], "comment" => $row['comment'], "depth" => $row['depth'],
-                    "may" => $row['may'], "short" => $row['short'], "subHired" => (int) array_sum(array_column($row['subHires'], 'quantity')), "problems" => $problems] + $own;
+                    "may" => $row['may'], "short" => $row['short'], "subHired" => (int) array_sum(array_column($row['subHires'], 'quantity')), "problems" => $problems,
+                    "units" => array_map(fn($unit) => ["tag" => $unit['tag'], "rank" => $unit['rank'], "missing" => $unit['missing']], $row['units'])] + $own;
             }
             $sections[] = ["name" => $section['name'], "rows" => $rows];
         }

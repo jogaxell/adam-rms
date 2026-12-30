@@ -33,6 +33,13 @@ function pickOpen(array $line): int
     return max(0, (int) $line['projectsLines_quantity'] - (int) $taken['taken']);
 }
 
+/** Why maintenance keeps a unit from going out, null if it doesn't. A failed inspection has its own reason */
+function pickBlocked(array $marks): ?string
+{
+    foreach ($marks['BLOCK'] as $job) if (!isset($job['inspection'])) return "blocked by maintenance (" . $job['maintenanceJobs_title'] . ")";
+    return null;
+}
+
 /**
  * The assets of the line's type and business that aren't picked already (chosen for the line, or free to be), with why
  * one can't be ticked. Chosen ones come first
@@ -66,6 +73,7 @@ function pickCandidates(array $project, array $line): array
         ORDER BY scan.assetsBarcodesScans_timestamp, scan.assetsBarcodesScans_id") as $scan) $locations[$scan['assets_id']] = $scan['name'];
 
     $refused = JobMaterialEditor::unavailable($ids, $project);
+    $marks = AssetInfo::marks($ids);
     $failures = Inspections::failures($ids);
     $due = Inspections::dueBefore($ids, $project['projects_dates_deliver_end']);
     $elsewhere = [];
@@ -82,7 +90,10 @@ function pickCandidates(array $project, array $line): array
         $chosen = $asset['assetsAssignments_id'] !== null;
         $reason = isset($elsewhere[$id]) ? "still out or picked on " . $elsewhere[$id] : ($chosen ? null : ($refused[$id] ?? null));
         $blocking = array_values(array_filter($failures[$id] ?? [], fn($failure) => $failure['effect'] === 'block'));
-        $warning = null;
+        // One chosen before maintenance blocked it
+        if ($chosen) $reason ??= pickBlocked($marks[$id]);
+        $flags = array_values(array_filter($marks[$id]['FLAG'], fn($job) => !isset($job['inspection'])));
+        $warning = $flags ? "flagged by maintenance (" . $flags[0]['maintenanceJobs_title'] . ")" : null;
         if ($blocking) $reason = "failed its " . $blocking[0]['name'] . " inspection";
         elseif (!empty($failures[$id])) $warning = "failed its " . reset($failures[$id])['name'] . " inspection";
         elseif (isset($due[$id])) {

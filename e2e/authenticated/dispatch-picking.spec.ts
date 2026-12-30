@@ -272,14 +272,14 @@ test("columns line up on every line, every line with units offers them, and they
   await open(page, a.users.full.email, password, project);
   const [first, second, third] = types.map((type) => line(page, linesOf(project).find((l) => l.type === type.id)!.id));
 
-  // Select all takes no more than the line wants
+  // With more units than the line wants, the box says how many it ticks
   await first.locator(".dPick").click();
   const dialog = page.locator(".bootbox");
-  await dialog.getByLabel("Select all").check();
+  await dialog.getByLabel("Select 2").check();
   await expect(dialog.locator(".dPickRow input:checked")).toHaveCount(2);
-  await dialog.getByLabel("Select all").uncheck();
+  await dialog.getByLabel("Select 2").uncheck();
   await expect(dialog.locator(".dPickRow input:checked")).toHaveCount(0);
-  await dialog.getByLabel("Select all").check();
+  await dialog.getByLabel("Select 2").check();
   await dialog.getByRole("button", { name: "Pick 2" }).click();
   await expect(first.locator('.dStep[data-step="picked"] b')).toHaveText("2/2");
 

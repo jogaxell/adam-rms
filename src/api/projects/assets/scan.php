@@ -125,6 +125,20 @@ function scanUndo(array $unit, int $projectId, int $assetId, array $status): arr
     return $state($unit) + ["to" => (int) $status['assetsAssignmentsStatus_id'], "inside" => $inside];
 }
 
+/**
+ * After the undo of a scan that chose the unit: takes it off the job again, so a wrong one doesn't stay on it. The line
+ * keeps its quantity. The unit stays if that can't be done, as when it was sent out again meanwhile
+ */
+function scanRelease(array $undo, int $projectId): void
+{
+    global $AUTH;
+    if (empty($undo['chosen']) or !$AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN")) return;
+    try {
+        JobMaterialEditor::run($projectId, fn($job) => $job->releaseUnits([(int) $undo['assetsAssignments_id']]));
+    } catch (BookingException) {
+    }
+}
+
 /** Finishes with OTHERJOB if the asset is prepared for, out on or missing from another job of this business, as it can't be on two at once */
 function scanOtherJob(int $projectId, int $assetId, array $asset): void
 {
@@ -237,8 +251,31 @@ function scanInside(int $projectId, int $assetId, array $status): ?int
  */
 function scanInspection(int $projectId, int $assetId, array $status, array $asset): ?string
 {
-    global $DBLIB, $bCMS;
     if (!in_array($status['assetsAssignmentsStatus_step'], ['prepared', 'out'], true)) return null;
+    $maintenance = scanMaintenance($assetId, $asset);
+    $inspection = scanInspectionDue($projectId, $assetId, $asset);
+    return trim($maintenance . " " . $inspection) ?: null;
+}
+
+/** An asset that an open maintenance job blocks doesn't go out: finishes with BLOCKED. A flag, or something blocked in a case, is a warning */
+function scanMaintenance(int $assetId, array $asset): ?string
+{
+    global $bCMS;
+    require_once __DIR__ . '/../../../common/libs/Booking/AssetInfo.php';
+    require_once __DIR__ . '/../../../common/libs/Booking/Cases.php';
+    $marks = AssetInfo::marks([$assetId])[$assetId];
+    // Failed inspections are marks too, but have their own message
+    $jobs = fn($kind) => array_values(array_filter($marks[$kind], fn($job) => !isset($job['inspection'])));
+    if ($blocking = $jobs("BLOCK")) finish(false, ["message" => $bCMS->sanitizeString("Blocked by maintenance: " . $blocking[0]['maintenanceJobs_title']), "code" => "BLOCKED"] + $asset);
+    $warnings = [];
+    if ($flags = $jobs("FLAG")) $warnings[] = "Flagged by maintenance: " . $flags[0]['maintenanceJobs_title'] . ".";
+    if ($inside = Cases::warnings([$assetId])[$assetId]['blocked'] ?? 0) $warnings[] = $inside . " inside " . ($inside === 1 ? "is" : "are") . " blocked.";
+    return $warnings ? $bCMS->sanitizeString(implode(" ", $warnings)) : null;
+}
+
+function scanInspectionDue(int $projectId, int $assetId, array $asset): ?string
+{
+    global $DBLIB, $bCMS;
     require_once __DIR__ . '/../../../common/libs/Booking/Inspections.php';
     $failures = Inspections::failures([$assetId])[$assetId] ?? [];
     $blocking = array_values(array_filter($failures, fn($failure) => $failure['effect'] === 'block'));

@@ -325,7 +325,7 @@ $(function () {
         const response = answer.response || {};
         const skipped = (response.skipped || []).length, denied = (response.denied || []).length;
         if (denied) return void reload({type: "warning", title: denied + " not changed: another business's, and you may not change them there"});
-        reload(skipped ? {type: "warning", title: skipped + " not changed: failed inspection"} : {type: "success", title: "Saved"});
+        reload(skipped ? {type: "warning", title: skipped + " not changed: blocked"} : {type: "success", title: "Saved"});
     }
     const failed = () => toast.fire({type: "error", title: "Not saved: no connection"});
 
@@ -475,75 +475,18 @@ $(function () {
         }).fail(failed);
     }
 
-    /* A dialog with a list of units to tick: a filter for long lists, and "Select all". No more new ones (not yet on
-       the line) than it still wants are ticked */
-    function unitDialog(options) {
-        const $body = $("<div>");
-        if (options.note) $("<p class='small text-muted mb-2'>").text(options.note).appendTo($body);
-        const $search = $("<input type='search' class='form-control form-control-sm mb-2' placeholder='Filter…' aria-label='Filter the units'>");
-        if (options.rows.length > 8) $search.appendTo($body);
-        const $all = $("<input type='checkbox' class='dPickAllBox'>");
-        if (options.rows.length) $("<label class='dPickAll'>").append($all, $("<span>").text("Select all")).appendTo($body);
-        const $list = $("<div class='dPickList'>").appendTo($body);
-        options.rows.forEach(function (unit) {
-            const $row = $("<label class='dPickRow'>").toggleClass("is-disabled", !unit.usable).appendTo($list);
-            $("<input type='checkbox'>").val(unit.value).prop("disabled", !unit.usable).data("new", !!unit.isNew).appendTo($row);
-            unit.fill($("<span>").appendTo($row));
-        });
-        if (!options.rows.length) $list.text(options.empty);
-        const dialog = bootbox.dialog({
-            title: $("<div>").text(options.title).html(), message: $body, onEscape: true, scrollable: true,
-            buttons: {
-                cancel: {label: "Cancel", className: "btn-default"},
-                ok: {label: options.verb, className: "btn-primary dPickConfirm", callback: function () {
-                    const chosen = $list.find("input:checked").map((i, el) => Number(el.value)).get();
-                    if (!chosen.length) return false;
-                    options.done(chosen);
-                }},
-            },
-        });
-        const usable = () => $list.children(".dPickRow:not(.d-none):not(.is-disabled)").find("input");
-        const update = function () {
-            const $checked = $list.find("input:checked");
-            const chosen = $checked.filter((i, el) => $(el).data("new")).length;
-            $list.find("input").each(function () {
-                if ($(this).data("new") && !this.checked && !$(this).closest(".dPickRow").hasClass("is-disabled")) this.disabled = chosen >= options.open;
-            });
-            const $shown = usable(), ticked = $shown.filter(":checked").length;
-            const full = ticked > 0 && !$shown.filter(":not(:checked):not(:disabled)").length;
-            $all.prop({checked: full, indeterminate: !full && ticked > 0, disabled: !$shown.length});
-            dialog.find(".dPickConfirm").prop("disabled", !$checked.length).text($checked.length ? options.verb + " " + $checked.length : options.verb);
-        };
-        $all.on("change", function () {
-            const on = this.checked, $shown = usable();
-            $shown.filter((i, el) => !on || !$(el).data("new")).prop("checked", on);
-            if (on) {
-                let left = options.open - $list.find("input:checked").filter((i, el) => $(el).data("new")).length;
-                $shown.filter((i, el) => $(el).data("new") && !el.checked).each(function () { if (left > 0) { this.checked = true; left--; } });
-            }
-            update();
-        });
-        $list.on("change", "input", update);
-        $search.on("input", function () {
-            const term = this.value.toLowerCase();
-            $list.children(".dPickRow").each(function () { $(this).toggleClass("d-none", !$(this).text().toLowerCase().includes(term)); });
-            update();
-        });
-        update();
-    }
-
     $root.on("click", ".dPick", function () {
         const $line = $(this).closest(".dLine"), id = $line.data("line"), name = $line.find(".dTitle").first().text().trim();
         post("projects/assets/pickList.php", {projects_id: project, projectsLines_id: id}).done(function (answer) {
             if (!answer.result) return void toast.fire({type: "warning", title: errorText(answer, "Not possible")});
             const open = info.assign ? answer.response.open : 0;
-            unitDialog({
+            window.unitDialog({
                 title: "Pick units: " + name, verb: "Pick", open: open, empty: "The business has no assets of this type.",
                 note: answer.response.open
                     ? (info.assign ? answer.response.open + " still to choose." : answer.response.open + " still to choose, which you may not do.")
                     : "All are chosen: tick those you have picked.",
                 rows: answer.response.units.map(unit => ({
-                    value: unit.assets_id, isNew: !unit.assetsAssignments_id, usable: !unit.reason && !!(unit.assetsAssignments_id || open > 0),
+                    value: unit.assets_id, tag: plain(unit.tag), isNew: !unit.assetsAssignments_id, usable: !unit.reason && !!(unit.assetsAssignments_id || open > 0),
                     fill: function ($text) {
                         $("<b>").text(plain(unit.tag)).appendTo($text);
                         if (unit.assetsAssignments_id && !unit.reason) $("<span class='badge badge-info ml-2'>").text("chosen for this line").appendTo($text);
@@ -562,10 +505,10 @@ $(function () {
         const $line = $button.closest(".dLine"), name = $line.find(".dTitle").first().text().trim();
         const $units = $line.find(".dUnit[data-unit]").filter((i, el) => el.dataset.rank === rank && el.dataset.missing !== "1" && $(el).find(".dUnitMenu").length);
         const target = owner => statusesOf(owner).find(status => status.assetsAssignmentsStatus_step === step);
-        unitDialog({
+        window.unitDialog({
             title: verb + ": " + name, verb: verb, open: 0, empty: "Nothing to change.",
             rows: $units.map((i, el) => ({
-                value: Number(el.dataset.unit), usable: !!target(el.dataset.owner),
+                value: Number(el.dataset.unit), tag: plain(aTag(el.dataset.tag)), usable: !!target(el.dataset.owner),
                 fill: function ($text) {
                     $("<b>").text(plain(aTag(el.dataset.tag))).appendTo($text);
                     const where = $(el).find(".dNote").first().text().trim();

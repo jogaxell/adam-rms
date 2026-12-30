@@ -151,16 +151,3 @@
 }
 
 /* The list of units to pick from */
-.dPickList { max-height: 55vh; overflow-y: auto; border-top: 1px solid var(--hb-border-strong); }
-.dPickAll { display: flex; align-items: center; gap: .6rem; margin: 0; padding: .45rem .25rem; cursor: pointer; }
-.dPickAll input { width: 1.1rem; height: 1.1rem; flex: none; }
-.dPickRow { display: flex; align-items: flex-start; gap: .6rem; margin: 0; padding: .45rem .25rem; border-bottom: 1px solid var(--hb-border); cursor: pointer; font-weight: 400 !important; overflow-wrap: anywhere; }
-.dPickRow input { width: 1.1rem; height: 1.1rem; margin-top: .2rem; flex: none; }
-.dPickRow > span { flex: 1 1 auto; min-width: 0; }
-.dPickRow small { display: block; color: var(--hb-text-muted); }
-.dPickRow small.text-danger, .dPickRow small.text-warning { color: #c21f30 !important; }
-.dPickRow small.text-warning { color: #8a5700 !important; }
-.dark-mode .dPickRow small.text-danger { color: #ff7b86 !important; }
-.dark-mode .dPickRow small.text-warning { color: #ffc107 !important; }
-.dPickRow.is-disabled { cursor: default; }
-.dPickRow.is-disabled b { color: var(--hb-text-muted); }

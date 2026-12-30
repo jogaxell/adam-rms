@@ -83,7 +83,7 @@ export default defineConfig({
     command: `${PHP_BINARY} -d opcache.enable_cli=1 -d opcache.revalidate_freq=0 -S 127.0.0.1:${PORT} -t ../src`,
     url: `${BASE_URL}/login/`,
     env: APP_ENV,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !process.env.CI && !process.env.E2E_PART, // In parts, one left over from a stopped run would test old code
   },
 
   projects: [

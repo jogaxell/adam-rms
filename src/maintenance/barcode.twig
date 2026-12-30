@@ -1,6 +1,7 @@
 {% extends "assets/template.twig" %}
 {% block htmlIncludes %}
     <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/handheld.css'|withFileVersion }}">
+    <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/unitDialog.css'|withFileVersion }}">
     <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/packing.css'|withFileVersion }}">
     <style>
         /* Barcode Lookup: compact for handheld scanners - the scan bar stays in view while the result scrolls */
@@ -235,9 +236,6 @@
                     {% endif %}
                 </div>
             {% endif %}
-            <div class="btn-group btn-group-sm btn-block mb-1 d-none" id="packingAmount" role="group" aria-label="Units per tap">
-                {% for value, label in {'1': "1", '5': "5", 'all': "All", 'units': "Units…"} %}<button type="button" class="btn btn-default" data-amount="{{ value }}">{{ label }}</button>{% endfor %}
-            </div>
             <div id="barcodeScannerBox">
                 {% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "barcodeScanned", "scannerIdSuffix": ""} %}
                 {% endembed %}
@@ -277,6 +275,7 @@
     </div>
     <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/scanFeedback.js'|withFileVersion }}"></script>
     <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/serverConnection.js'|withFileVersion }}"></script>
+    <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/unitDialog.js'|withFileVersion }}"></script>
     <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/packing.js'|withFileVersion }}"></script>
     <script>
         var barcodeLookupPermissions = {
