@@ -16,7 +16,8 @@ scanMayHandle($asset);
 $status = scanStatus($_POST['assetsAssignments_status'], $asset['instances_id'], $projectId, (int) $asset['assets_id']);
 
 $assetId = (int) $asset['assets_id'];
-$assetInfo = ["assets_id" => $assetId, "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']] + Warehouse::scanOwner((string) $_POST['text'], (int) $asset['instances_id']);
+$assetInfo = ["assets_id" => $assetId, "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']] + Warehouse::scanOwner((string) $_POST['text'], (int) $asset['instances_id'])
+    + ["unregistered" => scanUnregistered($assetId, (int) $asset['instances_id'], (string) $_POST['text'])];
 scanOtherJob($projectId, $assetId, $assetInfo);
 $inspection = scanInspection($projectId, $assetId, $status, $assetInfo);
 $scanned = $assetId;
@@ -45,7 +46,7 @@ finish(true, null, ["bound" => $bound, "already" => $already, "inside" => $insid
  *      tags={"project_assets"},
  *      @OA\Response(
  *          response="200",
- *          description="Success",
+ *          description="As setStatusBarcode.php, and unregistered: the id of the scanned asset when the text is only its tag, so it could be registered as its barcode, or null. Errors about an asset have it too",
  *          @OA\MediaType(
  *             mediaType="application/json", 
  *             @OA\Schema(ref="#/components/schemas/SimpleResponse"),

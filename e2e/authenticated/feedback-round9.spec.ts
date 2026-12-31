@@ -90,9 +90,16 @@ test("the scanner fits a handheld, keeps scans short and warns of a code two bus
   // The whole message is on the screen, below the controls
   const box = (await latest.boundingBox())!;
   expect(box.y).toBeLessThan(200);
-  expect(box.height).toBeLessThan(110);
+  expect(box.height).toBeLessThan(150); // With the offer to register the tag as its barcode
   await scan(tagOf(mine.assets[1]));
   await expect(latest).toContainText("Not on this job");
+  await expect(latest.locator(".scanOther")).toHaveCount(0);
+  // The setting for those who have the same codes everywhere
+  await page.locator("[data-scanner-settings]").click();
+  await page.locator("label[for=scannerSetting-sameCode]").click();
+  await page.locator(".bootbox .btn-primary").click();
+  await scan(tagOf(mine.assets[0]));
+  await expect(latest).toContainText("Already");
   await expect(latest.locator(".scanOther")).toHaveCount(0);
   await scan("R9-NOBODY");
   await expect(latest).toContainText("Unknown code");

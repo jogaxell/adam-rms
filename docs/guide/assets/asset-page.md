@@ -2,11 +2,11 @@
 
 ![An asset type](../images/asset-type.png)
 
-The page of a type shows its data and stock at the top: how many you have, how many are free, out or blocked right now.
+The top shows the stock: how many you have, how many are free, out or blocked right now. Everything else is in the tabs below.
 
 ## Availability
 
-What is booked against what you have, over the coming weeks. Red means more is booked than you own. Below it is every job with its dates, how many it needs, and how many of them are sub-hired. *Only short* hides the jobs that have enough.
+The tab that is open first. It shows what is booked against what you have, over the coming weeks. Red means more is booked than you own. Below it is every job with its dates, how many it needs, and how many of them are sub-hired. *Only short* hides the jobs that have enough.
 
 ## Units
 
@@ -31,7 +31,7 @@ All assets of the type, with where they are kept and where they are now. *View* 
 
 ## One unit
 
-A unit's own page has its tag, codes, custom field values, notes, price if it differs from the type, files, inspections, maintenance and its scan history.
+A unit's own page has two rows of tabs: the first is about this unit, the second about its type, with *Availability of all units* open. It shows its tag, codes, custom field values, notes, price if it differs from the type, files, inspections, maintenance and its scan history.
 
 - **Codes**: a unit can have several barcodes. The main one is printed on labels.
 - **Storage location** is where it belongs. *Current location* is the job it is out on, or where it was last scanned.

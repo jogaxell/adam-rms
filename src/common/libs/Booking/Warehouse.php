@@ -130,7 +130,9 @@ class Warehouse
         $asset = self::asset($code, $instanceIds, $instanceId); // Tags and codes are only unique within a business
         if (!$asset) return ["outcome" => self::UNKNOWN, "message" => "Unknown code " . $code, "code" => $code];
         $name = trim($asset['assetTypes_name'] . " " . $asset['assets_tag']);
-        $info = ["assets_id" => (int) $asset['assets_id'], "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']] + self::scanOwner($code, (int) $asset['instances_id']);
+        $info = ["assets_id" => (int) $asset['assets_id'], "assets_tag" => $asset['assets_tag'], "assetTypes_name" => $asset['assetTypes_name']] + self::scanOwner($code, (int) $asset['instances_id'])
+            // Only found by its tag: this business could still register the code
+            + ["unregistered" => (!$asset['assetsBarcodes_id'] and (int) $asset['instances_id'] === $instanceId) ? (int) $asset['assets_id'] : null];
 
         if (!self::mayHandle((int) $asset['instances_id'], "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN")) return ["outcome" => self::PROBLEM, "asset" => $info, "message" => $name . ": " . self::refusal((int) $asset['instances_id'])];
 

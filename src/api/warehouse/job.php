@@ -11,7 +11,7 @@ finish(true, null, Packing::job(jobProject()));
  *     description="Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS or PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN",
  *     operationId="warehouseJob",
  *     tags={"warehouse"},
- *     @OA\Response(response="200", description="job (id, number, name and counts) and sections, each with name and rows: id, kind, name, quantity, comment, depth, may, short, subHired, problems, units (tag, rank: 0 to pick, 1 prepared, 2 out, 3 back, and missing), total, picked, out, back and missing"),
+ *     @OA\Response(response="200", description="job (id, number, name and counts) and sections, each with name and rows: id, kind, name, quantity, comment, depth, may, short, subHired, suppliers (name, quantity), owner (another business whose stock it is), problems, units (tag, rank: 0 to pick, 1 prepared, 2 out, 3 back, and missing), total, picked, out, back and missing"),
  *     @OA\Parameter(name="projects_id", in="query", required="true", @OA\Schema(type="number")),
  * )
  */

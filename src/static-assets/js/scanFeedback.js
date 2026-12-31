@@ -2,7 +2,8 @@
  * Sounds and vibration for barcode scans, so a scan can be judged without looking at the screen.
  * scanFeedback(kind): done (it worked), already (nothing changed), problem (look at the screen), unknown (code not known),
  * undo, finish (nothing left to do), lost (no connection). A new sound cuts off the one before.
- * Each sound can be switched off on the device: a button with data-scan-sound-toggle opens the switches.
+ * Each sound can be switched off on the device: a button with data-scan-sound-toggle opens the switches,
+ * and scanSounds.switches(element) puts them elsewhere (scannerSettings.js).
  */
 (function () {
     var KEY = "adamrms.scanSounds";
@@ -32,6 +33,11 @@
         try {
             window.localStorage.setItem(KEY, sounds.length ? sounds.join(",") : "on");
         } catch (e) {}
+    }
+
+    /* A scanner setting (scannerSettings.js), which not every page with sounds loads */
+    function vibrates() {
+        try { return (JSON.parse(window.localStorage.getItem("adamrms.scannerSettings")) || {}).vibrate !== false; } catch (e) { return true; }
     }
 
     /* Fetched with the page, so the connection-lost sound is there when the connection isn't */
@@ -88,7 +94,7 @@
                 else play(KINDS[kind]);
             } catch (e) {}
         }
-        if (navigator.vibrate) {
+        if (navigator.vibrate && vibrates()) {
             try {
                 navigator.vibrate(VIBRATE[kind]);
             } catch (e) {}
@@ -97,7 +103,7 @@
 
     /* ---- The switches ---- */
 
-    function draw() {
+    function draw(container) {
         var silent = off(), all = silent.length >= Object.keys(SOUNDS).length;
         document.querySelectorAll("[data-scan-sound-toggle]").forEach(function (button) {
             button.title = "Sounds";
@@ -105,12 +111,41 @@
             var icon = button.querySelector("i") || button.appendChild(document.createElement("i"));
             icon.className = "fas fa-fw " + (all ? "fa-volume-mute" : "fa-volume-up");
         });
-        document.querySelectorAll(".scanSoundSwitch").forEach(function (box) {
+        (container || document).querySelectorAll(".scanSoundSwitch").forEach(function (box) {
             box.checked = box.value === "all" ? !silent.length : silent.indexOf(box.value) < 0;
             box.indeterminate = box.value === "all" && !all && silent.length > 0;
         });
     }
-    function build(button, number) {
+    /* The switches into a dropdown's menu or a dialog */
+    function switches(container) {
+        var id = ++switches.count;
+        [["all", "All sounds"]].concat(Object.keys(SOUNDS).map(function (sound) { return [sound, SOUNDS[sound].name]; })).forEach(function (entry) {
+            var row = document.createElement("div"), box = document.createElement("input"), label = document.createElement("label");
+            row.className = "custom-control custom-switch py-1" + (entry[0] === "all" ? " border-bottom mb-1 pb-2" : "");
+            box.type = "checkbox";
+            box.className = "custom-control-input scanSoundSwitch";
+            box.id = "scanSound" + id + entry[0];
+            box.value = entry[0];
+            label.className = "custom-control-label font-weight-normal d-block";
+            label.htmlFor = box.id;
+            label.textContent = entry[1];
+            row.appendChild(box);
+            row.appendChild(label);
+            container.appendChild(row);
+        });
+        // Stays open for the next switch
+        container.addEventListener("click", function (event) { event.stopPropagation(); });
+        container.addEventListener("change", function (event) {
+            var box = event.target;
+            if (box.value === "all") setOff(box.checked ? [] : Object.keys(SOUNDS));
+            else setOff(off().filter(function (sound) { return sound !== box.value; }).concat(box.checked ? [] : [box.value]));
+            draw();
+            if (box.checked) play(box.value === "all" ? "success" : box.value);
+        });
+        draw(container);
+    }
+    switches.count = 0;
+    function build(button) {
         var holder = document.createElement("div");
         holder.className = "dropdown scanSounds";
         button.parentNode.insertBefore(holder, button);
@@ -121,33 +156,12 @@
         var menu = document.createElement("div");
         menu.className = "dropdown-menu dropdown-menu-right px-3 py-2";
         menu.style.minWidth = "13rem";
-        [["all", "All sounds"]].concat(Object.keys(SOUNDS).map(function (sound) { return [sound, SOUNDS[sound].name]; })).forEach(function (entry) {
-            var row = document.createElement("div"), box = document.createElement("input"), label = document.createElement("label");
-            row.className = "custom-control custom-switch py-1" + (entry[0] === "all" ? " border-bottom mb-1 pb-2" : "");
-            box.type = "checkbox";
-            box.className = "custom-control-input scanSoundSwitch";
-            box.id = "scanSound" + number + entry[0];
-            box.value = entry[0];
-            label.className = "custom-control-label font-weight-normal d-block";
-            label.htmlFor = box.id;
-            label.textContent = entry[1];
-            row.appendChild(box);
-            row.appendChild(label);
-            menu.appendChild(row);
-        });
-        // Stays open for the next switch
-        menu.addEventListener("click", function (event) { event.stopPropagation(); });
-        menu.addEventListener("change", function (event) {
-            var box = event.target;
-            if (box.value === "all") setOff(box.checked ? [] : Object.keys(SOUNDS));
-            else setOff(off().filter(function (sound) { return sound !== box.value; }).concat(box.checked ? [] : [box.value]));
-            draw();
-            if (box.checked) play(box.value === "all" ? "success" : box.value);
-        });
+        switches(menu);
         holder.appendChild(menu);
     }
+    window.scanSounds = {switches: switches, reset: function () { setOff([]); draw(); }};
     document.addEventListener("DOMContentLoaded", function () {
-        document.querySelectorAll("[data-scan-sound-toggle]").forEach(build);
+        document.querySelectorAll("[data-scan-sound-toggle]").forEach(function (button) { build(button); });
         draw();
     });
 })();

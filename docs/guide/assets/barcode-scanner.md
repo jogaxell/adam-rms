@@ -6,9 +6,28 @@ One page for the warehouse, for handheld scanners, phones and tablets.
 
 The cursor is always in the scan field, so you can scan straight away. The camera button uses the device's camera and also reads the tiny Micro QR codes. It only works over [https](../install/https.md).
 
-## Sounds
+## Settings
 
-The loudspeaker opens a switch for each sound. They are kept on the device.
+![The scanner's settings](../images/scanner-settings.png)
+
+The gear opens the settings. They apply at once and are kept on the device, so every scanner can have its own. *Reset* puts all of them back.
+
+| Setting | What it does |
+|---|---|
+| Open with | The mode the page starts in: the last used one, or always the same |
+| Text size | Larger or smaller text on this page |
+| Camera button | Hide it on scanners that don't need the camera |
+| Keep screen on | The screen doesn't switch off while the page is open. Only shown where the device can do it, over https |
+| Show first | Whether a job's list starts with what is left or with everything |
+| Asset tags on each line | The single assets below each line of a job |
+| Pack into a case after scanning it | Off: a scanned case is only checked out, and what follows doesn't go into it |
+| Same code at another business | The warning that another of your businesses has an asset with this code. Also applies to *Asset Dispatch* |
+| Found by its tag | The offer to register a tag as barcode, see below |
+| Vibration | Only shown on devices that can vibrate |
+
+### Sounds
+
+Each sound has its own switch. *Asset Dispatch* and the inspections have the same ones behind their loudspeaker.
 
 | Sound | When |
 |---|---|
@@ -33,12 +52,13 @@ Shows what you scanned and changes nothing: where it is, where it belongs, which
 - *Undo* takes back a scan.
 - Something the job doesn't have on its list can be added with one tap.
 - **Packing into**: scan a case first to pack into it.
+- A lorry with a name marks what isn't yours: the business or supplier it is sub-hired from.
 
 ### Without a code
 
 *Pen* is for things that can't be scanned. Tap the line, tick the assets you took and confirm. Assets already chosen for the job stand first. AdamRMS never chooses for you, so the job always says which ones are out.
 
-Sub-hired things have no asset, so you enter how many.
+Things sub-hired from a supplier have no asset, so you enter how many.
 
 *Undo* also takes the asset off the job again if it was only chosen by that scan or tick.
 
@@ -55,6 +75,8 @@ Below are the jobs with something out, the ones due back first. Open one to see 
 ## An unknown code
 
 A code that nothing uses yet can be assigned to an asset on the spot, if you have the permission. This is how you can use stickers printed beforehand.
+
+*Found by its tag. Not a registered barcode yet.* means the code is an asset's tag, but not one of its barcodes. The scan worked anyway. *Register barcode* adds it, in all three modes.
 
 ## The scanner itself
 

@@ -10,6 +10,7 @@
 {% block content %}
 {% include 'assets/widgets/warehouseLocationPicker.twig' %}
     <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/type-availability.css'|withFileVersion }}">
+    {% include 'assets/templates/typeStock.twig' %}
     {# On the type's page a phone shows availability and units first, the type's details below #}
     {% set typePage = not asset.oneasset %}
     <div class="row">
@@ -143,7 +144,6 @@
                     <h5>Showing assets from business {{ ASSET_INSTANCE.instances_name }}</h5>
                 </div>
             {% endif %}
-            {% if typePage %}{% include 'assets/templates/typeAvailability.twig' %}{% endif %}
             {# One short warning for each thing that blocks or flags the unit; the details are in its Maintenance tab #}
             {% if asset.oneasset %}
                 {% set ownUnit = ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
@@ -698,14 +698,14 @@
                 </div><!-- /.card-body -->
             </div>
             {% endif %}
-            {% if not typePage %}{% include 'assets/templates/typeAvailability.twig' %}{% endif %}
             <div class="card card-info card-outline">
                 <div class="card-header p-2">
                     <ul class="nav nav-pills">
+                        <li class="nav-item"><a class="nav-link active" href="#availability" data-toggle="tab">Availability{{ asset.oneasset and AVAILABILITY.stock.units != 1 ? ' of all units' }}{% if AVAILABILITY.upcoming %} <span class="badge badge-danger">short</span>{% endif %}</a></li>
                         {% if asset.oneasset %}
                             <li class="nav-item"><a class="nav-link" href="?id={{asset.assetTypes_id}}&instance={{ASSET_INSTANCE.instances_id}}">View All</a></li>
                         {% else %}
-                            <li class="nav-item"><a class="nav-link active" href="#assets" data-toggle="tab">Units <span class="badge badge-secondary">{{ assets|length }}</span></a></li>
+                            <li class="nav-item"><a class="nav-link" href="#assets" data-toggle="tab">Units <span class="badge badge-secondary">{{ assets|length }}</span></a></li>
                         {% endif %}
 
 
@@ -722,7 +722,8 @@
                 </div><!-- /.card-header -->
                 <div class="card-body" style="padding: 0;">
                     <div class="tab-content">
-                        <div class="{{ typePage ? 'active ' }}tab-pane table-responsive p-0" id="assets" style="max-height: 600px;">
+                        <div class="active tab-pane p-3" id="availability">{% include 'assets/templates/typeAvailability.twig' %}</div>
+                        <div class="tab-pane table-responsive p-0" id="assets" style="max-height: 600px;">
                             <table class="table table-head-fixed">
                                 <tr>
                                     <th style="width:70px;">ID</th>

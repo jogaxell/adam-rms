@@ -1,24 +1,10 @@
-{# Who has this type when, for one business's stock (TypeAvailability). Jobs of other businesses the user can't see are unnamed #}
+{# Who has this type when, for one business's stock (TypeAvailability), in the page's Availability tab. Jobs of other businesses the user can't see are unnamed #}
 {% macro dates(a, named) %}
 {% for date in a.dates %}<span class="typeTickX{{ date.at > 96 ? ' is-last' : (date.at < 2 ? ' is-first') }}" style="left: {{ date.at }}%">{% if named %}<small>{{ date.month ? date.date|date('M') ~ (date.date|date('n') == 1 or loop.first ? date.date|date(' Y')) : date.date|userDayMonth }}</small>{% endif %}</span>{% endfor %}
 {% if a.now is not null %}<span class="typeToday" style="left: {{ a.now }}%"></span>{% endif %}
 {% endmacro %}
 {% set a = AVAILABILITY %}
 {% set base = CONFIG.ROOTURL ~ '/asset.php?id=' ~ asset.assetTypes_id ~ (ASSET_INSTANCE.instances_id != USERDATA.instance.instances_id ? '&instance=' ~ ASSET_INSTANCE.instances_id : '') ~ (asset.oneasset ? '&asset=' ~ assets[0].assets_id) %}
-<div class="typeStock">
-    {% for tile in [
-        {"label": "Units", "value": a.stock.units, "tone": "", "title": "Not archived or deleted"},
-        {"label": "Free now", "value": a.stock.free, "tone": a.stock.free > 0 ? "text-success" : "text-danger", "title": "Usable and not booked at this moment"},
-        {"label": "Out now", "value": a.stock.out, "tone": "", "title": "Dispatched to a job"},
-        {"label": "Blocked", "value": a.stock.blocked, "tone": a.stock.blocked ? "text-danger" : "", "title": "By maintenance or a failed inspection"},
-        {"label": "Missing", "value": a.stock.missing, "tone": a.stock.missing ? "text-danger" : "", "title": "Marked missing on a job"}
-    ] %}
-        {% if tile.label != "Missing" or tile.value %}
-            <div class="typeStockTile" data-stock="{{ tile.label }}" title="{{ tile.title }}"><span class="small text-muted">{{ tile.label }}</span><b class="{{ tile.tone }}">{{ tile.value }}</b></div>
-        {% endif %}
-    {% endfor %}
-</div>
-
 {% if a.upcoming %}
     <div class="alert alert-danger typeShortages" role="status">
         <b><i class="fas fa-exclamation-triangle mr-1"></i>Short on {{ a.upcoming|length }} job{{ a.upcoming|length != 1 ? 's' }}</b>
@@ -41,16 +27,6 @@
     </div>
 {% endif %}
 
-<div class="card card-outline card-primary" id="availability">
-    <div class="card-header">
-        <h3 class="card-title">Availability{{ asset.oneasset and a.stock.units != 1 ? ' of all units' }}</h3>
-        <div class="card-tools typeRanges">
-            {% for range in [{"label": "30 days", "days": "+30 days"}, {"label": "3 months", "days": "+90 days"}, {"label": "1 year", "days": "+365 days"}] %}
-                <a class="btn btn-tool" href="{{ base }}&amp;from={{ a.today }}&amp;to={{ a.today|date_modify(range.days)|date('Y-m-d') }}#availability">{{ range.label }}</a>
-            {% endfor %}
-        </div>
-    </div>
-    <div class="card-body">
         {% if a.focus %}
             <p class="typeFocus"><i class="fas fa-crosshairs mr-1 text-muted"></i>Around <a href="{{ CONFIG.ROOTURL }}/project/?id={{ a.focus.projects_id }}#assets-view">{{ a.focus.projects_name }}</a>: {{ a.focus.projects_dates_deliver_start|userDate }} – {{ a.focus.projects_dates_deliver_end|userDate }}</p>
         {% endif %}
@@ -66,6 +42,11 @@
                 <option value="short"{{ a.onlyShort ? ' selected' }}>Only short{{ a.focus ? ' and this job' }}</option>
             </select>
             <button type="submit" class="btn btn-sm btn-primary">Show</button>
+            <span class="typeRanges">
+            {% for range in [{"label": "30 days", "days": "+30 days"}, {"label": "3 months", "days": "+90 days"}, {"label": "1 year", "days": "+365 days"}] %}
+                <a class="btn btn-sm btn-default" href="{{ base }}&amp;from={{ a.today }}&amp;to={{ a.today|date_modify(range.days)|date('Y-m-d') }}#availability">{{ range.label }}</a>
+            {% endfor %}
+            </span>
         </form>
 
         {% if a.chart.bars %}
@@ -125,5 +106,3 @@
                 </tbody>
             </table>
         {% endif %}
-    </div>
-</div>

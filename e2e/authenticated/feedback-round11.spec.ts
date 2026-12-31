@@ -73,11 +73,15 @@ test("every asset page shows the availability, however many units the type has",
     const type = newType(a, `R11 ${units}`, units), body = (await asA.page(`/asset.php?id=${type.id}`)).body;
     expect(body, `${units} units`).toContain('id="availability"');
     expect(body, `${units} units`).toContain('href="#assets"');
+    // The numbers first, and the availability is the tab that is open
+    expect(body.indexOf('data-stock="Units"')).toBeLessThan(body.indexOf('class="nav nav-pills"'));
+    expect(body).toContain('class="nav-link active" href="#availability"');
     expect(body, `${units} units`).not.toContain('id="calendarBoxAsset"');
     if (!units) continue;
     const unit = (await asA.page(`/asset.php?id=${type.id}&asset=${type.assets[0]}`)).body;
     expect(unit).toContain('id="availability"');
     expect(unit).toContain('id="calendarBoxAsset"');
+    expect(unit).toContain('class="nav-link active" href="#availability"');
     expect(unit).toContain(`name="asset" value="${type.assets[0]}"`);
   }
 });

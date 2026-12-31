@@ -170,7 +170,7 @@ $(function () {
         const $text = $("<span>").append($("<strong>").text(title));
         if (detail) $text.append(document.createTextNode(" " + detail));
         // The code exists in another of the user's businesses too, so the scan may have meant that asset
-        if (((source || {}).sameCode || []).length) $text.append($("<small class='dLogOther'>").append("<i class='fas fa-exclamation-triangle mr-1'></i>", document.createTextNode("Same code at " + source.sameCode.join(", "))));
+        if (((source || {}).sameCode || []).length && scannerSettings.get("sameCode")) $text.append($("<small class='dLogOther'>").append("<i class='fas fa-exclamation-triangle mr-1'></i>", document.createTextNode("Same code at " + source.sameCode.join(", "))));
         $log.prepend($line.append($text));
         $log.children(".dLogLine").slice(30).remove();
         const older = $log.children(".dLogLine").length - 1;

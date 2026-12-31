@@ -15,7 +15,7 @@ finish(true, null, $result);
 Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN",
  *     operationId="warehouseCheckIn",
  *     tags={"warehouse"},
- *     @OA\Response(response="200", description="outcome (done, already, unknown or problem), message, asset, project, undo (post it to undo.php) and contents (units on the job that come with it and aren't back)"),
+ *     @OA\Response(response="200", description="outcome (done, already, unknown or problem), message, asset (unregistered: its id when the code is only its tag), project, undo (post it to undo.php) and contents (units on the job that come with it and aren't back)"),
  *     @OA\Parameter(name="text", in="query", description="Barcode or tag", required="true", @OA\Schema(type="string")),
  *     @OA\Parameter(name="status", in="query", description="An asset status whose step is back", required="true", @OA\Schema(type="number")),
  * )

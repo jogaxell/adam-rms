@@ -67,10 +67,12 @@ window.packing = (function () {
         var chips = el("span", "pkChips");
         if (row.short) chips.append(el("span", "badge badge-danger", row.short + " short"));
         Object.keys(row.problems || {}).forEach(function (problem) { chips.append(el("span", "badge " + (problem === "Inspection due" ? "badge-warning" : "badge-danger"), row.problems[problem] + " " + problem.toLowerCase())); });
-        if (row.subHired) chips.append(el("span", "badge badge-secondary", row.subHired + " sub-hired"));
+        // Not our own: another business's stock, or a supplier's
+        if (row.owner) chips.append(subHireBadge(row.owner, row.owner));
+        row.suppliers.forEach(function (supplier) { chips.append(subHireBadge(supplier.quantity + (supplier.name ? "× " + supplier.name : " sub-hired"), supplier.name)); });
         if (chips.children().length) chips.appendTo(text);
         // Which assets it is about: those there already are filled
-        if (row.units.length) {
+        if (row.units.length && scannerSettings.get("tags")) {
             var tags = el("span", "pkChips pkTags").appendTo(text);
             row.units.slice(0, 12).forEach(function (unit) { el("span", "pkTag" + (reached(unit) ? " is-there" : "") + (unit.missing ? " is-missing" : ""), aTag(unit.tag)).appendTo(tags); });
             if (row.units.length > 12) el("span", "small", "+" + (row.units.length - 12)).appendTo(tags);
@@ -161,7 +163,7 @@ window.packing = (function () {
     function open(id) {
         chosen[mode] = id ? parseInt(id, 10) : null;
         shown = null;
-        everything = false;
+        everything = scannerSettings.get("view") === "all";
         logOpen = false;
         if (!chosen[mode]) pen = false;
         try { sessionStorage.setItem("adamrms.packing." + mode, chosen[mode] || ""); } catch (e) {}
@@ -231,6 +233,7 @@ window.packing = (function () {
     $(function () {
         root = $("#packing").data("root");
         if (root === undefined) return;
+        everything = scannerSettings.get("view") === "all";
         try { ["checkout", "checkin"].forEach(function (name) { chosen[name] = parseInt(sessionStorage.getItem("adamrms.packing." + name), 10) || null; }); } catch (e) {}
         $("#packing").on("click", ".pkJob", function () {
             $("#checkInLog").empty();
@@ -265,7 +268,10 @@ window.packing = (function () {
                 load();
             }).fail(function () { $button.prop("disabled", false); });
         });
-        $(document).on("serverConnection:back", load);
+        $(document).on("serverConnection:back", load).on("scannerSettings:changed", function () {
+            everything = scannerSettings.get("view") === "all";
+            redraw();
+        });
     });
 
     return {

@@ -167,8 +167,21 @@
             margin-bottom: .35rem;
             font-size: .875rem;
         }
+        html.scan-small { font-size: 87.5%; }
+        html.scan-large { font-size: 115%; }
+        .scannerSettings h3 { margin: 1rem 0 .4rem; padding-bottom: .2rem; border-bottom: 1px solid rgba(128, 128, 128, .25); font-size: .95rem; font-weight: 700; }
+        .scannerSettings h3:first-child { margin-top: 0; }
+        .scannerSetting { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .2rem 0; }
+        .scannerSetting select { flex: 0 1 9.5rem; }
+        .scanTagNote { display: flex; align-items: center; flex-wrap: wrap; gap: .2rem .4rem; margin-top: .25rem; font-size: .8rem; }
+        /* Every bit of a small screen is for the scan. The source code link is on every other page */
+        @media (max-width: 767.98px) {
+            #main-footer { display: none; }
+        }
         /* Handheld scanners (about 320 x 450): everything a size smaller, no title or path, a low top bar */
         @media (max-width: 400px), (max-width: 575.98px) and (max-height: 560px) {
+            html.scan-small { font-size: 78%; }
+            html.scan-large { font-size: 100%; }
             #content-wrapper > .content-header, .barcode-lookup-top h1 { display: none; }
             .barcode-lookup-bar { top: 2.5rem; padding: .3rem 0 .35rem; }
             #barcodeMode { flex: 1 1 auto; }
@@ -191,7 +204,7 @@
                         {% if checkInStatuses is defined %}<button type="button" class="btn btn-default" data-mode="checkin">Check in</button>{% endif %}
                     </div>
                 {% endif %}
-                <button type="button" class="btn btn-sm btn-default" data-scan-sound-toggle></button>
+                <button type="button" class="btn btn-sm btn-default" data-scanner-settings title="Scanner settings" aria-label="Scanner settings"><i class="fas fa-cog fa-fw"></i></button>
                 <a class="btn btn-sm btn-default" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php" title="Labels" aria-label="Labels"><i class="fas fa-tags"></i><span class="d-none d-sm-inline ml-1">Labels</span></a>
             </div>
             <div id="packingHead" class="d-none">
@@ -274,6 +287,7 @@
         </div>
     </div>
     <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/scanFeedback.js'|withFileVersion }}"></script>
+    <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/scannerSettings.js'|withFileVersion }}"></script>
     <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/serverConnection.js'|withFileVersion }}"></script>
     <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/unitDialog.js'|withFileVersion }}"></script>
     <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/packing.js'|withFileVersion }}"></script>
@@ -310,8 +324,22 @@
 
         // The code exists in another of the user's businesses too, so the scan may have meant that asset
         function sameCodeNote(source) {
-            if (!source || !(source.sameCode || []).length) return null;
+            if (!source || !(source.sameCode || []).length || !scannerSettings.get("sameCode")) return null;
             return lookupEl("div", "scanOther").append($("<i>").addClass("fas fa-exclamation-triangle mr-1"), lookupText("Same code at " + source.sameCode.join(", ")));
+        }
+
+        // The code was the asset's tag, so it can still become its barcode
+        function tagNote(assetsId, value, type) {
+            if (!assetsId || !scannerSettings.get("byTag")) return null;
+            var note = lookupEl("div", "scanTagNote", "Found by its tag. Not a registered barcode yet.");
+            if (barcodeLookupPermissions.associate) {
+                $("<button>").attr("type", "button").addClass("btn btn-xs btn-light text-nowrap lookup-register-barcode").text("Register barcode").data({id: assetsId, code: value, type: type || "UNKNOWN"}).appendTo(note);
+            }
+            return note;
+        }
+        // Sub-hired: whose it is, or how many from whom
+        function subHireBadge(text, from) {
+            return lookupEl("span", "badge subHireBadge").attr("title", "Sub-hired" + (from ? " from " + from : "")).append($("<i aria-hidden='true'>").addClass("fas fa-truck mr-1"), lookupText(text));
         }
 
         // --- Rendering ---
@@ -344,11 +372,8 @@
 
             if (sameCodeNote(entry.response)) sameCodeNote(entry.response).removeClass("scanOther").addClass("alert alert-warning mt-2").appendTo(body);
             if (entry.response.matchedBy === "tag" && entry.scan) {
-                var tagNote = lookupEl("div", "alert alert-info mt-2").append(lookupText("Found by its tag. Not a registered barcode yet."));
-                if (barcodeLookupPermissions.associate) {
-                    $("<button>").attr("type", "button").addClass("btn btn-sm btn-light ml-1 mt-1 lookup-register-barcode").text("Register barcode").appendTo(tagNote);
-                }
-                tagNote.appendTo(body);
+                var note = tagNote(asset.assets_id, entry.scan.value, entry.scan.type);
+                if (note) note.addClass("alert alert-info mt-2").appendTo(body);
             }
 
             // Where it is now, and where it belongs
@@ -618,11 +643,15 @@
         function scanRow(line, tag, state, details, source) {
             var row = lookupEl("div", "scanRow").appendTo(line);
             var text = lookupEl("div", "scanText").append(lookupEl("span", "scanTag", tag), lookupText(state || "")).appendTo(row);
-            if (source && source.owner) text.append(" ", lookupEl("span", "badge badge-light", source.owner));
+            if (source && source.owner) text.append(" ", subHireBadge(source.owner, source.owner));
             details = details.filter(Boolean).join(" · ");
             if (details) lookupEl("div", "scanSub", details).appendTo(text);
             text.append(sameCodeNote(source));
             return row;
+        }
+        function scanTagNote(line, source, value, type) {
+            var note = source && tagNote(source.unregistered, value, type);
+            if (note) note.appendTo(line);
         }
         function scanJobLink(row, project) {
             $("<a>").addClass("btn btn-xs btn-light").attr({href: "{{ CONFIG.ROOTURL }}/project/?id=" + encodeURIComponent(project.projects_id), title: "Open the job", "aria-label": "Open the job"}).append($("<i>").addClass("fas fa-external-link-alt")).appendTo(row);
@@ -654,6 +683,7 @@
                 if (response.outcome === "unknown" && barcodeLookupPermissions.associate) {
                     $("<button>").attr("type", "button").addClass("btn btn-xs btn-light ci-assign text-nowrap").data({code: value, type: type}).text("Assign").appendTo(row);
                 }
+                scanTagNote(line, asset, value, type);
                 if (response.contents && response.contents.length) {
                     var contents = lookupEl("div", "ci-contents").appendTo(line);
                     response.contents.forEach(function (unit) {
@@ -691,10 +721,11 @@
                     lookupEl("div", "scanOther").text($("<div>").html(response.inspection).text()).appendTo(line.removeClass("alert-success").addClass("alert-warning"));
                     scanFeedback("problem");
                 }
+                scanTagNote(line, response, value, data.type);
                 if (response.undo) $("<button>").attr("type", "button").addClass("btn btn-xs btn-light co-undo").data("undo", response.undo).text("Undo").appendTo(line.find(".scanRow"));
                 packing.changed();
                 // A case: what is scanned next goes into it, until packing stops
-                if (response.inside !== null && response.inside !== undefined) checkOutPackInto(response.assets_id, aTag(response.assets_tag));
+                if (response.inside !== null && response.inside !== undefined && scannerSettings.get("caseInto")) checkOutPackInto(response.assets_id, aTag(response.assets_tag));
                 return;
             }
             var error = (result && result.error) || {};
@@ -706,6 +737,7 @@
             var line = checkInLine(error.code === "NOTFOUND" ? "unknown" : "problem");
             var short = ["NOTFOUND", "NOTASSIGNED", "ISLOCATION"].indexOf(error.code) >= 0; // Said in full by its state
             var row = scanRow(line, error.assets_tag ? aTag(error.assets_tag) : value, checkOutMessage(error), [error.assetTypes_name, short ? "" : plainText(error.message) || "That could not be saved"], error);
+            scanTagNote(line, error, value, data.type);
             if (error.code === "OTHERJOB" && error.project) {
                 scanJobLink(row, error.project);
             }
@@ -827,10 +859,11 @@
             $("#barcodeLookupResult").on("click", "[data-location-id]", function () {
                 barcodeLookupRequest({locations_id: $(this).data("location-id")}, null);
             });
-            $("#barcodeLookupResult").on("click", ".lookup-register-barcode", function () {
-                var entry = barcodeLookupCurrent;
-                ajaxcall("assets/barcodes/assign.php", {"id": entry.response.asset.assets_id, "text": entry.scan.value, "type": entry.scan.type}, function () {
-                    repeatLookup(entry);
+            $("#barcodeLookupResult, #checkInLog").on("click", ".lookup-register-barcode", function () {
+                var button = $(this), entry = barcodeLookupCurrent, inLog = button.closest("#checkInLog").length > 0;
+                ajaxcall("assets/barcodes/assign.php", {"id": button.data("id"), "text": String(button.data("code")), "type": button.data("type")}, function () {
+                    if (inLog) button.closest(".scanTagNote").text("Barcode registered");
+                    else repeatLookup(entry);
                 });
             });
             $("#barcodeLookupResult").on("click", ".lookup-delete-barcode", function () {
@@ -879,7 +912,14 @@
                 var savedStatus = localStorage.getItem("adamrms.checkInStatus");
                 if (savedStatus && $("#checkInStatus option[value='" + parseInt(savedStatus, 10) + "']").length) $("#checkInStatus").val(parseInt(savedStatus, 10));
             } catch (e) {}
-            setBarcodeMode(function () { try { return localStorage.getItem("adamrms.barcodeMode"); } catch (e) {} }());
+            setBarcodeMode(scannerSettings.get("start") !== "last" ? scannerSettings.get("start") : function () { try { return localStorage.getItem("adamrms.barcodeMode"); } catch (e) {} }());
+            var cameraButton = function () {
+                var shown = scannerSettings.get("camera");
+                if (!shown && $("#barcodeScanCameraPanel").is(":visible")) $("#barcodeScanCameraButton").trigger("click");
+                $("#barcodeScanCameraButton").toggle(shown);
+            };
+            cameraButton();
+            $(document).on("scannerSettings:changed", cameraButton);
             $("#checkInLog").on("click", ".co-undo", function () {
                 var button = $(this).prop("disabled", true);
                 $.post("{{ CONFIG.ROOTURL }}/api/projects/assets/undoStatus.php", {undo: JSON.stringify(button.data("undo"))}).done(function (result) {

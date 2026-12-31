@@ -116,6 +116,7 @@
     assign: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions, swap: "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions, status: canStatus,
     checkIn: "PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"|instancePermissions, writeOff: "ASSETS:EDIT"|instancePermissions}|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
 <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/scanFeedback.js'|withFileVersion }}"></script>
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/scannerSettings.js'|withFileVersion }}"></script>
 {% if scanning %}
     <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/packing.css'|withFileVersion }}">
     <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/serverConnection.js'|withFileVersion }}"></script>

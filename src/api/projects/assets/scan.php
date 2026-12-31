@@ -125,6 +125,14 @@ function scanUndo(array $unit, int $projectId, int $assetId, array $status): arr
     return $state($unit) + ["to" => (int) $status['assetsAssignmentsStatus_id'], "inside" => $inside];
 }
 
+/** The asset, when this business could still register the code as its barcode: it was only found by its tag. Otherwise null */
+function scanUnregistered(int $assetId, int $ownerInstance, string $code): ?int
+{
+    global $AUTH, $DBLIB;
+    if ($ownerInstance !== (int) $AUTH->data['instance']['instances_id']) return null;
+    return $DBLIB->rawQueryOne("SELECT assetsBarcodes_id FROM assetsBarcodes WHERE assets_id = ? AND assetsBarcodes_value = ? AND assetsBarcodes_deleted = 0", [$assetId, $code]) ? null : $assetId;
+}
+
 /**
  * After the undo of a scan that chose the unit: takes it off the job again, so a wrong one doesn't stay on it. The line
  * keeps its quantity. The unit stays if that can't be done, as when it was sent out again meanwhile

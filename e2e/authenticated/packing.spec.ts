@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { BASE_URL } from "../env";
 import { login } from "../fixtures";
 import { blockOtherSites } from "../offline";
 import { newProject, newType } from "../projects";
@@ -223,11 +224,12 @@ test("without a connection the page says so, takes no scans, and goes on by itse
   await expect(screen).toHaveCount(0);
 });
 
-test("each sound has its own switch, kept on the device", async ({ page, request, tenants: { a, password } }) => {
+test("each sound has its own switch, kept on the device", async ({ page, asA, request, tenants: { a, password } }) => {
   await open(page, a, password);
+  // Asset Dispatch and the inspections open the switches with their loudspeaker, the scanner page in its settings
   for (const file of ["success", "alert", "error", "done", "connection-lost"]) expect((await request.get(`/static-assets/sounds/${file}.mp3`)).ok(), file).toBe(true);
-  const button = page.locator("[data-scan-sound-toggle]"), box = (value: string) => page.locator(`.scanSoundSwitch[value=${value}]`);
-  const flip = (value: string) => page.locator(".scanSounds label").nth(["all", "success", "alert", "error", "finish", "lost"].indexOf(value)).click();
+  const button = page.locator("[data-scanner-settings]"), box = (value: string) => page.locator(`.scanSoundSwitch[value=${value}]`);
+  const flip = (value: string) => box(value).locator("xpath=../label").click();
   await button.click();
   await flip("alert");
   await expect(box("alert")).not.toBeChecked();
@@ -239,9 +241,112 @@ test("each sound has its own switch, kept on the device", async ({ page, request
   await expect(box("alert")).toBeChecked();
   await flip("all");
   for (const value of ["success", "alert", "error", "finish", "lost"]) await expect(box(value)).not.toBeChecked();
-  await expect(button.locator("i")).toHaveClass(/fa-volume-mute/);
   // From before, when there was one switch
   await page.evaluate(() => localStorage.setItem("adamrms.scanSounds", "off"));
   await page.reload();
-  await expect(button.locator("i")).toHaveClass(/fa-volume-mute/);
+  await button.click();
+  await expect(box("success")).not.toBeChecked();
+  const { project } = await job(asA, a, 1, 1);
+  await page.goto(`/project/?id=${project}#assets-board`);
+  await expect(page.locator("[data-scan-sound-toggle] i")).toHaveClass(/fa-volume-mute/);
+});
+
+const scan = async (page: Page, code: string) => { await page.locator("#barcodeScanTextInput").fill(code); await page.locator("#barcodeScanTextInput").press("Enter"); };
+const setting = (page: Page, name: string) => page.locator(`label[for=scannerSetting-${name}]`);
+async function settings(page: Page, change: () => Promise<unknown>) {
+  await page.locator("[data-scanner-settings]").click();
+  await change();
+  await page.locator(".bootbox .btn-primary").click();
+  await expect(page.locator(".bootbox")).toHaveCount(0);
+}
+
+test("the scanner's settings apply at once and stay on the device", async ({ page, asA, tenants: { a, password } }) => {
+  const out = statusOf(a, "out");
+  const { type, project, line } = await job(asA, a, 3, 2);
+  expect((await api(asA, a)("warehouse/pen", { projects_id: project, projectsLines_id: line, status: out, assets_id: [type.assets[0]] })).result).toBe(true);
+  await page.setViewportSize({ width: 320, height: 450 });
+  await open(page, a, password);
+  await expect(page.locator("#main-footer")).toBeHidden();
+  await page.locator("[data-mode=checkout]").click();
+  await page.locator("#checkOutStatus").selectOption(String(out));
+  await page.locator(`.pkJob[data-job="${project}"]`).click();
+  await expect(page.locator(".pkTag")).toHaveCount(1);
+  const size = () => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize)), before = await size();
+  await settings(page, async () => {
+    await setting(page, "tags").click();
+    await setting(page, "camera").click();
+    await page.locator("#scannerSetting-view").selectOption("all");
+    await page.locator("#scannerSetting-size").selectOption("large");
+    await page.locator("#scannerSetting-start").selectOption("checkin");
+  });
+  const applied = async () => {
+    await expect(page.locator("#barcodeScanCameraButton")).toBeHidden();
+    expect(await size()).toBeGreaterThan(before);
+  };
+  await expect(page.locator(".pkTag")).toHaveCount(0);
+  await expect(page.locator(".pkView[data-view=all]")).toHaveAttribute("aria-pressed", "true");
+  await applied();
+  await page.reload();
+  await expect(page.locator("#barcodeMode [data-mode=checkin]")).toHaveClass(/btn-primary/);
+  await applied();
+  // Back to how it was
+  await page.locator("[data-scanner-settings]").click();
+  await page.locator(".bootbox button:has-text('Reset')").click();
+  await expect(page.locator("#scannerSetting-camera")).toBeChecked();
+  await expect(page.locator("#scannerSetting-start")).toHaveValue("last");
+  expect(await size()).toBe(before);
+  // Other pages, and this one on a large screen, keep their footer
+  await page.locator(".bootbox .btn-primary").click();
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await expect(page.locator("#footerSourceLink")).toBeVisible();
+});
+
+test("a code that is only an asset's tag can be registered from check out and check in", async ({ page, asA, tenants: { a, password } }) => {
+  const out = statusOf(a, "out"), back = statusOf(a, "back");
+  const { type, project } = await job(asA, a, 2, 2), [first, second] = type.assets;
+  const codes = (asset: number) => dbQuery<{ value: string }>("SELECT assetsBarcodes_value value FROM assetsBarcodes WHERE assets_id = ? AND assetsBarcodes_deleted = 0", [asset]).map((row) => row.value);
+  await open(page, a, password);
+  await page.locator("[data-mode=checkout]").click();
+  await page.locator("#checkOutStatus").selectOption(String(out));
+  await page.locator(`.pkJob[data-job="${project}"]`).click();
+  const latest = page.locator("#checkInLog .alert").first(), note = latest.locator(".scanTagNote");
+  await scan(page, tagOf(first));
+  await expect(note).toContainText("Found by its tag. Not a registered barcode yet.");
+  expect(codes(first)).toEqual([]);
+  await note.locator("button").click();
+  await expect(note).toHaveText("Barcode registered");
+  expect(codes(first)).toEqual([tagOf(first)]);
+  // Its barcode now
+  await scan(page, tagOf(first));
+  await expect(latest).toContainText("Already");
+  await expect(note).toHaveCount(0);
+
+  await scan(page, tagOf(second));
+  await expect(note).toBeVisible();
+  await page.locator("[data-mode=checkin]").click();
+  await page.locator("#checkInStatus").selectOption(String(back));
+  await scan(page, tagOf(second));
+  await expect(latest).toContainText(`back pack ${run}`);
+  await expect(note.locator("button")).toBeVisible();
+  await settings(page, () => setting(page, "byTag").click());
+  await scan(page, tagOf(second));
+  await expect(latest).toContainText("already back");
+  await expect(note).toHaveCount(0);
+});
+
+test("a line of another business's stock says whose it is", async ({ page, playwright, tenants: { a, b, sharedUser, password } }) => {
+  const shared = await newSession(await playwright.request.newContext({ baseURL: BASE_URL }), sharedUser.email, password);
+  const theirs = newType(b, "PackTheirs", 2), project = await newProject(shared, a, sharedUser.id, { start: `${day(3)} 09:00:00`, end: `${day(4)} 18:00:00` });
+  const added = await api(shared, a)("projects/material/add", { projects_id: project, assetTypes_id: theirs.id, quantity: 1, stockInstance: b.instanceId });
+  expect(added.result, JSON.stringify(added)).toBe(true);
+  const owner = dbQuery<{ name: string }>("SELECT instances_name name FROM instances WHERE instances_id = ?", [b.instanceId])[0].name;
+  const rows = (await api(shared, a)("warehouse/job", { projects_id: project })).response.sections.flatMap((section: any) => section.rows);
+  expect(rows.map((row: any) => row.owner)).toEqual([owner]);
+  await blockOtherSites(page.context());
+  await login(page, sharedUser.email, password);
+  await page.request.post("/api/instances/switch.php", { form: { instances_id: String(a.instanceId) } });
+  await page.goto("/maintenance/barcode.php");
+  await page.locator("[data-mode=checkout]").click();
+  await page.locator(`.pkJob[data-job="${project}"]`).click();
+  await expect(page.locator(".pkLine .subHireBadge")).toHaveText(owner);
 });
