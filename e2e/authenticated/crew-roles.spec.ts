@@ -242,25 +242,34 @@ test("in the browser, crew is booked on the Crew tab and people are assigned to 
   await page.locator(`#crewPeoplePersonu${a.users.limited.id}`).check({ force: true });
   await Promise.all([page.waitForEvent("domcontentloaded"), page.locator("#crewPeopleSave").click()]);
   await expect.poll(() => people(id)).toEqual([a.users.full.id, a.users.limited.id]);
-
-  // The role gets dearer: the booking keeps its price, also when it is opened and saved
-  dbQuery("UPDATE crewRoles SET crewRoles_dayRate = 99900 WHERE crewRoles_name = ?", [`Camera op ${run}`]);
-  await page.goto("/"); // The same address again would not load the page
-  await page.goto(`/project/?id=${project}#crew-view`);
-  await page.locator(".crewEditButton").click();
-  await expect(page.locator("#resourceDayRate")).toHaveValue("320.00");
-  await page.locator("#resourceTitle").fill("Camera 1");
-  await page.locator("#resourceSave").click();
-  await expect.poll(() => dbQuery<any>("SELECT projectsResources_title t, projectsResources_dayRate d FROM projectsResources WHERE projectsResources_id = ?", [id])[0]).toEqual({ t: "Camera 1", d: 32000 });
-  // Emptied, it takes over the role's rate of now
-  await page.goto("/"); // The same address again would not load the page
-  await page.goto(`/project/?id=${project}#crew-view`);
-  await page.locator(".crewEditButton").click();
-  await page.locator("#resourceDayRate").fill("");
-  await expect(page.locator("#resourceDayRate")).toHaveAttribute("placeholder", "999.00");
-  await page.locator("#resourceSave").click();
-  await expect.poll(() => dbQuery<any>("SELECT projectsResources_dayRate d FROM projectsResources WHERE projectsResources_id = ?", [id])[0].d).toBe(99900);
   expect(errors).toEqual([]);
+});
+
+test("a dearer role leaves a booking's price, until its day rate is emptied", async ({ page, asA, tenants: { a, password } }) => {
+  const api = call(asA, a);
+  const role = (await ok(api("/api/crewRoles/save.php", { crewRoles_name: `Dearer ${run}`, crewRoles_dayRate: "320" }), "role")).response.crewRoles_id;
+  const project = await newProject(asA, a, a.users.full.id, DATES);
+  const id = (await ok(api("/api/projects/resources/save.php", { projects_id: project, resourceTypes_id: crewType(a), crewRoles_id: role, projectsResources_start: "2037-09-07 09:00", projectsResources_end: "2037-09-07 18:00" }), "booking")).response.projectsResources_id;
+  await ok(api("/api/crewRoles/save.php", { crewRoles_id: role, crewRoles_name: `Dearer ${run}`, crewRoles_dayRate: "999" }), "new rate");
+  const booking = () => dbQuery<any>("SELECT projectsResources_title t, projectsResources_dayRate d FROM projectsResources WHERE projectsResources_id = ?", [id])[0];
+
+  await blockOtherSites(page.context());
+  await login(page, a.users.full.email, password);
+  await page.goto(`/project/?id=${project}#crew-view`);
+  const rate = page.locator("#resourceDayRate");
+  // Saving reloads the page
+  const save = () => Promise.all([page.waitForEvent("load"), page.locator("#resourceSave").click()]);
+  await page.locator(".crewEditButton").click();
+  await expect(rate).toHaveValue("320.00");
+  await page.locator("#resourceTitle").fill("Camera 1");
+  await save();
+  expect(booking()).toEqual({ t: "Camera 1", d: 32000 });
+
+  await page.locator(".crewEditButton").click();
+  await rate.fill("");
+  await expect(rate).toHaveAttribute("placeholder", "999.00");
+  await save();
+  expect(booking()).toEqual({ t: "Camera 1", d: 99900 });
 });
 
 test("people without an account are kept as external crew with their company, and fill crew bookings like users", async ({ asA, asLimitedA, tenants: { a, b } }) => {
