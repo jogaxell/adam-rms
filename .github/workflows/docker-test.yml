@@ -46,11 +46,11 @@ jobs:
         run: |
           mysql -h 127.0.0.1 -uroot -ppass -e "CREATE DATABASE old; GRANT ALL PRIVILEGES ON old.* TO 'user'@'%'"
           cat > start.sh <<'EOF'
-          # start.sh <image> <database>: starts it on port 80 of the runner and waits until it answers
+          # start.sh <image> <database>: starts it on port 8080 and waits until it answers
           docker rm -f app >/dev/null 2>&1
-          docker run -d --name app --network host -e DB_HOSTNAME=127.0.0.1 -e DB_DATABASE=$2 -e DB_USERNAME=user -e DB_PASSWORD=pass -e DB_PORT=3306 -e DEV_MODE=false $1
+          docker run -d --name app -p 8080:80 --add-host db:host-gateway -e DB_HOSTNAME=db -e DB_DATABASE=$2 -e DB_USERNAME=user -e DB_PASSWORD=pass -e DB_PORT=3306 -e DEV_MODE=false $1
           for i in $(seq 120); do
-            if curl -sfL -o page.html http://127.0.0.1/login/ && ! grep -q "Could not connect\|Fatal error" page.html; then echo "$1 answers on $2"; exit 0; fi
+            if curl -sfL -o page.html http://127.0.0.1:8080/login/ && ! grep -q "Could not connect\|Fatal error" page.html; then echo "$1 answers on $2"; exit 0; fi
             [ "$(docker inspect -f '{{.State.Running}}' app)" = true ] || break
             sleep 2
           done
