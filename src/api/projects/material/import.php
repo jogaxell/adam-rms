@@ -31,6 +31,7 @@ materialChange(function ($job) use ($book) {
     foreach ($DBLIB->rawQuery("SELECT projectsSections_id, projectsSections_name FROM projectsSections WHERE projects_id = ? AND projectsSections_deleted = 0 ORDER BY projectsSections_rank DESC", [(int) $_POST['projects_id']]) as $section) {
         $sections[mb_strtolower($section['projectsSections_name'])] = (int) $section['projectsSections_id'];
     }
+    $job->bareCases = true; // Their contents are rows of the file
     foreach ($book as $row) {
         $section = null;
         if ($row['section'] !== null) {

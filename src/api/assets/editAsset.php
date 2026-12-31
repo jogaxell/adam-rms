@@ -49,6 +49,11 @@ if (isset($array['assets_tag']) and $array['assets_tag'] != $asset['assets_tag']
     if ($duplicateAssetTag > 0) finish(false,["message" => "Sorry that Asset Tag is a duplicate of one already in your Business"]);
 }
 
+require_once __DIR__ . '/../../common/libs/Booking/Cases.php';
+if (isset($array['assetTypes_id']) and Cases::inside([(int) $array['assets_id']])) {
+    $case = Cases::type((int) $array['assetTypes_id'], (int) $AUTH->data['instance']['instances_id']);
+    if ($case and !$case['fixed']) finish(false, ["message" => "The case isn't empty"]);
+}
 $DBLIB->where("assets_id", $array['assets_id']);
 $DBLIB->where("assets.instances_id",$AUTH->data['instance']["instances_id"]);
 $result = $DBLIB->update("assets", array_intersect_key($array, array_flip(['assets_linkedTo', 'assetTypes_id', 'assets_notes', 'assets_tag', 'asset_definableFields_1', 'asset_definableFields_2', 'asset_definableFields_3', 'asset_definableFields_4', 'asset_definableFields_5', 'asset_definableFields_6', 'asset_definableFields_7', 'asset_definableFields_8', 'asset_definableFields_9', 'asset_definableFields_10', 'assets_value', 'assets_dayRate', 'assets_weekRate', 'assets_mass', 'assets_storageLocation'])));
@@ -56,7 +61,6 @@ if (!$result) finish(false, ["code" => "UPDATE-FAIL", "message"=> "Could not upd
 else {
     // A unit that holds others stays a case under another type
     if (isset($array['assetTypes_id'])) {
-        require_once __DIR__ . '/../../common/libs/Booking/Cases.php';
         if (Cases::inside([(int) $array['assets_id']])) Cases::markType((int) $array['assetTypes_id'], (int) $AUTH->data['instance']['instances_id']);
     }
     if (isset($array['assets_tag']) and $array['assets_tag'] != $asset['assets_tag']) {

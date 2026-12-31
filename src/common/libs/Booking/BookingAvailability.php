@@ -169,11 +169,12 @@ class BookingAvailability
         $assets = $DBLIB->get("assets", null, ["assets_id", "assetTypes_id", "assets_endDate",
             "EXISTS (SELECT 1 FROM assetsAssignments WHERE assetsAssignments.assets_id = assets.assets_id AND assetsAssignments_deleted = 0 AND assetsAssignments_missing IS NOT NULL) AS missing"]);
         $blocked = self::blockedAssets([$stockInstance]);
-        // A case only counts when it is complete, and not while a unit is taken out of it
+        // A fixed case only counts when it is complete (one that isn't covers the line it was chosen for), and not while a unit is taken out of it
         require_once __DIR__ . '/Cases.php';
         $cases = Cases::types($typeIds, $stockInstance);
         $filling = [];
         $off = [];
+        $alone = [];
         if ($cases) {
             $caseUnits = array_column(array_filter($assets, fn($asset) => isset($cases[$asset['assetTypes_id']])), 'assets_id');
             $filling = Cases::filling($caseUnits);
@@ -184,7 +185,11 @@ class BookingAvailability
         foreach ($assets as $asset) {
             $until = self::time($asset['assets_endDate']);
             if ($until === null or $until >= time()) $types[$asset['assetTypes_id']]['owned']++;
-            if ($asset['missing'] or isset($blocked[$asset['assets_id']]) or !($filling[$asset['assets_id']]['complete'] ?? true)) continue;
+            if ($asset['missing'] or isset($blocked[$asset['assets_id']])) continue;
+            if (!($filling[$asset['assets_id']]['complete'] ?? true)) {
+                $alone[] = (int) $asset['assets_id'];
+                continue;
+            }
             $types[$asset['assetTypes_id']]['units'][] = ["until" => $until] + (isset($off[$asset['assets_id']]) ? ["off" => $off[$asset['assets_id']]] : []);
         }
 
@@ -206,7 +211,7 @@ class BookingAvailability
         foreach ($DBLIB->get("projectsLines", null, ["projectsLines.projectsLines_id", "projectsLines.assetTypes_id", "projectsLines.projectsLines_quantity", "projectsLines.projectsLines_rank", "projects.projects_id", "projects.projects_name",
             "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "projects.projects_booked", "projectsStatuses.projectsStatuses_stockEffect",
             "(SELECT COUNT(*) FROM assetsAssignments INNER JOIN assets AS fixed ON fixed.assets_id = assetsAssignments.assets_id WHERE assetsAssignments.projectsLines_id = projectsLines.projectsLines_id
-                AND assetsAssignments_deleted = 0 AND fixed.assets_caseFixed = 1 AND fixed.assets_linkedTo IS NOT NULL) AS fixedUnits",
+                AND assetsAssignments_deleted = 0 AND ((fixed.assets_caseFixed = 1 AND fixed.assets_linkedTo IS NOT NULL)" . ($alone ? " OR fixed.assets_id IN (" . implode(",", $alone) . ")" : "") . ")) AS fixedUnits",
             "(SELECT COALESCE(SUM(projectsSubHires_quantity), 0) FROM projectsSubHires WHERE projectsSubHires.projectsLines_id = projectsLines.projectsLines_id AND projectsSubHires_deleted = 0) AS subHired"]) as $row) {
             $types[$row['assetTypes_id']]['lines'][] = [
                 "id" => (int) $row['projectsLines_id'], "project" => (int) $row['projects_id'], "name" => $row['projects_name'], "quantity" => max(0, (int) $row['projectsLines_quantity'] - (int) $row['fixedUnits'] - (int) $row['subHired']), // Fixed units come from their case, sub-hired ones from the supplier

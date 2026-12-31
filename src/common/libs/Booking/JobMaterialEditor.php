@@ -122,6 +122,9 @@ class JobMaterialEditor
         $bCMS->auditLog($action, "projectsLines", $what, $this->userId, null, $this->id, $target);
     }
 
+    /** Cases that aren't fixed are booked without their contents, as those are given on their own */
+    public bool $bareCases = false;
+
     /** Whether anything was written, so documents made before are out of date */
     private bool $saved = false;
 
@@ -520,11 +523,6 @@ class JobMaterialEditor
             [$project['projects_id'], $project['projects_dates_deliver_end'], $project['projects_dates_deliver_start']]) as $use) {
             $reasons[$use['assets_id']] ??= $use['projects_id'] == $project['projects_id'] ? "already on this job" : ($use['assetsAssignments_missing'] !== null ? "missing since " : "booked on ") . $use['projects_name'];
         }
-        // A case goes as a whole, so not while something is missing from it or taken out
-        foreach (Cases::filling($assetIds) as $id => $case) if (!$case['complete']) $reasons[$id] ??= "incomplete";
-        foreach (Cases::takenOut($assetIds, $project['projects_dates_deliver_start'], $project['projects_dates_deliver_end']) as $out) {
-            if ($out['effect'] === 'book' or $out['projects_id'] == $project['projects_id']) $reasons[$out['caseId']] ??= "incomplete";
-        }
         return $reasons;
     }
 
@@ -661,6 +659,14 @@ class JobMaterialEditor
         $typeId = (int) $caseLine['assetTypes_id'];
         $case = Cases::type($typeId, (int) $caseLine['projectsLines_stockInstance']);
         if (!$case or count($path) > 5) return;
+        if (!$case['fixed']) {
+            // Ordinary lines: which units, and how many on this job, is up to the job
+            if ($this->bareCases) return;
+            $free = $free || $case['priceIncludes'];
+            foreach ($case['contents'] as $content => $perCase) $this->putType($content, $perCase * $added, (int) $caseLine['projectsLines_stockInstance'],
+                $caseLine['projectsSections_id'] === null ? null : (int) $caseLine['projectsSections_id'], $caseLineId, $free ? [0, 0] : null, [], false, $free, true);
+            return;
+        }
         $path[] = $typeId;
         $existing = array_values(array_filter($this->contentLines($caseLineId), fn($line) => $line['projectsLines_perCase'] > 0));
         if ($existing) {
@@ -1307,7 +1313,7 @@ class JobMaterialEditor
         // Units beyond a case's list come with whichever unit is chosen. Contents that cost nothing stay so
         $lines = array_values(array_filter($lines, fn($line) => $line['projectsLines_perCase'] !== 0));
         $lines = array_map(function ($line) {
-            if ($line['projectsLines_perCase'] !== null and $line['bookedDayRate'] === 0 and $line['bookedWeekRate'] === 0) $line = ["projectsLines_dayRate" => 0, "projectsLines_weekRate" => 0] + $line;
+            if (($line['projectsLines_perCase'] !== null or $line['projectsLines_included']) and $line['bookedDayRate'] === 0 and $line['bookedWeekRate'] === 0) $line = ["projectsLines_dayRate" => 0, "projectsLines_weekRate" => 0] + $line;
             unset($line['bookedDayRate'], $line['bookedWeekRate']);
             return $line;
         }, $lines);

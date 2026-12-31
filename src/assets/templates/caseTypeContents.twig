@@ -2,6 +2,7 @@
 <div class="card" id="caseTypeCard">
     <div class="card-header d-flex flex-wrap align-items-center" style="gap: .35rem;">
         <h3 class="card-title mr-auto">Contents</h3>
+        <span class="badge badge-light border">{{ caseType.fixed ? 'Fixed assets' : 'Chosen on the job' }}</span>
         {% if caseType.priceIncludes and module('finance') %}<span class="badge badge-info">Price includes contents</span>{% endif %}
     </div>
     <div class="card-body p-0">

@@ -158,8 +158,8 @@ class Warehouse
             return ["outcome" => self::PROBLEM, "asset" => $info, "message" => "Someone else just changed " . $name . ". Scan it again."];
         }
         $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", "checked in as " . $status['assetsAssignmentsStatus_name'], $userId, null, $place['projects_id']);
-        if ($asset['assetsBarcodes_id']) $DBLIB->insert("assetsBarcodesScans", ["assetsBarcodes_id" => $asset['assetsBarcodes_id'], "users_userid" => $userId,
-            "assetsBarcodesScans_timestamp" => date('Y-m-d H:i:s'), "assetsBarcodesScans_validation" => "Checked in from Project " . $place['projects_name']]);
+        $scan = ["users_userid" => $userId, "assetsBarcodesScans_timestamp" => date('Y-m-d H:i:s'), "assetsBarcodesScans_validation" => "Checked in from Project " . $place['projects_name']];
+        if ($asset['assetsBarcodes_id']) $DBLIB->insert("assetsBarcodesScans", ["assetsBarcodes_id" => $asset['assetsBarcodes_id']] + $scan);
 
         $found = $place['assetsAssignments_missing'] !== null;
         // A case brings back what is in it
@@ -169,6 +169,7 @@ class Warehouse
             $DBLIB->where("assetsAssignments_id", $unit['assetsAssignments_id']);
             $DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => $status['assetsAssignmentsStatus_id'], "assetsAssignments_missing" => null]);
         }
+        Cases::recordScan(array_column($inside, 'assets_id'), $scan);
         return [
             "outcome" => self::DONE, "asset" => $info,
             "message" => $name . ($found ? " was missing and is back from " : " is back from ") . $place['projects_name'] . ($inside ? ", with " . count($inside) . " inside" : ""),
@@ -213,6 +214,8 @@ class Warehouse
         $DBLIB->where("assetsAssignments_id", $unit['assetsAssignments_id']);
         $DBLIB->where("assetsAssignmentsStatus_id", (int) $undo['to']);
         if (!$DBLIB->update("assetsAssignments", ["assetsAssignmentsStatus_id" => $undo['from'] === null ? null : (int) $undo['from'], "assetsAssignments_missing" => $missing], 1) or $DBLIB->count !== 1) return false;
+        // What was packed into a case for this isn't in it any more
+        if (!empty($undo['packed'])) $DBLIB->rawQuery("UPDATE assetsAssignments SET assetsAssignments_case = NULL WHERE assetsAssignments_id = ?", [$unit['assetsAssignments_id']]);
         // What came back in a case goes back to how it was, unless it was changed since
         foreach ((array) ($undo['inside'] ?? []) as $inside) {
             if (!is_array($inside) or !is_numeric($inside['assetsAssignments_id'] ?? null)) continue;

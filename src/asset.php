@@ -138,7 +138,7 @@ $PAGEDATA['typeInspections'] = array_map('intval', array_column($DBLIB->rawQuery
 // Whether the type is a case of the business, what it holds, and how full each of its units is
 require_once __DIR__ . '/common/libs/Booking/Cases.php';
 $case = Cases::type((int) $typeId, (int) $instanceId);
-$PAGEDATA['caseType'] = $case ? ["priceIncludes" => $case['priceIncludes'], "contents" => array_map(fn($id) => ["id" => $id, "name" => $case['names'][$id], "quantity" => $case['contents'][$id]], array_keys($case['contents'])),
+$PAGEDATA['caseType'] = $case ? ["fixed" => $case['fixed'], "priceIncludes" => $case['priceIncludes'], "contents" => array_map(fn($id) => ["id" => $id, "name" => $case['names'][$id], "quantity" => $case['contents'][$id]], array_keys($case['contents'])),
     "units" => Cases::filling($assetIds)] : null;
 
 // What each asset type comes with, and what it is added with

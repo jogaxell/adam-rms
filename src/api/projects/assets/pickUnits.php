@@ -36,18 +36,20 @@ if ($new) {
         pickFail($error->getMessage());
     }
 }
-$assignments = [];
+$assignments = $open = [];
 foreach ($ids as $id) {
     $unit = scanUnit($projectId, $id);
     if (!$unit or !scanSetStatus($unit, $id, $projectId, (int) $status['assetsAssignmentsStatus_id'])) pickFail("It changed meanwhile. Please reload the page.");
     scanInside($projectId, $id, $status);
+    $ignored = null;
+    if ($case = scanCase($projectId, $id, $status, $ignored)) $open[] = $case;
     $assignments[] = (int) $unit['assetsAssignments_id'];
     $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", $unit['assetsAssignments_id'] . " set to " . $status['assetsAssignmentsStatus_id'] . " picked from list", $AUTH->data['users_userid'], null, $projectId);
 }
 $warnings = [];
 foreach ($warned as $unit) if ($unit['warning'] !== null and !str_starts_with($unit['warning'], "In case ")) $warnings[] = $bCMS->sanitizeString($unit['assets_tag'] . ": " . $unit['warning']);
 finish(true, null, ["assetsAssignments_id" => $assignments, "tags" => array_map(fn($id) => $tags[$id], $ids),
-    "assetsAssignmentsStatus_name" => $status['assetsAssignmentsStatus_name'], "warnings" => $warnings]);
+    "assetsAssignmentsStatus_name" => $status['assetsAssignmentsStatus_name'], "warnings" => $warnings, "caseContents" => $open]);
 
 /** @OA\Post(
  *     path="/projects/assets/pickUnits.php",

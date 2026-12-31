@@ -76,6 +76,7 @@ function pickCandidates(array $project, array $line): array
     $marks = AssetInfo::marks($ids);
     $failures = Inspections::failures($ids);
     $due = Inspections::dueBefore($ids, $project['projects_dates_deliver_end']);
+    $lacking = Cases::lacking($ids, $project);
     $elsewhere = [];
     foreach ($DBLIB->rawQuery("SELECT assetsAssignments.assets_id, projects.projects_name FROM assetsAssignments
         INNER JOIN projects ON projects.projects_id = assetsAssignments.projects_id INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id
@@ -101,6 +102,7 @@ function pickCandidates(array $project, array $line): array
             if ($due[$id]['dueEffect'] === 'block') $reason ??= $message;
             else $warning = $message;
         }
+        if (isset($lacking[$id])) $warning ??= Cases::lackingText($lacking[$id]);
         if (!$chosen and $case = Cases::fixedIn($id)) {
             if (!$DBLIB->rawQueryOne("SELECT assetsAssignments_id FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL", [$projectId, $case['assets_id']])) $warning ??= "In case " . $case['assets_tag'];
         }

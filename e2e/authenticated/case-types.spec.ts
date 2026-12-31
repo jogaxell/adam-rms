@@ -29,7 +29,7 @@ const newJob = (session: Session, t: Tenant, dates: Dates = DATES) => newProject
 async function racks(session: Session, t: Tenant, name: string, priceIncludes = 0) {
   const rack = newType(t, `${name} rack`, 2);
   const receiver = newType(t, `${name} receiver`, 6);
-  expect(await caseType(session, t, rack.id, { isCase: 1, priceIncludes, contents: JSON.stringify([{ id: receiver.id, quantity: 2 }]) })).toMatchObject({ result: true });
+  expect(await caseType(session, t, rack.id, { isCase: 1, fixed: 1, priceIncludes, contents: JSON.stringify([{ id: receiver.id, quantity: 2 }]) })).toMatchObject({ result: true });
   for (const [unit, into] of [[0, 0], [1, 0], [2, 1]]) expect((await putIn(session, t, receiver.assets[unit], rack.assets[into])).result).toBe(true);
   return { rack, receiver };
 }
@@ -42,8 +42,8 @@ test("a type's content list is saved, changed and cleared, inside its business o
   const list = (items: unknown[]) => ({ contents: JSON.stringify(items) });
 
   expect((await caseType(asA, a, rack.id, list([{ id: receiver.id, quantity: 1 }]))).result).toBe(false); // Not a case type yet
-  expect((await caseType(asA, a, rack.id, { isCase: 1, ...list([{ id: receiver.id, quantity: 2 }]) })).response).toEqual({ isCase: true, priceIncludes: false, contents: [{ id: receiver.id, quantity: 2 }] });
-  expect((await caseType(asA, a, rack.id, { priceIncludes: 1, ...list([{ id: cable.id, quantity: 4 }]) })).response).toEqual({ isCase: true, priceIncludes: true, contents: [{ id: cable.id, quantity: 4 }] });
+  expect((await caseType(asA, a, rack.id, { isCase: 1, fixed: 1, ...list([{ id: receiver.id, quantity: 2 }]) })).response).toEqual({ isCase: true, fixed: true, priceIncludes: false, contents: [{ id: receiver.id, quantity: 2 }] });
+  expect((await caseType(asA, a, rack.id, { priceIncludes: 1, ...list([{ id: cable.id, quantity: 4 }]) })).response).toEqual({ isCase: true, fixed: true, priceIncludes: true, contents: [{ id: cable.id, quantity: 4 }] });
   for (const bad of [[{ id: rack.id, quantity: 1 }], [{ id: receiver.id, quantity: 0 }], [{ id: 999999, quantity: 1 }]]) expect((await caseType(asA, a, rack.id, list(bad))).result).toBe(false);
   // No loops
   expect((await caseType(asA, a, cable.id, { isCase: 1, ...list([{ id: rack.id, quantity: 1 }]) })).error.message).toContain("Holds");
@@ -59,7 +59,7 @@ test("a type's content list is saved, changed and cleared, inside its business o
   expect((await putIn(asA, a, receiver.assets[0], rack.assets[0])).result).toBe(true);
   expect((await caseType(asA, a, rack.id, { isCase: 0 })).error.message).toContain("Not empty");
   expect((await putIn(asA, a, receiver.assets[0], 0)).result).toBe(true);
-  expect((await caseType(asA, a, rack.id, { isCase: 0 })).response).toEqual({ isCase: false, priceIncludes: false, contents: [] });
+  expect((await caseType(asA, a, rack.id, { isCase: 0 })).response).toEqual({ isCase: false, fixed: false, priceIncludes: false, contents: [] });
   expect(dbQuery<any>("SELECT COUNT(*) n FROM assetTypesCaseContents WHERE assetTypes_id = ?", [rack.id])[0].n).toBe(0);
 });
 
@@ -123,10 +123,13 @@ test("an asset inside a case: book the case, or take it out for this job", async
   expect(onJob(alone)).toEqual([expect.objectContaining({ asset: second, takenOut: rack.assets[0] })]);
   expect(block(alone)).toEqual([[receiver.id, 1, false, 1000]]);
 
-  // For those dates the case is incomplete: it can't be booked as a whole, and isn't free
+  // For those dates the case is incomplete: it isn't free, and goes with a warning
   const same = await newJob(asA, a);
   expect(await freeOf(asA, a, same, rack.id)).toBe(0);
-  expect((await post(asA, a, "add", same, { assets_id: rack.assets[0] })).error.message).toContain("incomplete");
+  expect((await post(asA, a, "add", same, { assets_id: rack.assets[0] })).result).toBe(true);
+  expect(assetsOn(same)).toEqual(sorted([rack.assets[0], first]));
+  expect((await asA.page(`/project/?id=${same}`)).body).toContain(`Missing 1 × ${nameOf(receiver.id)}`);
+  await post(asA, a, "remove", same, { "projectsLines_id[]": linesOf(same)[0].id });
   const later = await newJob(asA, a, { start: "2036-05-04 09:00:00", end: "2036-05-06 18:00:00" });
   expect(await freeOf(asA, a, later, rack.id)).toBe(1);
   const told = `${tagOf(rack.assets[0])} incomplete: ${nameOf(receiver.id)} ${tagOf(second)} on`;
@@ -152,7 +155,7 @@ test("a case asset chosen or scanned later assigns what is in it", async ({ asA,
 test("assets beyond the list follow their case asset, also on a swap", async ({ asA, tenants: { a } }) => {
   const box = newType(a, "CT Swap box", 2);
   const lamp = newType(a, "CT Swap lamp", 2);
-  await caseType(asA, a, box.id, { isCase: 1, contents: "[]" });
+  await caseType(asA, a, box.id, { isCase: 1, fixed: 1, contents: "[]" });
   for (const i of [0, 1]) await putIn(asA, a, lamp.assets[i], box.assets[i]);
   const project = await newJob(asA, a);
   expect((await post(asA, a, "add", project, { assets_id: box.assets[0] })).result).toBe(true);

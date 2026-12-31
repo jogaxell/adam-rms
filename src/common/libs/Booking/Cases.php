@@ -1,8 +1,9 @@
 <?php
 
 /**
- * Cases. A business makes an asset type a case and lists its contents (types × quantity). A unit of it is filled with
- * the units linked into it (assets_linkedTo, fixed: assets_caseFixed), at any depth. They are inside: not stock of their
+ * Cases. A business makes an asset type a case and lists its contents (types × quantity). One that isn't fixed only says
+ * that: its contents are booked as ordinary lines below it, and which units go in is chosen on each job. A unit of a
+ * fixed one is filled with the units linked into it (assets_linkedTo, fixed: assets_caseFixed), at any depth. They are inside: not stock of their
  * type. A unit booked without its case is taken out (assetsAssignments_takenOut), which leaves the case incomplete for
  * that job's dates. Units packed into a case for one job remember it on their assignment (assetsAssignments_case).
  */
@@ -99,7 +100,7 @@ class Cases
 
     /**
      * Which of these types are cases of this business, with their content lists
-     * @return array<int, array{priceIncludes: bool, contents: array<int, int>, names: array<int, string>}> by case type; contents: quantity by content type
+     * @return array<int, array{fixed: bool, priceIncludes: bool, contents: array<int, int>, names: array<int, string>}> by case type; contents: quantity by content type
      */
     public static function types(array $typeIds, int $instanceId): array
     {
@@ -108,8 +109,8 @@ class Cases
         if (!$typeIds) return [];
         $in = implode(",", $typeIds);
         $types = [];
-        foreach ($DBLIB->rawQuery("SELECT assetTypes_id, assetTypesCases_priceIncludes FROM assetTypesCases WHERE instances_id = ? AND assetTypes_id IN ($in)", [$instanceId]) as $row) {
-            $types[(int) $row['assetTypes_id']] = ["priceIncludes" => (bool) $row['assetTypesCases_priceIncludes'], "contents" => [], "names" => []];
+        foreach ($DBLIB->rawQuery("SELECT assetTypes_id, assetTypesCases_fixed, assetTypesCases_priceIncludes FROM assetTypesCases WHERE instances_id = ? AND assetTypes_id IN ($in)", [$instanceId]) as $row) {
+            $types[(int) $row['assetTypes_id']] = ["fixed" => (bool) $row['assetTypesCases_fixed'], "priceIncludes" => (bool) $row['assetTypesCases_priceIncludes'], "contents" => [], "names" => []];
         }
         if (!$types) return [];
         foreach ($DBLIB->rawQuery("SELECT contents.assetTypes_id, contents.contentType_id, contents.assetTypesCaseContents_quantity AS quantity, assetTypes.assetTypes_name
@@ -127,12 +128,36 @@ class Cases
         return self::types([$typeId], $instanceId)[$typeId] ?? null;
     }
 
-    /** Makes a type a case of this business, if it isn't yet */
+    /** Makes a type a (fixed) case of this business, if it isn't a case yet */
     public static function markType(int $typeId, int $instanceId): void
     {
         global $DBLIB;
         $DBLIB->rawQuery("INSERT IGNORE INTO assetTypesCases (instances_id, assetTypes_id) VALUES (?, ?)", [$instanceId, $typeId]);
         $DBLIB->rawQuery("UPDATE assets SET assets_isCase = 1 WHERE instances_id = ? AND assetTypes_id = ?", [$instanceId, $typeId]);
+    }
+
+    /**
+     * Makes a case type fixed or not. The contents of cases booked already change with it: to ordinary lines, or on jobs
+     * that aren't over to lines that follow the case, as far as nobody changed them or chose assets
+     */
+    public static function setFixed(int $typeId, int $instanceId, bool $fixed): void
+    {
+        global $DBLIB;
+        $DBLIB->rawQuery("UPDATE assetTypesCases SET assetTypesCases_fixed = ? WHERE instances_id = ? AND assetTypes_id = ?", [(int) $fixed, $instanceId, $typeId]);
+        if (!$fixed) {
+            $DBLIB->rawQuery("UPDATE projectsLines AS content INNER JOIN projectsLines AS holder ON holder.projectsLines_id = content.projectsLines_parent
+                SET content.projectsLines_included = (content.projectsLines_dayRate <=> 0 AND content.projectsLines_weekRate <=> 0), content.projectsLines_perCase = NULL
+                WHERE holder.assetTypes_id = ? AND holder.projectsLines_stockInstance = ? AND content.projectsLines_perCase IS NOT NULL", [$typeId, $instanceId]);
+            return;
+        }
+        $DBLIB->rawQuery("UPDATE projectsLines AS content INNER JOIN projectsLines AS holder ON holder.projectsLines_id = content.projectsLines_parent
+            INNER JOIN projects ON projects.projects_id = content.projects_id AND projects_dates_deliver_end >= ?
+            INNER JOIN assetTypesCaseContents AS list ON list.instances_id = holder.projectsLines_stockInstance AND list.assetTypes_id = holder.assetTypes_id AND list.contentType_id = content.assetTypes_id
+            SET content.projectsLines_perCase = list.assetTypesCaseContents_quantity
+            WHERE holder.assetTypes_id = ? AND holder.projectsLines_stockInstance = ? AND content.projectsLines_kind = 'type' AND content.projectsLines_perCase IS NULL AND content.projectsLines_deleted = 0
+            AND content.projectsLines_quantity = holder.projectsLines_quantity * list.assetTypesCaseContents_quantity
+            AND NOT EXISTS (SELECT 1 FROM assetsAssignments WHERE assetsAssignments.projectsLines_id = content.projectsLines_id AND assetsAssignments_deleted = 0)
+            AND NOT EXISTS (SELECT 1 FROM projectsSubHires WHERE projectsSubHires.projectsLines_id = content.projectsLines_id AND projectsSubHires_deleted = 0)", [date('Y-m-d H:i:s'), $typeId, $instanceId]);
     }
 
     /**
@@ -156,7 +181,7 @@ class Cases
     }
 
     /**
-     * How full case units are, against their type's list. Units of types that aren't cases are left out
+     * How full case units are, against their type's list. Units of types that aren't fixed cases are left out
      * @return array<int, array{assets_tag: string, type: int, units: array, expected: array, missing: array<string, int>, extra: array<string, int>, complete: bool}>
      */
     public static function filling(array $unitIds): array
@@ -173,7 +198,7 @@ class Cases
         $filling = [];
         foreach ($units as $unit) {
             $type = $definitions[$unit['instances_id']][$unit['assetTypes_id']] ?? null;
-            if (!$type) continue;
+            if (!$type or !$type['fixed']) continue;
             $contents = $inside[(int) $unit['assets_id']] ?? [];
             $have = array_count_values(array_map(fn($content) => (int) $content['assetTypes_id'], $contents));
             $names = $type['names'] + array_column($contents, 'assetTypes_name', 'assetTypes_id');
@@ -188,6 +213,74 @@ class Cases
                 "missing" => $missing, "extra" => $extra, "complete" => !$missing];
         }
         return $filling;
+    }
+
+    /**
+     * What isn't in fixed cases while they are on a job: missing from the unit itself, or taken out for those dates. What
+     * was packed into the case for the job in its place counts as there
+     * @return array<int, array<string, int>> by case unit that lacks something: how many, by name of the type
+     */
+    public static function lacking(array $caseIds, array $project): array
+    {
+        global $DBLIB;
+        $filling = self::filling($caseIds);
+        if (!$filling) return [];
+        $lacking = array_column(array_map(fn($id, $case) => ["id" => $id, "missing" => $case['missing']], array_keys($filling), $filling), 'missing', 'id');
+        foreach (self::takenOut(array_keys($filling), $project['projects_dates_deliver_start'] ?? null, $project['projects_dates_deliver_end'] ?? null) as $out) {
+            if ($out['effect'] !== 'book' and $out['projects_id'] != $project['projects_id']) continue;
+            $lacking[(int) $out['caseId']][$out['name']] = ($lacking[(int) $out['caseId']][$out['name']] ?? 0) + 1;
+        }
+        foreach ($DBLIB->rawQuery("SELECT assetsAssignments_case AS caseId, assetTypes_name AS name FROM assetsAssignments INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id
+            INNER JOIN assetTypes ON assetTypes.assetTypes_id = assets.assetTypes_id WHERE projects_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL
+            AND assetsAssignments_case IN (" . implode(",", array_keys($filling)) . ") AND NOT assets.assets_linkedTo <=> assetsAssignments_case", [$project['projects_id']]) as $packed) {
+            if (isset($lacking[$packed['caseId']][$packed['name']])) $lacking[$packed['caseId']][$packed['name']]--;
+        }
+        return array_filter(array_map(fn($missing) => array_filter($missing, fn($count) => $count > 0), $lacking));
+    }
+
+    /** "Missing 1 × Receiver, 2 × Cable" */
+    public static function lackingText(array $missing): string
+    {
+        return "Missing " . implode(", ", array_map(fn($name, $count) => $count . " × " . $name, array_keys($missing), $missing));
+    }
+
+    /**
+     * The lines whose units still go into a case that isn't fixed, on its way to a step
+     * @param string $step prepared or out
+     * @return array[] rows of projectsLines, with name and limit: how many more go into this case
+     */
+    public static function toPack(int $projectId, int $caseId, string $step): array
+    {
+        global $DBLIB;
+        $case = $DBLIB->rawQueryOne("SELECT projectsLines.projectsLines_id, projectsLines_quantity, assets.assetTypes_id, assets.instances_id FROM assetsAssignments
+            INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id INNER JOIN projectsLines ON projectsLines.projectsLines_id = assetsAssignments.projectsLines_id
+            WHERE assetsAssignments.projects_id = ? AND assetsAssignments.assets_id = ? AND assetsAssignments_deleted = 0 AND projectsLines_deleted = 0", [$projectId, $caseId]);
+        $type = $case ? self::type((int) $case['assetTypes_id'], (int) $case['instances_id']) : null;
+        if (!$type or $type['fixed'] or !$type['contents']) return [];
+        $there = $step === 'out' ? "'out', 'back'" : "'prepared', 'out', 'back'";
+        $lines = [];
+        foreach ($DBLIB->rawQuery("SELECT projectsLines.*, assetTypes_name AS name,
+                (SELECT COUNT(*) FROM assetsAssignments INNER JOIN assetsAssignmentsStatus ON assetsAssignmentsStatus.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
+                    WHERE assetsAssignments.projectsLines_id = projectsLines.projectsLines_id AND assetsAssignments_deleted = 0 AND assetsAssignmentsStatus_step IN ($there)) AS there,
+                (SELECT COUNT(*) FROM assetsAssignments WHERE assetsAssignments.projectsLines_id = projectsLines.projectsLines_id AND assetsAssignments_deleted = 0 AND assetsAssignments_case = ?) AS packed,
+                (SELECT COALESCE(SUM(projectsSubHires_quantity), 0) FROM projectsSubHires WHERE projectsSubHires.projectsLines_id = projectsLines.projectsLines_id AND projectsSubHires_deleted = 0) AS subHired
+            FROM projectsLines INNER JOIN assetTypes ON assetTypes.assetTypes_id = projectsLines.assetTypes_id
+            WHERE projectsLines_parent = ? AND projects_id = ? AND projectsLines_deleted = 0 AND projectsLines_kind = 'type' AND projectsLines_perCase IS NULL
+            AND projectsLines.assetTypes_id IN (" . implode(",", array_keys($type['contents'])) . ") ORDER BY projectsLines_rank, projectsLines_id", [$caseId, $case['projectsLines_id'], $projectId]) as $line) {
+            $line['limit'] = min((int) ceil($line['projectsLines_quantity'] / $case['projectsLines_quantity']) - $line['packed'], $line['projectsLines_quantity'] - $line['subHired'] - $line['there']);
+            if ($line['limit'] > 0) $lines[] = $line;
+        }
+        return $lines;
+    }
+
+    /** Records a scan on assets that were moved along inside a scanned case */
+    public static function recordScan(array $assetIds, array $scan): void
+    {
+        global $DBLIB;
+        if (!$assetIds) return;
+        $scans = array_map(fn($row) => ["assetsBarcodes_id" => $row['id'], "assetsBarcodesScans_barcodeWasScanned" => 0] + $scan,
+            $DBLIB->rawQuery("SELECT MIN(assetsBarcodes_id) AS id FROM assetsBarcodes WHERE assetsBarcodes_deleted = 0 AND assets_id IN (" . implode(",", array_map('intval', $assetIds)) . ") GROUP BY assets_id"));
+        if ($scans) $DBLIB->insertMulti("assetsBarcodesScans", $scans);
     }
 
     /**

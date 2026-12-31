@@ -1,21 +1,31 @@
 /*
  * A dialog with a list of units to tick (v2): Asset Dispatch and the scanner page. A filter for long lists and "Select all".
  * No more new ones (not yet on the line) than it still wants are ticked. counts are things without units, as sub-hired ones.
- * unitDialog({title, verb, note, empty, open, rows: [{value, tag, isNew, usable, fill($text)}], counts: [{id, label, max}], done(values, counts)})
+ * With groups ([{key, name, limit, open}], rows with a group) each has its heading and takes no more than limit, of them no more new than open.
+ * hidden rows show once they are searched for or scanned, to say why they can't be ticked.
+ * unitDialog({title, verb, note, empty, open, rows: [{value, tag, codes, isNew, group, hidden, usable, fill($text)}], counts: [{id, label, max}], done(values, counts), cancel, closed()})
  */
 window.unitDialog = function (options) {
     const $body = $("<div>");
+    const groups = options.groups || [{limit: Infinity, open: options.open}];
+    const groupOf = key => groups.find(group => group.key === key) || groups[0];
     if (options.note) $("<p class='small text-muted mb-2'>").text(options.note).appendTo($body);
     const $search = $("<input type='search' class='form-control form-control-sm mb-2' placeholder='Filter…' aria-label='Filter the units'>");
     if (options.rows.length > 8) $search.appendTo($body);
     const $all = $("<input type='checkbox' class='dPickAllBox'>");
-    if (options.rows.length) $("<label class='dPickAll'>").append($all, $("<span>").text(options.open && options.rows.filter(unit => unit.usable && unit.isNew).length > options.open ? "Select " + (options.open + options.rows.filter(unit => unit.usable && !unit.isNew).length) : "Select all")).appendTo($body);
+    if (options.rows.length && !options.groups) $("<label class='dPickAll'>").append($all, $("<span>").text(options.open && options.rows.filter(unit => unit.usable && unit.isNew).length > options.open ? "Select " + (options.open + options.rows.filter(unit => unit.usable && !unit.isNew).length) : "Select all")).appendTo($body);
+    // Several groups: how far each is, and the way to it
+    const $jump = $("<div class='dPickJump'>");
+    if (groups.length > 1) $jump.appendTo($body);
     const $list = $("<div class='dPickList'>").appendTo($body);
-    options.rows.forEach(function (unit) {
-        const $row = $("<label class='dPickRow'>").toggleClass("is-disabled", !unit.usable).appendTo($list);
-        $("<input type='checkbox'>").val(unit.value).prop("disabled", !unit.usable).data({"new": !!unit.isNew, tag: unit.tag}).appendTo($row);
+    options.rows.forEach(function (unit, i) {
+        if (options.groups && (!i || options.rows[i - 1].group !== unit.group)) $("<div class='dPickGroup'>").attr("data-group", unit.group).append($("<span>").text(groupOf(unit.group).name), $("<span class='dPickOf'>")).appendTo($list);
+        const $row = $("<label class='dPickRow'>").toggleClass("is-disabled", !unit.usable).toggleClass("d-none", !!unit.hidden).data("hidden", !!unit.hidden).appendTo($list);
+        $("<input type='checkbox'>").val(unit.value).prop("disabled", !unit.usable).data({"new": !!unit.isNew, codes: [unit.tag].concat(unit.codes || []).map(code => String(code).toLowerCase()), group: unit.group}).appendTo($row);
         unit.fill($("<span>").appendTo($row));
     });
+    if (groups.length > 1) groups.forEach(group => $("<button type='button' class='btn btn-sm btn-default'>").attr("data-group", group.key).append($("<span>").text(group.name), $("<b>"))
+        .on("click", () => { const $head = $list.find(".dPickGroup").filter((i, el) => el.dataset.group === String(group.key)); $list[0].scrollTop += $head.next()[0].getBoundingClientRect().top - $list[0].getBoundingClientRect().top - $head.outerHeight(); }).appendTo($jump));
     const counted = (options.counts || []).map(function (item) {
         const $count = $("<input type='text' inputmode='numeric' class='form-control text-center' value='0'>").attr("aria-label", item.label);
         const set = value => { $count.val(Math.min(item.max, Math.max(0, parseInt(value, 10) || 0))); update(); };
@@ -30,7 +40,7 @@ window.unitDialog = function (options) {
     const dialog = bootbox.dialog({
         title: $("<div>").text(options.title).html(), message: $body, onEscape: true, scrollable: true,
         buttons: {
-            cancel: {label: "Cancel", className: "btn-default"},
+            cancel: {label: options.cancel || "Cancel", className: "btn-default"},
             ok: {label: options.verb, className: "btn-primary dPickConfirm", callback: function () {
                 const chosen = $list.find("input:checked").map((i, el) => Number(el.value)).get();
                 const counts = Object.fromEntries(counted.map(item => [item.id, item.value()]).filter(item => item[1] > 0));
@@ -39,12 +49,18 @@ window.unitDialog = function (options) {
             }},
         },
     });
+    if (options.closed) dialog.on("hidden.bs.modal", () => options.closed());
     const usable = () => $list.children(".dPickRow:not(.d-none):not(.is-disabled)").find("input");
     const update = function () {
         const $checked = $list.find("input:checked");
-        const chosen = $checked.filter((i, el) => $(el).data("new")).length;
-        $list.find("input").each(function () {
-            if ($(this).data("new") && !this.checked && !$(this).closest(".dPickRow").hasClass("is-disabled")) this.disabled = chosen >= options.open;
+        groups.forEach(function (group) {
+            const $in = $list.find("input").filter((i, el) => $(el).data("group") === group.key), ticked = $in.filter(":checked").length;
+            const full = {any: ticked >= group.limit, fresh: $in.filter((i, el) => el.checked && $(el).data("new")).length >= group.open};
+            $in.each(function () {
+                if (!this.checked && !$(this).closest(".dPickRow").hasClass("is-disabled")) this.disabled = full.any || ($(this).data("new") && full.fresh);
+            });
+            if (options.groups) $list.find(".dPickGroup").filter((i, el) => el.dataset.group === String(group.key)).find(".dPickOf").text(ticked + " / " + group.limit);
+            $jump.children().filter((i, el) => el.dataset.group === String(group.key)).toggleClass("is-full", ticked >= group.limit).find("b").text(ticked + " / " + group.limit);
         });
         const $shown = usable(), ticked = $shown.filter(":checked").length;
         const full = ticked > 0 && !$shown.filter(":not(:checked):not(:disabled)").length;
@@ -54,17 +70,25 @@ window.unitDialog = function (options) {
     };
     $all.on("change", function () {
         const on = this.checked, $shown = usable();
-        $shown.filter((i, el) => !on || !$(el).data("new")).prop("checked", on);
-        if (on) {
-            let left = options.open - $list.find("input:checked").filter((i, el) => $(el).data("new")).length;
-            $shown.filter((i, el) => $(el).data("new") && !el.checked).each(function () { if (left > 0) { this.checked = true; left--; } });
-        }
+        if (!on) $shown.prop("checked", false);
+        if (on) groups.forEach(function (group) {
+            const $in = $list.find("input").filter((i, el) => $(el).data("group") === group.key);
+            let any = group.limit - $in.filter(":checked").length, fresh = group.open - $in.filter((i, el) => el.checked && $(el).data("new")).length;
+            $shown.filter((i, el) => $(el).data("group") === group.key && !el.checked).each(function () {
+                const isNew = $(this).data("new");
+                if (any < 1 || (isNew && fresh < 1)) return;
+                this.checked = true;
+                any--;
+                if (isNew) fresh--;
+            });
+        });
         update();
     });
     $list.on("change", "input", update);
     $search.on("input", function () {
-        const term = this.value.toLowerCase();
-        $list.children(".dPickRow").each(function () { $(this).toggleClass("d-none", !$(this).text().toLowerCase().includes(term)); });
+        const term = this.value.trim().toLowerCase();
+        $list.children(".dPickRow").each(function () { $(this).toggleClass("d-none", term ? !$(this).text().toLowerCase().includes(term) : $(this).data("hidden")); });
+        $list.children(".dPickGroup").each(function () { $(this).toggleClass("d-none", !$(this).nextUntil(".dPickGroup", ".dPickRow:not(.d-none)").length); });
         update();
     });
     // A scan while the list is open ticks that unit. Its Enter must not press a button
@@ -77,9 +101,10 @@ window.unitDialog = function (options) {
         else if (event.key === "Enter" && typed.length > 1) {
             event.preventDefault();
             event.stopPropagation();
-            const $box = $list.find("input").filter((i, el) => String($(el).data("tag") || "").toLowerCase() === typed.toLowerCase());
+            const $box = $list.find("input").filter((i, el) => ($(el).data("codes") || []).indexOf(typed.toLowerCase()) >= 0);
             if ($box.length && !$box[0].disabled) $box.prop("checked", true);
             if (window.scanFeedback) scanFeedback(!$box.length ? "unknown" : $box[0].checked ? "done" : "problem");
+            $box.closest(".dPickRow").removeClass("d-none");
             if ($box.length) $box[0].scrollIntoView({block: "center"});
             typed = "";
             update();

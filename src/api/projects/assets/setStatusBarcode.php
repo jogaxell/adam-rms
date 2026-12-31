@@ -38,7 +38,7 @@ $assetInfo = ["assets_id" => $assetId, "assets_tag" => $asset['assets_tag'], "as
 scanMayHandle($asset); // Before anything is recorded
 
 if (!$recordLocationOnly) {
-    $DBLIB->insert("assetsBarcodesScans", [
+    $DBLIB->insert("assetsBarcodesScans", $scan = [
         "assetsBarcodes_id" => $asset['assetsBarcodes_id'],
         "users_userid" => $AUTH->data['users_userid'],
         "assetsBarcodesScans_timestamp" => date('Y-m-d H:i:s'),
@@ -100,8 +100,10 @@ $undo = $already ? null : scanUndo($unit, $projectId, $assetId, $status) + ["cho
 if (!$already and !scanSetStatus($unit, $assetId, $projectId, $status['assetsAssignmentsStatus_id'], $status['assetsAssignmentsStatus_step'] === 'back')) scanNotOnJob($assetInfo);
 $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", "set to " . $status['assetsAssignmentsStatus_id'] . " by barcode scan", $AUTH->data['users_userid'], null, $projectId);
 $inside = scanInside($projectId, $assetId, $status);
+$caseContents = scanCase($projectId, $assetId, $status, $inspection);
+if (isset($scan)) scanRecordInside($projectId, $assetId, $scan);
 if ($scanLocation) {
-    $DBLIB->insert("assetsBarcodesScans", [
+    $DBLIB->insert("assetsBarcodesScans", $scan = [
         "assetsBarcodes_id" => $asset['assetsBarcodes_id'],
         "users_userid" => $AUTH->data['users_userid'],
         "assetsBarcodesScans_timestamp" => date('Y-m-d H:i:s'),
@@ -110,6 +112,7 @@ if ($scanLocation) {
         // Same wording as Location Dispatch, so the asset's location history shows where the move came from
         "assetsBarcodesScans_validation" => "Dispatched from Project " . $unit['projects_name'],
     ]);
+    scanRecordInside($projectId, $assetId, $scan);
 }
 finish(true, null, $assetInfo + [
     "assetsAssignmentsStatus_name" => $status['assetsAssignmentsStatus_name'],
@@ -118,7 +121,7 @@ finish(true, null, $assetInfo + [
     "bound" => $bound,
     "already" => $already,
     "inside" => $inside,
-    "packedInto" => $packedInto, "inspection" => $inspection, "undo" => $undo,
+    "packedInto" => $packedInto, "inspection" => $inspection, "caseContents" => $caseContents, "undo" => $undo,
 ]);
 
 /** @OA\Post(

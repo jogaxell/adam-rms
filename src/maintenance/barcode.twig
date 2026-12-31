@@ -290,6 +290,7 @@
     <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/scannerSettings.js'|withFileVersion }}"></script>
     <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/serverConnection.js'|withFileVersion }}"></script>
     <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/unitDialog.js'|withFileVersion }}"></script>
+    <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/caseContents.js'|withFileVersion }}"></script>
     <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/packing.js'|withFileVersion }}"></script>
     <script>
         var barcodeLookupPermissions = {
@@ -724,6 +725,7 @@
                 scanTagNote(line, response, value, data.type);
                 if (response.undo) $("<button>").attr("type", "button").addClass("btn btn-xs btn-light co-undo").data("undo", response.undo).text("Undo").appendTo(line.find(".scanRow"));
                 packing.changed();
+                if (response.caseContents) caseContents.ask(packing.contentsFor(data.projects_id), [response.caseContents]);
                 // A case: what is scanned next goes into it, until packing stops
                 if (response.inside !== null && response.inside !== undefined && scannerSettings.get("caseInto")) checkOutPackInto(response.assets_id, aTag(response.assets_tag));
                 return;

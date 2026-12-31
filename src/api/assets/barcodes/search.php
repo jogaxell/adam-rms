@@ -126,6 +126,9 @@ if ($hasType) {
 
 //If it's in the database and has an asset, return that asset
 if ($barcode) {
+    // What is fixed in a case is where the case is
+    require_once __DIR__ . '/../../../common/libs/Booking/Cases.php';
+    Cases::recordScan(array_keys(Cases::contents([$barcode['assets_id']])), $scan);
     $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
     $DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");

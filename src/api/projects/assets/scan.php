@@ -254,6 +254,32 @@ function scanInside(int $projectId, int $assetId, array $status): ?int
 }
 
 /**
+ * What a scanned case still says once it is on the job and has its status: that something is missing from a fixed one, or
+ * that the contents of another are still to be chosen
+ * @param string|null $warning The scan's warning, added to
+ * @return int|null The case (assets_id) to choose contents for, see warehouse/caseUnits.php
+ */
+function scanCase(int $projectId, int $assetId, array $status, ?string &$warning): ?int
+{
+    global $DBLIB, $bCMS;
+    if (!in_array($status['assetsAssignmentsStatus_step'], ['prepared', 'out'], true)) return null;
+    require_once __DIR__ . '/../../../common/libs/Booking/Cases.php';
+    $project = $DBLIB->rawQueryOne("SELECT projects_id, projects_dates_deliver_start, projects_dates_deliver_end FROM projects WHERE projects_id = ?", [$projectId]);
+    if ($lacking = Cases::lacking([$assetId], $project)[$assetId] ?? null) $warning = trim($warning . " " . $bCMS->sanitizeString(Cases::lackingText($lacking)) . ".");
+    return Cases::toPack($projectId, $assetId, $status['assetsAssignmentsStatus_step']) ? $assetId : null;
+}
+
+/** Records the scan of a case on everything in it on the job */
+function scanRecordInside(int $projectId, int $assetId, array $scan): void
+{
+    global $DBLIB;
+    $case = $DBLIB->rawQueryOne("SELECT assets_isCase FROM assets WHERE assets_id = ?", [$assetId]);
+    if (!$case or !$case['assets_isCase']) return;
+    require_once __DIR__ . '/../../../common/libs/Booking/Cases.php';
+    Cases::recordScan(array_column(Cases::onJob($projectId, $assetId), 'assets_id'), $scan);
+}
+
+/**
  * A unit going out that failed an inspection, or whose inspection is due before the job ends: refused with INSPECTIONDUE
  * when the template blocks, otherwise a warning to show
  */

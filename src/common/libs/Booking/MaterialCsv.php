@@ -24,7 +24,7 @@ class MaterialCsv
                 $price = "";
                 if ($isPackage) $price = self::decimal($line['unitPrice']);
                 elseif ($line['projectsLines_customPrice'] !== null) $price = self::decimal($line['unitPrice']);
-                elseif ($included) $price = "0"; // Its package is charged
+                elseif ($included or ($line['projectsLines_included'] and !$line['projectsLines_dayRate'] and !$line['projectsLines_weekRate'])) $price = "0"; // Its package or case is charged
                 $values = [
                     "Section" => $section, "Kind" => $line['projectsLines_kind'] === 'type' ? "type" : "text", "Type" => $line['name'], "Type ID" => $line['assetTypes_id'],
                     "Asset tags" => implode(" ", array_column($line['units'], 'assets_tag')), "Quantity" => $line['quantity'] + 0, "Price each" => $price,

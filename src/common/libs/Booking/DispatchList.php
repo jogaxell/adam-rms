@@ -169,6 +169,7 @@ class DispatchList
         if (!$missing and $rank < 2) {
             if ($context['modules']['maintenance'] and (($unit['flagsblocks']['COUNT']['BLOCK'] ?? 0) > 0 or ($unit['caseWarning']['blocked'] ?? 0) > 0)) $problems[] = "Blocked";
             if ($context['modules']['inspections'] and ($unit['inspectionDue'] or ($unit['caseWarning']['inspectionDue'] ?? 0) > 0)) $problems[] = "Inspection due";
+            if ($unit['lacking']) $problems[] = "Incomplete";
             if ($unit['taken']) $problems[] = "Double-booked";
         }
         $scan = $unit['latestScan'];

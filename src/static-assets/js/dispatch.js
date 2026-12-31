@@ -203,6 +203,32 @@ $(function () {
         });
     }
 
+    /* Puts back what was done, from its line in the log */
+    function offerUndo($line, endpoint, undo, undone) {
+        action($line, "Undo").addClass("dUndo").one("click", function () {
+            const $button = $(this).prop("disabled", true);
+            post(endpoint, {undo: JSON.stringify(undo)}).done(function (result) {
+                if (!result.result) return void $button.replaceWith($("<span class='text-danger'>").text(errorText(result, "Not undone")));
+                if (undone) undone();
+                scanFeedback("undo");
+                $button.replaceWith($("<span class='text-muted'>").text("Undone"));
+                reload();
+            }).fail(() => $button.prop("disabled", false));
+        });
+    }
+
+    /* The contents of a case that isn't fixed (caseContents.js) */
+    const contentsPage = {
+        send: (endpoint, data) => send("warehouse/" + endpoint, Object.assign({projects_id: project}, data)),
+        done: function (response) {
+            const warned = response.warnings.length > 0;
+            const $line = log(warned ? "warning" : "success", response.tags.map(aTag).join(", "), "packed into " + aTag(response.packedInto) + " → " + response.assetsAssignmentsStatus_name + (warned ? " · " + response.warnings.join(" · ") : ""));
+            offerUndo($line, "warehouse/penUndo.php", response.undo);
+            reload();
+        },
+        failed: message => log("danger", "Contents", plain(message) || "not saved: no connection"),
+    };
+
     function succeeded(answer, data, prefix) {
         const response = answer.response;
         const title = plain(aTag(response.assets_tag)) + " " + (response.assetTypes_name || "");
@@ -215,17 +241,9 @@ $(function () {
         let kind = response.locationSkipped ? "warning" : "success";
         if (response.inspection) { kind = "warning"; detail += " · " + plain(response.inspection); }
         const $line = log(kind, title, detail, response.inspection ? "problem" : response.already ? "already" : "done", response);
-        if (response.undo) action($line, "Undo").addClass("dUndo").one("click", function () {
-            const $button = $(this).prop("disabled", true);
-            post("projects/assets/undoStatus.php", {undo: JSON.stringify(response.undo)}).done(function (result) {
-                if (!result.result) return void $button.replaceWith($("<span class='text-danger'>").text(errorText(result, "Not undone")));
-                delete recent[data.text];
-                scanFeedback("undo");
-                $button.replaceWith($("<span class='text-muted'>").text("Undone"));
-                reload();
-            }).fail(() => $button.prop("disabled", false));
-        });
+        if (response.undo) offerUndo($line, "projects/assets/undoStatus.php", response.undo, () => { delete recent[data.text]; });
         reload();
+        if (response.caseContents) window.caseContents.ask(contentsPage, [response.caseContents]);
     }
 
     function scan(value, type, done, again) {
@@ -464,6 +482,7 @@ $(function () {
                 return void log("danger", "Not picked", errorText(answer, ""));
             }
             const response = answer.response;
+            if (response.caseContents.length) window.caseContents.ask(contentsPage, response.caseContents);
             const done = note => { log(note ? "warning" : "success", response.tags.map(tag => plain(aTag(tag))).join(", "), "picked from the list → " + response.assetsAssignmentsStatus_name + (note ? " · " + note : "")); reload(); };
             if (!where) return done(response.warnings.map(plain).join(" "));
             post("projects/assets/setLocation.php", Object.assign({projects_id: project, "assetsAssignments_id": response.assetsAssignments_id}, where)).done(function (moved) {

@@ -183,6 +183,23 @@ window.packing = (function () {
 
     /* ---- The pen ---- */
 
+    /* What was set by hand or packed into a case, with its undo */
+    function logSet(response, name, forMode) {
+        var $line = checkInLine(response.warnings.length ? "problem" : "done");
+        if (response.warnings.length) $line.removeClass("alert-danger").addClass("alert-warning");
+        var $row = scanRow($line, response.tags.length && response.tags.length <= 6 ? response.tags.map(aTag).join(", ") : response.count + "× " + name, response.assetsAssignmentsStatus_name, [response.tags.length && response.tags.length <= 6 ? name : "", response.subHired ? response.subHired + " sub-hired" : "", response.inside ? response.inside + " inside" : ""], null);
+        response.warnings.forEach(function (warning) { el("div", "scanOther", warning).appendTo($line); });
+        $("<button type='button' class='btn btn-xs btn-light pk-undo'>").data({undo: response.undo, mode: forMode}).text("Undo").appendTo($row);
+    }
+    /* The contents of a case that isn't fixed (caseContents.js) */
+    function contentsFor(projectId) {
+        return {
+            send: function (endpoint, data) { return api(endpoint, $.extend({projects_id: projectId}, data)); },
+            done: function (response) { logSet(response, "in " + aTag(response.packedInto), "checkout"); load(); },
+            failed: function (message) { scanRow(checkInLine("problem"), "Contents", "", [plain(message) || "No connection. Not saved"], null); }
+        };
+    }
+
     function set(lineId, name, values) {
         var data = $.extend({projects_id: job(), projectsLines_id: lineId, status: status().val()}, values), forMode = mode;
         $("#packing .pkLine").prop("disabled", true);
@@ -192,12 +209,8 @@ window.packing = (function () {
                 scanRow(checkInLine("problem"), name, "", [plain(answer && answer.error && answer.error.message) || "That could not be saved"], null);
                 return;
             }
-            var response = answer.response;
-            var $line = checkInLine(response.warnings.length ? "problem" : "done");
-            if (response.warnings.length) $line.removeClass("alert-danger").addClass("alert-warning");
-            var $row = scanRow($line, response.tags.length && response.tags.length <= 6 ? response.tags.map(aTag).join(", ") : response.count + "× " + name, response.assetsAssignmentsStatus_name, [response.tags.length && response.tags.length <= 6 ? name : "", response.subHired ? response.subHired + " sub-hired" : "", response.inside ? response.inside + " inside" : ""], null);
-            response.warnings.forEach(function (warning) { el("div", "scanOther", warning).appendTo($line); });
-            $("<button type='button' class='btn btn-xs btn-light pk-undo'>").data({undo: response.undo, mode: forMode}).text("Undo").appendTo($row);
+            logSet(answer.response, name, forMode);
+            if (answer.response.caseContents.length && forMode === "checkout") caseContents.ask(contentsFor(data.projects_id), answer.response.caseContents);
         }).fail(function () {
             scanRow(checkInLine("problem"), name, "No connection. Not saved", [], null);
         }).always(function () {
@@ -214,7 +227,7 @@ window.packing = (function () {
             unitDialog({
                 title: name, verb: {prepared: "Pick", out: "Check out", checkin: "Check in"}[step()], open: response.open, empty: mode === "checkin" ? "Nothing of this is out" : "No units to choose",
                 rows: response.units.map(function (unit) {
-                    return {value: unit.assets_id, tag: aTag(unit.tag), isNew: !unit.chosen, usable: unit.reason === null && (unit.chosen || response.open > 0), fill: function ($text) {
+                    return {value: unit.assets_id, tag: aTag(unit.tag), codes: unit.codes, isNew: !unit.chosen, usable: unit.reason === null && (unit.chosen || response.open > 0), fill: function ($text) {
                         $text.append(el("b", null, aTag(unit.tag)));
                         if (unit.chosen && mode !== "checkin") $text.append(el("span", "badge badge-info ml-2", "chosen for this line"));
                         if (unit.location) $text.append(el("small", null, unit.location));
@@ -294,6 +307,7 @@ window.packing = (function () {
         open: open,
         job: job,
         logged: drawLog,
+        contentsFor: contentsFor,
         /* After a scan. Several quick ones fetch once */
         changed: function () { clearTimeout(timer); timer = setTimeout(load, 150); }
     };

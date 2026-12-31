@@ -29,7 +29,7 @@ async function racks(session: Session, t: Tenant, name: string) {
   const rack = newType(t, `${name} rack`, 2);
   const amp = newType(t, `${name} amp`, 2);
   const cable = newType(t, `${name} cable`, 3);
-  expect((await session.api("/api/assets/caseType.php", { instances_id: t.instanceId, assetTypes_id: rack.id, isCase: 1, contents: JSON.stringify([{ id: amp.id, quantity: 1 }]) })).json.result).toBe(true);
+  expect((await session.api("/api/assets/caseType.php", { instances_id: t.instanceId, assetTypes_id: rack.id, isCase: 1, fixed: 1, contents: JSON.stringify([{ id: amp.id, quantity: 1 }]) })).json.result).toBe(true);
   for (const i of [0, 1]) {
     expect((await session.api("/api/assets/linkAsset.php", { instances_id: t.instanceId, assets_id: amp.assets[i], assets_linkedTo: rack.assets[i], fixed: 1 })).json.result).toBe(true);
     expect((await session.api("/api/assets/linkType.php", { instances_id: t.instanceId, assets_id: rack.assets[i], assetTypes_id: cable.id, quantity: 2 })).json.result).toBe(true);

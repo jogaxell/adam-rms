@@ -456,7 +456,7 @@ $(function () {
     function loadUnits(line, show) {
         whenSaved(() => ajaxcall("projects/material/units.php", {projects_id: project, projectsLines_id: line}, result => show(result.response), false));
     }
-    const unitLabel = unit => "<b>" + escapeHtml(unit.tag) + "</b>" + (unit.storage ? " <span class='text-muted small'>" + escapeHtml(unit.storage) + "</span>" : "") + (unit.notes ? " <span class='text-muted small'>" + escapeHtml(unit.notes) + "</span>" : "") + (unit.reason ? " <span class='text-danger small'>" + escapeHtml(unit.reason) + "</span>" : "");
+    const unitLabel = unit => "<b>" + escapeHtml(unit.tag) + "</b>" + (unit.storage ? " <span class='text-muted small'>" + escapeHtml(unit.storage) + "</span>" : "") + (unit.notes ? " <span class='text-muted small'>" + escapeHtml(unit.notes) + "</span>" : "") + (unit.reason ? " <span class='text-danger small'>" + escapeHtml(unit.reason) + "</span>" : "") + (unit.warning ? " <span class='badge badge-warning'>" + escapeHtml(unit.warning) + "</span>" : "");
 
     /* Every asset of the line's type, with why one can't be used. With $swap, the unit's row, one other is picked to take its place */
     function unitDialog(line, $swap) {

@@ -76,11 +76,12 @@ class JobMaterial
         $scans = AssetInfo::latestScans($ids);
         require_once __DIR__ . '/Cases.php';
         $caseWarnings = Cases::warnings(array_column(array_filter($rows, fn($unit) => $unit['assets_isCase']), 'assets_id'));
+        $lacking = Cases::lacking(array_column(array_filter($rows, fn($unit) => $unit['assets_isCase'] and !in_array($unit['assetsAssignmentsStatus_step'], ['out', 'back'], true)), 'assets_id'), $this->project);
         require_once __DIR__ . '/Inspections.php';
         $inspections = Inspections::dueBefore($ids, $this->project['projects_dates_deliver_end'] ?? null);
         $units = [];
         foreach ($rows as $unit) $units[$unit['projectsLines_id']][] = $unit + ["flagsblocks" => $marks[$unit['assets_id']], "latestScan" => $scans[$unit['assets_id']] ?? null, "taken" => null,
-            "caseWarning" => $caseWarnings[$unit['assets_id']] ?? null, "inspectionDue" => $inspections[$unit['assets_id']] ?? null];
+            "caseWarning" => $caseWarnings[$unit['assets_id']] ?? null, "lacking" => isset($lacking[$unit['assets_id']]) ? Cases::lackingText($lacking[$unit['assets_id']]) : null, "inspectionDue" => $inspections[$unit['assets_id']] ?? null];
         return $units;
     }
 
@@ -137,7 +138,7 @@ class JobMaterial
                 "children" => [],
             ] + $state;
             // Set in buildSections(): whether it is a case line, and the weight with its contents
-            $this->lines[$id]['isCase'] = false;
+            $this->lines[$id]['isCase'] = $this->lines[$id]['caseFixed'] = false;
             $this->lines[$id]['blockMass'] = $sum['mass'];
             // Only where it matters which asset goes: it decides what else is booked. Everything else is chosen when picked
             $this->lines[$id]['chooseAhead'] = $row['projectsLines_perCase'] === null && $this->lines[$id]['open'] > 0 && isset($bringing[$row['projectsLines_stockInstance'] . "-" . $row['assetTypes_id']]);
@@ -212,7 +213,9 @@ class JobMaterial
             return $mass;
         };
         foreach ($this->lines as $id => $line) {
-            $this->lines[$id]['isCase'] = isset($cases[$line['projectsLines_stockInstance']][$line['assetTypes_id']]);
+            $case = $cases[$line['projectsLines_stockInstance']][$line['assetTypes_id']] ?? null;
+            $this->lines[$id]['isCase'] = $case !== null;
+            $this->lines[$id]['caseFixed'] = $case['fixed'] ?? false;
             $this->lines[$id]['blockMass'] = $block($id);
         }
         $tree = function (int $id, int $sectionId) use (&$tree, $children): array {

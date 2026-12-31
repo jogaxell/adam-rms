@@ -5,6 +5,10 @@
     <label class="custom-control-label" for="caseIsCase">Case</label>
 </div>
 {% if caseType %}
+    <div class="btn-group btn-group-toggle mb-3" role="radiogroup" aria-label="Contents">
+        <label class="btn btn-outline-secondary{{ caseType.fixed ? ' active' }}"><input type="radio" name="caseFixed" value="1"{{ caseType.fixed ? ' checked' }}> Fixed assets</label>
+        <label class="btn btn-outline-secondary{{ caseType.fixed ? '' : ' active' }}"><input type="radio" name="caseFixed" value="0"{{ caseType.fixed ? '' : ' checked' }}> Chosen on the job</label>
+    </div>
     <h6 class="font-weight-bold">Contents</h6>
     <table class="table table-sm" id="caseList">
         <tbody>
@@ -35,11 +39,11 @@
     $(function () {
         const typeId = "{{ asset.assetTypes_id }}", tabKey = "adamrms.caseSettings";
         function save(data, again) {
+            if (again) try { sessionStorage.setItem(tabKey, typeId); } catch (e) {}
             ajaxcall("assets/caseType.php", Object.assign({assetTypes_id: typeId}, data), function () {
                 if (!again) return void Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, type: 'success', title: 'Saved'});
-                try { sessionStorage.setItem(tabKey, typeId); } catch (e) {}
                 location.reload();
-            }, !again);
+            }, true);
         }
         try {
             if (sessionStorage.getItem(tabKey) === typeId) {
@@ -50,6 +54,7 @@
         } catch (e) {}
         const list = () => $("#caseList tr[data-id]").map(function () { return {id: $(this).data("id"), quantity: parseInt($(this).find(".caseQuantity").val(), 10)}; }).get();
         $("#caseIsCase").on("change", function () { save({isCase: this.checked ? 1 : 0}, true); });
+        $("[name=caseFixed]").on("change", function () { save({fixed: this.value}, true); });
         $("#casePriceIncludes").on("change", function () { save({priceIncludes: this.checked ? 1 : 0}); });
         $("#caseList").on("change", ".caseQuantity", function () { save({contents: JSON.stringify(list())}); })
             .on("click", ".caseListRemove", function () { $(this).closest("tr").remove(); save({contents: JSON.stringify(list())}, true); });

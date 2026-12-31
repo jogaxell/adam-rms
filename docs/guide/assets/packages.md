@@ -11,4 +11,4 @@ A set you often book together, e.g. *Small PA*: 2 speakers, 1 mixer, 4 cables. *
 
 On a job a package is one line with its contents below it.
 
-A [case](cases.md) is different: it is a real box with particular assets in it.
+A [case](cases.md) is different: it is a real box that is booked, scanned and brought back itself.

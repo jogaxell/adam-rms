@@ -35,7 +35,8 @@ if ($unit['assetsAssignmentsStatus_id'] != $status['assetsAssignmentsStatus_id']
     $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", $unit['assetsAssignments_id'] . " set from " . $unit['assetsAssignmentsStatus_id'] . " to " . $status['assetsAssignmentsStatus_id'] . " by direct tag entry", $AUTH->data['users_userid'], null, $projectId);
 }
 $inside = scanInside($projectId, $assetId, $status);
-finish(true, null, ["bound" => $bound, "already" => $already, "inside" => $inside, "packedInto" => $packedInto, "inspection" => $inspection, "undo" => $undo, "assetsAssignmentsStatus_name" => $status['assetsAssignmentsStatus_name']] + $assetInfo);
+$caseContents = scanCase($projectId, $assetId, $status, $inspection);
+finish(true, null, ["bound" => $bound, "already" => $already, "inside" => $inside, "packedInto" => $packedInto, "inspection" => $inspection, "caseContents" => $caseContents, "undo" => $undo, "assetsAssignmentsStatus_name" => $status['assetsAssignmentsStatus_name']] + $assetInfo);
 
 /**
  *  @OA\Post(

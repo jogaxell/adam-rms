@@ -161,7 +161,7 @@ test("case types and assets inside cases are booked from the list as on the job"
   const rack = newType(a, "Cqrack", 2);
   const receiver = newType(a, "Cqreceiver", 5);
   const tag = (asset: number) => dbQuery<{ t: string }>("SELECT assets_tag t FROM assets WHERE assets_id = ?", [asset])[0].t;
-  await post(asA, a, "assets/caseType", { assetTypes_id: rack.id, isCase: 1, contents: JSON.stringify([{ id: receiver.id, quantity: 2 }]) });
+  await post(asA, a, "assets/caseType", { assetTypes_id: rack.id, isCase: 1, fixed: 1, contents: JSON.stringify([{ id: receiver.id, quantity: 2 }]) });
   for (const i of [0, 1, 2, 3]) await post(asA, a, "assets/linkAsset", { assets_id: receiver.assets[i], assets_linkedTo: rack.assets[i < 2 ? 0 : 1] });
   const viaJob = await newProject(asA, a, a.users.full.id, dates("10"));
   const viaList = await newProject(asA, a, a.users.full.id, dates("11"));

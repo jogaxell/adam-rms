@@ -32,7 +32,7 @@ Each sound has its own switch. *Asset Dispatch* and the inspections have the sam
 | Sound | When |
 |---|---|
 | Success | The scan worked. Two short beeps instead: it had that status already |
-| Alert | Look at the screen: not on this job, out on another one, blocked or flagged by maintenance, an inspection is due |
+| Alert | Look at the screen: not on this job, out on another one, blocked or flagged by maintenance, an inspection is due, something is missing from a case |
 | Error and undo | The code isn't known, or something was undone |
 | Fully packed | Nothing is left to do on the job |
 | Connection lost | The server doesn't answer |
@@ -51,7 +51,8 @@ Shows what you scanned and changes nothing: where it is, where it belongs, which
 
 - *Undo* takes back a scan.
 - Something the job doesn't have on its list can be added with one tap.
-- **Packing into**: scan a case first to pack into it.
+- A [case](cases.md) takes everything inside along. If its contents are chosen on the job, a window asks for them: scan or tick them, or *Skip*.
+- **Packing into**: scan a case first to pack anything else into it.
 - A lorry with a name marks what isn't yours: the business or supplier it is sub-hired from.
 
 ### Without a code

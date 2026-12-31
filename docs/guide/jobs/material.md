@@ -29,7 +29,9 @@ You can
 
 ## Choosing particular units
 
-Normally the scanner does this when packing. If you already know which ones, open the line and press *Choose*. The line is marked *choose* where it matters now, for example because a case brings its contents.
+Normally the scanner does this when packing. If you already know which ones, open the line and press *Choose*. The line is marked *choose* where it matters now, for example because an asset brings others along.
+
+*Incomplete* on a [case](../assets/cases.md) means that something is missing from the one chosen. Open the line to see what.
 
 *Swap* on a unit exchanges it for another of the same type.
 

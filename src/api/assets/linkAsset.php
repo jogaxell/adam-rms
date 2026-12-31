@@ -21,7 +21,10 @@ foreach (array_filter([$assetsId, $parentId]) as $id) {
 $asset = $assets[0];
 $parent = $assets[1] ?? null;
 
+require_once __DIR__ . '/../../common/libs/Booking/Cases.php';
 if ($parent) {
+    $case = Cases::type((int) $parent['assetTypes_id'], (int) $AUTH->data['instance']['instances_id']);
+    if ($case and !$case['fixed']) finish(false, ["code" => "PARAM-ERROR", "message" => $bCMS->aTag($parent['assets_tag']) . " isn't a fixed case"]);
     if ($parent['assets_id'] == $asset['assets_id']) finish(false, ["code" => "PARAM-ERROR", "message" => "An asset can't come with itself"]);
     // Refuse a loop: the new parent must not already come with this asset, directly or further down
     $ancestor = $parent['assets_linkedTo'];
@@ -37,7 +40,6 @@ $fixed = $parent ? 1 : 0;
 $DBLIB->where("assets_id", $asset['assets_id']);
 if (!$DBLIB->update("assets", ["assets_linkedTo" => ($parent ? $parent['assets_id'] : null), "assets_caseFixed" => $fixed], 1)) finish(false, ["code" => "UPDATE-FAIL", "message" => "Could not update the link"]);
 if ($parent) {
-    require_once __DIR__ . '/../../common/libs/Booking/Cases.php';
     Cases::markType((int) $parent['assetTypes_id'], (int) $AUTH->data['instance']['instances_id']);
     $DBLIB->rawQuery("UPDATE assetsAssignments SET assetsAssignments_takenOut = NULL WHERE assets_id = ?", [$asset['assets_id']]);
 }

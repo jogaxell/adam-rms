@@ -22,7 +22,10 @@ if (!in_array((int) $line['projectsLines_stockInstance'], array_map('intval', $A
 $DBLIB->orderBy("assets.assets_tag", "ASC");
 $assets = $DBLIB->get("assets", null, ["assets.assets_id", "assets.assets_tag", "assets.assets_notes", "locations.locations_name", "assetsAssignments.assetsAssignments_id"]);
 $reasons = JobMaterialEditor::unavailable(array_column($assets, 'assets_id'), $line);
+require_once __DIR__ . '/../../../common/libs/Booking/Cases.php';
+$lacking = Cases::lacking(array_column($assets, 'assets_id'), $line);
 finish(true, null, ["quantity" => (int) $line['projectsLines_quantity'], "units" => array_map(fn($asset) => [
     "assets_id" => (int) $asset['assets_id'], "tag" => $bCMS->aTag($asset['assets_tag']), "notes" => $asset['assets_notes'], "storage" => $asset['locations_name'],
     "assetsAssignments_id" => $asset['assetsAssignments_id'], "reason" => $asset['assetsAssignments_id'] ? null : ($reasons[$asset['assets_id']] ?? null),
+    "warning" => isset($lacking[$asset['assets_id']]) ? Cases::lackingText($lacking[$asset['assets_id']]) : null,
 ], $assets)]);
