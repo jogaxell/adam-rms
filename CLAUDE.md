@@ -8,7 +8,7 @@ AdamRMS is a free, open-source Rental Management System for Theatre, AV & Broadc
 
 ## Fork Conventions
 
-This repo is a fork of [`adam-rms/adam-rms`](https://github.com/adam-rms/adam-rms). Whenever a change adds or alters behaviour that upstream does not have, add (or update) a one-line bullet in the **Fork Improvements** list at the top of `Readme.md` — what it does, and the value it gives the user. Keep it to one or two lines, and merge into an existing bullet rather than adding a near-duplicate.
+This repo is a fork of [`adam-rms/adam-rms`](https://github.com/adam-rms/adam-rms). Whenever a change adds or alters behaviour that upstream does not have, add (or update) a one-line bullet in `docs/fork-improvements.md` — what it does, and the value it gives the user. Keep it to one or two lines, and merge into an existing bullet rather than adding a near-duplicate. The Readme only names the key advantages.
 
 ## The Guide
 
