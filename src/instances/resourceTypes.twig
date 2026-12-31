@@ -10,10 +10,6 @@
                 </div>
             </div>
             <div class="card-body p-0 table-responsive">
-                <ul class="small text-muted px-3 pl-4 pt-3 mb-2" id="resourceKindHelp">
-                    {% for kind, label in kinds %}{% if kind != 'vehicle' or module('vehicles') %}<li><b>{{ label }}:</b> {{ kindHelp[kind] }}</li>{% endif %}{% endfor %}
-                    {% if module('finance') %}<li>Anything but crew can have a price: a new resource starts with its type's, and each booking can change it. Priced vehicles appear under Transport on quotes and invoices, the rest under Services.</li>{% endif %}
-                </ul>
                 <table class="table table-sm mb-0" id="resourceTypesTable">
                     <thead>
                         <tr><th style="width: 5rem">Order</th><th>Name</th><th>Linked to</th><th>Default length</th>{% if module('finance') %}<th>Price</th>{% endif %}<th>Used</th><th></th></tr>
@@ -99,7 +95,6 @@
                         <input type="number" class="form-control" name="resourceTypes_defaultMinutes" id="typeMinutes" min="5" max="44640" step="5" value="60" required>
                         <div class="input-group-append"><span class="input-group-text">minutes</span></div>
                     </div>
-                    <small class="form-text text-muted">How long a new resource of this type is, until you change its end.</small>
                 </div>
             </div>
             <div class="modal-footer">

@@ -29,6 +29,6 @@ For very small labels use *Micro QR* or *Data Matrix*, and set the printer's res
 
 ## Cable colours
 
-*Cable colours by length* at the bottom of the page: one or two colours for each length. A box on a label can take the colour of the cable it is for.
+*Cable colours by length* at the bottom of the page: one or two colours for each length. The length is the asset's custom field *Length*; one that isn't listed gets the colours of its digits, or else those of the nearest length. A box on a label can take the colour of the cable it is for.
 
 The length comes from the type's custom field named *Length* (or *Länge*).

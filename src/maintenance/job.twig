@@ -169,7 +169,6 @@
                 {% endif %}
             </div>
             {% if canResolve and job.assets|length > 1 and job.resolvedCount == 0 %}
-                <div class="px-3 pt-2 small text-muted">Fixed some of them already? Mark those fixed: they're no longer flagged or blocked, while the job stays open for the rest.</div>
             {% endif %}
             <div class="card-body p-0">
                 <table class="table table-sm table-hover mb-0">
@@ -263,7 +262,7 @@
                             </div>
                         </div>
                     {% endfor %}
-                    <div class="listEmpty" id="noMessages" {% if job.messages|length > 0 %}style="display:none"{% endif %}><i class="far fa-comments fa-2x"></i>No messages yet. Note what you found, what you did or what's still needed.</div>
+                    <div class="listEmpty" id="noMessages" {% if job.messages|length > 0 %}style="display:none"{% endif %}><i class="far fa-comments fa-2x"></i>No messages yet</div>
                 </div>
             </div>
             {% if "MAINTENANCE_JOBS:EDIT:ADD_MESSAGE_TO_JOB"|instancePermissions %}
@@ -276,7 +275,7 @@
                             </span>
                         </div>
                         <div class="d-flex justify-content-between align-items-center mt-1">
-                            <small class="text-muted">Ctrl + Enter sends. People watching the job are notified.</small>
+                            <small class="text-muted">Ctrl + Enter sends</small>
                             {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and "MAINTENANCE_JOBS:MAINTENANCE_JOBS_FILE_ATTACHMENTS:CREATE"|instancePermissions %}
                                 <a href="#jobUpload" data-toggle="collapse" class="small"><i class="fas fa-paperclip mr-1"></i>Attach a photo or file</a>
                             {% endif %}
@@ -448,10 +447,10 @@
                                 </div>
                             {% endfor %}
                         </div>
-                        <small class="text-muted d-block mt-1">Untick any that weren't fixed &ndash; e.g. one that's being scrapped. Closing lifts the job's flag and block on all of them either way.</small>
+                        <small class="text-muted d-block mt-1">Closing lifts the flag and block on all of them</small>
                     </div>
                 {% endif %}
-                <div class="alert alert-warning py-2 px-3 mt-3 mb-0 small" id="closeReasonHint" style="display:none"><i class="fas fa-info-circle mr-1"></i>Add a short reason, so whoever looks at this asset later knows why the job was closed.</div>
+                <div class="alert alert-warning py-2 px-3 mt-3 mb-0 small" id="closeReasonHint" style="display:none"><i class="fas fa-info-circle mr-1"></i>Reason missing</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>

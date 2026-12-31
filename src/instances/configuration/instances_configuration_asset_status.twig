@@ -9,7 +9,6 @@
             <form id="asstStatuses">
                 <div class="card-header">
                     <h3 class="card-title">Asset Status</h3>
-                    <small class="d-block text-muted">The warehouse step tells the job what the status means: to pick, prepared, out or back.</small>
                 </div>
                 <div class="card-body">
                     {% set noStep = STATUSES|filter(status => status.assetsAssignmentsStatus_step is null) %}

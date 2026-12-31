@@ -9,14 +9,38 @@ A fork of [adam-rms/adam-rms](https://github.com/adam-rms/adam-rms) for hire bus
 
 ![Material list, scanner, dashboard, label designer and availability in the H&B Branch](docs/images/h-and-b-branch.png)
 
-- **Book by quantity:** "25× XLR cable" is one line. Which 25 go out is decided when they are scanned.
-- **See shortages early:** stock, bookings and shortages on a timeline, with sub-hire and alternatives to fill the gap.
-- **Pack with a scanner:** check out and check in on a handheld, phone or tablet, with sounds and undo.
-- **Plan people and vehicles:** crew roles, open places, drivers and clashes on one timeline.
-- **Know your margin:** crew, transport and sub-hire costs count towards each job, sub-jobs included.
-- **Documents and labels your way:** own texts for quotes and invoices, and a label designer.
-- **Cases and inspections:** cases with their contents, and recurring checks such as DGUV V3.
-- **Made to self-host:** automatic backups, updates from the browser, modules you can switch off.
+**Planning**
+
+- **Booking by quantity:** "25× XLR cable" is one line. Which 25 go out is decided when they are scanned.
+- **Shortages you see early:** what is booked against what you own, on a timeline, with alternatives and sub-hire to fill the gap.
+- **Quotes that don't block stock:** each job status decides whether it reserves, books or gives back.
+- **Crew and vehicles:** roles with day rates, open places people can apply for, drivers and clashes on one timeline.
+- **Main jobs and sub-jobs:** shared periods, crew, documents and payments.
+- **Crewmail:** one PDF with schedule, contacts and notes, sent to the whole crew.
+
+**Warehouse**
+
+- **Scanner page:** check out and check in on a handheld, phone or tablet, with a packing list, sounds and undo.
+- **Asset Dispatch:** what is picked, out, back or missing, line by line, and where it is.
+- **Cases, packages and accessories:** book one thing and everything that belongs to it comes along.
+- **Label designer:** your own labels, with several codes per asset down to Micro QR.
+- **Inspections:** recurring checks such as DGUV V3, with records and due dates.
+- **Maintenance:** faults block a unit before it goes out again.
+
+**Money and documents**
+
+- **Margin of each job:** crew, transport and sub-hire costs next to the price.
+- **Documents with your own texts:** quotes, invoices, delivery notes and picking lists, with a live preview.
+- **Day rate multipliers:** longer hires cost less per day.
+
+**Running it**
+
+- **Several businesses on one server:** book from each other's stock.
+- **Only what you need:** switch off modules, and choose roles made for hire businesses.
+- **Backups and updates in the browser:** a backup is made before every update.
+- **Your look:** own logo, colours and login page, a dashboard you arrange yourself and a true black dark mode.
+- **Works without the internet:** every library and font comes from your own server.
+- **A guide for every page:** the *Help* link opens it.
 
 → [Everything in detail](docs/fork-improvements.md) · [Guide with screenshots](docs/guide/README.md)
 
@@ -53,7 +77,7 @@ From 2019 to 2026 this codebase ran two things: the hosted AdamRMS service, and 
 
 - **Self-hosted.** You install it on your own server from a pre-built Docker image. See the [installation guide](docs/guide/install/docker.md).
 - **Maintained by its community.** Fixes, features and documentation come from the people who use it. See [Contributing](#contributing).
-- **Supported by its community.** Ask questions in [GitHub Discussions](https://github.com/adam-rms/adam-rms/discussions) and report bugs in [issues](https://github.com/adam-rms/adam-rms/issues). There is no email support.
+- **Questions and bugs.** Use the [issues of this repository](https://github.com/jogaxell/adam-rms/issues) for anything about the H&B Branch. The original project doesn't support it.
 - **Free and open source**, under the [AGPLv3](LICENSE).
 
 The `main` branch is AdamRMS Open Source. The [`dash.adam-rms.com`](https://github.com/adam-rms/adam-rms/tree/dash.adam-rms.com) branch is the version that ran the hosted service, kept while its customers move to the new version.

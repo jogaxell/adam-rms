@@ -11,7 +11,6 @@
                 </div>
             </div>
             <div class="card-body p-0 table-responsive">
-                <p class="text-muted px-3 pt-3 mb-2">The roles crew is booked in on a project's <i>Crew</i> tab: a role and a number of people, priced at the role's day rate for each person and each day the booking spans. The price counts towards the project's staff costs. A changed day rate applies to crew booked from then on.</p>
                 <table class="table table-sm mb-0" id="crewRolesTable">
                     <thead>
                         <tr><th style="width: 5rem">Order</th><th>Role</th><th class="text-right">Day rate</th><th>Used</th><th></th></tr>
@@ -32,7 +31,7 @@
                                 </td>
                             </tr>
                         {% else %}
-                            <tr><td colspan="5" class="text-muted">No crew roles yet. Add the roles you book crew in, e.g. Sound engineer, Lighting technician, Stagehand, with what each costs per day.</td></tr>
+                            <tr><td colspan="5" class="text-muted">No crew roles yet</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

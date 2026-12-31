@@ -17,7 +17,6 @@
                     {% if NOCAPACITY %}
                     <p>This business has reached its limit of {{ NOCAPACITY.CAPACITY }} user{{ NOCAPACITY.CAPACITY == 1 ? "" : "s" }} set by your server administrator, so no more can be added. It has {{ NOCAPACITY.USED }}.</p>
                     {% else %}
-                    <p>Enter email addresses to search for existing AdamRMS users to add to business</p>
                      <div class="input-group">
                         <select class="form-control" multiple="multiple" id="addUserToInstance" data-picker="search" data-source="userByEmail" data-minimum="1" data-placeholder="Email Addresses" aria-label="Email addresses"></select>
                         <button type="button" style="margin-top: 5px;" class="btn btn-default" id="addUserToInstance-button">Add to business</button>

@@ -44,7 +44,7 @@
                                         <button type="button" class="btn btn-default btn-sm" id="brandingLogoChoose"><i class="fas fa-upload mr-1"></i>Choose image</button>
                                         <button type="button" class="btn btn-default btn-sm" id="brandingLogoRemove"{{ logoValue ? '' : ' disabled' }}><i class="fas fa-times mr-1"></i>Remove</button>
                                         <button type="button" class="btn btn-link btn-sm" id="brandingLogoLinkToggle">Use a link instead</button>
-                                        <p class="small text-muted mb-0 mt-1" id="brandingLogoStatus">PNG, JPG, GIF, WebP or SVG. Large images are scaled down to fit. Press Save to apply.</p>
+                                        <p class="small text-muted mb-0 mt-1" id="brandingLogoStatus">PNG, JPG, GIF, WebP or SVG</p>
                                     </div>
                                 </div>
                                 <input type="text" class="form-control mt-2{{ logoValue starts with 'data:' or not logoValue ? ' d-none' : '' }}" name="BRANDING_LOGO" id="BRANDING_LOGO" value="{{ logoValue|escape('html_attr') }}" placeholder="https://... or /path/on/this/server.svg" maxlength="{{ field.form.maxlength }}">

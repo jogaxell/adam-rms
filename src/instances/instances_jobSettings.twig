@@ -16,7 +16,7 @@
                             {% for preset in JOBNUMBERS.presets %}<button type="button" class="btn btn-sm btn-default jobNumberPreset mr-1 mb-1" data-format="{{ preset.format }}" data-reset="{{ preset.reset }}" title="{{ preset.label }}; the counter restarts {{ JOBNUMBERS.resets[preset.reset]|lower }}"><code class="text-reset">{{ preset.format }}</code></button>{% endfor %}
                         </div>
                         {% endif %}
-                        <small class="form-text text-muted"><code>{N}</code> is the counter, <code>{NNN}</code> gives 001. <code>{YYYY}</code> <code>{YY}</code> <code>{MM}</code> <code>{DD}</code> are the day the project is created. Anything else is kept: <code>DV-{YY}{NNN}</code>. Leave empty to number projects by their ID. Projects that exist keep their numbers.</small>
+                        <small class="form-text text-muted">Counter <code>{N}</code> <code>{NNN}</code> · Date <code>{YYYY}</code> <code>{YY}</code> <code>{MM}</code> <code>{DD}</code> · Empty: project ID</small>
                     </div>
                     <p id="jobNumberPreview" role="status" aria-live="polite"></p>
                     <div class="form-row">
@@ -91,7 +91,6 @@
                         <option value="{{ key }}"{% if key == PROJECTSSORT.current %} selected{% endif %}>{{ sort.label }}{% if loop.first %} (default){% endif %}</option>
                         {% endfor %}
                     </select>
-                    <small class="form-text text-muted">The order in the sidebar for everyone in this business. The Projects page starts in this order, and its sort menu can switch it for that view. Projects without a date are listed first when sorting by date.</small>
                 </div>
                 {% if canEdit %}<div class="card-footer"><button type="submit" class="btn btn-default">Save</button></div>{% endif %}
             </form>
@@ -117,7 +116,6 @@
                         <input type="checkbox" class="custom-control-input" id="allowOverbooking" name="instances_allowOverbooking" value="1"{{ USERDATA.instance.instances_blockOverbooking ? '' : ' checked' }}{{ canEdit ? '' : ' disabled' }}>
                         <label class="custom-control-label" for="allowOverbooking">Allow overbooking</label>
                     </div>
-                    <small class="form-text text-muted">Overbooking means putting more on a job than is free for its dates.<br><b>On:</b> it can be added, and the job shows how much is short (to borrow or sub-hire).<br><b>Off:</b> material that isn't free can't be added to a job.</small>
                 </div>
                 {% if canEdit %}<div class="card-footer"><button type="submit" class="btn btn-default">Save</button></div>{% endif %}
             </form>
@@ -160,7 +158,6 @@
             <form id="defaultSections">
                 <div class="card-header"><h3 class="card-title">Default material sections</h3></div>
                 <div class="card-body">
-                    <p class="text-muted small">New jobs and sub-jobs start with these sections on their material list. New material goes into the first one unless another is chosen.</p>
                     {{ names.editor("defaultSectionList", DEFAULTSECTIONS, "Section", canEdit) }}
                 </div>
                 {% if canEdit %}<div class="card-footer"><button type="submit" class="btn btn-default">Save</button></div>{% endif %}

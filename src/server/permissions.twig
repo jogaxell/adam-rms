@@ -3,14 +3,13 @@
 {% block content %}
 {% set canEdit = "PERMISSIONS:EDIT"|serverPermissions %}
 <div class="alert alert-warning">
-	<i class="icon fas fa-info-circle"></i> These settings affect the whole of the {{ CONFIG.PROJECT_NAME }} server, including every business on it.
+	<i class="icon fas fa-info-circle"></i> Applies to every business on this server
 </div>
 <div class="card" id="serverRoles">
 	<div class="card-header">
 		<h3 class="card-title">Server roles</h3>
 		{% if canEdit %}<div class="card-tools"><button type="button" class="btn btn-sm btn-primary" id="addServerRole"><i class="fas fa-plus"></i> Add server role</button></div>{% endif %}
 	</div>
-	<div class="card-body py-2 small text-muted">A server role gives its users permissions across the whole server. Give it to a user on their page under Server &gt; Users. A user with several roles has the permissions of all of them.</div>
 	<div class="card-body p-0 table-responsive">
 		<table class="table table-sm mb-0">
 			<thead><tr><th style="width: 5rem">Order</th><th>Server role</th><th>Users</th><th></th></tr></thead>
@@ -49,7 +48,7 @@
 		<h3 class="card-title">Roles for new businesses</h3>
 		{% if canEdit %}<div class="card-tools"><button type="button" class="btn btn-sm btn-primary" id="addRole"><i class="fas fa-plus"></i> Add role</button></div>{% endif %}
 	</div>
-	<div class="card-body py-2 small text-muted">Each new business gets its own copy of these. The first role is the one its creator gets. Changes here do not touch existing businesses.</div>
+	<div class="card-body py-2 small text-muted">Copied into each new business. Its creator gets the first one</div>
 	<div class="card-body p-0">
 		{% include "instances/permissionGrid.twig" with {url: CONFIG.ROOTURL ~ "/api/server/defaultRoles.php", columns: roleColumns, groups: roleGroups, tools: true} %}
 	</div>

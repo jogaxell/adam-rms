@@ -23,4 +23,4 @@ A price typed on a job's line is never changed by this.
 
 Every type can also have a week rate. A job with a duration of *1 week and 2 days* costs one week rate and two day rates. The duration is on the job's [overview](../jobs/jobs.md#dates).
 
-If you use multipliers instead, *Hide weekly rates* makes the pages simpler.
+If you use multipliers instead, *Hide weekly rates* makes the pages simpler. Rates already entered are kept, and jobs with a duration in weeks still use them.

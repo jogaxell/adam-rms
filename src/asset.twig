@@ -319,9 +319,6 @@
                                             </div>
                                             {% if "ASSETS:EDIT:OVVERRIDES"|instancePermissions %}
                                                 <div class="tab-pane" style="padding: 1.25rem" id="editAssetDetailsOverrides">
-                                                    <div class="callout">
-                                                        Overriding the details of the asset means that these settings below will take precedence over the properties for the type - this allows you to have multiple assets within a type with different masses for example
-                                                    </div>
                                                     <form id="editAssetDetailsOverridesForm">
                                                         <div class="input-group">
                                                             <div class="input-group-prepend">
@@ -365,7 +362,7 @@
                                             {% endif %}
                                             <div class="tab-pane" style="padding: 1.25rem" id="editAssetType">
                                                 <div class="callout callout-danger">
-                                                    Changing the asset type for this asset can have significant implications especially with cost of existing projects and definable fields
+                                                    Changes its prices and custom fields
                                                 </div>
                                                 {% import 'common/macros/pickers.twig' as picker %}
                                                 {{ picker.search('assetType', [], {id: 'assetTypeChange', placeholder: 'Search for asset types', label: 'New asset type', attrs: {'data-minimum': 1}}) }}
@@ -374,8 +371,7 @@
                                             {% if "ASSETS:TRANSFER"|instancePermissions %}
                                             <div class="tab-pane" style="padding: 1.25rem" id="moveAsset">
                                                 <div class="callout callout-danger">
-                                                    <p>Transferring an asset to another business will archive it in this business, which will affect existing projects. When transferring, the following paramenters are not copied across to the other business: maintenance jobs, flags/blocks, file attachments, images, assignments to projects, barcodes, barcode scans</p>
-                                                    <p>You can only transfer assets if you have the <code>ASSETS:TRANSFER</code> permission for the business you are transfering the asset into.</p> 
+                                                    <p class="mb-0">Archived here, on existing jobs too. Not copied: maintenance jobs, flags and blocks, files, images, jobs, barcodes and scans</p>
                                                 </div>
                                                 <div class="form-group">
                                                     <label for="assetMigrateInstance">Business to transfer asset to</label>
@@ -387,13 +383,11 @@
                                                 </div>
                                                 <div class="form-group mt-2" style="display: none;">
                                                     <label for="assetMigrateManufacturer">New Asset Type Manufacturer</label>
-                                                    {{ picker.search('manufacturer', [], {id: 'assetMigrateManufacturer', manual: true, placeholder: 'Search for a Manufacturer', label: 'Manufacturer', attrs: {'aria-describedby': 'assetMigrateManufacturerHelp'}}) }}
-                                                    <small id="assetMigrateManufacturerHelp" class="form-text text-muted">Select the manufacturer that this copied asset type should use</small>
+                                                    {{ picker.search('manufacturer', [], {id: 'assetMigrateManufacturer', manual: true, placeholder: 'Search for a Manufacturer', label: 'Manufacturer'}) }}
                                                 </div>
                                                 <div class="form-group" style="display: none;">
                                                     <label for="assetMigrateCategory">New Asset Type Category</label>
-                                                    {{ picker.search('category', [], {id: 'assetMigrateCategory', manual: true, placeholder: 'Search for a Category', label: 'Category', attrs: {'aria-describedby': 'assetMigrateCategoryHelp'}}) }}
-                                                    <small id="assetMigrateCategoryHelp" class="form-text text-muted">Which category should this asset type be placed in?</small>
+                                                    {{ picker.search('category', [], {id: 'assetMigrateCategory', manual: true, placeholder: 'Search for a Category', label: 'Category'}) }}
                                                 </div> 
                                                 <button class="btn btn-default float-right" id="assetMigrate" style="margin-top:10px;margin-bottom:10px;">Migrate</button>                 
                                             </div>
@@ -408,9 +402,6 @@
                         {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and "ASSETS:ASSET_FILE_ATTACHMENTS:VIEW"|instancePermissions %}
                             <div class="tab-pane" style="padding: 1.25rem"  id="files">
                                 {% if "ASSETS:ASSET_FILE_ATTACHMENTS:CREATE"|instancePermissions %}
-                                    <div class="callout callout-default">
-                                        Use this area to store files relevant to one asset such as an order confirmation or purchase invoice
-                                    </div>
 {% embed 'assets/templates/uppy.twig' with {'type': 'ASSET-FILE', 'paste': false, 'typeId': 4, 'subTypeId': assets[0]['assets_id'], 'imagesOnly': false } %}
 
 
@@ -471,9 +462,6 @@
                                 </tbody>
                             </table>
                             {% if "LOCATIONS:VIEW"|instancePermissions and assets[0].barcodes[0] %}
-                            <div class="callout callout-info m-2">
-                                <p>Use the buttons below to set the location of this asset without scanning a barcode.</p>
-                            </div>
                             <div class="btn-group m-2">
                                 <button class="btn btn-info" id="setAssetLocationButton">Manually pick location from list</button>
                                 <button class="btn btn-info" id="setAssetLocationAssetButton">Manually set location to be within another Asset</button>
@@ -872,7 +860,6 @@
                                             <div class="form-group">
                                                 <label for="addNewType-bufferHours">Hours needed after a return</label>
                                                 <input type="number" step="1" min="0" name="assetTypes_bufferHours" value="{{ asset.assetTypes_bufferHours ?: '' }}" class="form-control" id="addNewType-bufferHours" />
-                                                <small class="form-text text-muted">Jobs starting sooner after a return are marked, not blocked.</small>
                                             </div>
                                             <div class="form-group">
                                                 <label>Category</label>
@@ -886,9 +873,6 @@
                                             <button class="btn btn-default float-right" id="saveSettingsButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
                                         </div>
                                         <div class="tab-pane" style="padding: 1.25rem" id="fields">
-                                            <div class="callout callout-info">
-                                                <p>Definable fields are specific attributes for assets of this type - for a lighting fixture this might be the lens fitted</p>
-                                            </div>
                                             <form id="editDefinableFieldsType">
                                             {% for field in asset.fields %}
                                                 <div class="input-group definableFieldsGroup" data-fieldcount="{{loop.index}}">
@@ -912,7 +896,7 @@
                                         {% endif %}
                                         {% if inspectionTemplatesAll|length > 0 %}
                                         <div class="tab-pane" style="padding: 1.25rem" id="typeInspections">
-                                            <p class="text-muted small">The inspections every {{ asset.assetTypes_name }} needs. Templates are set up under <a href="{{ CONFIG.ROOTURL }}/inspections/templates.php">Inspections, Templates</a>.</p>
+                                            <p class="small"><a href="{{ CONFIG.ROOTURL }}/inspections/templates.php">Inspection templates</a></p>
                                             {% for template in inspectionTemplatesAll %}
                                                 <div class="custom-control custom-checkbox mb-1">
                                                     <input type="checkbox" class="custom-control-input typeInspection" id="typeInspection{{ template.inspectionTemplates_id }}" value="{{ template.inspectionTemplates_id }}"{{ template.inspectionTemplates_id in typeInspections ? ' checked' }}>
@@ -966,9 +950,6 @@
 
                         <div class="tab-pane" style="padding: 1.25rem"  id="typeFiles">
                             {% if "ASSETS:ASSET_TYPE_FILE_ATTACHMENTS:CREATE"|instancePermissions %}
-                            <div class="callout callout-default">
-                                Use this area to store files relevant to all assets of this type such as instruction manuals
-                            </div>
 {% embed 'assets/templates/uppy.twig' with {'type': 'ASSET-TYPE-FILE', 'paste': false, 'typeId': 3, 'subTypeId': asset.assetTypes_id, 'imagesOnly': false } %}
 
 
@@ -1004,7 +985,6 @@
                     </button>
                 </div>
                 <div class="modal-body">
-                    <p>Set this asset's location to another asset - for example if it is stored within a flight case or storage box</p>
                     <div class="input-group my-3">
                         {% import 'common/macros/pickers.twig' as picker %}
                         {{ picker.search('asset', [], {id: 'setAssetLocationAssetModal-assets', multiple: true, placeholder: 'Enter asset numbers to search for assets', label: 'Asset', attrs: {'data-minimum': 1}}) }}

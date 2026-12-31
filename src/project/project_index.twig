@@ -326,7 +326,7 @@
                                                 <div class="col-12">
 {% if module('finance') %}
                                                         <div id="projectDurationContainer">
-                                                            <p class="text-sm">Project duration for asset pricing purposes{% if USERDATA.instance.instances_dayRateMultipliers %} - the days the equipment is used for, which are charged using your <a href="{{ CONFIG.ROOTURL }}/instances/configuration/pricing.php">day rate multipliers</a>{% endif %}</p>
+                                                            <p class="text-sm">Project duration for pricing{% if USERDATA.instance.instances_dayRateMultipliers %} · <a href="{{ CONFIG.ROOTURL }}/instances/configuration/pricing.php">Day rate multipliers</a>{% endif %}</p>
                                                             {% if "PROJECTS:EDIT:DATES"|instancePermissions %}
                                                                 <div class="input-group">
                                                                     <div class="input-group-prepend{{ USERDATA.instance.instances_hideWeekRates and FINANCIALS['priceMaths']["weeks"] == 0 ? ' d-none' }}">
@@ -545,7 +545,7 @@
                     <div class="form-group">
                         <label for="duplicateProjectStart">New start</label>
                         <input type="datetime-local" class="form-control" id="duplicateProjectStart" value="{{ duplicateFrom|date('Y-m-d\\TH:i') }}">
-                        <small class="form-text text-muted">Every date (delivery and event) moves by the same amount. Starts on {{ duplicateFrom|userDateTime(true) }} now.</small>
+                        <small class="form-text text-muted">Now {{ duplicateFrom|userDateTime(true) }}. All dates move with it</small>
                     </div>
                     {% endif %}
                     <label class="mb-1">Copy</label>
@@ -573,7 +573,6 @@
                         <label class="custom-control-label" for="duplicateProjectResources">Resources <span class="text-muted">&ndash; moved with the dates; people only if kept above</span></label>
                     </div>
                     {% endif %}
-                    <p class="text-muted small mt-2 mb-0">Client, venue, description, notes and discounts are always copied. The copy starts with the first project status.</p>
                     <p class="mt-2 mb-0" id="duplicateProjectStatus" role="status"></p>
                 </div>
                 <div class="modal-footer justify-content-between">

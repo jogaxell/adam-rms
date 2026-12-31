@@ -2,7 +2,7 @@
 {% import 'common/macros/pickers.twig' as picker %}
 {% set discount = USERDATA.instance.instances_config_linkedDefaultDiscount %}
 <h6 class="font-weight-bold mb-1">Reference items</h6>
-<p class="text-muted small">Booked together with this type, e.g. a safety rope with a moving head.{{ discount > 0 ? ' Booked at ' ~ discount ~ '% discount.' }}</p>
+{% if discount > 0 %}<p class="text-muted small">Booked at {{ discount }}% discount</p>{% endif %}
 <table class="table table-sm" id="referenceList">
     {% if typeLinks %}
         <thead class="small text-muted"><tr><th>Item</th><th>Per unit</th><th style="white-space: normal;">Pre-ticked when booking</th><th></th></tr></thead>
@@ -36,7 +36,6 @@
 </div>
 
 <h6 class="font-weight-bold mt-4 mb-1">Alternative types</h6>
-<p class="text-muted small">Offered first when there aren't enough of this type for a job. Other types of the category are offered too.</p>
 <table class="table table-sm" id="alternativeList">
     <tbody>
     {% for other in typeAlternatives %}

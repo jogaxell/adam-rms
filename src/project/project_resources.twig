@@ -42,7 +42,6 @@
         {% endif %}
     </div>
     <div class="card-body p-0">
-        <p class="small text-muted px-3 py-2 mb-0 border-bottom" id="resourcesIntro">What this job needs at a certain time besides its material: {% if module('vehicles') %}vehicles, {% endif %}appointments, deliveries and pick-ups.{% if showPrices and module('finance') %} One with a price is added to the job's totals, quote and invoice.{% endif %}</p>
         {% if crewTab and crewBookings|length > 0 %}
             {% set live = crewBookings|filter(b => b.projectsResources_status != 'cancelled') %}
             {% set places = live|reduce((sum, b) => sum + b.projectsResources_quantity, 0) %}
@@ -174,7 +173,7 @@
                                 {% set roleItems = CREWROLES|length == 0 ? [{id: '', text: 'No crew roles set up yet'}] : [] %}
                                 {% for role in CREWROLES %}{% set roleItems = roleItems|merge([{id: role.crewRoles_id, text: role.crewRoles_name, data: {rate: role.crewRoles_dayRate|moneyDecimal}}]) %}{% endfor %}
                                 {{ picker.list('crewRole', roleItems, null, {name: 'crewRoles_id', id: 'resourceRole'}) }}
-                                {% if CREWROLES|length == 0 %}<small class="form-text text-muted">{% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/instances/crewRoles.php">Set up crew roles</a> with their day rates to price crew.{% else %}Crew roles with day rates are set up in the business settings.{% endif %}</small>{% endif %}
+                                {% if CREWROLES|length == 0 %}<small class="form-text text-muted">{% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/instances/crewRoles.php">Set up crew roles</a>{% else %}No crew roles set up{% endif %}</small>{% endif %}
                             </div>
                             <div class="form-group col-6 col-sm-2">
                                 <label for="resourceQuantity">People</label>

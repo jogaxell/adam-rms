@@ -31,7 +31,7 @@ Each supplier has a row of its own below the line. When everything is back, retu
 
 ## Missing units
 
-What didn't come back can be marked *missing* while checking in. Missing units can't be booked until they are found or written off; writing off can charge the replacement value to the job.
+What didn't come back can be marked *missing* while checking in. Missing units can't be booked until they are found or written off; writing off retires the unit and can charge the replacement value to the job.
 
 ## Papers for the warehouse
 

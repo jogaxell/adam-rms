@@ -3,10 +3,7 @@
 {% block content %}
 	<div class="row">
 		<div class="col-lg-6 offset-lg-3 col-md-12">
-			<div class="alert alert-warning alert-dismissible">
-				<h5><i class="icon fas fa-info"></i> Server-Wide Configuration</h5>
-				You are viewing analytics that affect the whole of the {{ CONFIG.PROJECT_NAME }} Server, including all businesses (instances) running on it.
-			</div>
+			<div class="alert alert-warning py-2"><i class="fas fa-exclamation-triangle mr-1"></i>From every business on this server</div>
 		</div>
 	</div>
     {% if analyticsEventsCount is defined %}

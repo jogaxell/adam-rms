@@ -97,7 +97,7 @@
             <p class="mb-1">Recipients (<span id="cmRecipientCount">0</span>)</p>
             <div class="border rounded px-2 mb-2" style="max-height: 12rem; overflow-y: auto;">
                 <ul class="list-unstyled mb-0" id="cmRecipients"></ul>
-                <p class="text-muted small my-2 d-none" id="cmRecipientsNone">Nobody yet: add an address below. Crew booked with an email address are listed here.</p>
+                <p class="text-muted small my-2 d-none" id="cmRecipientsNone">Nobody yet</p>
             </div>
             <label class="sr-only" for="cmExtraEmail">Another email address</label>
             <div class="input-group input-group-sm">
@@ -113,7 +113,7 @@
                 <label for="cmText">Text of the email</label>
                 <textarea class="form-control" id="cmText" rows="7" maxlength="10000"></textarea>
             </div>
-            <p class="small text-muted mb-0">The PDF is attached. It goes as one email to you ({{ USERDATA.users_email }}), with everyone above in blind copy, so nobody sees the others' addresses.</p>
+            <p class="small text-muted mb-0">With the PDF, to you ({{ USERDATA.users_email }}) and everyone above in blind copy</p>
         </div>
         <div class="modal-footer">
             <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>

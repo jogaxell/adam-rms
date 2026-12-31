@@ -39,7 +39,7 @@
                     <div class="form-group">
                         <label for="projects_number">Job Number</label>
                         <input type="text" class="form-control" id="projects_number" maxlength="50" placeholder="Automatic" autocomplete="off" aria-describedby="numberHelp"{{ canNumber ? '' : ' readonly' }} />
-                        <small id="numberHelp" class="form-text text-muted">{% if not canNumber %}Given automatically when the project is saved.{% elseif numberFormat %}The next free number. Keep it, or type another: letters, digits and - _ / . only.{% else %}Optional. Shown as the reference on invoices and quotes, and sorts the sidebar. Letters, digits and - _ / . only; leave empty for the automatic number.{% endif %}</small>
+                        <small id="numberHelp" class="form-text text-muted">{% if not canNumber %}Given when saved{% elseif numberFormat %}Next free number · letters, digits and - _ / .{% else %}Letters, digits and - _ / . · empty: automatic{% endif %}</small>
                     </div>
                     {% endif %}
                     <div class="form-group">
@@ -68,7 +68,7 @@
                         <label for="venue">Venue</label>
                         {% import 'common/macros/pickers.twig' as picker %}
                         {{ picker.location(locations, null, {id: 'venue', empty: 'No venue yet', manual: true, attrs: {'aria-describedby': 'venueHelp'}}) }}
-                        {% if "LOCATIONS:CREATE"|instancePermissions %}<small id="venueHelp" class="form-text text-muted">Not in the list? Type the name to add a new venue - its address can be filled in later under Locations.</small>{% endif %}
+                        {% if "LOCATIONS:CREATE"|instancePermissions %}<small id="venueHelp" class="form-text text-muted">Type a new name to add a venue</small>{% endif %}
                     </div>
                     {% endif %}
                     <div class="form-group">

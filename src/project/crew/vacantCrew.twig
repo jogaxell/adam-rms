@@ -176,9 +176,9 @@
                                 <label>Limit visibility of applications to:</label>
                                 {% import 'common/macros/pickers.twig' as picker %}
                                 {{ picker.user(users, role.projectsVacantRoles_applicationVisibleToUsers|split(','), {name: 'projectsVacantRoles_applicationVisibleToUsers', multiple: true, disabled: not (project.projects_manager == USERDATA.users_userid or role.NEW), label: 'Limit visibility of applications to'}) }}
-                                <small class="form-text text-muted">This list is ignored if the project manager only checkbox above is checked. Leave the checkbox unchecked and the limit visibility of applications box blank to allow everyone to view applications</small>
+                                <small class="form-text text-muted">Empty: everyone who may see applications. Not used with project manager only</small>
                             </div>
-                            <small class="form-text text-muted">Once a vacancy is created, these settings can only be changed by the project manager</small>
+                            <small class="form-text text-muted">Later only the project manager can change these</small>
                             <hr/>
                             {% endif %}
                             <h3>Role Visibility</h3>

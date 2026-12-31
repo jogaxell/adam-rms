@@ -138,7 +138,7 @@
                                 {% set roleItems = [{id: '', text: 'No driver booked with it'}] %}
                                 {% for role in crewRoles %}{% set roleItems = roleItems|merge([{id: role.crewRoles_id, text: role.crewRoles_name, secondary: (role.crewRoles_dayRate|money) ~ ' per day'}]) %}{% endfor %}
                                 {{ picker.list('crewRole', roleItems, null, {id: 'vehicleDriverRole', name: 'crewRoles_id'}) }}
-                                <small class="form-text text-muted">A driver in this crew role is booked with it, at the same times.{% if crewRoles|length == 0 %} {% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/instances/crewRoles.php">Set up crew roles</a> first.{% else %}Crew roles are set up in the business settings.{% endif %}{% endif %}</small>
+                                <small class="form-text text-muted">{% if crewRoles|length == 0 %}{% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/instances/crewRoles.php">Set up crew roles</a>{% else %}No crew roles set up{% endif %}{% endif %}</small>
                             </div>
                             <div class="form-group mb-0">
                                 <label for="vehicleNotes">Notes</label>

@@ -3,11 +3,7 @@
 {% set canEdit = "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
 <div class="row">
     <div class="col-12">
-        <p class="text-muted">
-            Modules are the parts of {{ CONFIG.PROJECT_NAME }} your business uses. Switching one off hides it for everyone in
-            the business. Nothing is deleted, and switching it back on brings everything back.
-            {% if not canEdit %}You don't have permission to change them.{% endif %}
-        </p>
+        {% if not canEdit %}<p class="text-muted">You don't have permission to change them</p>{% endif %}
     </div>
     {% for key, module_ in modules %}
         <div class="col-12 col-md-6 col-xl-4 d-flex">

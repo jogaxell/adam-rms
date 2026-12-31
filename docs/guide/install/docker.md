@@ -5,7 +5,7 @@ You need a computer that stays on, with [Docker](https://docs.docker.com/get-doc
 ## 1. Get the files
 
 ```sh
-git clone --branch v2 https://github.com/jogaxell/adam-rms.git
+git clone https://github.com/jogaxell/adam-rms.git
 cd adam-rms
 cp .env.example .env
 cp docker-compose.example.yml docker-compose.yml
@@ -32,7 +32,7 @@ docker compose up -d
 
 The first start takes a minute or two while the database is created. Then open your address, or `http://localhost:8080`.
 
-> The ready-made image `ghcr.io/jogaxell/adam-rms:2` is published with the 2.0 release. Until then, or if you changed the code, build it yourself: put `build: .` into `docker-compose.yml` where the comment says so, and run `docker compose up -d --build`.
+> This uses the ready-made image `ghcr.io/jogaxell/adam-rms:2`. If you changed the code, build it yourself: put `build: .` into `docker-compose.yml` where the comment says so, and run `docker compose up -d --build`.
 
 ## 4. First sign-in
 

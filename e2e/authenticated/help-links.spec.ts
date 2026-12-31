@@ -9,7 +9,7 @@ import { expect, test } from "../tenants";
 /** The guide (docs/guide) and the Help links to it, see src/common/libs/Help.php */
 const root = resolve(__dirname, "../..");
 const guide = join(root, "docs/guide");
-const base = "https://github.com/jogaxell/adam-rms/blob/v2/docs/guide/";
+const base = "https://github.com/jogaxell/adam-rms/blob/main/docs/guide/";
 
 /** The headings of a page as GitHub names them in links */
 function anchors(file: string) {

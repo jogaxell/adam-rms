@@ -21,6 +21,10 @@ The buttons at the top add an entry. Each entry can be edited or duplicated. Cre
 
 *Add Payment Received* records a payment with date, method and reference. *Grand Total Outstanding* is what is still to come. All payments of the business are listed under [Payments](../payments.md).
 
+## Sub-jobs
+
+Totals and payments of sub-jobs are part of the main job's totals. A payment is recorded on the job it was made for. What is paid on the main job beyond its own total counts for the sub-jobs, the earliest first.
+
 ## Costs and margin
 
 Under *Internal* you see what the job costs you, from sub-hire, crew and vehicles, and what is left. You enter a cost where the thing is booked: on the material line, the crew booking or the resource.

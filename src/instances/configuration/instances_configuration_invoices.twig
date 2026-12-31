@@ -72,7 +72,6 @@
                             </div>
                             {% endfor %}
                         </div>
-                        <small class="text-muted">Printed on quotes and invoices when there is an account number.</small>
                         {% endif %}
                     </div>
                 </div>
@@ -215,7 +214,7 @@
                         <div class="form-group">
                             <label for="crewmailText-emailText">Email text</label>
                             <textarea class="form-control crewmailText" id="crewmailText-emailText" data-key="emailText" maxlength="5000" rows="7" placeholder="{{ CREWMAIL.defaults.emailText }}"{{ off }}>{{ CREWMAIL.texts.emailText ?? '' }}</textarea>
-                            <small class="form-text text-muted">Placeholders: <code>{job}</code> is the job's number and name, <code>{date}</code> its dates and <code>{manager}</code> the project manager.</small>
+                            <small class="form-text text-muted"><code>{job}</code> number and name · <code>{date}</code> dates · <code>{manager}</code> project manager</small>
                         </div>
                         <details>
                             <summary>Headings and labels</summary>

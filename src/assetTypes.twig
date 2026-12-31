@@ -10,9 +10,6 @@
                 {% import 'common/macros/listFilter.twig' as listFilter %}
                 {{ listFilter.bar([{label: "All", url: '?', active: not showUnusedOnly, count: types|length}, {label: "Unused", url: '?unused=1', active: showUnusedOnly, count: unusedCount}]) }}
                 <div class="card-body p-0 table-responsive">
-                    <p class="text-muted px-3 pt-3 mb-2">
-                        Types with no assets clutter the <i>New Asset</i> picker. A type can be deleted once no business has any assets of it; past projects keep showing its name.
-                    </p>
                     <table class="table table-hover table-sm mb-0">
                         <thead>
                             <tr>

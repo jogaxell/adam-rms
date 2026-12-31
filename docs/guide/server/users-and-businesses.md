@@ -20,7 +20,9 @@ Permissions for the whole server.
 | Support | Helping others |
 | Read only | Looking |
 
-Most people need none. Give a role on the user's page. Changes that would lock everyone out are refused.
+Most people need none. Give a role on the user's page. Somebody with several roles has the permissions of all of them. Changes that would lock everyone out are refused.
+
+The **default roles** below are copied into each new business, and its creator gets the first one. Changes don't touch businesses that exist.
 
 ## Businesses
 

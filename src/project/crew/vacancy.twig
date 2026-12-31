@@ -153,7 +153,7 @@
                         <textarea type="text" class="form-control" placeholder="Anything you'd like to add?" name="projectsVacantRolesApplications_applicantComment" rows="3"></textarea>
                     </div>
                     <hr/>
-                    <p>Please check your application carefully before submitting, you cannot modify it after submission</p>
+                    <p>Can't be changed after sending</p>
                     {% if role.projectsVacantRoles_privateToPM == 1 %}
                     <p>This application will only be shared with the Project Manager of the Project who can choose who to share your application with later. Currently the project manager, {{ role.users_name1 ~ " " ~ role.users_name2 }}, has not chosen to share it with anyone, but they could change this or the project manager could change. Please contact them if you have any questions.</p>
                     {% elseif role.canViewApplications %}

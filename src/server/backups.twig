@@ -59,8 +59,8 @@
 		<div class="card-body">
 			<p class="mb-2">Restoring is done on the server:</p>
 			<p class="mb-2"><code>docker compose exec app php bin/backup.php restore &lt;name&gt;</code></p>
-			<p class="mb-2">The <i class="fas fa-copy"></i> button on a backup copies its command. A restore replaces the whole database. A backup of the current state is made first.</p>
-			<p class="mb-0 text-muted small">Uploaded files aren't in these backups. Turn on versioning for the MinIO or S3 bucket to protect them; with local storage, back up the storage folder yourself.</p>
+			<p class="mb-2">Replaces the whole database. The current state is backed up first</p>
+			<p class="mb-0 text-muted small">Not included: uploaded files</p>
 		</div>
 	</div>
 

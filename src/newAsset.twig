@@ -114,7 +114,6 @@
                     <div class="form-group">
                         <label for="addNewType-bufferHours">Hours needed after a return</label>
                         <input type="number" step="1" min="0" name="assetTypes_bufferHours" class="form-control" id="addNewType-bufferHours" />
-                        <small class="form-text text-muted">Jobs starting sooner after a return are marked, not blocked.</small>
                     </div>
                     {% if inspectionTemplates|length > 0 %}
                     <div class="form-group">
@@ -133,9 +132,6 @@
                         {{ picker.category(categories, null, {id: 'category', name: 'assetCategories_id', label: 'Category'}) }}
                     </div>
 
-                    <div class="callout callout-info">
-                        <p>Definable fields are specific attributes for assets of this type - for a lighting fixture this might be the lens fitted</p>
-                    </div>
 
                 </div>
                     <div class="input-group" id="assetNotes" style="display:none;">
@@ -196,7 +192,6 @@
                 <div class="form-group" id="assetQuantityDiv">
                     <label for="assetQuantity">Quantity</label>
                     <input type="number" class="form-control" id="assetQuantity" name="assets_quantity" min="1" max="500" value="1" />
-                    <small class="form-text text-muted">Adds this many assets with the same details, each with its own generated tag and barcode.</small>
                 </div>
                 </form>
             </div>

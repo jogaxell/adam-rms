@@ -713,7 +713,7 @@ $configStructureArray = [
     "form" => [
       "type" => "url",
       "default" => function () {
-        return "https://github.com/jogaxell/adam-rms/blob/v2/docs/guide/";
+        return "https://github.com/jogaxell/adam-rms/blob/main/docs/guide/";
       },
       "name" => "User guide URL",
       "group" => "Customisation",
@@ -729,7 +729,7 @@ $configStructureArray = [
       }
     ],
     "specialRequest" => false,
-    "default" => "https://github.com/jogaxell/adam-rms/blob/v2/docs/guide/",
+    "default" => "https://github.com/jogaxell/adam-rms/blob/main/docs/guide/",
     "envFallback" => false,
   ],
   "LINKS_SUPPORTURL" => [

@@ -220,9 +220,7 @@
                                 <input type="hidden" name="locations_isWarehouse" value="0">
                                 <input type="checkbox" class="custom-control-input" id="editLocationIsWarehouse{{ location.locations_id }}" name="locations_isWarehouse" value="1" {{ location.locations_isWarehouse ? 'checked' }}>
                                 <label class="custom-control-label" for="editLocationIsWarehouse{{ location.locations_id }}">Storage location (warehouse)</label>
-                                <small class="form-text text-muted mt-0">
-                                    {% if not location.locations_isWarehouse and location.locations_id in warehouseIds %}Already counts as storage, as it's inside a warehouse.{% else %}Where assets are kept. Its sub-locations (shelves, bays) count as storage too, and storage pickers show only these.{% endif %}
-                                </small>
+                                {% if not location.locations_isWarehouse and location.locations_id in warehouseIds %}<small class="form-text text-muted mt-0">Counts as storage already: it is inside a warehouse</small>{% endif %}
                             </div>
 
                     </div>

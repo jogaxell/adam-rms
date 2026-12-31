@@ -49,4 +49,4 @@ The steps a job goes through, with colour and icon. Drag them into order. The mo
 
 ## Resource types
 
-What can be booked on a job's [Resources tab](../jobs/resources.md): name, icon, colour, usual length, and a price that is flat, per hour, per day or per km.
+What can be booked on a job's [Resources tab](../jobs/resources.md): name, icon, colour, usual length, and a price that is flat, per hour, per day or per km. Priced vehicles stand under *Transport* on quotes and invoices, the rest under *Services*.

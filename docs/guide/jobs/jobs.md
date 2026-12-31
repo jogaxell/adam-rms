@@ -55,7 +55,7 @@ For a big event with several parts, or an after-show party with its own material
 
 ## Actions
 
-- **Duplicate Project** copies a job to a new start date. All dates move along; you choose whether material, crew roles, people and costs come with it. What isn't free on the new dates is listed.
+- **Duplicate Project** copies a job to a new start date. All dates move along; you choose whether material, crew roles, people and costs come with it. What isn't free on the new dates is listed. Client, venue, description, notes and discounts always come along; the copy starts with the first project status.
 - **Archive** hides a finished job from the lists. It can be brought back.
 - **Delete** removes it for everyone.
 
