@@ -30,7 +30,7 @@ The commands use the service names `app`, `db` and `minio`. `docker compose ps` 
 
 ### 1. Hold back automatic updates
 
-`docker compose config | grep "image:"` shows the images. If AdamRMS uses `:latest`, a Watchtower that checks by itself installs version 2 as soon as it is out. Write your current version there instead, e.g. `ghcr.io/jogaxell/adam-rms:1.7.1`, and run `docker compose up -d`.
+`docker compose config | grep "image:"` shows the images. If AdamRMS uses `:latest`, a Watchtower that checks by itself installs version 2 as soon as it is out. Write your current version there instead, e.g. `ghcr.io/jogaxell/adam-rms:v1.7.1`, and run `docker compose up -d`.
 
 ### 2. Make a backup
 
@@ -83,7 +83,7 @@ docker compose logs -f app
 
 1. Make a new backup as in step 2.
 2. Use the new compose file, but keep your old database volume, database name, user and password (`DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`).
-3. Keep your file storage settings. If you used S3 or MinIO, enter the same bucket and keys.
+3. Keep your file storage settings. If you used S3 or MinIO, enter the same bucket and keys. A `CONFIG_` setting in `.env` or the compose file now wins over the one made in the web interface; in version 1 it was the other way round.
 4. Start it, and follow `docker compose logs -f app` until *Starting Apache2* appears. A large database can take several minutes.
 5. Look around: jobs, assets, a file, an invoice.
 
