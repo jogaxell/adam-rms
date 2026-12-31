@@ -7,6 +7,7 @@ require_once __DIR__ . '/common.php';
  * A type brings its pre-ticked reference items, and those in "extras" (a list of their types) as well. Instead, "references" says exactly which to book, as JSON
  * [{"id": type, "quantity": in all, "items": [the same for its own]}], with "alternatives" [{"id": type, "quantity"}] booked for what is short ("quantity" can then
  * be 0) and "alternativeNote" = 1 to say on them what they stand in for.
+ * "case" = {"id": type, "quantity"} books it in cases whose contents are chosen on the job (from pick.php).
  * "stockInstance" books a type from the stock of another business the user belongs to */
 materialRequire("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN");
 if (isset($_POST['assets_id'])) {
@@ -28,7 +29,7 @@ if ($quantity === false) materialFail("Please enter a quantity between 1 and " .
 $owner = materialStockInstance();
 if (is_numeric($_POST['packages_id'] ?? null)) materialChange(fn($job) => [$job->addPackage((int) $_POST['packages_id'], $quantity, materialAddSection())], "lines");
 if (!is_numeric($_POST['assetTypes_id'] ?? null)) materialFail("Asset type not found");
-if ($references !== null) materialChange(fn($job) => $job->addChoice((int) $_POST['assetTypes_id'], $quantity, materialAddSection(), $references, $alternatives, ($_POST['alternativeNote'] ?? '') === '1', $owner), "lines");
+if ($references !== null) materialChange(fn($job) => $job->addChoice((int) $_POST['assetTypes_id'], $quantity, materialAddSection(), $references, $alternatives, ($_POST['alternativeNote'] ?? '') === '1', $owner, addList('case')), "lines");
 if ($quantity === 0 or $alternatives) materialFail("Invalid alternative");
 $extras = array_filter((array) ($_POST['extras'] ?? []), 'is_numeric');
 materialChange(fn($job) => [$job->addType((int) $_POST['assetTypes_id'], $quantity, materialAddSection(), $owner, $extras)], "lines");

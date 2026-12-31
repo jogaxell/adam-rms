@@ -155,6 +155,8 @@ $withStock = function (array $items) use (&$withStock, $free, $numbers): array {
 };
 
 $case = Cases::type($typeId, $owner);
+$holding = Cases::holding($typeId, $owner);
+$freeCases = $holding ? $stock(array_keys($holding)) : [];
 $from = gmdate("Y-m-d", strtotime($start . " UTC") - DAYS_AROUND * 86400);
 $to = gmdate("Y-m-d", min(strtotime($end . " UTC") + DAYS_AROUND * 86400, strtotime($from . " UTC") + (MOST_DAYS - 1) * 86400));
 finish(true, null, [
@@ -162,5 +164,8 @@ finish(true, null, [
     "days" => BookingAvailability::perDay([$typeId], $owner, $from, $to, $start, $end, (int) $project['projects_id'])[$typeId],
     "references" => $withStock($references), "withUnits" => $case ? [] : pickWithUnits($typeId, $owner, $instanceId, $end), "alternatives" => $alternatives,
     "caseContents" => $case ? array_map(fn($id) => ["name" => $case['names'][$id], "quantity" => $case['contents'][$id]], array_keys($case['contents'])) : [],
+    // Cases it goes in, to book with it
+    "cases" => array_map(fn($id) => ["id" => $id, "name" => $holding[$id]['name'], "holds" => $holding[$id]['contents'][$typeId],
+        "others" => array_map(fn($other) => ["id" => $other, "name" => $holding[$id]['names'][$other], "quantity" => $holding[$id]['contents'][$other]], array_values(array_diff(array_keys($holding[$id]['contents']), [$typeId])))] + $numbers($freeCases[$id]), array_keys($holding)),
     "stockInstance" => $owner,
 ] + $numbers($free[$typeId]));

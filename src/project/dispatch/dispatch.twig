@@ -122,6 +122,7 @@
     <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/serverConnection.js'|withFileVersion }}"></script>
 {% endif %}
 <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/unitDialog.css'|withFileVersion }}">
+{% if scanning|default(false) %}<div><div class="d-none" id="dialogScanner">{% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "dialogScanned", "scannerIdSuffix": "Dialog"} %}{% endembed %}</div></div>{% endif %}
 <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/unitDialog.js'|withFileVersion }}"></script>
 <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/caseContents.js'|withFileVersion }}"></script>
 <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/dispatch.js'|withFileVersion }}"></script>

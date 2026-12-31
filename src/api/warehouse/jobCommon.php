@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../apiHeadSecure.php';
 require_once __DIR__ . '/../projects/assets/scan.php';
 require_once __DIR__ . '/../../common/libs/Booking/Packing.php';
+require_once __DIR__ . '/../../common/libs/Booking/AssetBarcodes.php';
 
 /** Checking out and checking in are separate rights */
 function jobPermission(bool $back): string
@@ -86,10 +87,7 @@ function penCandidates(array $project, array $line, array $status): array
 /** Adds the units' barcodes, so a scan finds them in the list too */
 function penCodes(array $units): array
 {
-    global $DBLIB;
-    if (!$units) return [];
-    $codes = [];
-    foreach ($DBLIB->rawQuery("SELECT assets_id, assetsBarcodes_value FROM assetsBarcodes WHERE assetsBarcodes_deleted = 0 AND assets_id IN (" . implode(",", array_column($units, 'assets_id')) . ")") as $row) $codes[$row['assets_id']][] = $row['assetsBarcodes_value'];
+    $codes = AssetBarcodes::codes(array_column($units, 'assets_id'));
     return array_map(fn($unit) => $unit + ["codes" => $codes[$unit['assets_id']] ?? []], $units);
 }
 

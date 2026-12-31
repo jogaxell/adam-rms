@@ -128,6 +128,23 @@ class Cases
         return self::types([$typeId], $instanceId)[$typeId] ?? null;
     }
 
+    /**
+     * The cases of a business that a type goes in and whose contents are chosen on the job
+     * @return array<int, array{name: string, contents: array<int, int>, names: array<int, string>}> by case type
+     */
+    public static function holding(int $typeId, int $instanceId): array
+    {
+        global $DBLIB;
+        $rows = $DBLIB->rawQuery("SELECT assetTypes.assetTypes_id AS id, assetTypes_name AS name FROM assetTypesCaseContents AS contents
+            INNER JOIN assetTypesCases ON assetTypesCases.instances_id = contents.instances_id AND assetTypesCases.assetTypes_id = contents.assetTypes_id AND assetTypesCases_fixed = 0
+            INNER JOIN assetTypes ON assetTypes.assetTypes_id = contents.assetTypes_id AND assetTypes_deleted = 0
+            WHERE contents.instances_id = ? AND contents.contentType_id = ? ORDER BY assetTypes_name", [$instanceId, $typeId]);
+        $types = self::types(array_column($rows, 'id'), $instanceId);
+        $cases = [];
+        foreach ($rows as $row) $cases[(int) $row['id']] = ["name" => $row['name']] + $types[(int) $row['id']];
+        return $cases;
+    }
+
     /** Makes a type a (fixed) case of this business, if it isn't a case yet */
     public static function markType(int $typeId, int $instanceId): void
     {

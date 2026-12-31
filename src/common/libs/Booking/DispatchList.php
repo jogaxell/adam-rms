@@ -180,7 +180,7 @@ class DispatchList
             else $location = $scan['assetsBarcodes_customLocation'] ?? null;
         }
         return [
-            "id" => (int) $unit['assetsAssignments_id'], "assetId" => (int) $unit['assets_id'], "tag" => $unit['assets_tag'], "typeId" => (int) $unit['assetTypes_id'],
+            "id" => (int) $unit['assetsAssignments_id'], "assetId" => (int) $unit['assets_id'], "tag" => $unit['assets_tag'], "codes" => $unit['codes'], "typeId" => (int) $unit['assetTypes_id'],
             "owner" => (int) $unit['instances_id'], "may" => Warehouse::mayHandle((int) $unit['instances_id']),
             "member" => in_array((int) $unit['instances_id'], array_map('intval', $GLOBALS['AUTH']->data['instance_ids']), true), "statusId" => (int) $unit['assetsAssignmentsStatus_id'], "statusName" => $unit['assetsAssignmentsStatus_name'] ?? "Not picked",
             "rank" => $rank, "bucket" => $missing ? null : ($rank === 0 ? "pick" : ($rank === 1 ? "checkout" : ($rank === 3 ? "done" : ($context['due'] ? "checkin" : "out")))),

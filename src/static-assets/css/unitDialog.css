@@ -16,6 +16,9 @@
 .dPickCount > span { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .dPickCount .input-group { flex: 0 0 10rem; width: 10rem; }
 .dPickGroup { position: sticky; top: 0; z-index: 1; background: #fff; display: flex; justify-content: space-between; gap: .6rem; padding: .6rem .25rem .3rem; font-weight: 700; border-bottom: 1px solid var(--hb-border-strong); overflow-wrap: anywhere; }
+#dialogScanner { margin-bottom: .5rem; }
+.dPickSaid:not(:empty) { margin: -.2rem 0 .4rem; }
+.dark-mode .dPickSaid { color: #ff7b86 !important; }
 .dPickJump { display: flex; flex-wrap: wrap; gap: .4rem; padding-bottom: .5rem; }
 .dPickJump .btn { display: flex; gap: .5rem; max-width: 100%; }
 .dPickJump span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

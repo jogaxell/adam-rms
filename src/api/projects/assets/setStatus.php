@@ -62,7 +62,22 @@ $DBLIB->where("assetsAssignments_id", $ids, "IN");
 $DBLIB->where("assetsAssignments_missing IS NOT NULL");
 $DBLIB->where("assetsAssignmentsStatus_id IN (SELECT assetsAssignmentsStatus_id FROM assetsAssignmentsStatus WHERE assetsAssignmentsStatus_step = 'back')");
 $DBLIB->update("assetsAssignments", ["assetsAssignments_missing" => null]);
-finish(true, null, ["skipped" => $skipped, "denied" => array_map(fn($unit) => (int) $unit['assetsAssignments_id'], $denied)]);
+$name = $DBLIB->rawQueryOne("SELECT assetsAssignmentsStatus_name FROM assetsAssignmentsStatus WHERE assetsAssignmentsStatus_id = ?", [$_POST['assetsAssignments_status']])['assetsAssignmentsStatus_name'];
+foreach ($DBLIB->rawQuery("SELECT assetsAssignments.projects_id, assets.assets_id, assets.assets_tag FROM assetsAssignments INNER JOIN assets ON assets.assets_id = assetsAssignments.assets_id
+    WHERE assetsAssignments_id IN (" . implode(",", array_map('intval', $ids)) . ")") as $unit) $bCMS->auditLog("EDIT-STATUS", "assetsAssignments", $unit['assets_tag'] . " set to " . $name . " by hand", $AUTH->data['users_userid'], null, $unit['projects_id'], $unit['assets_id']);
+
+// Where they are now, recorded as a scan would
+$noLocation = [];
+if (in_array($_POST['locationStrategy'] ?? null, ['project', 'storage', 'other'], true)) {
+    require_once __DIR__ . '/locationCommon.php';
+    $project = $DBLIB->rawQueryOne("SELECT projects_id, projects_name, locations_id FROM projects WHERE projects_id = ?", [reset($units)['projects_id']]);
+    $strategy = $_POST['locationStrategy'];
+    // What is back isn't at the venue any more
+    if ($strategy === 'project' and $status[0]['assetsAssignmentsStatus_step'] === 'back') $strategy = 'storage';
+    $recorded = recordLocations($project, $ids, $strategy, (int) ($_POST['locations_id'] ?? 0));
+    $noLocation = is_string($recorded) ? [["assets_tag" => null, "reason" => $recorded]] : $recorded[1];
+}
+finish(true, null, ["noLocation" => $noLocation, "skipped" => $skipped, "denied" => array_map(fn($unit) => (int) $unit['assetsAssignments_id'], $denied)]);
 
 /** @OA\Post(
  *     path="/projects/assets/setStatus.php", 

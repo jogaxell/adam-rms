@@ -90,7 +90,7 @@ window.MaterialPick = (function () {
             + "</div>"
             + (isPackage ? "<h6 class='font-weight-bold mt-2'>What is in it</h6><div id='materialPickContents'></div>"
                 : "<p class='mb-2' id='materialPickStock' aria-live='polite'></p><div id='materialPickChart' class='materialChart mb-3'></div>"
-                + "<div id='materialPickCase'></div><div id='materialPickReferences'></div><div id='materialPickWithUnits'></div>"
+                + "<div id='materialPickCase'></div><div id='materialPickInCase' class='mb-3'></div><div id='materialPickReferences'></div><div id='materialPickWithUnits'></div>"
                 + "<div id='materialPickAlternatives' class='d-none'><h6 class='font-weight-bold mt-3 mb-1'>Alternatives</h6><div id='materialPickOffers'></div>"
                 + "<input type='search' class='form-control form-control-sm my-2' id='materialPickFind' placeholder='Search any other type as an alternative' aria-label='Search an alternative'>"
                 + "<div id='materialPickFound'></div><div id='materialPickChosen' aria-live='polite'></div>"
@@ -151,6 +151,12 @@ window.MaterialPick = (function () {
 
         if (!isPackage && data.caseContents && data.caseContents.length) $form.find("#materialPickCase").html("<h6 class='font-weight-bold mb-1'>Contents</h6><ul class='list-unstyled small mb-2'></ul>");
         const showCase = wanted => $form.find("#materialPickCase ul").html((data.caseContents || []).map(content => "<li>" + content.quantity * wanted + "× " + escapeHtml(content.name) + "</li>").join(""));
+        /* Cases it can go in. One at most, with as many as it takes until another number is typed */
+        const cases = (data.cases || []).map(item => ({item: item, checked: false, edited: false}));
+        if (cases.length) $form.find("#materialPickInCase").html("<h6 class='font-weight-bold mb-1'>In a case</h6>" + cases.map((node, i) => "<div class='materialPickRow materialPickCaseRow' data-index='" + i + "'>"
+            + "<div class='custom-control custom-checkbox'><input type='checkbox' class='custom-control-input' id='materialPickCase" + i + "'><label class='custom-control-label' for='materialPickCase" + i + "'>" + escapeHtml(node.item.name)
+            + " <small class='text-muted'>holds " + node.item.holds + "</small><small class='d-block text-muted materialPickCaseOthers'></small></label></div>"
+            + "<span class='small text-nowrap materialPickFree'></span><input class='form-control form-control-sm' inputmode='numeric' aria-label='Quantity of " + attribute(node.item.name) + "'></div>").join(""));
         if (!isPackage && data.references.length) $form.find("#materialPickReferences").html("<h6 class='font-weight-bold mb-1'>Reference items</h6>" + rows(data.references, null, 0));
 
         const update = function () {
@@ -174,7 +180,7 @@ window.MaterialPick = (function () {
             /* The same type can be wanted more than once, so what is free is used up row by row */
             const used = {[data.type.id]: wanted};
             nodes.forEach(function (node) {
-                const $row = $form.find(".materialPickRow[data-index='" + node.index + "']"), $input = $row.find("input.form-control");
+                const $row = $form.find("#materialPickReferences .materialPickRow[data-index='" + node.index + "']"), $input = $row.find("input.form-control");
                 node.disabled = !!node.parent && (node.parent.disabled || !node.parent.checked);
                 const base = node.parent ? node.parent.quantity : wanted;
                 if (!node.edited) $input.val(node.item.quantity * base || "");
@@ -185,9 +191,31 @@ window.MaterialPick = (function () {
                 if (on) used[node.item.id] = (used[node.item.id] || 0) + node.quantity;
                 $row.find(".materialPickFree").html(freeText(node.item.free, on ? Math.min(node.quantity, used[node.item.id] - node.item.free) : 0));
             });
+            cases.forEach(function (node, i) {
+                const $row = $form.find(".materialPickCaseRow[data-index='" + i + "']"), $input = $row.find("input.form-control");
+                if (!node.edited) $input.val(wanted ? Math.ceil(wanted / node.item.holds) : "");
+                node.quantity = quantityOf($input);
+                $row.find(":checkbox").prop("checked", node.checked);
+                $input.prop("disabled", !node.checked).toggleClass("is-invalid", node.checked && !node.quantity && wanted > 0);
+                $row.find(".materialPickFree").html(freeText(node.item.free, node.checked ? node.quantity - node.item.free : 0));
+                $row.find(".materialPickCaseOthers").text(node.checked && node.item.others.length ? "with " + node.item.others.map(other => other.quantity * node.quantity + "× " + other.name).join(", ") : "");
+            });
             offers();
             summary();
         };
+        $form.on("input", ".materialPickCaseRow input.form-control", function () { cases[$(this).closest(".materialPickRow").data("index")].edited = true; update(); });
+        $form.on("change", ".materialPickCaseRow :checkbox", function () {
+            const index = $(this).closest(".materialPickRow").data("index");
+            cases.forEach((node, i) => { node.checked = i === index && this.checked; });
+            // What comes in the case isn't needed as a reference item too
+            const inside = this.checked ? cases[index].item.others.map(other => other.id) : [];
+            nodes.forEach(function (node) {
+                if (node.parent || !cases.some(other => other.item.others.some(content => content.id === node.item.id))) return;
+                node.checked = node.item.preTicked && inside.indexOf(node.item.id) < 0;
+                $form.find("#materialPickReference" + node.index).prop("checked", node.checked);
+            });
+            update();
+        });
         $form.on("input", "#materialPickQuantity", update);
         $form.on("input", "#materialPickReferences input.form-control", function () { nodes[$(this).closest(".materialPickRow").data("index")].edited = true; update(); });
         $form.on("change", "#materialPickReferences :checkbox", function () { nodes[$(this).closest(".materialPickRow").data("index")].checked = this.checked; update(); });
@@ -246,6 +274,12 @@ window.MaterialPick = (function () {
                     return {id: node.item.id, quantity: scaled(node), items: chosen(node)};
                 });
                 values.references = JSON.stringify(values.quantity ? chosen(null) : []);
+                const inCase = cases.find(node => node.checked);
+                if (inCase && values.quantity) {
+                    if (!inCase.quantity) invalid = true;
+                    // Fewer are needed when some are booked as something else
+                    values["case"] = JSON.stringify({id: inCase.item.id, quantity: inCase.edited ? inCase.quantity : Math.ceil(values.quantity / inCase.item.holds)});
+                }
                 if (invalid) { $form.find(".is-invalid").first().trigger("focus"); return false; }
                 if (chosenOthers.length) {
                     if (chosenOthers.some(other => !other.quantity)) { $form.find(".materialPickChosenRow .is-invalid").first().trigger("focus"); return false; }

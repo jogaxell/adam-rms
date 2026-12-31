@@ -12,6 +12,7 @@ Choosing a type opens a dialog with
 
 - the quantity, and how many are free on each day,
 - **reference items**: what usually goes with it, e.g. safety wires with a moving head. Untick what you don't need,
+- **in a case**: a [case](../assets/cases.md#cases-with-contents-chosen-on-the-job) it goes in, to book with it,
 - **alternatives**, if there aren't enough,
 - the section it goes into.
 

@@ -17,8 +17,10 @@ Handheld scanners work without tapping anything: the field keeps the cursor, and
 
 ## Without scanning
 
-- *Pick units…* and *Check in…* on a line open a list to tick.
+- *Pick units…*, *Check out…* and *Check in…* on a line open a list to tick. It has a scan field too.
 - Tick lines or units, then set a status or location for all of them at the bottom.
+- The assets are recorded at the **Location** chosen beside the scan field, as if they had been scanned. What comes back is recorded at its storage location instead of the venue. With *No location* only the status changes.
+- Every change is in the job's history with who made it.
 - The counts of sub-hired material and free text lines can be typed.
 
 ## Filters

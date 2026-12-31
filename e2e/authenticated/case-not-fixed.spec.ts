@@ -170,7 +170,7 @@ for (const place of ["scanner page", "Asset Dispatch"]) {
     dbQuery("UPDATE assets SET assets_endDate = '2037-01-01 00:00:00' WHERE assets_id = ?", [lamp.assets[5]]); // Gone before the job
     await blockOtherSites(page.context());
     await login(page, a.users.full.email, password);
-    const input = page.locator(scanner ? "#barcodeScanTextInput" : "#dTagInput, #assets-board input[id^=barcodeScanTextInput]").first();
+    const input = page.locator(scanner ? "#barcodeScanTextInput" : "#barcodeScanTextInputDispatch");
     if (scanner) {
       await page.goto("/maintenance/barcode.php");
       await page.locator("[data-mode=checkout]").click();
@@ -196,17 +196,23 @@ for (const place of ["scanner page", "Asset Dispatch"]) {
     await expect(dialog).toHaveCount(0);
     expect(onJob(project).map((row) => row.asset)).toEqual([crate.assets[0]]);
 
+    dbQuery("INSERT INTO assetsBarcodes (assets_id, assetsBarcodes_value, assetsBarcodes_type, assetsBarcodes_added) VALUES (?, ?, 'CODE_128', NOW())", [lamp.assets[0], `X${lamp.assets[0]}X`]);
     // Scanned again it asks again; what is scanned now is ticked, and no more than fits
     await input.focus();
     await enter(tagOf(crate.assets[0]));
     await expect(dialog).toBeVisible();
     await page.waitForTimeout(400);
+    // The window's own scan field takes any code of the asset, and says what it can't tick
+    const own = dialog.locator("#barcodeScanTextInputDialog");
+    await expect(own).toBeFocused();
+    await enter("NOSUCHCODE");
+    await expect(dialog.locator(".dPickSaid")).toHaveText("NOSUCHCODE isn't in this list");
     // One that isn't free is hidden until it is scanned
-    await expect(dialog.getByText(tagOf(lamp.assets[5]))).toBeHidden();
+    await expect(dialog.getByText(tagOf(lamp.assets[5]), { exact: true })).toBeHidden();
     await enter(tagOf(lamp.assets[5]));
-    await expect(dialog.getByText(tagOf(lamp.assets[5]))).toBeVisible();
+    await expect(dialog.getByText(tagOf(lamp.assets[5]), { exact: true })).toBeVisible();
     await expect(dialog.getByLabel(tagOf(lamp.assets[5]))).toBeDisabled();
-    await enter(tagOf(lamp.assets[0]));
+    await enter(`X${lamp.assets[0]}X`);
     await expect(dialog.getByLabel(tagOf(lamp.assets[0]))).toBeChecked();
     await dialog.getByLabel(tagOf(lamp.assets[1])).check();
     await expect(dialog.getByLabel(tagOf(lamp.assets[2]))).toBeDisabled();
@@ -220,3 +226,65 @@ for (const place of ["scanner page", "Asset Dispatch"]) {
     await expect.poll(() => onJob(project).length).toBe(1);
   });
 }
+
+test("adding a type offers the cases it goes in", async ({ asA, page, tenants: { a, password } }) => {
+  const { crate, lamp, cable } = await crates(asA, a, "NF Offer");
+  const project = await newProject(asA, a, a.users.full.id, DATES);
+  dbQuery("INSERT INTO assetTypesLinkedTypes (assetTypes_id, linkedAssetTypes_id, instances_id, assetTypesLinkedTypes_quantity, assetTypesLinkedTypes_preTicked) VALUES (?, ?, ?, 1, 1)", [lamp.id, cable.id, a.instanceId]);
+  const offered = (await post(asA, a, "pick", project, { assetTypes_id: lamp.id })).response.cases;
+  expect(offered).toEqual([expect.objectContaining({ id: crate.id, holds: 2, free: 2, others: [{ id: cable.id, name: nameOf(cable.id), quantity: 1 }] })]);
+  expect((await post(asA, a, "pick", project, { assetTypes_id: crate.id })).response.cases).toEqual([]);
+  // Only a case it really goes in
+  expect((await post(asA, a, "add", project, { assetTypes_id: cable.id, quantity: 1, references: "[]", case: JSON.stringify({ id: lamp.id, quantity: 1 }) })).result).toBe(false);
+
+  await blockOtherSites(page.context());
+  await login(page, a.users.full.email, password);
+  await page.goto(`/project/?id=${project}#assets-view`);
+  await page.locator("#materialAddSearch").fill(nameOf(lamp.id));
+  await page.locator("#materialAddResults .dropdown-item", { hasText: nameOf(lamp.id) }).first().click();
+  const row = page.locator(".materialPickCaseRow");
+  await expect(row).toContainText(nameOf(crate.id));
+  await expect(row.getByRole("checkbox")).not.toBeChecked();
+  const along = page.locator("#materialPickReferences").getByRole("checkbox");
+  await expect(along).toBeChecked();
+  await page.locator("#materialPickQuantity").fill("3");
+  await row.locator("label").first().click();
+  await expect(row.locator("input.form-control")).toHaveValue("2");
+  await expect(along).not.toBeChecked(); // It comes in the case
+  await expect(row).toContainText(`with 2× ${nameOf(cable.id)}`);
+  await page.locator(".bootbox").getByRole("button", { name: "Add", exact: true }).click();
+  await expect.poll(() => lines(project)).toEqual([[crate.id, 2, false, 1000], [cable.id, 2, true, 1000], [lamp.id, 3, true, 1000]]);
+});
+
+test("what is set by hand on Asset Dispatch is recorded with its location", async ({ asA, page, tenants: { a, password } }) => {
+  const out = status(a, "out"), back = status(a, "back");
+  const type = newType(a, "NF Hand", 2);
+  const project = await newProject(asA, a, a.users.full.id, DATES);
+  await book(asA, a, project, type.id, 1);
+  const lineId = linesOf(project)[0].id;
+  await post(asA, a, "setUnits", project, { projectsLines_id: lineId, "choose[]": type.assets[0] });
+  const venue = dbQuery<any>("SELECT locations_id id FROM locationsBarcodes WHERE locationsBarcodes_id = ?", [a.locationBarcodeId])[0].id;
+  dbQuery("UPDATE projects SET locations_id = ? WHERE projects_id = ?", [venue, project]);
+  dbQuery("DELETE FROM assetsBarcodes WHERE assets_id = ?", [type.assets[0]]); // Without any code
+  const scans = () => dbQuery<any>("SELECT locationsBarcodes_id place, assetsBarcodesScans_barcodeWasScanned scanned FROM assetsBarcodesScans INNER JOIN assetsBarcodes USING (assetsBarcodes_id) WHERE assets_id = ? ORDER BY assetsBarcodesScans_id", [type.assets[0]]);
+  const logged = () => dbQuery<any>("SELECT COUNT(*) n FROM auditLog WHERE projects_id = ? AND auditLog_actionType = 'EDIT-STATUS'", [project])[0].n;
+
+  await blockOtherSites(page.context());
+  await login(page, a.users.full.email, password);
+  await page.goto(`/project/?id=${project}#assets-board`);
+  await expect(page.locator("#dScanLocation")).toHaveValue("project");
+  await page.locator(`.dLine[data-line="${lineId}"] button.dToggle`).click();
+  await page.locator(".dUnitMenu").first().click();
+  await page.locator(`.dSetStatus[data-status="${out}"]`).click();
+  await expect.poll(scans).toEqual([{ place: a.locationBarcodeId, scanned: 0 }]);
+  expect(one(project, type.assets[0]).status).toBe(out);
+  expect(logged()).toBe(1);
+
+  // Back at its storage location, not at the venue. Without one, it says so
+  await page.waitForTimeout(800);
+  await page.locator(".dUnitMenu").first().click();
+  await page.locator(`.dSetStatus[data-status="${back}"]`).click();
+  await expect(page.locator(".swal2-popup")).toContainText("No storage location set");
+  expect(scans()).toHaveLength(1);
+  expect(logged()).toBe(2);
+});

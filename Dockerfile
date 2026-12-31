@@ -34,10 +34,10 @@ RUN --mount=type=bind,source=composer.json,target=composer.json \
 FROM php:8.3-apache AS final
 
 LABEL org.opencontainers.image.source=https://github.com/jogaxell/adam-rms
-LABEL org.opencontainers.image.documentation=https://open-source.adam-rms.com/self-hosting
-LABEL org.opencontainers.image.url=https://open-source.adam-rms.com
-LABEL org.opencontainers.image.vendor="Bithell Studios Ltd."
-LABEL org.opencontainers.image.description="AdamRMS is a free, open source advanced Rental Management System for Theatre, AV & Broadcast. This image is a PHP Apache2 docker container, which exposes AdamRMS on port 80."
+LABEL org.opencontainers.image.documentation=https://github.com/jogaxell/adam-rms/tree/main/docs/guide
+LABEL org.opencontainers.image.url=https://github.com/jogaxell/adam-rms
+LABEL org.opencontainers.image.vendor="H&B Branch"
+LABEL org.opencontainers.image.description="H&B Branch of AdamRMS, a free, open source Rental Management System for Theatre, AV & Broadcast by Bithell Studios Ltd. and contributors. PHP Apache2 container, AdamRMS on port 80."
 LABEL org.opencontainers.image.licenses=AGPL-3.0
 
 # Install PHP extensions

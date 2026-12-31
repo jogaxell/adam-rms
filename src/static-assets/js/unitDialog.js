@@ -7,6 +7,10 @@
  */
 window.unitDialog = function (options) {
     const $body = $("<div>");
+    // The page's scan field for dialogs, with its camera, is in here while the dialog is open
+    const $scanner = $("#dialogScanner"), scanner = options.rows.length && $scanner.length ? window.barcodeScanner.Dialog : null, $home = $scanner.parent();
+    const $said = $("<div class='dPickSaid small text-danger' aria-live='polite'>");
+    if (scanner) $body.append($scanner.removeClass("d-none"), $said);
     const groups = options.groups || [{limit: Infinity, open: options.open}];
     const groupOf = key => groups.find(group => group.key === key) || groups[0];
     if (options.note) $("<p class='small text-muted mb-2'>").text(options.note).appendTo($body);
@@ -49,6 +53,16 @@ window.unitDialog = function (options) {
             }},
         },
     });
+    if (scanner) {
+        window.dialogScanned = value => scanned(value);
+        dialog.on("shown.bs.modal", () => setTimeout(scanner.focus, 50));
+        // Back before the dialog is removed with all in it
+        dialog.on("hide.bs.modal", function () {
+            scanner.stop();
+            window.dialogScanned = null;
+            $scanner.addClass("d-none").appendTo($home);
+        });
+    }
     if (options.closed) dialog.on("hidden.bs.modal", () => options.closed());
     const usable = () => $list.children(".dPickRow:not(.d-none):not(.is-disabled)").find("input");
     const update = function () {
@@ -91,7 +105,18 @@ window.unitDialog = function (options) {
         $list.children(".dPickGroup").each(function () { $(this).toggleClass("d-none", !$(this).nextUntil(".dPickGroup", ".dPickRow:not(.d-none)").length); });
         update();
     });
-    // A scan while the list is open ticks that unit. Its Enter must not press a button
+    /* A scan ticks its unit, or says why not */
+    function scanned(code) {
+        const $box = $list.find("input").filter((i, el) => ($(el).data("codes") || []).indexOf(code.toLowerCase()) >= 0);
+        const $row = $box.closest(".dPickRow").removeClass("d-none"), before = $box.prop("checked");
+        if ($box.length && !$box[0].disabled) $box.prop("checked", true);
+        const done = $box.length && $box[0].checked;
+        $said.text(done ? "" : !$box.length ? code + " isn't in this list" : $row.hasClass("is-disabled") ? code + " can't be ticked" : code + ": no more fit");
+        if (window.scanFeedback) scanFeedback(!$box.length ? "unknown" : !done ? "problem" : before ? "already" : "done");
+        if ($box.length) $box[0].scrollIntoView({block: "center"});
+        update();
+    }
+    // Without the field's focus too: what a scanner types while the list is open. Its Enter must not press a button
     let typed = "", last = 0;
     dialog[0].addEventListener("keydown", function (event) {
         if ($(event.target).is("input[type=search], input[type=text]") || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -101,13 +126,8 @@ window.unitDialog = function (options) {
         else if (event.key === "Enter" && typed.length > 1) {
             event.preventDefault();
             event.stopPropagation();
-            const $box = $list.find("input").filter((i, el) => ($(el).data("codes") || []).indexOf(typed.toLowerCase()) >= 0);
-            if ($box.length && !$box[0].disabled) $box.prop("checked", true);
-            if (window.scanFeedback) scanFeedback(!$box.length ? "unknown" : $box[0].checked ? "done" : "problem");
-            $box.closest(".dPickRow").removeClass("d-none");
-            if ($box.length) $box[0].scrollIntoView({block: "center"});
+            scanned(typed);
             typed = "";
-            update();
         }
     }, true);
     update();

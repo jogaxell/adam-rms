@@ -264,13 +264,15 @@ class JobMaterialEditor
      * What a person picked when adding a type: the type with the ticked reference items, and other types booked for what
      * is short of it. Those are normal lines, with a note saying what they stand in for if wanted
      * @param array $alternatives [["id" => type, "quantity", "stockInstance" => whose stock, the same as the type's if absent], ...]
+     * @param array{id: int, quantity: int}|null $case A case the type goes in, booked with it: see addInCase()
      * @return int[] The lines
      */
-    public function addChoice(int $typeId, int $quantity, ?int $sectionId, array $references, array $alternatives, bool $note, ?int $stockInstance = null): array
+    public function addChoice(int $typeId, int $quantity, ?int $sectionId, array $references, array $alternatives, bool $note, ?int $stockInstance = null, ?array $case = null): array
     {
         global $DBLIB;
         $lines = [];
-        if ($quantity > 0 or !$alternatives) $lines[] = $this->addType($typeId, $quantity, $sectionId, $stockInstance, [], $references);
+        if ($case and $quantity > 0) $lines = $this->addInCase($case, $typeId, $quantity, $sectionId, $references, $stockInstance ?? (int) $this->project['instances_id']);
+        elseif ($quantity > 0 or !$alternatives) $lines[] = $this->addType($typeId, $quantity, $sectionId, $stockInstance, [], $references);
         $comment = null;
         if ($alternatives and $note) {
             $DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $this->project['instances_id']), "LEFT");
@@ -290,6 +292,32 @@ class JobMaterialEditor
             $lines[] = $this->addType($id, $amount, $sectionId, $owner, [], null, $comment); // putType checks the business
         }
         return $lines;
+    }
+
+    /**
+     * Books cases whose contents are chosen on the job, with as many of a type as wanted below them instead of what fits,
+     * and the other things that belong into the cases
+     * @return int[] The lines of the case and the type
+     */
+    private function addInCase(array $case, int $typeId, int $quantity, ?int $sectionId, array $references, int $stockInstance): array
+    {
+        $caseId = (int) ($case['id'] ?? 0);
+        $cases = filter_var($case['quantity'] ?? null, FILTER_VALIDATE_INT);
+        $type = Cases::type($caseId, $stockInstance);
+        if (!$type or $type['fixed'] or !isset($type['contents'][$typeId])) throw new BookingException("The case has changed. Please try again.");
+        if ($cases === false) throw new BookingException("The quantity must be between 1 and " . self::MAX_QUANTITY);
+        $sectionId = $this->sectionFor($sectionId);
+        [$before, $this->bareCases] = [$this->bareCases, true];
+        $caseLine = $this->addType($caseId, $cases, $sectionId ?? 0, $stockInstance);
+        $this->bareCases = $before;
+        $free = $type['priceIncludes'];
+        $line = null;
+        foreach ($type['contents'] as $content => $perCase) {
+            $child = $this->putType($content, $content === $typeId ? $quantity : $perCase * $cases, $stockInstance, $sectionId, $caseLine, $free ? [0, 0] : null, [], false, $free, true);
+            if ($content === $typeId) $line = $child;
+        }
+        $this->putChosen($references, $typeId, $stockInstance, $sectionId, $line, []);
+        return [$caseLine, $line];
     }
 
     /** @return array<int, array{id: int, name: string, quantity: int, preTicked: bool}> The reference items of a type, in this business */

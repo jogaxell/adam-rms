@@ -22,6 +22,36 @@ class AssetBarcodes
         return null;
     }
 
+    /** @return array<int, string[]> The codes of assets, by assets_id */
+    public static function codes(array $assetIds): array
+    {
+        global $DBLIB;
+        if (!$assetIds) return [];
+        $codes = [];
+        foreach ($DBLIB->rawQuery("SELECT assets_id, assetsBarcodes_value FROM assetsBarcodes WHERE assetsBarcodes_deleted = 0 AND assets_id IN (" . implode(",", array_map('intval', $assetIds)) . ")") as $row) $codes[(int) $row['assets_id']][] = $row['assetsBarcodes_value'];
+        return $codes;
+    }
+
+    /**
+     * One code of each asset to record where it is. An asset without a code gets its tag as one, as new assets do
+     * @param array[] $assets assets_id, assets_tag and instances_id
+     * @return array<int, int> assetsBarcodes_id by assets_id. Left out: assets without a code whose tag is something else's
+     */
+    public static function toRecord(array $assets, string $userId): array
+    {
+        global $DBLIB;
+        if (!$assets) return [];
+        $ids = implode(",", array_map('intval', array_column($assets, 'assets_id')));
+        $codes = array_map('intval', array_column($DBLIB->rawQuery("SELECT assets_id, MIN(assetsBarcodes_id) AS code FROM assetsBarcodes WHERE assetsBarcodes_deleted = 0 AND assets_id IN ($ids) GROUP BY assets_id"), 'code', 'assets_id'));
+        foreach ($assets as $asset) {
+            $id = (int) $asset['assets_id'];
+            if (isset($codes[$id]) or (string) $asset['assets_tag'] === '' or self::usedBy((string) $asset['assets_tag'], (int) $asset['instances_id'], $id)) continue;
+            $code = $DBLIB->insert("assetsBarcodes", ["assetsBarcodes_value" => $asset['assets_tag'], "assetsBarcodes_type" => "QR_CODE", "assets_id" => $id, "users_userid" => $userId, "assetsBarcodes_added" => date("Y-m-d H:i:s"), "assetsBarcodes_main" => 1]);
+            if ($code) $codes[$id] = (int) $code;
+        }
+        return $codes;
+    }
+
     /** Gives the asset exactly one main code: the current one if there is one, otherwise the oldest */
     public static function fixMain(int $assetId, ?int $mainId = null): void
     {

@@ -300,7 +300,7 @@ $(function () {
         if (!$location.find("option").filter(function () { return this.value === value; }).length) {
             let $group = $location.children("optgroup");
             if (!$group.length) $group = $("<optgroup label='Location'>").appendTo($location);
-            $group.append($("<option>").val(value).attr({"data-name": place.locations_name, "data-path": place.locations_name}).text(place.locations_name));
+            $group.append($("<option>").val(value).attr({"data-name": place.locations_name, "data-locationid": place.locations_id, "data-path": place.locations_name}).text(place.locations_name));
         }
         $location.val(value).trigger("change");
         log("info", place.locations_name, "is now where scanned assets are recorded");
@@ -335,15 +335,27 @@ $(function () {
     /* ---- Changing one unit, or what is ticked ---- */
 
     const statusesOf = owner => info.statuses[owner] || [];
+    /** The location chosen beside the scan field, for what is set by hand */
+    function manualLocation() {
+        const where = $location.length ? pickedLocation() : null;
+        return where ? Object.assign({locationStrategy: where.strategy}, where.locations_id ? {locations_id: where.locations_id} : {}) : {};
+    }
+    /** Which assets were changed without recording where they are, and why */
+    function placeNote(answers) {
+        const without = [].concat(...answers.map(answer => (answer.response || {}).noLocation || []));
+        if (!without.length) return null;
+        const shown = without.slice(0, 3).map(item => (item.assets_tag ? item.assets_tag + ": " : "") + item.reason).join(", ");
+        return {type: "warning", title: "Saved. No location recorded for " + shown + (without.length > 3 ? " and " + (without.length - 3) + " more" : ""), timer: 6000};
+    }
     function setStatus(ids, status) {
-        return post("projects/assets/setStatus.php", {"assetsAssignments_id": ids, assetsAssignments_status: status, withContents: 1});
+        return post("projects/assets/setStatus.php", Object.assign({"assetsAssignments_id": ids, assetsAssignments_status: status, withContents: 1}, manualLocation()));
     }
     function outcome(answer) {
         if (!answer.result) return void reload({type: "warning", title: errorText(answer, "Not changed")});
         const response = answer.response || {};
         const skipped = (response.skipped || []).length, denied = (response.denied || []).length;
         if (denied) return void reload({type: "warning", title: denied + " not changed: another business's, and you may not change them there"});
-        reload(skipped ? {type: "warning", title: skipped + " not changed: blocked"} : {type: "success", title: "Saved"});
+        reload(skipped ? {type: "warning", title: skipped + " not changed: blocked"} : placeNote([answer]) || {type: "success", title: "Saved"});
     }
     const failed = () => toast.fire({type: "error", title: "Not saved: no connection"});
 
@@ -460,7 +472,7 @@ $(function () {
             pickedSubs.clear();
             showSelection();
             reload(refused.length ? {type: "warning", title: errorText(refused[0], "Not all changed")}
-                : skipped ? {type: "warning", title: skipped + " not changed"} : {type: "success", title: "Saved"});
+                : skipped ? {type: "warning", title: skipped + " not changed"} : placeNote(answers) || {type: "success", title: "Saved"});
         }, failed);
     });
 
@@ -485,7 +497,7 @@ $(function () {
             if (response.caseContents.length) window.caseContents.ask(contentsPage, response.caseContents);
             const done = note => { log(note ? "warning" : "success", response.tags.map(tag => plain(aTag(tag))).join(", "), "picked from the list → " + response.assetsAssignmentsStatus_name + (note ? " · " + note : "")); reload(); };
             if (!where) return done(response.warnings.map(plain).join(" "));
-            post("projects/assets/setLocation.php", Object.assign({projects_id: project, "assetsAssignments_id": response.assetsAssignments_id}, where)).done(function (moved) {
+            post("projects/assets/setLocation.php", Object.assign({projects_id: project, withContents: 1, "assetsAssignments_id": response.assetsAssignments_id}, where)).done(function (moved) {
                 const skipped = moved.result ? moved.response.skipped : null;
                 const note = response.warnings.map(plain);
                 if (!skipped) note.push("no location recorded: " + errorText(moved, ""));
@@ -506,7 +518,7 @@ $(function () {
                     ? (info.assign ? answer.response.open + " still to choose." : answer.response.open + " still to choose, which you may not do.")
                     : "All are chosen: tick those you have picked.",
                 rows: answer.response.units.map(unit => ({
-                    value: unit.assets_id, tag: plain(unit.tag), isNew: !unit.assetsAssignments_id, usable: !unit.reason && !!(unit.assetsAssignments_id || open > 0),
+                    value: unit.assets_id, tag: plain(unit.tag), codes: unit.codes, isNew: !unit.assetsAssignments_id, usable: !unit.reason && !!(unit.assetsAssignments_id || open > 0),
                     fill: function ($text) {
                         $("<b>").text(plain(unit.tag)).appendTo($text);
                         if (unit.assetsAssignments_id && !unit.reason) $("<span class='badge badge-info ml-2'>").text("chosen for this line").appendTo($text);
@@ -528,7 +540,7 @@ $(function () {
         window.unitDialog({
             title: verb + ": " + name, verb: verb, open: 0, empty: "Nothing to change.",
             rows: $units.map((i, el) => ({
-                value: Number(el.dataset.unit), tag: plain(aTag(el.dataset.tag)), usable: !!target(el.dataset.owner),
+                value: Number(el.dataset.unit), tag: plain(aTag(el.dataset.tag)), codes: $(el).data("codes"), usable: !!target(el.dataset.owner),
                 fill: function ($text) {
                     $("<b>").text(plain(aTag(el.dataset.tag))).appendTo($text);
                     const where = $(el).find(".dNote").first().text().trim();

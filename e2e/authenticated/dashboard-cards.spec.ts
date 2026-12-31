@@ -178,7 +178,9 @@ test("edit mode moves, drags, resizes, hides, adds, sets up and resets cards", a
   await page.getByRole("button", { name: "Settings of Timeline" }).click();
   await expect(page.locator(".dashSettingsForm [name='days']")).toHaveValue("21");
   await expect(page.locator(".dashSettingsForm [name='mine']")).toBeChecked();
+  await page.waitForTimeout(400); // A click while it fades in would not close it
   await page.locator(".bootbox").getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator(".bootbox")).toHaveCount(0);
 
   // Any card can be added again, each with its own settings
   await page.getByRole("button", { name: "Add card" }).click();

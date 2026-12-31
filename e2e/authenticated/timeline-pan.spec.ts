@@ -20,7 +20,8 @@ const startsIn = (year: number, month: number) => {
 const scrollLeft = (page: Page, id: string) => page.locator(id).evaluate((el) => el.scrollLeft);
 
 async function drag(page: Page, id: string, by: number) {
-  await page.locator(id).scrollIntoViewIfNeeded();
+  // Its top clear of the page's header, however many rows it has
+  await page.locator(id).evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 150));
   const box = (await page.locator(id).boundingBox())!;
   const x = box.x + box.width * 0.6, y = box.y + 20;
   await page.mouse.move(x, y);

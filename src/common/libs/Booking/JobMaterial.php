@@ -79,9 +79,11 @@ class JobMaterial
         $lacking = Cases::lacking(array_column(array_filter($rows, fn($unit) => $unit['assets_isCase'] and !in_array($unit['assetsAssignmentsStatus_step'], ['out', 'back'], true)), 'assets_id'), $this->project);
         require_once __DIR__ . '/Inspections.php';
         $inspections = Inspections::dueBefore($ids, $this->project['projects_dates_deliver_end'] ?? null);
+        require_once __DIR__ . '/AssetBarcodes.php';
+        $codes = AssetBarcodes::codes($ids);
         $units = [];
         foreach ($rows as $unit) $units[$unit['projectsLines_id']][] = $unit + ["flagsblocks" => $marks[$unit['assets_id']], "latestScan" => $scans[$unit['assets_id']] ?? null, "taken" => null,
-            "caseWarning" => $caseWarnings[$unit['assets_id']] ?? null, "lacking" => isset($lacking[$unit['assets_id']]) ? Cases::lackingText($lacking[$unit['assets_id']]) : null, "inspectionDue" => $inspections[$unit['assets_id']] ?? null];
+            "caseWarning" => $caseWarnings[$unit['assets_id']] ?? null, "lacking" => isset($lacking[$unit['assets_id']]) ? Cases::lackingText($lacking[$unit['assets_id']]) : null, "inspectionDue" => $inspections[$unit['assets_id']] ?? null, "codes" => $codes[$unit['assets_id']] ?? []];
         return $units;
     }
 

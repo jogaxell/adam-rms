@@ -18,7 +18,7 @@
     - scannerAutofocus: false to leave the focus where it is until the field is clicked (default: true)
     - scannerIdSuffix: Unique suffix for HTML element IDs to allow multiple scanners on a page (default: '')
 
-    Each instance exposes window.barcodeScanner[suffix] with focus() and queueLength().
+    Each instance exposes window.barcodeScanner[suffix] with focus(), stop() (the camera) and queueLength().
 #}
 {% set suffix = scannerIdSuffix|default('') %}
 {% set autofocus = scannerAutofocus is not defined or scannerAutofocus %}
@@ -62,7 +62,9 @@
         var $camera = $("#barcodeScanCameraButton" + suffix);
         var $queueBadge = $("#barcodeScanQueue" + suffix);
         // The modal this widget lives in, if any - used to tell "our" modal apart from dialogs opened on top of it
+        // The dialogs with units to tick take the widget in while they are open (unitDialog.js), so it is looked up each time
         var $ownModal = $root.closest(".modal");
+        function ownModal() { return $root.closest(".modal"); }
 
         // --- Queue: scans are handed to the callback one at a time ---
         var queue = [];
@@ -122,7 +124,7 @@
             if (!$root.is(":visible") || (window.serverConnection && window.serverConnection.lost)) return false;
             // Any other modal (including bootbox dialogs) open on top means the user is busy with something else
             var foreignModalOpen = $(".modal").filter(function() {
-                if ($ownModal.length && this === $ownModal[0]) return false;
+                if (this === ownModal()[0]) return false;
                 var bsModal = $(this).data("bs.modal");
                 return $(this).hasClass("show") || (bsModal && bsModal._isShown);
             }).length > 0;
@@ -171,7 +173,7 @@
         $input.on("blur", function() { scheduleRefocus(false); });
         // When a select next to the scanner (status, location, camera) has been changed, go back to scanning
         $(document).on("change select2:close", "select", function() {
-            var $scope = $ownModal.length ? $ownModal : $("body");
+            var $scope = ownModal().length ? ownModal() : $("body");
             if ($.contains($scope[0], this) || $(this).hasClass("select2-hidden-accessible")) scheduleRefocus(true, 200);
         });
         // A dialog closing (bootbox, other modals) hands focus back
@@ -339,6 +341,7 @@
         window.barcodeScanner = window.barcodeScanner || {};
         window.barcodeScanner[suffix] = {
             focus: function() { maybeRefocus(true); },
+            stop: stopCamera,
             queueLength: function() { return queue.length; }
         };
     })();

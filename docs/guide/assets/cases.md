@@ -33,13 +33,14 @@ You can change the kind later. From *Fixed assets* to *Chosen on the job* every 
 ## Cases with contents chosen on the job
 
 - Booking one adds its contents as ordinary lines below it. You can change their quantity or remove them for this job.
+- When you add something that goes in such a case, the case is offered under *In a case*. Tick it to book it too, with everything else that belongs in it.
 - They are ordinary stock of their type and don't belong to the case after the job.
 
 ### Scanning one
 
 ![Choosing what goes into a case](../images/case-contents.png)
 
-When you pick it or check it out, its contents are asked for. Scan them or tick them, then confirm. They get the same status as the case. Assets that aren't free are hidden; scan or search one to see why.
+When you pick it or check it out, its contents are asked for. Scan them into its field, with a scanner or the camera, or tick them. Then confirm. They get the same status as the case. Assets that aren't free are hidden; scan or search one to see why.
 
 *Skip* leaves the contents open on the list. You can scan them on their own later, or scan the case again to be asked again.
 

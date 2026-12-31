@@ -253,6 +253,7 @@
                 {% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "barcodeScanned", "scannerIdSuffix": ""} %}
                 {% endembed %}
             </div>
+            <div><div class="d-none" id="dialogScanner">{% embed 'assets/widgets/barcodeScanner.twig' with {"scannerCallback": "dialogScanned", "scannerIdSuffix": "Dialog"} %}{% endembed %}</div></div>
             <div class="barcode-lookup-history lookup-only" id="barcodeLookupHistory" aria-label="Recent lookups"></div>
         </div>
         <div id="checkInLog" class="scan-log-only" style="display: none;" aria-live="polite"></div>

@@ -51,10 +51,10 @@ jobs:
           labels: |
             maintainer=adam-rms
             org.opencontainers.image.source=https://github.com/jogaxell/adam-rms
-            org.opencontainers.image.documentation=https://open-source.adam-rms.com/self-hosting
-            org.opencontainers.image.url=https://open-source.adam-rms.com
-            org.opencontainers.image.vendor="Bithell Studios Ltd."
-            org.opencontainers.image.description="AdamRMS is a free, open source advanced Rental Management System for Theatre, AV & Broadcast. This image is a PHP Apache2 docker container, which exposes AdamRMS on port 80."
+            org.opencontainers.image.documentation=https://github.com/jogaxell/adam-rms/tree/main/docs/guide
+            org.opencontainers.image.url=https://github.com/jogaxell/adam-rms
+            org.opencontainers.image.vendor="H&B Branch"
+            org.opencontainers.image.description="H&B Branch of AdamRMS, a free, open source Rental Management System for Theatre, AV & Broadcast by Bithell Studios Ltd. and contributors. PHP Apache2 container, AdamRMS on port 80."
             org.opencontainers.image.licenses=AGPL-3.0
           tags: |
             type=semver,pattern=${{ github.event.release.tag_name }}
@@ -118,10 +118,10 @@ jobs:
           labels: |
             maintainer=adam-rms
             org.opencontainers.image.source=https://github.com/jogaxell/adam-rms
-            org.opencontainers.image.documentation=https://open-source.adam-rms.com/self-hosting
-            org.opencontainers.image.url=https://open-source.adam-rms.com
-            org.opencontainers.image.vendor="Bithell Studios Ltd."
-            org.opencontainers.image.description="AdamRMS is a free, open source advanced Rental Management System for Theatre, AV & Broadcast. This image is a PHP Apache2 docker container, which exposes AdamRMS on port 80."
+            org.opencontainers.image.documentation=https://github.com/jogaxell/adam-rms/tree/main/docs/guide
+            org.opencontainers.image.url=https://github.com/jogaxell/adam-rms
+            org.opencontainers.image.vendor="H&B Branch"
+            org.opencontainers.image.description="H&B Branch of AdamRMS, a free, open source Rental Management System for Theatre, AV & Broadcast by Bithell Studios Ltd. and contributors. PHP Apache2 container, AdamRMS on port 80."
             org.opencontainers.image.licenses=AGPL-3.0
           tags: |
             type=semver,pattern=${{ github.event.release.tag_name }}

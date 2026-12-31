@@ -84,7 +84,7 @@
                         {% if expandable %}
                             <div class="dUnits d-none" style="--depth: {{ row.depth }}">
                                 {% for unit in row.units %}
-                                    <div class="dUnit" data-unit="{{ unit.id }}" data-asset="{{ unit.assetId }}" data-owner="{{ unit.owner }}" data-status="{{ unit.statusId }}" data-rank="{{ unit.rank }}" data-bucket="{{ unit.bucket }}" data-problem="{{ unit.problems ? 1 : 0 }}" data-missing="{{ unit.missing ? 1 : 0 }}" data-written-off="{{ unit.writtenOff ? 1 : 0 }}" data-tag="{{ unit.tag }}">
+                                    <div class="dUnit" data-unit="{{ unit.id }}" data-codes="{{ unit.codes|json_encode }}" data-asset="{{ unit.assetId }}" data-owner="{{ unit.owner }}" data-status="{{ unit.statusId }}" data-rank="{{ unit.rank }}" data-bucket="{{ unit.bucket }}" data-problem="{{ unit.problems ? 1 : 0 }}" data-missing="{{ unit.missing ? 1 : 0 }}" data-written-off="{{ unit.writtenOff ? 1 : 0 }}" data-tag="{{ unit.tag }}">
                                         {% if canStatus and unit.may %}<label class="dCheck"><input type="checkbox" class="dUnitCheck" aria-label="Select {{ unit.tag }}"></label>{% elseif canStatus %}<span class="dCheck" title="Another business's asset: you need the permission there to change it"><i class="fas fa-lock text-muted" aria-label="Locked"></i></span>{% endif %}
                                         <div class="dUnitName">
                                             {% if unit.member %}<a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ unit.typeId }}&asset={{ unit.assetId }}&instance={{ unit.owner }}" target="_blank">{{ unit.tag|aTag }}</a>{% else %}<b>{{ unit.tag|aTag }}</b>{% endif %}
