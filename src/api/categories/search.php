@@ -16,23 +16,14 @@ if (isset($_POST['other_instances_id'])) {
     $instanceID = $AUTH->data['instance']["instances_id"];
 }
 
-if($instanceID == $AUTH->data['instance']["instances_id"]) { // For transfering assets between instances, don't include the subquery
-    $assetCategories= $DBLIB->subQuery();
-    $assetCategories->where("assets.instances_id",$instanceID);
-    $assetCategories->where("assets_deleted",0);
-    $assetCategories->join("assetTypes","assets.assetTypes_id=assetTypes.assetTypes_id","LEFT");
-    $assetCategories->groupBy ("assetTypes.assetCategories_id");
-    $assetCategories->get ("assets", null, "assetCategories_id");
-    $DBLIB->where("assetCategories_id", $assetCategories, "IN");
+if($instanceID == $AUTH->data['instance']["instances_id"]) { // For transfering assets between instances, only list all of them there
+    $used = array_column($DBLIB->rawQuery("SELECT DISTINCT t.assetCategories_id FROM assets a JOIN assetTypes t ON t.assetTypes_id = a.assetTypes_id WHERE a.instances_id = ? AND a.assets_deleted = 0 AND t.assetCategories_id IS NOT NULL", [$instanceID]), 'assetCategories_id');
+    $DBLIB->where("assetCategories.assetCategories_id", SharedLists::current("assetCategories", (int) $instanceID, $used ?: [0]), "IN");
 }
 $DBLIB->orderBy("assetCategoriesGroups.assetCategoriesGroups_order", "ASC");
 $DBLIB->orderBy("assetCategories_rank", "ASC");
-$DBLIB->where("assetCategoriesGroups.assetCategoriesGroups_deleted", 0);
-$DBLIB->where("(assetCategoriesGroups.instances_id IS NULL OR assetCategoriesGroups.instances_id = '" . $instanceID . "')");
-$DBLIB->where("assetCategories.assetCategories_deleted", 0);
-$DBLIB->where("(assetCategories.instances_id IS NULL OR assetCategories.instances_id = '" . $instanceID . "')");
 if (isset($_POST['term']) and $_POST['term']) $DBLIB->where("assetCategories.assetCategories_name", "%" . $_POST['term'] . "%", "LIKE");
-$DBLIB->join("assetCategoriesGroups", "assetCategoriesGroups.assetCategoriesGroups_id=assetCategories.assetCategoriesGroups_id", "LEFT");
+SharedLists::categories((int) $instanceID);
 $categories = $DBLIB->get('assetCategories');
 finish(true, [], $categories);
 

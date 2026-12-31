@@ -1,0 +1,199 @@
+{# A job's material list: the Total tab and the list itself. Also sent on its own (?part=material) to refresh it after a change #}
+{% set finance = project.projectsTypes_config_finance == 1 %}
+{% set can = {
+    "book": "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions,
+    "text": "PROJECTS:PROJECT_ASSETS:EDIT:FREE_LINES_AND_GROUPS"|instancePermissions,
+    "comment": "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT"|instancePermissions,
+    "price": finance and "PROJECTS:PROJECT_ASSETS:EDIT:CUSTOM_PRICE"|instancePermissions,
+    "discount": finance and "PROJECTS:PROJECT_ASSETS:EDIT:DISCOUNT"|instancePermissions,
+    "status": "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS"|instancePermissions,
+    "costs": "PROJECTS:PROJECT_COSTS:VIEW"|instancePermissions
+} %}
+{% set select = can.book or can.text or can.comment or can.price or can.discount or can.status %}
+{% set hasDates = project.projects_dates_deliver_start and project.projects_dates_deliver_end %}
+{% set columns = 5 + (select ? 1 : 0) + (finance ? 2 : 0) %}
+<div id="material" data-project="{{ project.projects_id }}" data-api="{{ CONFIG.ROOTURL }}/api/projects/material/" data-costs="{{ can.costs ? 1 : 0 }}" data-deliver-start="{{ project.projects_dates_deliver_start ? project.projects_dates_deliver_start|date('Y-m-d\\TH:i') }}" data-deliver-end="{{ project.projects_dates_deliver_end ? project.projects_dates_deliver_end|date('Y-m-d\\TH:i') }}">
+<div class="card card-primary card-outline card-outline-tabs materialCard">
+    <div class="card-header p-0 border-bottom-0 d-flex flex-wrap align-items-center">
+        <ul class="nav nav-tabs flex-grow-1" role="tablist">
+            <li class="nav-item"><a class="nav-link active" id="materialTabList" data-toggle="pill" href="#materialList" role="tab" aria-controls="materialList"><b>Material</b></a></li>
+            <li class="nav-item"><a class="nav-link" id="materialTabTotal" data-toggle="pill" href="#materialTotal" role="tab" aria-controls="materialTotal">Total</a></li>
+        </ul>
+        <div class="px-2 materialTools">
+            {% if can.text %}
+                <button type="button" class="btn btn-tool" id="materialAddText" title="Add a free text line: an item with its own quantity and price (N)"><i class="fas fa-i-cursor"></i> Free text</button>
+                <button type="button" class="btn btn-tool" id="materialAddSection" title="Add a section, e.g. Sound or Stage left (S)"><i class="fas fa-layer-group"></i> Section</button>
+            {% endif %}
+            {% if can.book and can.text and "PROJECTS:VIEW"|instancePermissions %}
+                <button type="button" class="btn btn-tool" id="materialCopy" title="Copy sections of another job onto this one"{{ hasDates ? '' : ' disabled' }}><i class="fas fa-copy"></i> Copy from job</button>
+            {% endif %}
+            <div class="btn-group">
+                <button type="button" class="btn btn-tool dropdown-toggle" data-toggle="dropdown" id="materialCsvButton"><i class="fas fa-file-csv"></i> CSV</button>
+                <div class="dropdown-menu dropdown-menu-right">
+                    <a class="dropdown-item" id="materialExport" href="{{ CONFIG.ROOTURL }}/api/projects/material/export.php?projects_id={{ project.projects_id }}" download><i class="fas fa-download fa-fw mr-1"></i>Export the list</a>
+                    {% if can.book %}<button type="button" class="dropdown-item" id="materialImport"{{ hasDates ? '' : ' disabled' }}><i class="fas fa-upload fa-fw mr-1"></i>Import from a file&hellip;</button>{% endif %}
+                </div>
+            </div>
+            <div class="btn-group">
+                <button type="button" class="btn btn-tool dropdown-toggle" data-toggle="dropdown" id="materialFilterButton" title="Show only some statuses"><i class="fas fa-filter"></i> Status <span class="badge badge-warning d-none" id="materialFilterBadge"></span></button>
+                <div class="dropdown-menu dropdown-menu-right p-2" id="materialFilterMenu" style="min-width: 14rem;">
+                    <h6 class="dropdown-header px-1">Show what is</h6>
+                    {% for status in [{"assetsAssignmentsStatus_id": -1, "assetsAssignmentsStatus_name": "Not chosen yet"}, {"assetsAssignmentsStatus_id": 0, "assetsAssignmentsStatus_name": "No status"}]|merge(assetsAssignmentsStatus) %}
+                        <div class="custom-control custom-checkbox px-4">
+                            <input type="checkbox" class="custom-control-input materialFilter" id="materialFilter{{ status.assetsAssignmentsStatus_id }}" value="{{ status.assetsAssignmentsStatus_id }}" checked>
+                            <label class="custom-control-label" for="materialFilter{{ status.assetsAssignmentsStatus_id }}">{{ status.assetsAssignmentsStatus_name }}</label>
+                        </div>
+                    {% endfor %}
+                    <div class="dropdown-divider"></div>
+                    <button type="button" class="btn btn-sm btn-link" id="materialFilterAll">Show all</button>
+                </div>
+            </div>
+            <button type="button" class="btn btn-tool" id="materialExpand" title="Show the chosen assets of every line"><i class="fas fa-angle-double-down"></i> Assets</button>
+            <button type="button" class="btn btn-tool" id="materialShortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">?</button>
+            <a class="btn btn-tool" href="{{ guide('jobs/material.md') }}" target="_blank">Help</a>
+        </div>
+    </div>
+    <template id="materialShortcutList">
+        <dl class="materialKeys mb-0">
+            {% if can.book %}<dt><kbd>/</kbd> <kbd>Ctrl</kbd>+<kbd>K</kbd></dt><dd>Add material</dd>{% endif %}
+            <dt><kbd>&uarr;</kbd> <kbd>&darr;</kbd></dt><dd>Move between lines</dd>
+            {% if select %}<dt><kbd>Space</kbd></dt><dd>Select the line</dd>
+            <dt><kbd>Ctrl</kbd>+<kbd>A</kbd></dt><dd>Select all lines</dd>
+            <dt><kbd>Esc</kbd></dt><dd>Clear the selection</dd>{% endif %}
+            {% if can.book %}<dt><kbd>Del</kbd></dt><dd>Remove the selected lines</dd>{% endif %}
+            {% if can.text %}<dt><kbd>N</kbd></dt><dd>New free text line</dd>
+            <dt><kbd>S</kbd></dt><dd>New section</dd>{% endif %}
+        </dl>
+    </template>
+    <div class="card-body p-0 tab-content">
+        <div class="tab-pane fade show active" id="materialList" role="tabpanel" aria-labelledby="materialTabList">
+            {% set defaultsOn = USERDATA.instance.instances_defaultSections %}
+            <div id="jobAttention">{% include 'project/twigIncludes/needsAttention.twig' %}</div>
+            <div class="materialToolbar">
+                {% if can.book %}
+                    <div class="materialAdd">
+                        {% if hasDates %}
+                            {% if USERDATA.instances|length > 1 %}
+                                <div class="materialStockFromBox">
+                                    <select class="form-control form-control-sm" id="materialStockFrom" title="Stock from" aria-label="Stock from">
+                                        {% for business in USERDATA.instances|filter(b => b.instances_id == project.instances_id) %}<option value="{{ business.instances_id }}">{{ business.instances_name }}</option>{% endfor %}
+                                        {% for business in USERDATA.instances|filter(b => b.instances_id != project.instances_id) %}<option value="{{ business.instances_id }}">{{ business.instances_name }}</option>{% endfor %}
+                                    </select>
+                                </div>
+                            {% endif %}
+                            <div class="flex-grow-1 position-relative" style="min-width: 12rem;">
+                                <input type="search" class="form-control form-control-sm" id="materialAddSearch" placeholder="Add material: type a name{{ module('scanning') ? ', a tag or scan a barcode' : ' or a tag' }}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="materialAddResults" aria-label="Add material">
+                                <div class="dropdown-menu w-100" id="materialAddResults" role="listbox"></div>
+                            </div>
+                            {% if MATERIAL.sections|length > 1 %}
+                                <select class="form-control form-control-sm" id="materialAddTo" aria-label="Section to add to">
+                                    {% for section in MATERIAL.sections %}<option value="{{ section.id ?? 0 }}"{% if defaultsOn and loop.index0 == 1 %} selected{% endif %}>{{ section.name ?? 'No section' }}</option>{% endfor %}
+                                </select>
+                            {% endif %}
+                        {% else %}
+                            <span class="text-muted small"><i class="far fa-calendar mr-1"></i>Set the job's dates to add material.</span>
+                        {% endif %}
+                    </div>
+                {% endif %}
+                {% if select %}
+                    {# Always here; material.js enables what suits the selection and says why the rest can't be used #}
+                    <div id="materialSelection" role="toolbar" aria-label="Selected lines">
+                        <span id="materialSelectionCount" class="small" aria-live="polite"></span>
+                        {% if can.text %}<button type="button" class="btn btn-sm btn-default materialAction" id="materialMove" data-on-title="Move to a section" title="Select lines first" disabled><i class="fas fa-layer-group"></i><span class="materialActionLabel"> Move</span></button>{% endif %}
+                        {% if can.comment %}<button type="button" class="btn btn-sm btn-default materialAction materialFill" data-field="comment" data-title="Comment" data-help="Fills in this comment. Leave it empty to clear the comments." data-on-title="Comment on the selected lines" title="Select lines first" disabled><i class="far fa-comment"></i><span class="materialActionLabel"> Comment</span></button>{% endif %}
+                        {% if can.price %}<button type="button" class="btn btn-sm btn-default materialAction materialFill" data-field="customPrice" data-title="Price each" data-help="Fills in a fixed price for each piece, instead of pricing by the job's length. Leave it empty to go back to the automatic price." data-on-title="Set the price of the selected lines" title="Select lines first" disabled><i class="fas fa-coins"></i><span class="materialActionLabel"> Price</span></button>{% endif %}
+                        {% if can.discount %}<button type="button" class="btn btn-sm btn-default materialAction materialFill" data-field="discount" data-title="Discount" data-help="In percent: 20 takes 20% off, 100 makes it free." data-on-title="Discount the selected lines" title="Select lines first" disabled><i class="fas fa-percent"></i><span class="materialActionLabel"> Discount</span></button>{% endif %}
+                        {% if can.status %}<button type="button" class="btn btn-sm btn-default materialAction" id="materialStatus" data-on-title="Set the status of the chosen assets" title="Select lines first" disabled><i class="fas fa-clipboard-check"></i><span class="materialActionLabel"> Status</span></button>{% endif %}
+                        {% if can.book %}
+                            <button type="button" class="btn btn-sm btn-default materialAction" id="materialRelease" data-on-title="The lines keep their quantity, so other assets can be chosen" title="Select lines first" disabled><i class="fas fa-undo"></i><span class="materialActionLabel"> Unchoose</span></button>
+                            <button type="button" class="btn btn-sm btn-outline-danger materialAction" id="materialRemove" data-on-title="Remove the selected lines (Del)" title="Select lines first" disabled><i class="fas fa-trash"></i><span class="materialActionLabel"> Remove</span></button>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </div>
+            <div id="materialAttentionNotice" class="d-none" role="status">
+                <span></span>
+                <button type="button" class="btn btn-link btn-sm p-0" id="materialAttentionClear">Show all lines</button>
+            </div>
+            {% if MATERIAL.lines|length == 0 and MATERIAL.sections|length == 1 %}
+                <p class="text-muted text-center py-5 mb-0"><i class="fas fa-box-open fa-2x d-block mb-2"></i>Nothing on this job yet.</p>
+            {% else %}
+            <div class="table-responsive materialScroll">
+            <table class="table materialTable mb-0">
+                <thead>
+                    <tr>
+                        {% if select %}<th class="materialCheck"><input type="checkbox" id="materialAll" aria-label="Select all lines"></th>{% endif %}
+                        <th class="materialQuantity">Quantity</th>
+                        <th>Item</th>
+                        <th>Comment</th>
+                        <th class="materialUnits">Assets</th>
+                        <th class="text-right">Mass</th>
+                        {% if finance %}
+                            <th class="materialMoney"{% if can.price %} title="Leave empty to price by the job's length"{% endif %}>Price each</th>
+                            <th class="materialPercent">Discount</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                {% for section in MATERIAL.sections %}
+                    {% if section.id or section.lines|length > 0 %}
+                        <tbody class="materialSection" data-section="{{ section.id }}">
+                        {% if section.id or MATERIAL.sections|length > 1 %}
+                            <tr class="materialSectionRow">
+                                <td colspan="{{ columns - (finance ? 3 : 1) }}">
+                                    <i class="fas fa-layer-group mr-2 text-muted"></i><b class="{{ section.id ? 'materialSectionName' : 'text-muted' }}">{{ section.name ?? 'No section' }}</b>
+                                    {% if section.id and can.text %}
+                                        <span class="materialSectionTools ml-2 text-nowrap">
+                                            <button type="button" class="btn btn-xs btn-default materialSectionRename" title="Rename the section" aria-label="Rename the section"><i class="fas fa-pen"></i></button>
+                                            <button type="button" class="btn btn-xs btn-default materialSectionMove" data-move="-1" title="Move the section up"{{ loop.index0 <= 1 ? ' disabled' }}><i class="fas fa-arrow-up"></i></button>
+                                            <button type="button" class="btn btn-xs btn-default materialSectionMove" data-move="1" title="Move the section down"{{ loop.last ? ' disabled' }}><i class="fas fa-arrow-down"></i></button>
+                                            <button type="button" class="btn btn-xs btn-default materialSectionText" title="Add a free text line here"><i class="fas fa-plus"></i> <i class="fas fa-i-cursor"></i></button>
+                                            <button type="button" class="btn btn-xs btn-default materialSectionDelete" title="Remove the section; what is in it stays on the job"><i class="fas fa-trash text-danger"></i></button>
+                                        </span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-right text-nowrap"><b>{{ section.totals.mass > 0 ? section.totals.mass|mass }}</b></td>
+                                {% if finance %}<td class="text-nowrap" colspan="2"><b>{{ section.totals.discountPrice|money }}</b>{% if not section.totals.discountPrice.equals(section.totals.price) %} <s class="small text-muted">{{ section.totals.price|money }}</s>{% endif %}</td>{% endif %}
+                            </tr>
+                        {% endif %}
+                        {% if section.lines|length == 0 %}
+                            <tr><td colspan="{{ columns }}" class="text-muted small pl-4">Nothing in this section yet.</td></tr>
+                        {% endif %}
+                        {% set category = null %}
+                        {% for line in section.lines %}
+                            {% if line.projectsLines_kind == 'type' and line.assetCategories_id != category %}
+                                {% set category = line.assetCategories_id %}
+                                <tr class="materialCategoryRow"><td colspan="{{ columns }}"><i class="{{ line.assetCategories_fontAwesome }} fa-fw mr-1"></i>{{ line.assetCategories_name }}</td></tr>
+                            {% endif %}
+                            {% include 'project/material/line.twig' with {"line": line, "depth": 0} %}
+                        {% endfor %}
+                        </tbody>
+                    {% endif %}
+                {% endfor %}
+                <tfoot>
+                    <tr>
+                        <td colspan="{{ columns - (finance ? 3 : 1) }}"><b>Total</b> <span class="text-muted small ml-1">{{ MATERIAL.totals.units }} asset{{ MATERIAL.totals.units != 1 ? 's' }}{% if MATERIAL.totals.subHired %} (incl. {{ MATERIAL.totals.subHired }} sub-hired){% endif %}{% if MATERIAL.totals.texts %}, {{ MATERIAL.totals.texts }} free text line{{ MATERIAL.totals.texts != 1 ? 's' }}{% endif %}</span></td>
+                        <td class="text-right text-nowrap"><b>{{ MATERIAL.totals.mass|mass }}</b></td>
+                        {% if finance %}<td class="text-nowrap" colspan="2"><b>{{ MATERIAL.totals.total|money }}</b>{% if not MATERIAL.totals.discounts.isZero %} <s class="small text-muted">{{ MATERIAL.totals.subTotal|money }}</s>{% endif %}</td>{% endif %}
+                    </tr>
+                    {% if finance and can.costs and MATERIAL.subHires() %}
+                        <tr class="materialSubHireTotal small" title="Only people who may see costs see this. It never appears on documents">
+                            <td colspan="{{ columns }}">
+                                <div class="materialSubHireText">
+                                    <span class="text-muted mr-3"><i class="fas fa-lock mr-1"></i>Internal</span>
+                                    <span class="mr-3 text-nowrap">Sub-hire costs <b>{{ MATERIAL.totals.subHireCost|money }}</b></span>
+                                    <span class="text-nowrap" title="The material price after discounts, less sub-hire costs">Material margin <b>{{ MATERIAL.totals.total.subtract(MATERIAL.totals.subHireCost)|money }}</b></span>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tfoot>
+            </table>
+            </div>
+            {% endif %}
+        </div>
+        <div class="tab-pane fade p-3" id="materialTotal" role="tabpanel" aria-labelledby="materialTabTotal">{% include 'project/material/total.twig' %}</div>
+    </div>
+</div>
+{% if SUPPLIERS is defined %}<script type="application/json" id="materialSuppliers">{{ SUPPLIERS|map(s => {"value": s.clients_id, "text": s.clients_name, "secondary": s.clients_email})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>{% endif %}
+<script type="application/json" id="materialStatuses">{{ assetsAssignmentsStatus|map(s => {"value": s.assetsAssignmentsStatus_id, "text": s.assetsAssignmentsStatus_name})|json_encode(constant('JSON_HEX_TAG'))|raw }}</script>
+</div>

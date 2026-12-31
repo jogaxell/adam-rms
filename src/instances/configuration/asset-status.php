@@ -8,8 +8,8 @@ if (!$AUTH->instancePermissionCheck("BUSINESS:BUSINESS_SETTINGS:VIEW")) die($TWI
 $DBLIB->orderBy("assetsAssignmentsStatus_order", "ASC");
 $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("assetsAssignmentsStatus_deleted", 0);
-$PAGEDATA['USERDATA']['instance']['assetStatus'] = $DBLIB->get("assetsAssignmentsStatus");
-
+$PAGEDATA['STATUSES'] = $DBLIB->get("assetsAssignmentsStatus");
+$PAGEDATA['STEPS'] = ["" => "Not decided", "pick" => "To pick", "prepared" => "Prepared", "out" => "Out", "back" => "Back"];
 
 echo $TWIG->render('instances/configuration/instances_configuration_asset_status.twig', $PAGEDATA);
 ?>

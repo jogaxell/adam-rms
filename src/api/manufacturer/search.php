@@ -17,15 +17,10 @@ if (isset($_POST['other_instances_id'])) {
 }
 
 if(!isset($_POST['other_instances_id'])) { //We want all manufacturers if we are migrating
-    $assetManufacturers= $DBLIB->subQuery();
-    $assetManufacturers->where("assets.instances_id",$instanceID);
-    $assetManufacturers->where("assets_deleted",0);
-    $assetManufacturers->join("assetTypes","assets.assetTypes_id=assetTypes.assetTypes_id","LEFT");
-    $assetManufacturers->groupBy ("assetTypes.manufacturers_id");
-    $assetManufacturers->get ("assets", null, "manufacturers_id");
-    $DBLIB->where("manufacturers_id", $assetManufacturers, "IN");
+    $used = array_column($DBLIB->rawQuery("SELECT DISTINCT t.manufacturers_id FROM assets a JOIN assetTypes t ON t.assetTypes_id = a.assetTypes_id WHERE a.instances_id = ? AND a.assets_deleted = 0 AND t.manufacturers_id IS NOT NULL", [$instanceID]), 'manufacturers_id');
+    $DBLIB->where("manufacturers_id", SharedLists::current("manufacturers", (int) $instanceID, $used ?: [0]), "IN");
 }
-$DBLIB->where("(manufacturers.instances_id IS NULL OR manufacturers.instances_id = '" . $instanceID . "')");
+$DBLIB->where(SharedLists::visible("manufacturers", (int) $instanceID));
 $DBLIB->orderBy("manufacturers_name", "ASC");
 if (isset($_POST['term']) and $_POST['term']) $DBLIB->where("manufacturers_name","%" . $_POST['term'] . "%","LIKE");
 $manufacturers = $DBLIB->get('manufacturers', 15, ["manufacturers.manufacturers_id", "manufacturers.manufacturers_name"]);

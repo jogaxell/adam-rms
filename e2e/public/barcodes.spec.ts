@@ -9,9 +9,3 @@ test("api/assets/barcodes/index.php draws a barcode without logging in", async (
     expect(await response.text()).toContain("<svg");
   }
 });
-
-test("api/assets/searchAssetsBarcode.php redirects to barcodes/search.php", async ({ request }) => {
-  const response = await request.get("/api/assets/searchAssetsBarcode.php", { maxRedirects: 0 });
-  expect(response.status()).toBe(302);
-  expect(response.headers()["location"]).toBe("barcodes/search.php");
-});

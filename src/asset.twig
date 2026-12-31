@@ -1,29 +1,28 @@
 {% extends "assets/template.twig" %}
 {% block htmlIncludes %}
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/sweetalert2/8.19.1/sweetalert2.min.js" integrity="sha512-wKdazFGbrow0TxFpymoSlXoqpHt9SOXw94CYLZV+BTCbk6RH67FuaVTjMo2/rs0doYWEy8mdGbk0/mSSUOJG7A==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <link rel="stylesheet"  href="{{ CONFIG.ROOTURL }}/static-assets/libs/sweetalert2/sweetAlert2-bootstrap-4.min.css" />
 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/fullcalendar/5.11.5/main.min.css" integrity="sha512-1P/SRFqI1do4eNtBsGIAqIZIlnmOQkaY7ESI2vkl+q+hl9HSXmdPqotN0McmeZVyR4AWV+NvkP6pKOiVdY/V5A==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/fullcalendar/5.11.5/main.min.js" integrity="sha512-VyGX7HXwa9yMgIfDPYcj7+XFjtSEzqY7LTf2Tvn2FAf4O6MkD5UzNkrlkMHyLQMbdYfor8SNYKyyeBhTazNgPw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/static-assets/npm/fullcalendar/5.11.5/main.min.css">
+    <script src="{{ CONFIG.ROOTURL }}/static-assets/npm/fullcalendar/5.11.5/main.min.js"></script>
 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick.min.css" integrity="sha512-yHknP1/AwR+yx26cB1y0cjvQUMvEa2PFzt1c9LlS4pRQ5NOTZFWbhBig+X9G9eYW/8m0/4OXNx8pxJ6z57x0dw==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick-theme.min.css" integrity="sha512-17EgCFERpgZKcm0j0fEq1YCJuyAWdz9KUtv1EjVuaOz8pDnh/0nZxmU6BBXwaaxqoi9PQXnRWqlcDB027hgv9A==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-migrate/1.2.1/jquery-migrate.min.js" integrity="sha512-fDGBclS3HUysEBIKooKWFDEWWORoA20n60OwY7OSYgxGEew9s7NgDaPkj7gqQcVXnASPvZAiFW8DiytstdlGtQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick.min.js" integrity="sha512-XtmMtDEcNz2j7ekrtHvOVR4iwwaD6o/FUJe6+Zq+HgcCsk3kj4uSQQR8weQ2QVj1o0Pk6PwYLohm206ZzNfubg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 {% endblock %}
 {% block content %}
 {% include 'assets/widgets/warehouseLocationPicker.twig' %}
+    <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/type-availability.css'|withFileVersion }}">
+    {% include 'assets/templates/typeStock.twig' %}
+    {# On the type's page a phone shows availability and units first, the type's details below #}
+    {% set typePage = not asset.oneasset %}
     <div class="row">
-        <div class="col-md-3">
-            {% if assets|length == 1 %}
+        <div class="col-md-3{{ typePage ? ' order-2 order-md-1' }}">
+            {% if asset.oneasset %}
                 <div class="card card-secondary card-outline">
                     <div class="card-body box-profile">
                         <h3 class="profile-username text-center">{{ assets[0].assets_tag|aTag }}</h3>
                         {% if assets[0].assets_endDate is not null and assets[0].assets_endDate|date("U") <= "now"|date("U")  %}
                             <div class="alert alert-danger">
                                 <h5> <i class="fas fa-archive"></i> Asset Archived</h5>
-                                Asset was {{ assets[0].assets_archived }} on {{ assets[0].assets_endDate|date("d/M/Y") }}
+                                Asset was {{ assets[0].assets_archived }} on {{ assets[0].assets_endDate|userDate }}
                             </div>
                         {% endif %}
                         {% if assets[0]['link'] %}
@@ -50,6 +49,7 @@
                             <li class="list-group-item">
                                 <b>Value</b> <span class="float-right text-primary">{{ (assets[0]['assets_value'] ?: asset.assetTypes_value)|money(ASSET_INSTANCE['instances_config_currency']) }}</span>
                             </li>
+{% if module('finance') %}
                             <li class="list-group-item">
                                 <b>Day Rate</b> <span class="float-right text-primary">{{ (assets[0]['assets_dayRate'] ?: asset.assetTypes_dayRate)|money(ASSET_INSTANCE['instances_config_currency']) }}</span>
                             </li>
@@ -58,6 +58,7 @@
                                 <b>Week Rate</b> <span class="float-right text-primary">{{ (assets[0]['assets_weekRate'] ?: asset.assetTypes_weekRate)|money(ASSET_INSTANCE['instances_config_currency']) }}</span>
                             </li>
                             {% endif %}
+{% endif %}
                             {% if assets[0]['storage_location'] %}
                             <li class="list-group-item">
                                 <b>Storage Location</b>
@@ -112,6 +113,7 @@
                         <li class="list-group-item">
                             <b>Value</b> <span class="float-right text-primary">{{ asset.assetTypes_value|money(ASSET_INSTANCE['instances_config_currency']) }}</span>
                         </li>
+{% if module('finance') %}
                         <li class="list-group-item">
                             <b>Day Rate</b> <span class="float-right text-primary">{{ asset.assetTypes_dayRate|money(ASSET_INSTANCE['instances_config_currency']) }}</span>
                         </li>
@@ -120,9 +122,10 @@
                             <b>Week Rate</b> <span class="float-right text-primary">{{ asset.assetTypes_weekRate|money(ASSET_INSTANCE['instances_config_currency']) }}</span>
                         </li>
                         {% endif %}
-                        {% if asset.assetTypes_quantityBooking %}
+{% endif %}
+                        {% if asset.assetTypes_bufferHours > 0 %}
                         <li class="list-group-item">
-                            <b>Booking</b> <span class="float-right badge badge-info" title="Projects book a number of these - the assets are chosen when scanned">By quantity</span>
+                            <b>Rest after a return</b> <span class="float-right text-primary">{{ asset.assetTypes_bufferHours }} h</span>
                         </li>
                         {% endif %}
                     </ul>
@@ -135,92 +138,71 @@
         </div>
 
 
-        <div class="col-md-9">
+        <div class="col-md-9{{ typePage ? ' order-1 order-md-2' }}">
             {% if ASSET_INSTANCE.instances_id != USERDATA.instance.instances_id %}
                 <div class="alert alert-info">
                     <h5>Showing assets from business {{ ASSET_INSTANCE.instances_name }}</h5>
                 </div>
             {% endif %}
-            {% if assets|length == 1 %}
+            {# One short warning for each thing that blocks or flags the unit; the details are in its Maintenance tab #}
+            {% if asset.oneasset %}
+                {% set ownUnit = ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
+                {% set hasTab = ownUnit and ("MAINTENANCE_JOBS:VIEW"|instancePermissions or assets[0].inspections|default([])) %}
                 {% for kind in ['BLOCK', 'FLAG'] %}
-                    {% for flag in assets[0].flagsblocks[kind]|filter(f => kind == 'BLOCK' or f.maintenanceJobs_blockAssets != 1) %}
-                        <div class="alert {{ kind == 'BLOCK' ? 'alert-danger' : 'alert-warning' }} d-flex align-items-start">
-                            <i class="{{ kind == 'BLOCK' ? 'fas fa-ban' : 'fas fa-flag' }} fa-lg mr-3 mt-1"></i>
-                            <div class="flex-grow-1" style="min-width: 0;">
-                                <b>{{ kind == 'BLOCK' ? 'Blocked' : 'Flagged' }}: {{ flag.maintenanceJobs_title }}</b>
-                                <span class="ml-1" style="opacity: .8;">{{ kind == 'BLOCK' ? "– can't be added to projects until the job is closed." : "– can still be booked, but check it first." }}</span>
-                                {% if flag.maintenanceJobs_faultDescription|trim|length > 0 %}<div class="small mt-1" style="white-space: pre-line;">{{ flag.maintenanceJobs_faultDescription|length > 200 ? flag.maintenanceJobs_faultDescription|slice(0, 200) ~ '…' : flag.maintenanceJobs_faultDescription }}</div>{% endif %}
+                    {% for flag in assets[0].flagsblocks[kind]|filter(f => (f.inspection is defined or module('maintenance')) and (kind == 'BLOCK' or f.maintenanceJobs_blockAssets != 1)) %}
+                        <div class="alert {{ kind == 'BLOCK' ? 'alert-danger' : 'alert-warning' }} d-flex flex-wrap align-items-center py-2 assetMark" style="gap: .5rem;">
+                            <i class="{{ kind == 'BLOCK' ? 'fas fa-ban' : 'fas fa-flag' }}"></i>
+                            <div class="mr-auto" style="min-width: 0;" title="{{ kind == 'BLOCK' ? "Can't be added to projects" : 'Can still be booked, but check it first' }}">
+                                {% if flag.inspection is defined %}<b>{{ kind == 'BLOCK' ? 'Blocked:</b> failed' : 'Inspection failed (warning):</b>' }} {{ flag.inspection.name }} on {{ flag.inspection.timestamp|userDate }}. {{ kind == 'BLOCK' ? 'It has to pass again.' : 'It can still be booked; inspect it again.' }}
+                                {% else %}<b>{{ kind == 'BLOCK' ? 'Blocked' : 'Flagged' }}:</b> {{ flag.maintenanceJobs_title }}{% endif %}
                             </div>
-                            <a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ flag.maintenanceJobs_id }}" class="btn btn-sm btn-light text-nowrap ml-2">Job #{{ flag.maintenanceJobs_id }} <i class="fas fa-arrow-right ml-1"></i></a>
+                            {% if flag.inspection is defined and ownUnit and "INSPECTIONS:INSPECT"|instancePermissions %}
+                                <a href="{{ CONFIG.ROOTURL }}/inspections/inspect.php?asset={{ assets[0].assets_id }}&amp;template={{ flag.inspection.templates_id }}" class="btn btn-sm btn-light text-nowrap" style="text-decoration: none; color: #212529;">Inspect now</a>
+                            {% endif %}
+                            {% if hasTab %}<a href="#maintenance" class="alert-link small text-nowrap showMaintenance">Details</a>
+                            {% elseif flag.maintenanceJobs_id %}<a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ flag.maintenanceJobs_id }}" class="alert-link small text-nowrap">Job #{{ flag.maintenanceJobs_id }}</a>{% endif %}
                         </div>
                     {% endfor %}
                 {% endfor %}
-                {% if assets[0]['linkedToThis'] or assets[0]['linkedTypes'] %}
-                    <div class="card">
-                        <div class="card-header">
-                            <h3 class="card-title">Comes with</h3>
-                        </div>
-                        <div class="card-body p-0">
-                            <table class="table table-sm">
-                                <thead>
-                                <tr>
-                                    <th>ID</th>
-                                    <th>Name</th>
-                                </tr>
-                                </thead>
-                                <tbody>
-                                {% for asset in assets[0]['linkedToThis'] %}
-                                <tr>
-                                    <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset['assetTypes_id'] }}&instance={{ASSET_INSTANCE.instances_id}}&asset={{ asset['assets_id'] }}">{{ asset['assets_tag']|aTag }}</a></td>
-                                    <td>
-                                        {% for i in range(1, asset['tier']) %}
-                                            {% if i == 1 %}
-                                            {% elseif loop.last %}
-                                            &#8627;
-                                            {% else %}
-                                            &nbsp;
-                                            {% endif %}
-                                        {% endfor %}
-                                        {{ asset['assetTypes_name'] }}</a>
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                                {% for linkedType in assets[0]['linkedTypes'] %}
-                                <tr>
-                                    <td class="text-nowrap"><b>{{ linkedType.assetsLinkedTypes_quantity }}×</b></td>
-                                    <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ linkedType.assetTypes_id }}">{{ linkedType.assetTypes_name }}</a> <span class="badge badge-light" title="Booked by quantity: any {{ linkedType.assetTypes_name }} can go with it, whichever is scanned">any of the type</span></td>
-                                </tr>
-                                {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+                {% if not ownUnit and assets[0].inspections|default([]) %}
+                    <div class="card"><div class="card-body pb-0">{% include 'inspections/assetSection.twig' with {unit: assets[0]} %}</div></div>
                 {% endif %}
             {% endif %}
-            {% if assets|length == 1 and (assets[0]['typeLinkedTo'] or assets[0]['typeLinks'] or assets[0]['typeLinkedFrom']) %}
-                <div class="card">
+            {% if asset.oneasset and assets[0].caseWarning and assets[0].caseWarning.inspectionDue > 0 and module('inspections') %}
+                <div class="alert alert-warning py-2"><i class="fas fa-clipboard-check mr-1"></i>{{ assets[0].caseWarning.inspectionDue }} of {{ assets[0].caseWarning.fixed }} fixed in this case {{ assets[0].caseWarning.inspectionDue == 1 ? 'is' : 'are' }} due for inspection.</div>
+            {% endif %}
+            {% if asset.oneasset and assets[0].caseWarning and (assets[0].caseWarning.blocked > 0 or assets[0].caseWarning.flagged > 0) and module('maintenance') %}
+                {% set cw = assets[0].caseWarning %}
+                <div class="alert {{ cw.blocked > 0 ? 'alert-danger' : 'alert-warning' }} py-2"><i class="fas {{ cw.blocked > 0 ? 'fa-ban' : 'fa-flag' }} mr-1"></i>
+                    {% if cw.blocked > 0 %}{{ cw.blocked }} of {{ cw.fixed }} fixed in this case {{ cw.blocked == 1 ? 'is' : 'are' }} blocked by maintenance.{% endif %}
+                    {% if cw.flagged > 0 %}{{ cw.flagged }} of {{ cw.fixed }} fixed in this case {{ cw.flagged == 1 ? 'is' : 'are' }} flagged.{% endif %}
+                </div>
+            {% endif %}
+            {% if asset.oneasset %}{% include 'assets/templates/caseUnit.twig' %}{% endif %}
+            {% set referenceItems %}
+            {% if caseType and not asset.oneasset %}{% include 'assets/templates/caseTypeContents.twig' %}{% endif %}
+            {% if typeLinks or typeLinkedFrom or typeLinkedTo %}
+                <div class="card" id="referenceItemsCard">
                     <div class="card-header">
-                        <h3 class="card-title">Comes with</h3>
+                        <h3 class="card-title">Reference items</h3>
+                        <div class="small text-muted" style="clear: both;">Booked together with this type</div>
                     </div>
                     <div class="card-body p-0">
                         <table class="table table-sm mb-0">
                             <tbody>
-                            {% for linkedType in assets[0]['typeLinks'] %}
+                            {% for linked in typeLinks %}
                                 <tr>
-                                    <td class="text-nowrap">Each one comes with</td>
-                                    <td><b>{{ linkedType.assetTypesLinkedTypes_quantity }}×</b> <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ linkedType.assetTypes_id }}">{{ linkedType.assetTypes_name }}</a></td>
+                                    <td><b>{{ linked.assetTypesLinkedTypes_quantity }}×</b> <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ linked.assetTypes_id }}">{{ linked.assetTypes_name }}</a>{% if not linked.assetTypesLinkedTypes_preTicked %} <span class="text-muted">(not pre-ticked)</span>{% endif %}</td>
                                 </tr>
                             {% endfor %}
-                            {% for parentType in assets[0]['typeLinkedFrom'] %}
+                            {% for parent in typeLinkedFrom %}
                                 <tr>
-                                    <td class="text-nowrap">Is added with each</td>
-                                    <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ parentType.assetTypes_id }}">{{ parentType.assetTypes_name }}</a> <span class="text-muted">({{ parentType.assetTypesLinkedTypes_quantity }}×)</span></td>
+                                    <td><span class="text-muted">Itself a reference item of</span> <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ parent.assetTypes_id }}">{{ parent.assetTypes_name }}</a> <span class="text-muted">({{ parent.assetTypesLinkedTypes_quantity }}×)</span></td>
                                 </tr>
                             {% endfor %}
-                            {% for parent in assets[0]['typeLinkedTo'] %}
+                            {% for parent in typeLinkedTo %}
                                 <tr>
-                                    <td class="text-nowrap">Is added with</td>
-                                    <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ parent.assetTypes_id }}&instance={{ ASSET_INSTANCE.instances_id }}&asset={{ parent.assets_id }}">{{ parent.assets_tag|aTag }}</a> {{ parent.assetTypes_name }} <span class="text-muted">({{ parent.assetsLinkedTypes_quantity }}×)</span></td>
+                                    <td><span class="text-muted">Booked with the unit</span> <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ parent.assetTypes_id }}&instance={{ ASSET_INSTANCE.instances_id }}&asset={{ parent.assets_id }}">{{ parent.assets_tag|aTag }}</a> {{ parent.assetTypes_name }} <span class="text-muted">({{ parent.assetsLinkedTypes_quantity }}×)</span></td>
                                 </tr>
                             {% endfor %}
                             </tbody>
@@ -228,7 +210,26 @@
                     </div>
                 </div>
             {% endif %}
-            {% if assets|length == 1 and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
+            {% if typeAlternatives %}
+                <div class="card" id="typeAlternativesCard">
+                    <div class="card-header">
+                        <h3 class="card-title">Alternatives</h3>
+                        <div class="small text-muted" style="clear: both;">Offered first when this type is short</div>
+                    </div>
+                    <div class="card-body p-0">
+                        <table class="table table-sm mb-0">
+                            <tbody>
+                            {% for alternative in typeAlternatives %}
+                                <tr><td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ alternative.assetTypes_id }}">{{ alternative.assetTypes_name }}</a></td></tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            {% endif %}
+            {% endset %}
+            {% if not typePage %}{{ referenceItems }}{% endif %}
+            {% if asset.oneasset and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
             <div class="card card-secondary card-outline">
                 <div class="card-header p-2">
                     <ul class="nav nav-pills">
@@ -237,72 +238,35 @@
                         {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and "ASSETS:ASSET_FILE_ATTACHMENTS:VIEW"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#files" data-toggle="tab">Asset Files</a></li>{% endif %}
                         <li class="nav-item"><a class="nav-link" href="#location" data-toggle="tab">Location</a></li>
                         {% if "ASSETS:ASSET_BARCODES:VIEW"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#barcodes" data-toggle="tab">Barcodes</a></li>{% endif %}
-                        {% if  "MAINTENANCE_JOBS:VIEW"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#maintenance" data-toggle="tab">Maintenance{% if assets[0].openJobs|length > 0 %} <span class="badge {{ assets[0].flagsblocks.COUNT.BLOCK > 0 ? 'badge-danger' : (assets[0].flagsblocks.COUNT.FLAG > 0 ? 'badge-warning' : 'badge-secondary') }}" title="{{ assets[0].openJobs|length }} open job{{ assets[0].openJobs|length != 1 ? 's' }}">{{ assets[0].openJobs|length }}</span>{% endif %}</a></li>{% endif %}
+                        {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions or assets[0].inspections|default([]) %}
+                            {% set inspectionDue = assets[0].inspections|default([])|filter(i => i.overdue and not i.failed) %}
+                            <li class="nav-item"><a class="nav-link" href="#maintenance" data-toggle="tab">{{ "MAINTENANCE_JOBS:VIEW"|instancePermissions ? 'Maintenance' : 'Inspections' }}
+                                {% if assets[0].openJobs|default([])|length > 0 %} <span class="badge {{ assets[0].flagsblocks.COUNT.BLOCK > 0 ? 'badge-danger' : (assets[0].flagsblocks.COUNT.FLAG > 0 ? 'badge-warning' : 'badge-secondary') }}" title="{{ assets[0].openJobs|length }} open job{{ assets[0].openJobs|length != 1 ? 's' }}">{{ assets[0].openJobs|length }}</span>{% endif %}
+                                {% if inspectionDue %} <span class="badge badge-warning" title="Inspection due">due</span>{% endif %}
+                            </a></li>
+                        {% endif %}
                     </ul>
                 </div><!-- /.card-header -->
                 <div class="card-body" style="padding: 0;">
                     <div class="tab-content">
                         <div class="active tab-pane" style="padding: 1.25rem" id="calendarBoxAsset">
-                            <div id="calendar"></div>
+                            <div id="calendar" class="fc-style-{{ USERDATA.users_calendarStyle == 'classic' ? 'classic' : 'timeline' }}"></div>
                             <script>
                                 $(function () {
-                                    /* initialize the calendar
-                                     -----------------------------------------------------------------*/
-                                    var Calendar = FullCalendar.Calendar;
-
                                     var calendarEl = document.getElementById('calendar');
-
-                                    // initialize the external events
-                                    // -----------------------------------------------------------------
-
-                                    var calendar = new Calendar(calendarEl, {
+                                    var calendar = new FullCalendar.Calendar(calendarEl, Dates.calendar({
                                         themeSystem: 'bootstrap',
-                                        buttonText:  {
-                                            today:    'Today',
-                                            month:    'Month',
-                                            week:     'Week',
-                                            day:      'Day',
-                                            list:     'List'
-                                        },
-                                        headerToolbar : {
-                                            left  : 'prev,next today',
-                                            center: 'title',
-                                            right : 'dayGridMonth,timeGridWeek'
-                                        },
-                                        //Random default events
-                                        events    : [
-                                            {% set earliestStart = false %}
-                                            {% set latestEnd = false %}
-                                            {% for thisasset in assets %}
-                                            {% for assignment in thisasset.assignments %}
-                                            {
-                                                title          : '{{ thisasset.assets_tag|aTag }}{% if USERDATA['instance']['calendarSettings'].showProjectStatus %} [{{ assignment.projectsStatuses_name|escape("js") }}]{% endif %} {{ assignment.projects_name }}',
-                                                start          : '{{ assignment.projects_dates_deliver_start|date("Y-m-d\\TH:i:s") }}',
-                                                end            : '{{ assignment.projects_dates_deliver_end|date("Y-m-d\\TH:i:s") }}',
-                                                url            : '{{CONFIG.ROOTURL}}/project/?id={{ assignment.projects_id }}',
-                                                backgroundColor: '{{ assignment.projectsStatuses_backgroundColour }}',
-                                                textColor    : '{{ assignment.projectsStatuses_foregroundColour }}'
-                                            },
-                                            {% if earliestStart > assignment.projects_dates_deliver_start|date("Y-m-d\\TH:i:s") or earliestStart == false %}
-                                            {% set earliestStart = assignment.projects_dates_deliver_start|date("Y-m-d\\TH:i:s") %}
-                                            {% endif %}
-                                            {% if latestEnd < assignment.projects_dates_deliver_end|date("Y-m-d\\TH:i:s") or latestEnd == false %}
-                                            {% set latestEnd = assignment.projects_dates_deliver_end|date("Y-m-d\\TH:i:s") %}
-                                            {% endif %}
-                                            {% endfor %}
-                                            {% endfor %}
-                                        ],
-                                        validRange: {
-                                            start: '{{ earliestStart }}',
-                                            end: '{{ latestEnd }}'
-                                        },
-                                        editable  : false,
-                                        droppable : false, // this allows things to be dropped onto the calendar !!!
-                                        height: 600,
-                                        firstDay: 1
-                                    });
-
+                                        buttonText: {today: 'Today', month: 'Month', week: 'Week', list: 'List'},
+                                        headerToolbar: {left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,listYear'},
+                                        views: {listYear: {noEventsContent: 'No bookings'}},
+                                        nextDayThreshold: '05:00:00',
+                                        nowIndicator: true,
+                                        events: {{ calendarEvents|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }},
+                                        height: 600
+                                    }));
                                     calendar.render();
+                                    // It only measures itself when the window changes, not when the sidebar folds or its tab opens
+                                    new ResizeObserver(function () { if (calendarEl.clientWidth) calendar.updateSize(); }).observe(calendarEl);
                                 })
                             </script>
                         </div>
@@ -312,8 +276,6 @@
                                     <div class="card-header p-2">
                                         <ul class="nav nav-pills">
                                             <li class="nav-item"><a class="nav-link active" href="#editAssetDetails" data-toggle="tab">Details</a></li>
-                                            <li class="nav-item"><a class="nav-link" href="#linked" data-toggle="tab">Comes with</a></li>
-                                            <li class="nav-item"><a class="nav-link" href="#groups" data-toggle="tab">Groups</a></li>
                                             {% if assetFieldsLength > 0 %}<li class="nav-item"><a class="nav-link" href="#editAssetFields" data-toggle="tab">Custom Fields</a></li>{% endif %}
                                             {% if "ASSETS:EDIT:OVVERRIDES"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#editAssetDetailsOverrides" data-toggle="tab">Asset Type Overrides</a></li>{% endif %}
                                             <li class="nav-item"><a class="nav-link" href="#editAssetType" data-toggle="tab">Change Type</a></li>
@@ -336,100 +298,11 @@
                                                         <div class="input-group-prepend">
                                                             <span class="input-group-text">Storage Location</span>
                                                         </div>
-                                                        <select class="form-control select2bs4" name="assets_storageLocation" id="editAssetStoredLocation">
-                                                            {% if assets[0]['storage_location'] == [] %}
-                                                                <option value="" disabled selected>No Location Selected....</option>
-                                                            {% endif %}
-                                                            {% for location in locations %}
-                                                                <option value="{{ location.locations_id }}" {{ assets[0]['storage_location'][0]['locations_id'] == location.locations_id ? 'selected' }} {{ location.locations_archived == 1 ? 'disabled' }}>{{ location.locations_archived == 1 ? '[Archived] ' }}{{ location.locations_name }}</option>
-                                                                {% for subLocation in location.linkedToThis %}
-                                                                    <option value="{{ subLocation.locations_id }}" {{ assets[0]['storage_location'][0]['locations_id'] == subLocation.locations_id ? 'selected' }}  {{ subLocation.locations_archived == 1 ? 'disabled' }} title="{% for i in range(1, subLocation['tier']) %}{% if loop.last %}&#8627;{% else %}&nbsp;&nbsp;{% endif %}{% endfor %}">
-                                                                        {{ subLocation.locations_archived == 1 ? '[Archived] ' }}{{ subLocation.locations_name }}
-                                                                    </option>
-                                                                {% endfor %}
-                                                            {% endfor %}
-                                                        </select>
+                                                        {% import 'common/macros/pickers.twig' as picker %}
+                                                        {{ picker.location(storageLocations|default([]), assets[0]['storage_location'][0]['locations_id']|default(null), {name: 'assets_storageLocation', id: 'editAssetStoredLocation', empty: 'No Location Selected....', label: 'Storage Location'}) }}
                                                     </div>
                                                 </form>
                                                 <button class="btn btn-default float-right" id="saveAssetSettingsButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
-                                            </div>
-                                            <div class="tab-pane" style="padding: 1.25rem" id="linked">
-                                                {# One list and one input: what is added to a project together with this asset (or, for a by-quantity type, with each one) #}
-                                                {% set byQuantity = asset.assetTypes_quantityBooking %}
-                                                {% set discount = USERDATA.instance.instances_config_linkedDefaultDiscount %}
-                                                <h6>{{ byQuantity ? 'Each ' ~ asset.assetTypes_name ~ ' comes with' : assets[0].assets_tag|aTag ~ ' comes with' }}</h6>
-                                                <p class="text-muted small">Added to a project automatically {{ byQuantity ? 'with every ' ~ asset.assetTypes_name : 'whenever ' ~ assets[0].assets_tag|aTag ~ ' is' }}{{ discount > 0 ? ', at ' ~ discount ~ '% discount' }}.</p>
-                                                <table class="table table-sm" id="comesWithList">
-                                                    <tbody>
-                                                    {% if byQuantity %}
-                                                        {% for linkedType in assets[0]['typeLinks'] %}
-                                                            <tr>
-                                                                <td class="align-middle"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ linkedType.assetTypes_id }}">{{ linkedType.assetTypes_name }}</a></td>
-                                                                <td style="width: 7rem;"><input type="number" class="form-control form-control-sm comesWithQuantity" min="1" max="100" value="{{ linkedType.assetTypesLinkedTypes_quantity }}" data-kind="typetype" data-id="{{ linkedType.assetTypes_id }}" aria-label="How many"></td>
-                                                                <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm comesWithRemove" data-kind="typetype" data-id="{{ linkedType.assetTypes_id }}" title="Remove"><i class="fas fa-times"></i></button></td>
-                                                            </tr>
-                                                        {% endfor %}
-                                                    {% else %}
-                                                        {% for child in assets[0]['linkedToThis']|filter(c => c.tier == 1) %}
-                                                            <tr>
-                                                                <td class="align-middle"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ child.assetTypes_id }}&asset={{ child.assets_id }}">{{ child.assets_tag|aTag }}</a> <span class="text-muted">{{ child.assetTypes_name }}</span></td>
-                                                                <td style="width: 7rem;"></td>
-                                                                <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm comesWithRemove" data-kind="asset" data-id="{{ child.assets_id }}" title="Remove"><i class="fas fa-times"></i></button></td>
-                                                            </tr>
-                                                        {% endfor %}
-                                                        {% for linkedType in assets[0]['linkedTypes'] %}
-                                                            <tr>
-                                                                <td class="align-middle"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ linkedType.assetTypes_id }}">{{ linkedType.assetTypes_name }}</a> <span class="text-muted">any</span></td>
-                                                                <td style="width: 7rem;"><input type="number" class="form-control form-control-sm comesWithQuantity" min="1" max="100" value="{{ linkedType.assetsLinkedTypes_quantity }}" data-kind="type" data-id="{{ linkedType.assetTypes_id }}" aria-label="How many"></td>
-                                                                <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm comesWithRemove" data-kind="type" data-id="{{ linkedType.assetTypes_id }}" title="Remove"><i class="fas fa-times"></i></button></td>
-                                                            </tr>
-                                                        {% endfor %}
-                                                    {% endif %}
-                                                    {% if (byQuantity and not assets[0]['typeLinks']) or (not byQuantity and not assets[0]['linkedTypes'] and not assets[0]['linkedToThis']) %}
-                                                        <tr><td class="text-muted">Nothing yet.</td></tr>
-                                                    {% endif %}
-                                                    </tbody>
-                                                </table>
-                                                <div class="d-flex" style="gap: .5rem;">
-                                                    <div class="flex-grow-1" style="min-width: 0;"><select class="form-control" id="comesWithAdd"></select></div>
-                                                    <input type="number" class="form-control" id="comesWithAddQuantity" min="1" max="100" value="1" style="width: 5.5rem;" aria-label="How many">
-                                                    <button class="btn btn-primary text-nowrap" id="comesWithAddButton"><i class="fas fa-plus mr-1"></i>Add</button>
-                                                </div>
-                                                {# The other way round: what this one is added with - only removed here, set on the other's page #}
-                                                {% set partOf = byQuantity ? (assets[0]['typeLinkedFrom']|length + assets[0]['typeLinkedTo']|length) : (assets[0]['link'] ? 1 : 0) %}
-                                                {% if partOf > 0 %}
-                                                    <h6 class="mt-4">{{ byQuantity ? asset.assetTypes_name : assets[0].assets_tag|aTag }} is added with</h6>
-                                                    <table class="table table-sm mb-0">
-                                                        <tbody>
-                                                        {% if byQuantity %}
-                                                            {% for parentType in assets[0]['typeLinkedFrom'] %}
-                                                                <tr>
-                                                                    <td>each <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ parentType.assetTypes_id }}">{{ parentType.assetTypes_name }}</a> <span class="text-muted">({{ parentType.assetTypesLinkedTypes_quantity }}×)</span></td>
-                                                                    <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm comesWithRemove" data-kind="parenttypetype" data-id="{{ parentType.assetTypes_id }}" title="Remove"><i class="fas fa-times"></i></button></td>
-                                                                </tr>
-                                                            {% endfor %}
-                                                            {% for parent in assets[0]['typeLinkedTo'] %}
-                                                                <tr>
-                                                                    <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ parent.assetTypes_id }}&asset={{ parent.assets_id }}">{{ parent.assets_tag|aTag }}</a> {{ parent.assetTypes_name }} <span class="text-muted">({{ parent.assetsLinkedTypes_quantity }}×)</span></td>
-                                                                    <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm comesWithRemove" data-kind="parenttype" data-id="{{ parent.assets_id }}" title="Remove"><i class="fas fa-times"></i></button></td>
-                                                                </tr>
-                                                            {% endfor %}
-                                                        {% else %}
-                                                            <tr>
-                                                                <td><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ assets[0]['link']['assetTypes_id'] }}&asset={{ assets[0]['link']['assets_id'] }}">{{ assets[0]['link']['assets_tag']|aTag }}</a> {{ assets[0]['link']['assetTypes_name'] }}</td>
-                                                                <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm comesWithRemove" data-kind="parentasset" data-id="{{ assets[0]['link']['assets_id'] }}" title="Remove"><i class="fas fa-times"></i></button></td>
-                                                            </tr>
-                                                        {% endif %}
-                                                        </tbody>
-                                                    </table>
-                                                {% endif %}
-                                            </div>
-                                            <div class="tab-pane" style="padding: 1.25rem" id="groups">
-                                                <select class="form-control" id="assetGroups" multiple>
-                                                    {% for group in assets[0]['groups'] %}
-                                                        <option value="{{ group.assetGroups_id }}" selected="selected">{{group.assetGroups_name}}</option>
-                                                    {% endfor %}
-                                                </select>
                                             </div>
                                             <div class="tab-pane" style="padding: 1.25rem" id="editAssetFields">
                                                 <form id="editAssetDefinableFieldsForm">
@@ -446,9 +319,6 @@
                                             </div>
                                             {% if "ASSETS:EDIT:OVVERRIDES"|instancePermissions %}
                                                 <div class="tab-pane" style="padding: 1.25rem" id="editAssetDetailsOverrides">
-                                                    <div class="callout">
-                                                        Overriding the details of the asset means that these settings below will take precedence over the properties for the type - this allows you to have multiple assets within a type with different masses for example
-                                                    </div>
                                                     <form id="editAssetDetailsOverridesForm">
                                                         <div class="input-group">
                                                             <div class="input-group-prepend">
@@ -470,7 +340,7 @@
                                                             <input type="number" step="0.001" min="0" name="assets_value" value="{{ assets[0].assets_value|moneyDecimal }}" class="form-control" />
                                                         </div>
 
-                                                        <div class="input-group">
+                                                        <div class="input-group{{ module('finance') ? '' : ' d-none' }}">
                                                             <div class="input-group-prepend">
                                                     <span class="input-group-text">
                                                       Day Rate - {{ moneySymbol() }}
@@ -478,7 +348,7 @@
                                                             </div>
                                                             <input type="number" step="0.001" min="0" name="assets_dayRate" value="{{ assets[0].assets_dayRate|moneyDecimal }}" class="form-control"  />
                                                         </div>
-                                                        <div class="input-group{{ ASSET_INSTANCE.instances_hideWeekRates ? ' d-none' }}">
+                                                        <div class="input-group{{ ASSET_INSTANCE.instances_hideWeekRates or not module('finance') ? ' d-none' }}">
                                                             <div class="input-group-prepend">
                                                             <span class="input-group-text">
                                                               Weekly Rate - {{ moneySymbol() }}
@@ -492,34 +362,32 @@
                                             {% endif %}
                                             <div class="tab-pane" style="padding: 1.25rem" id="editAssetType">
                                                 <div class="callout callout-danger">
-                                                    Changing the asset type for this asset can have significant implications especially with cost of existing projects and definable fields
+                                                    Changes its prices and custom fields
                                                 </div>
-                                                <select class="form-control  select2bs4 assetSelect2" id="assetTypeChange" placeholder="{{ asset.assetTypes_name }}" value="{{ asset.assetTypes_id }}"></select>
+                                                {% import 'common/macros/pickers.twig' as picker %}
+                                                {{ picker.search('assetType', [], {id: 'assetTypeChange', placeholder: 'Search for asset types', label: 'New asset type', attrs: {'data-minimum': 1}}) }}
                                                 <button class="btn btn-default float-right" id="saveAssetTypeChangeButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
                                             </div>
                                             {% if "ASSETS:TRANSFER"|instancePermissions %}
                                             <div class="tab-pane" style="padding: 1.25rem" id="moveAsset">
                                                 <div class="callout callout-danger">
-                                                    <p>Transferring an asset to another business will archive it in this business, which will affect existing projects. When transferring, the following paramenters are not copied across to the other business: maintenance jobs, flags/blocks, file attachments, images, assignments to projects, barcodes, barcode scans &amp; groups</p>
-                                                    <p>You can only transfer assets if you have the <code>ASSETS:TRANSFER</code> permission for the business you are transfering the asset into.</p> 
+                                                    <p class="mb-0">Archived here, on existing jobs too. Not copied: maintenance jobs, flags and blocks, files, images, jobs, barcodes and scans</p>
                                                 </div>
                                                 <div class="form-group">
                                                     <label for="assetMigrateInstance">Business to transfer asset to</label>
-                                                    <select class="form-control select2bs4" id="assetMigrateInstance" placeholder="Select an Instance"></select>
+                                                    {{ picker.search('business', [], {id: 'assetMigrateInstance', manual: true, placeholder: 'Search for a Business', label: 'Business'}) }}
                                                 </div>
                                                 <div class="form-group" style="display: none;">
                                                     <label for="assetMigrateAssetType">Asset Type for asset in new business</label>
-                                                    <select class="form-control select2bs4" id="assetMigrateAssetType" placeholder="Select an Asset Type"></select>
+                                                    {{ picker.search('assetType', [], {id: 'assetMigrateAssetType', manual: true, placeholder: 'Search for an Asset Type', label: 'Asset Type'}) }}
                                                 </div>
                                                 <div class="form-group mt-2" style="display: none;">
                                                     <label for="assetMigrateManufacturer">New Asset Type Manufacturer</label>
-                                                    <select class="form-control select2bs4" id="assetMigrateManufacturer" placeholder="Select a Manufacturer" aria-describedby="assetMigrateManufacturerHelp"></select>
-                                                    <small id="assetMigrateManufacturerHelp" class="form-text text-muted">Select the manufacturer that this copied asset type should use</small>
+                                                    {{ picker.search('manufacturer', [], {id: 'assetMigrateManufacturer', manual: true, placeholder: 'Search for a Manufacturer', label: 'Manufacturer'}) }}
                                                 </div>
                                                 <div class="form-group" style="display: none;">
                                                     <label for="assetMigrateCategory">New Asset Type Category</label>
-                                                    <select class="form-control select2bs4" id="assetMigrateCategory" placeholder="Select a Category" aria-describedby="assetMigrateCategoryHelp"></select>
-                                                    <small id="assetMigrateCategoryHelp" class="form-text text-muted">Which category should this asset type be placed in?</small>
+                                                    {{ picker.search('category', [], {id: 'assetMigrateCategory', manual: true, placeholder: 'Search for a Category', label: 'Category'}) }}
                                                 </div> 
                                                 <button class="btn btn-default float-right" id="assetMigrate" style="margin-top:10px;margin-bottom:10px;">Migrate</button>                 
                                             </div>
@@ -534,9 +402,6 @@
                         {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and "ASSETS:ASSET_FILE_ATTACHMENTS:VIEW"|instancePermissions %}
                             <div class="tab-pane" style="padding: 1.25rem"  id="files">
                                 {% if "ASSETS:ASSET_FILE_ATTACHMENTS:CREATE"|instancePermissions %}
-                                    <div class="callout callout-default">
-                                        Use this area to store files relevant to one asset such as an order confirmation or purchase invoice
-                                    </div>
 {% embed 'assets/templates/uppy.twig' with {'type': 'ASSET-FILE', 'paste': false, 'typeId': 4, 'subTypeId': assets[0]['assets_id'], 'imagesOnly': false } %}
 
 
@@ -574,7 +439,7 @@
                                 {% for scan in assets[0].locationScans %}
                                     <tr>
                                         <td>
-                                             {{ scan.assetsBarcodesScans_timestamp|date("d/M/Y G:i:s") }}
+                                             {{ scan.assetsBarcodesScans_timestamp|userDateTime(false, true) }}
                                         </td>
                                         <td>
                                             {% if scan.locations_name %}
@@ -597,9 +462,6 @@
                                 </tbody>
                             </table>
                             {% if "LOCATIONS:VIEW"|instancePermissions and assets[0].barcodes[0] %}
-                            <div class="callout callout-info m-2">
-                                <p>Use the buttons below to set the location of this asset without scanning a barcode.</p>
-                            </div>
                             <div class="btn-group m-2">
                                 <button class="btn btn-info" id="setAssetLocationButton">Manually pick location from list</button>
                                 <button class="btn btn-info" id="setAssetLocationAssetButton">Manually set location to be within another Asset</button>
@@ -609,17 +471,15 @@
                         </div>
                         {% if "ASSETS:ASSET_BARCODES:VIEW"|instancePermissions  %}
                             <div class="tab-pane" style="padding: 0" id="barcodes">
-                                <table class="table table-striped projects">
+                                {% set canEditBarcodes = "ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS"|instancePermissions and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
+                                <div class="table-responsive"><table class="table table-striped projects">
                                     <thead>
                                     <tr>
                                         <th>
 
                                         </th>
                                         <th>
-                                            Barcode value
-                                        </th>
-                                        <th>
-                                            Type
+                                            Code
                                         </th>
                                         <th>
                                             Notes
@@ -630,22 +490,28 @@
                                         <th>
                                             Last Scanned
                                         </th>
-                                        <th style="width:1%;">
-
-                                        </th>
                                     </tr>
                                     </thead>
                                     <tbody>
                                     {% for barcode in assets[0].barcodes %}
                                         <tr>
                                             <td>
-                                                <img src="{{ CONFIG.ROOTURL }}/api/assets/barcodes/?barcode={{ barcode.assetsBarcodes_value }}&size=50&type={{ barcode.assetsBarcodes_type }}" alt="Barcode">
+                                                {% if barcode.assetsBarcodes_type in ['MICRO_QR_CODE', 'DATA_MATRIX'] %}<canvas class="codeDrawn" data-writer="{{ barcode.assetsBarcodes_type == 'DATA_MATRIX' ? 'datamatrix' : 'microqrcode' }}" data-text="{{ barcode.assetsBarcodes_value }}" role="img" aria-label="Barcode"></canvas>
+                                                {% else %}<img src="{{ CONFIG.ROOTURL }}/api/assets/barcodes/?barcode={{ barcode.assetsBarcodes_value|url_encode }}&size=50&type={{ barcode.assetsBarcodes_type }}" alt="Barcode">{% endif %}
                                             </td>
                                             <td>
                                                 {{ barcode.assetsBarcodes_value }}
-                                            </td>
-                                            <td>
-                                                {{ barcode.assetsBarcodes_type }}
+                                                {% if barcode.assetsBarcodes_main %}<span class="badge badge-success ml-1">Main</span>{% endif %}
+                                                <small class="d-block text-muted">{{ barcode.assetsBarcodes_type }}</small>
+                                            <div class="text-nowrap mt-1">
+                                                {% if canEditBarcodes %}
+                                                    {% if not barcode.assetsBarcodes_main %}<button title="Make main code" class="btn btn-sm btn-default mainBarcodeButton" data-barcodeid="{{ barcode.assetsBarcodes_id }}"><i class="fa fa-star"></i></button>{% endif %}
+                                                    <button title="Edit" class="btn btn-sm btn-default editBarcodeButton" data-barcodeid="{{ barcode.assetsBarcodes_id }}" data-value="{{ barcode.assetsBarcodes_value }}" data-type="{{ barcode.assetsBarcodes_type }}" data-notes="{{ barcode.assetsBarcodes_notes }}"><i class="fa fa-edit"></i></button>
+                                                {% endif %}
+                                                {% if "ASSETS:ASSET_BARCODES:DELETE"|instancePermissions and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
+                                                    <button title="Delete" class="btn btn-sm btn-danger deleteBarcodeButton" data-barcodeid="{{ barcode['assetsBarcodes_id'] }}"><i class="fa fa-trash"></i></button>
+                                                {% endif %}
+                                            </div>
                                             </td>
                                             <td>
                                                 {{ barcode.assetsBarcodes_notes }}
@@ -656,7 +522,7 @@
                                                 </a>
                                                 <br/>
                                                 <small>
-                                                    Created {{barcode.assetsBarcodes_added|date("d M Y h:i:sa")}}
+                                                    Created {{barcode.assetsBarcodes_added|userDateTime(false, true)}}
                                                 </small>
                                             </td>
                                             <td>
@@ -674,29 +540,29 @@
                                                     {% endif %}
                                                     <br/>
                                                     <small>
-                                                        <a href="{{ CONFIG.ROOTURL }}/user.php?id={{ barcode.latestScan.users_userid }}">{{ barcode.latestScan.users_name1 ~ " " ~ barcode.latestScan.users_name2 }}</a> {{ barcode.latestScan.assetsBarcodesScans_timestamp|date("d/M/Y G:i:s") }}
+                                                        <a href="{{ CONFIG.ROOTURL }}/user.php?id={{ barcode.latestScan.users_userid }}">{{ barcode.latestScan.users_name1 ~ " " ~ barcode.latestScan.users_name2 }}</a> {{ barcode.latestScan.assetsBarcodesScans_timestamp|userDateTime(false, true) }}
                                                     </small>
                                                 {% else %}
                                                     <i>Never scanned</i>
                                                 {% endif %}
                                             </td>
-                                            <td>
-                                                {% if "ASSETS:ASSET_BARCODES:DELETE"|instancePermissions %}
-                                                    <button title="Delete" class="btn btn-sm btn-danger deleteBarcodeButton" data-barcodeid="{{ barcode['assetsBarcodes_id'] }}"><i class="fa fa-trash"></i></button>
-                                                {% endif %}
-                                            </td>
                                         </tr>
                                     {% endfor %}
                                     </tbody>
-                                </table>
+                                </table></div>
+                                {% if canEditBarcodes %}
+                                     <button type="button" class="btn btn-default btn-block" id="addBarcodeButton">Add a code</button>
+                                {% endif %}
                                 {% if ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
-                                     <a class="btn btn-default btn-block" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php?id={{assets[0].assets_id}}">Generate/Export Barcodes</a>
+                                     <a class="btn btn-default btn-block" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php?id={{assets[0].assets_id}}">Print labels</a>
                                 {% endif %}
                             </div>
                         {% endif %}
-                        {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions %}
+                        {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions or assets[0].inspections|default([]) %}
                             {% set thisAsset = assets[0] %}
                             <div class="tab-pane" style="padding: 1.25rem" id="maintenance">
+                                {% if thisAsset.inspections|default([]) %}{% include 'inspections/assetSection.twig' with {unit: thisAsset} %}{% endif %}
+                                {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions %}
                                 {# Report a fault: a quick form here, or the full one with every option #}
                                 <div class="d-flex flex-wrap align-items-center mb-3" style="gap: .5rem;">
                                     <h5 class="mb-0 mr-auto">Maintenance of {{ thisAsset.assets_tag|aTag }} <span class="text-muted font-weight-normal">{{ asset.assetTypes_name }}</span></h5>
@@ -727,7 +593,8 @@
                                                     </div>
                                                     <div class="form-group col-md-7">
                                                         <label for="tagUserInJob">Watching <small class="text-muted">&ndash; notified of updates</small></label>
-                                                        <select class="form-control" multiple="multiple" id="tagUserInJob"></select>
+                                                        {% import 'common/macros/pickers.twig' as picker %}
+                                                        {{ picker.search('user', [], {id: 'tagUserInJob', multiple: true, placeholder: 'Enter name to search for users', attrs: {'data-minimum': 1}}) }}
                                                     </div>
                                                 </div>
                                                 {% if "MAINTENANCE_JOBS:EDIT:ASSET_FLAGS"|instancePermissions %}
@@ -770,7 +637,7 @@
                                             <tbody>
                                             {% for job in thisAsset.closedJobs %}
                                                 <tr class="assetJobHistoryRow{{ loop.index > 10 ? ' olderJob' }}" data-href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}">
-                                                    <td class="text-nowrap text-muted" style="width: 1%;">{{ job.maintenanceJobs_timestamp_added|date("j M Y") }}</td>
+                                                    <td class="text-nowrap text-muted" style="width: 1%;">{{ job.maintenanceJobs_timestamp_added|userDate }}</td>
                                                     <td class="assetJobHistoryTitle"><a href="{{ CONFIG.ROOTURL }}/maintenance/job.php?id={{ job.maintenanceJobs_id }}" title="{{ job.maintenanceJobs_title }}"><span class="text-muted">#{{ job.maintenanceJobs_id }}</span> {{ job.maintenanceJobs_title }}</a></td>
                                                     <td class="text-nowrap text-right" style="width: 1%;">
                                                         {% if job.resolvedHere %}<span class="badge badge-success" title="Marked fixed on this asset; the job is still {{ job.maintenanceJobsStatuses_name ?: 'open' }} for others"><i class="fas fa-check mr-1"></i>Fixed here</span>
@@ -801,9 +668,9 @@
                                     .assetJobBlocked { border-left: 4px solid #dc3545; }
                                     .assetJobFlagged { border-left: 4px solid #ffc107; }
                                     .assetJobFault { font-size: .88rem; opacity: .85; margin-top: .15rem; white-space: pre-line; }
-                                    .assetJobMeta { font-size: .8rem; opacity: .7; margin-top: .2rem; }
+                                    .assetJobMeta { font-size: .8rem; color: var(--hb-text-muted); margin-top: .2rem; }
                                     .assetJobStatus { border: 1px solid rgba(0, 0, 0, .12); font-weight: 500; background: #f8f9fa; color: #343a40; }
-                                    .dark-mode .assetJobStatus { background: #4b545c; color: #f8f9fa; border-color: transparent; }
+                                    .dark-mode .assetJobStatus { background: var(--hb-surface-3); color: var(--hb-text); border-color: var(--hb-border-strong); }
                                     .assetJobHistory td { vertical-align: middle; border-top-color: rgba(0, 0, 0, .06); font-size: .88rem; }
                                     .dark-mode .assetJobHistory td { border-top-color: rgba(255, 255, 255, .08); }
                                     .assetJobHistoryRow { cursor: pointer; }
@@ -811,6 +678,7 @@
                                     .assetJobHistoryTitle { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
                                     .assetJobHistory .olderJob { display: none; }
                                 </style>
+                                {% endif %}
                             </div>
                         {% endif %}
                     </div>
@@ -821,14 +689,11 @@
             <div class="card card-info card-outline">
                 <div class="card-header p-2">
                     <ul class="nav nav-pills">
+                        <li class="nav-item"><a class="nav-link active" href="#availability" data-toggle="tab">Availability{{ asset.oneasset and AVAILABILITY.stock.units != 1 ? ' of all units' }}{% if AVAILABILITY.upcoming %} <span class="badge badge-danger">short</span>{% endif %}</a></li>
                         {% if asset.oneasset %}
                             <li class="nav-item"><a class="nav-link" href="?id={{asset.assetTypes_id}}&instance={{ASSET_INSTANCE.instances_id}}">View All</a></li>
-                        {% elseif assets|length > 1 %}
-                            <li class="nav-item"><a class="nav-link" href="#assets" data-toggle="tab">Assets</a></li>
-                        {% endif %}
-
-                        {% if assets|length > 1 and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
-                        <li class="nav-item"><a class="nav-link active" href="#calendarBox" data-toggle="tab"><i class="far fa-calendar-alt"></i></a></li>
+                        {% else %}
+                            <li class="nav-item"><a class="nav-link" href="#assets" data-toggle="tab">Units <span class="badge badge-secondary">{{ assets|length }}</span></a></li>
                         {% endif %}
 
 
@@ -839,13 +704,14 @@
                             <li class="nav-item"><a class="nav-link" href="#typeFiles" data-toggle="tab">Type Files</a></li>
                         {% endif %}
                         {% if "ASSETS:ASSET_BARCODES:VIEW"|instancePermissions  and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
-                            <li class="nav-item"><a class="nav-link" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php?type={{ asset.assetTypes_id }}">Generate/Export Barcodes</a></li>
+                            <li class="nav-item"><a class="nav-link" href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php?type={{ asset.assetTypes_id }}">Print labels</a></li>
                         {% endif %}
                     </ul>
                 </div><!-- /.card-header -->
                 <div class="card-body" style="padding: 0;">
                     <div class="tab-content">
-                        <div class="tab-pane table-responsive p-0" id="assets" style="height: 600px;">
+                        <div class="active tab-pane p-3" id="availability">{% include 'assets/templates/typeAvailability.twig' %}</div>
+                        <div class="tab-pane table-responsive p-0" id="assets" style="max-height: 600px;">
                             <table class="table table-head-fixed">
                                 <tr>
                                     <th style="width:70px;">ID</th>
@@ -853,14 +719,16 @@
                                         <th>{{ field }}</th>
                                     {% endfor %}
                                     <th>Storage Location</th>
+                                    <th>Current location</th>
                                     <th>Value</th>
-                                    <th>Cost/day</th>
-                                    {% if not ASSET_INSTANCE.instances_hideWeekRates %}<th>Cost/week</th>{% endif %}
+                                    {% if module('finance') %}<th>Cost/day</th>{% endif %}
+                                    {% if module('finance') and not ASSET_INSTANCE.instances_hideWeekRates %}<th>Cost/week</th>{% endif %}
                                     <th title="File attachments"><i class="fas fa-paperclip"></i></th>
-                                    <th style="width:1%"><i class="fas fa-flag"></i></th>
-                                    <th style="width:1%"><i class="fas fa-ban"></i></th>
+                                    {% if module('maintenance') %}<th style="width:1%"><i class="fas fa-flag"></i></th>
+                                    <th style="width:1%"><i class="fas fa-ban"></i></th>{% endif %}
                                     <th style="width:30px;"></th>
                                 </tr>
+                                {% if not assets %}<tr><td colspan="20" class="text-muted text-center">No units. They may be archived, or deleted.</td></tr>{% endif %}
                                 {% for thisasset in assets %}
                                     <tr>
                                         <td><a href="?id={{ asset.assetTypes_id }}&asset={{ thisasset.assets_id }}&instance={{ASSET_INSTANCE.instances_id}}">{{ thisasset.assets_tag|aTag }}</a></td>
@@ -868,25 +736,33 @@
                                             <td>{{ thisasset['asset_definableFields_' ~ loop.index] }}</td>
                                         {% endfor %}
                                         <td>{% if thisasset.storage_location is defined and thisasset.storage_location|length > 0 %}{{ thisasset.storage_location[0].locations_name }}{% else %}-{% endif %}</td>
+                                        <td class="currentLocation">{% set seen = thisasset.lastSeen %}{% if thisasset.outOn %}
+                                            {% if thisasset.outOn.instances_id == USERDATA.instance.instances_id and "PROJECTS:VIEW"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ thisasset.outOn.projects_id }}">{{ thisasset.outOn.projects_name }}</a>{% else %}Out on a job{% endif %}{% if thisasset.outOn.assetsAssignments_missing %} <span class="badge badge-danger">Missing</span>{% endif %}
+                                            {% elseif seen and (seen.locations_name or seen.assetTypes_name or seen.assetsBarcodes_customLocation) %}<span title="{{ seen.assetsBarcodesScans_timestamp|userDateTime }}">{{ seen.locations_name ?: (seen.assetTypes_name ? 'Inside ' ~ seen.assetTypes_name ~ ' (' ~ seen.assets_tag|aTag ~ ')' : seen.assetsBarcodes_customLocation) }}</span>
+                                            {% else %}-{% endif %}</td>
                                         <td>
                                             {{ (thisasset.assets_value ?: asset.assetTypes_value)|money(ASSET_INSTANCE['instances_config_currency']) }}
                                         </td>
+{% if module('finance') %}
                                         <td>
                                             {{ (thisasset.assets_dayRate ?: asset.assetTypes_dayRate)|money(ASSET_INSTANCE['instances_config_currency']) }}
                                         </td>
-                                        {% if not ASSET_INSTANCE.instances_hideWeekRates %}
+{% endif %}
+                                        {% if module('finance') and not ASSET_INSTANCE.instances_hideWeekRates %}
                                         <td>
                                             {{ (thisasset.assets_weekRate ?: asset.assetTypes_weekRate)|money(ASSET_INSTANCE['instances_config_currency']) }}
                                         </td>
                                         {% endif %}
-                                        <td>{{ thisasset.files|length > 0 ?: "" }}</td>
+                                        <td>{{ thisasset.fileCount > 0 ?: "" }}</td>
 
+{% if module('maintenance') %}
                                         <td>
                                             {{ thisasset.flagsblocks.COUNT.FLAG > 0 ?: '' }}
                                         </td>
                                         <td>
                                             {{ thisasset.flagsblocks.COUNT.BLOCK > 0 ?: '' }}
                                         </td>
+{% endif %}
                                         <td>
                                             <div class="btn-group">
                                                 {% if "ASSETS:ARCHIVE"|instancePermissions and (thisasset.assets_endDate is null or thisasset.assets_endDate|date("U") > "now"|date("U"))  and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
@@ -905,72 +781,6 @@
                             </table>
                         </div>
                         <!-- /.tab-pane -->
-                        {% if assets|length > 1 %}
-                        <div class="active tab-pane" style="padding: 1.25rem" id="calendarBox">
-                            <div id="calendar"></div>
-                            <script>
-                                $(function () {
-                                    /* initialize the calendar
-                                     -----------------------------------------------------------------*/
-                                    var Calendar = FullCalendar.Calendar;
-
-                                    var calendarEl = document.getElementById('calendar');
-
-                                    // initialize the external events
-                                    // -----------------------------------------------------------------
-
-                                    var calendar = new Calendar(calendarEl, {
-                                        themeSystem: 'bootstrap',
-                                        buttonText:  {
-                                            today:    'Today',
-                                            month:    'Month',
-                                            week:     'Week',
-                                            day:      'Day',
-                                            list:     'List'
-                                        },
-                                        headerToolbar : {
-                                            left  : 'prev,next today',
-                                            center: 'title',
-                                            right : 'dayGridMonth'
-                                        },
-                                        //Random default events
-                                        events    : [
-                                            {% set earliestStart = false %}
-                                            {% set latestEnd = false %}
-                                            {% for thisasset in assets %}
-                                                {% for assignment in thisasset.assignments %}
-                                                {
-                                                    title          : '{% if USERDATA['instance']['calendarSettings'].showProjectStatus %}[{{ assignment.projectsStatuses_name }}] {% endif %}{{ assignment.projects_name }}',
-                                                    start          : '{{ assignment.projects_dates_deliver_start|date("Y-m-d\\TH:i:s") }}',
-                                                    end            : '{{ assignment.projects_dates_deliver_end|date("Y-m-d\\TH:i:s") }}',
-                                                    url            : '{{CONFIG.ROOTURL}}/project/?id={{ assignment.projects_id }}',
-                                                    backgroundColor: '{{ assignment.projectsStatuses_backgroundColour }}',
-                                                    textColor    : '{{ assignment.projectsStatuses_foregroundColour }}'
-                                                },
-                                                {% if earliestStart > assignment.projects_dates_deliver_start|date("Y-m-d\\TH:i:s") or earliestStart == false %}
-                                                    {% set earliestStart = assignment.projects_dates_deliver_start|date("Y-m-d\\TH:i:s") %}
-                                                {% endif %}
-                                                {% if latestEnd < assignment.projects_dates_deliver_end|date("Y-m-d\\TH:i:s") or latestEnd == false %}
-                                                    {% set latestEnd = assignment.projects_dates_deliver_end|date("Y-m-d\\TH:i:s") %}
-                                                {% endif %}
-                                                {% endfor %}
-                                            {% endfor %}
-                                        ],
-                                        validRange: {
-                                            start: '{{ earliestStart }}',
-                                            end: '{{ latestEnd }}'
-                                        },
-                                        editable  : false,
-                                        droppable : false, // this allows things to be dropped onto the calendar !!!
-                                        height: 600,
-                                        firstDay: 1
-                                    });
-
-                                    calendar.render();
-                                })
-                            </script>
-                        </div>
-                        {% endif %}
                         {% if "ASSETS:ASSET_TYPES:EDIT"|instancePermissions and (asset.assetInstances_id != null or "ASSETS:EDIT:ANY_ASSET_TYPE"|serverPermissions) and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id  %}
                         <div class="tab-pane" style="padding:0"  id="settings">
                             <div class="card" style="margin-bottom:0;">
@@ -979,6 +789,9 @@
                                         <li class="nav-item"><a class="nav-link active" href="#details" data-toggle="tab">Details</a></li>
                                         <li class="nav-item"><a class="nav-link" href="#fields" data-toggle="tab">Custom Fields</a></li>
                                         <li class="nav-item"><a class="nav-link" href="#thumbnail" data-toggle="tab">Thumbnails</a></li>
+                                        {% if "ASSETS:EDIT"|instancePermissions %}<li class="nav-item"><a class="nav-link" href="#accessories" data-toggle="tab">Reference items</a></li>
+                                        <li class="nav-item"><a class="nav-link" href="#caseSettings" data-toggle="tab">Case</a></li>{% endif %}
+                                        {% if inspectionTemplatesAll|length > 0 %}<li class="nav-item"><a class="nav-link" href="#typeInspections" data-toggle="tab">Inspections</a></li>{% endif %}
                                     </ul>
                                 </div><!-- /.card-header -->
                                 <div class="card-body" style="padding: 0;">
@@ -1022,7 +835,7 @@
                                                 <input type="number" step="0.001" min="0" name="assetTypes_value" value="{{ asset.assetTypes_value|moneyDecimal }}" class="form-control" id="addNewType-value" />
                                             </div>
 
-                                            <div class="input-group">
+                                            <div class="input-group{{ module('finance') ? '' : ' d-none' }}">
                                                 <div class="input-group-prepend">
                                                     <span class="input-group-text">
                                                       Day Rate - {{ moneySymbol() }}
@@ -1033,7 +846,7 @@
                                                     <div class="input-group-text" id="addNewType-dayRate-guide">Guide 2% of value</div>
                                                 </div>
                                             </div>
-                                            <div class="input-group{{ ASSET_INSTANCE.instances_hideWeekRates ? ' d-none' }}">
+                                            <div class="input-group{{ ASSET_INSTANCE.instances_hideWeekRates or not module('finance') ? ' d-none' }}">
                                                 <div class="input-group-prepend">
                                                     <span class="input-group-text">
                                                       Weekly Rate - {{ moneySymbol() }}
@@ -1045,34 +858,21 @@
                                                 </div>
                                             </div>
                                             <div class="form-group">
-                                                <input type="hidden" name="assetTypes_quantityBooking" value="0" />
-                                                <div class="custom-control custom-switch">
-                                                    <input type="checkbox" class="custom-control-input" name="assetTypes_quantityBooking" value="1" id="addNewType-quantityBooking"{% if asset.assetTypes_quantityBooking %} checked{% endif %} />
-                                                    <label class="custom-control-label" for="addNewType-quantityBooking">Book by quantity</label>
-                                                </div>
-                                                <small class="form-text text-muted">Projects book a number of these, not specific assets. Which assets go out is decided when they are scanned in Barcode Dispatch.</small>
+                                                <label for="addNewType-bufferHours">Hours needed after a return</label>
+                                                <input type="number" step="1" min="0" name="assetTypes_bufferHours" value="{{ asset.assetTypes_bufferHours ?: '' }}" class="form-control" id="addNewType-bufferHours" />
                                             </div>
                                             <div class="form-group">
                                                 <label>Category</label>
-                                                <select class="form-control  select2bs4 assetSelect2" id="category" name="assetCategories_id">
-                                                    {% for category in categories %}
-                                                        <option  {%  if category.assetCategories_id == asset.assetCategories_id %} selected {% endif %} value="{{ category.assetCategories_id }}">{{ category.assetCategoriesGroups_name }} - {{ category.assetCategories_name }}</option>
-                                                    {% endfor %}
-                                                </select>
+                                                {% import 'common/macros/pickers.twig' as picker %}
+                                                {{ picker.category(categories, asset.assetCategories_id, {id: 'category', name: 'assetCategories_id', label: 'Category'}) }}
                                             </div>
                                             <label>Manufacturer</label>
-                                            <select class="form-control  select2bs4 assetSelect2" id="manufacturer">
-                                                {% for manufacturer in manufacturers %}
-                                                    <option {%  if manufacturer.manufacturers_id == asset.manufacturers_id %} selected {% endif %} value="{{ manufacturer.manufacturers_id }}">{{ manufacturer.manufacturers_name }}</option>
-                                                {% endfor %}
-                                            </select>
+                                            {% import 'common/macros/pickers.twig' as picker %}
+                                            {{ picker.manufacturer(manufacturers, asset.manufacturers_id, {id: 'manufacturer', label: 'Manufacturer'}) }}
                                             </form>
                                             <button class="btn btn-default float-right" id="saveSettingsButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
                                         </div>
                                         <div class="tab-pane" style="padding: 1.25rem" id="fields">
-                                            <div class="callout callout-info">
-                                                <p>Definable fields are specific attributes for assets of this type - for a lighting fixture this might be the lens fitted</p>
-                                            </div>
                                             <form id="editDefinableFieldsType">
                                             {% for field in asset.fields %}
                                                 <div class="input-group definableFieldsGroup" data-fieldcount="{{loop.index}}">
@@ -1086,6 +886,34 @@
                                             </div>
                                             <button class="btn btn-default float-right" id="saveTypeDefinableFieldButton" style="margin-top:10px;margin-bottom:10px;">Save</button>
                                         </div>
+                                        {% if "ASSETS:EDIT"|instancePermissions %}
+                                        <div class="tab-pane" style="padding: 1.25rem" id="accessories">
+                                            {% include 'assets/templates/accessories.twig' %}
+                                        </div>
+                                        <div class="tab-pane" style="padding: 1.25rem" id="caseSettings">
+                                            {% include 'assets/templates/caseSettings.twig' %}
+                                        </div>
+                                        {% endif %}
+                                        {% if inspectionTemplatesAll|length > 0 %}
+                                        <div class="tab-pane" style="padding: 1.25rem" id="typeInspections">
+                                            <p class="small"><a href="{{ CONFIG.ROOTURL }}/inspections/templates.php">Inspection templates</a></p>
+                                            {% for template in inspectionTemplatesAll %}
+                                                <div class="custom-control custom-checkbox mb-1">
+                                                    <input type="checkbox" class="custom-control-input typeInspection" id="typeInspection{{ template.inspectionTemplates_id }}" value="{{ template.inspectionTemplates_id }}"{{ template.inspectionTemplates_id in typeInspections ? ' checked' }}>
+                                                    <label class="custom-control-label" for="typeInspection{{ template.inspectionTemplates_id }}">{{ template.inspectionTemplates_name }}
+                                                        <span class="text-muted small">{{ template.inspectionTemplates_intervalMonths ? 'every ' ~ template.inspectionTemplates_intervalMonths ~ ' months' : 'no interval set' }} · {{ template.inspectionTemplates_dueEffect == 'block' ? 'blocks when due or failed' : 'only warns' }}</span></label>
+                                                </div>
+                                            {% endfor %}
+                                            <button type="button" class="btn btn-primary mt-2" id="typeInspectionsSave">Save</button>
+                                            <script>
+                                                $("#typeInspectionsSave").on("click", function () {
+                                                    ajaxcall("inspections/typeTemplates.php", {assetTypes_id: "{{ asset.assetTypes_id }}", "templates[]": $(".typeInspection:checked").map(function () { return this.value; }).get()}, function () {
+                                                        Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, type: 'success', title: 'Saved'});
+                                                    });
+                                                });
+                                            </script>
+                                        </div>
+                                        {% endif %}
                                         <div class="tab-pane" style="padding: 1.25rem" id="thumbnail">
 {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and "ASSETS:ASSET_TYPE_FILE_ATTACHMENTS:CREATE"|instancePermissions %}
 
@@ -1122,9 +950,6 @@
 
                         <div class="tab-pane" style="padding: 1.25rem"  id="typeFiles">
                             {% if "ASSETS:ASSET_TYPE_FILE_ATTACHMENTS:CREATE"|instancePermissions %}
-                            <div class="callout callout-default">
-                                Use this area to store files relevant to all assets of this type such as instruction manuals
-                            </div>
 {% embed 'assets/templates/uppy.twig' with {'type': 'ASSET-TYPE-FILE', 'paste': false, 'typeId': 3, 'subTypeId': asset.assetTypes_id, 'imagesOnly': false } %}
 
 
@@ -1144,9 +969,12 @@
                     <!-- /.tab-content -->
                 </div><!-- /.card-body -->
             </div>
+            {% if typePage %}{{ referenceItems }}{% endif %}
         </div>
     </div>
     {% if "LOCATIONS:VIEW"|instancePermissions and "ASSETS:ASSET_BARCODES:VIEW"|instancePermissions and assets[0].barcodes[0] %}
+    {% import 'common/macros/pickers.twig' as picker %}
+    <script type="text/template" id="setAssetLocationPicker">{{ picker.location(locations|default([]), null, {value: 'locations_name', empty: '', placeholder: 'Choose a location', label: 'Location'}) }}</script>
     <div class="modal fade" id="setAssetLocationAssetModal">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
@@ -1157,9 +985,9 @@
                     </button>
                 </div>
                 <div class="modal-body">
-                    <p>Set this asset's location to another asset - for example if it is stored within a flight case or storage box</p>
                     <div class="input-group my-3">
-                        <select class="form-control" multiple="multiple" id="setAssetLocationAssetModal-assets" placeholder="Enter asset tags here"></select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {{ picker.search('asset', [], {id: 'setAssetLocationAssetModal-assets', multiple: true, placeholder: 'Enter asset numbers to search for assets', label: 'Asset', attrs: {'data-minimum': 1}}) }}
                     </div>
                     
                 </div>
@@ -1176,10 +1004,6 @@
 
         <script>
             $(document).ready(function () {
-                $(".assetSelect2").select2({
-                    theme: "bootstrap4",
-                    width: '100%'
-                });
                 const Toast = Swal.mixin({
                     toast: true,
                     position: 'top-end',
@@ -1268,6 +1092,52 @@
                     });
                 });
                 {% endif %}
+                // Codes the server can't draw
+                if ($(".codeDrawn").length) $.ajax({url: "{{ CONFIG.ROOTURL }}/static-assets/libs/bwip-js/bwip-js.v4.11.4.min.js", dataType: "script", cache: true}).done(function () {
+                    $(".codeDrawn").each(function () {
+                        try { bwipjs.toCanvas(this, {bcid: $(this).data("writer"), text: String($(this).attr("data-text")), scale: 3, padding: 2, backgroundcolor: "FFFFFF"}); } catch (e) { $(this).remove(); }
+                    });
+                });
+                {% if "ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS"|instancePermissions and ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
+                (function () {
+                    const types = ["CODE_128", "QR_CODE", "MICRO_QR_CODE", "DATA_MATRIX", "CODE_39", "CODE_93", "EAN_13", "EAN_8", "UPC_A", "UPC_E"];
+                    const escapeHtml = text => $("<div>").text(text === null || text === undefined ? "" : text).html();
+                    function barcodeDialog(title, code, save) {
+                        const options = types.concat(types.includes(code.type) ? [] : [code.type]).map(t => "<option" + (t === code.type ? " selected" : "") + ">" + escapeHtml(t) + "</option>").join("");
+                        bootbox.dialog({
+                            title: title,
+                            message: "<form id='barcodeForm' autocomplete='off'><div class='form-group'><label>Code</label><input class='form-control' name='text' maxlength='500' required value='" + escapeHtml(code.value).replace(/'/g, "&#39;") + "'></div>"
+                                + "<div class='form-group'><label>Type</label><select class='form-control' name='type'>" + options + "</select></div>"
+                                + "<div class='form-group'><label>Notes</label><input class='form-control' name='notes' value='" + escapeHtml(code.notes).replace(/'/g, "&#39;") + "'></div></form>",
+                            buttons: {
+                                cancel: {label: "Cancel", className: "btn-default"},
+                                ok: {label: "Save", className: "btn-success", callback: function () {
+                                    const data = {};
+                                    $("#barcodeForm").serializeArray().forEach(f => data[f.name] = f.value);
+                                    if (!data.text.trim()) return false;
+                                    save(data);
+                                }}
+                            }
+                        });
+                    }
+                    $("#addBarcodeButton").click(function () {
+                        barcodeDialog("Add a code", {value: "", type: "CODE_128", notes: ""}, data => {
+                            data.id = {{ assets[0].assets_id|json_encode|raw }};
+                            ajaxcall("assets/barcodes/assign.php", data, () => location.reload(), false);
+                        });
+                    });
+                    $(".editBarcodeButton").click(function () {
+                        const id = $(this).data("barcodeid");
+                        barcodeDialog("Edit code", {value: String($(this).data("value")), type: String($(this).data("type")), notes: String($(this).data("notes") || "")}, data => {
+                            data.barcodes_id = id;
+                            ajaxcall("assets/barcodes/edit.php", data, () => location.reload(), false);
+                        });
+                    });
+                    $(".mainBarcodeButton").click(function () {
+                        ajaxcall("assets/barcodes/edit.php", {barcodes_id: $(this).data("barcodeid"), main: 1}, () => location.reload());
+                    });
+                })();
+                {% endif %}
                 {% if "ASSETS:ASSET_BARCODES:DELETE"|instancePermissions %}
                 $(".deleteBarcodeButton").click(function () {
                     var barcodeid = $(this).data("barcodeid");
@@ -1339,40 +1209,6 @@
                     }, false);
                 });
                 {% endif %}
-                $("#assetTypeChange").select2({
-                    tags: false,
-                    multiple: false,
-                    theme: "bootstrap4",
-                    minimumInputLength: 1,
-                    width: '100%',
-                    minimumResultsForSearch: 1,
-                    placeholder: "Search for asset types",
-                    ajax: {
-                        url: "{{ CONFIG.ROOTURL }}/api/assets/searchType.php",
-                        dataType: "json",
-                        type: "POST",
-                        data: function (params) {
-                            var queryParameters = {
-                                term: params.term
-                            }
-                            return queryParameters;
-                        },
-                        processResults: function (data) {
-                            if (data && data.result && data.response) {
-                                return {
-                                    results: $.map(data.response, function (item) {
-                                        return {
-                                            text: item.manufacturers_name + " - " + item.assetTypes_name,
-                                            id: item.assetTypes_id
-                                        }
-                                    })
-                                };
-                            } else return {
-                                results: []
-                            };
-                        }
-                    }
-                });
                 $('#saveAssetTypeChangeButton').on('click', function() {
                     if ($("#assetTypeChange").val()) {
                         var formData = [
@@ -1391,177 +1227,8 @@
                     }
                 });
 
-                // "Comes with": one list and one input. A pick is a single asset ("asset:ID") or a type booked by quantity ("type:ID")
-                {% set byQuantity = asset.assetTypes_quantityBooking %}
-                {% set linkedTypeIds = byQuantity ? assets[0]['typeLinks']|map(t => t.assetTypes_id) : assets[0]['linkedTypes']|map(t => t.assetTypes_id) %}
-                {% set comesWithTypes = [] %}
-                {% for type in quantityTypes|filter(t => t.assetTypes_id not in linkedTypeIds) %}
-                    {% set comesWithTypes = comesWithTypes|merge([{"id": "type:" ~ type.assetTypes_id, "text": type.assetTypes_name ~ (type.manufacturers_name and type.manufacturers_id != 1 ? ' (' ~ type.manufacturers_name ~ ')' : '')}]) %}
-                {% endfor %}
-                var comesWithTypes = {{ comesWithTypes|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP'))|raw }};
-                var comesWithSkipAssets = {{ ([assets[0]['assets_id']]|merge(assets[0]['linkedToThis']|filter(c => c.tier == 1)|map(c => c.assets_id)))|json_encode|raw }}.map(String);
-                function comesWithSave(kind, id, quantity, reload) {
-                    var thisAsset = "{{ assets[0]['assets_id'] }}", thisType = "{{ asset.assetTypes_id }}";
-                    var calls = {
-                        asset: ["assets/linkAsset.php", {"assets_id": id, "assets_linkedTo": (quantity > 0 ? thisAsset : 0)}],
-                        parentasset: ["assets/linkAsset.php", {"assets_id": thisAsset, "assets_linkedTo": 0}],
-                        type: ["assets/linkType.php", {"assets_id": thisAsset, "assetTypes_id": id, "quantity": quantity}],
-                        parenttype: ["assets/linkType.php", {"assets_id": id, "assetTypes_id": thisType, "quantity": quantity}],
-                        typetype: ["assets/linkTypeToType.php", {"assetTypes_id": thisType, "linkedAssetTypes_id": id, "quantity": quantity}],
-                        parenttypetype: ["assets/linkTypeToType.php", {"assetTypes_id": id, "linkedAssetTypes_id": thisType, "quantity": quantity}]
-                    };
-                    ajaxcall(calls[kind][0], calls[kind][1], function () {
-                        if (reload) location.reload();
-                        else Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, type: 'success', title: 'Saved'});
-                    }, false);
-                }
-                $("#linked").on("change", ".comesWithQuantity", function () {
-                    var quantity = parseInt($(this).val(), 10);
-                    if (quantity >= 1 && quantity <= 100) comesWithSave($(this).data("kind"), $(this).data("id"), quantity, false);
-                });
-                $("#linked").on("click", ".comesWithRemove", function () {
-                    comesWithSave($(this).data("kind"), $(this).data("id"), 0, true);
-                });
-                function comesWithMatchingTypes(term) {
-                    term = (term || "").toLowerCase();
-                    return comesWithTypes.filter(function (type) { return type.text.toLowerCase().indexOf(term) !== -1; });
-                }
-                $("#comesWithAdd").select2({
-                    theme: "bootstrap4",
-                    width: '100%',
-                    {% if byQuantity %}
-                    placeholder: "Choose a type booked by quantity",
-                    data: comesWithTypes
-                    {% else %}
-                    minimumInputLength: 1,
-                    placeholder: "Search asset or type booked by quantity",
-                    ajax: {
-                        url: "{{ CONFIG.ROOTURL }}/api/assets/searchAssets.php",
-                        dataType: "json",
-                        type: "POST",
-                        data: function (params) {
-                            return {term: params.term, notQuantity: "1"};
-                        },
-                        processResults: function (data, params) {
-                            var results = [];
-                            var types = comesWithMatchingTypes(params.term);
-                            if (types.length) results.push({text: "Booked by quantity", children: types});
-                            var assets = ((data && data.result && data.response) ? data.response : []).filter(function (item) {
-                                return comesWithSkipAssets.indexOf(String(item.assets_id)) === -1;
-                            }).map(function (item) {
-                                return {id: "asset:" + item.assets_id, text: item.tag + " | " + item.assetTypes_name};
-                            });
-                            if (assets.length) results.push({text: "Assets", children: assets});
-                            return {results: results};
-                        }
-                    }
-                    {% endif %}
-                });
-                {% if byQuantity %}$("#comesWithAdd").val(null).trigger("change");{% endif %}
-                // A single asset comes once; only types take a count
-                $("#comesWithAdd").on("change", function () {
-                    var isAsset = String($(this).val() || "").indexOf("asset:") === 0;
-                    $("#comesWithAddQuantity").prop("disabled", isAsset);
-                    if (isAsset) $("#comesWithAddQuantity").val(1);
-                });
-                $("#comesWithAddButton").on("click", function () {
-                    var picked = String($("#comesWithAdd").val() || "");
-                    var quantity = parseInt($("#comesWithAddQuantity").val(), 10);
-                    if (!picked || !(quantity >= 1 && quantity <= 100)) return;
-                    var id = picked.split(":")[1];
-                    if (picked.indexOf("asset:") === 0) comesWithSave("asset", id, 1, true);
-                    else comesWithSave({{ byQuantity ? '"typetype"' : '"type"' }}, id, quantity, true);
-                });
-                {% endif %}
-
-                $("#assetGroups").select2({
-                    tags: false,
-                    multiple: true,
-                    theme: "bootstrap4",
-                    {% if "ASSETS:ASSET_GROUPS:EDIT:ASSETS_WITHIN_GROUP"|instancePermissions != true %}
-                    disabled: true,
-                    {% endif %}
-                    minimumInputLength: 1,
-                    width: '100%',
-                    minimumResultsForSearch: 1,
-                    placeholder: "Enter group name to search",
-                    ajax: {
-                        url: "{{ CONFIG.ROOTURL }}/api/groups/search.php",
-                        dataType: "json",
-                        type: "POST",
-                        data: function (params) {
-                            var queryParameters = {
-                                term: params.term
-                            }
-                            return queryParameters;
-                        },
-                        processResults: function (data) {
-                            if (data && data.result && data.response) {
-                                return {
-                                    results: $.map(data.response, function (item) {
-                                        return {
-                                            text: item.assetGroups_name,
-                                            id: item.assetGroups_id
-                                        }
-                                    })
-                                };
-                            } else return {
-                                results: []
-                            };
-                        }
-                    }
-                });
-                {% if "ASSETS:ASSET_GROUPS:EDIT:ASSETS_WITHIN_GROUP"|instancePermissions %}
-                $('#assetGroups').on('select2:select', function (e) {
-                    var id =e.params.data.id;
-                    ajaxcall("groups/addAsset.php", {
-                        "assetGroups_id": id,
-                        "assets_id": "{{ assets[0]['assets_id'] }}"
-                    });
-                });
-                $('#assetGroups').on('select2:unselect', function (e) {
-                    var id =e.params.data.id;
-                    ajaxcall("groups/removeAsset.php", {
-                        "assetGroups_id": id,
-                        "assets_id": "{{ assets[0]['assets_id'] }}"
-                    });
-                });
                 {% endif %}
                 {% if "MAINTENANCE_JOBS:VIEW"|instancePermissions %}
-                $("#tagUserInJob").select2({
-                    tags: false,
-                    multiple: true,
-                    theme: "bootstrap4",
-                    minimumInputLength: 1,
-                    width: '100%',
-                    minimumResultsForSearch: 1,
-                    placeholder: "Enter name to search for users",
-                    ajax: {
-                        url: "{{ CONFIG.ROOTURL }}/api/maintenance/searchUser.php",
-                        dataType: "json",
-                        type: "POST",
-                        data: function (params) {
-                            var queryParameters = {
-                                term: params.term
-                            }
-                            return queryParameters;
-                        },
-                        processResults: function (data) {
-                            if (data && data.result && data.response) {
-                                return {
-                                    results: $.map(data.response, function (item) {
-                                        return {
-                                            text: item.users_name1 + " " + item.users_name2,
-                                            id: item.users_userid
-                                        }
-                                    })
-                                };
-                            } else return {
-                                results: []
-                            };
-                        }
-                    }
-                });
                 $('#addNewJobButton').on('click', function() {
                     var title = $("#maintenanceJobstitle");
                     if ($.trim(title.val()).length === 0) {
@@ -1579,190 +1246,49 @@
                 });
                 $("#maintenanceJobstitle").on("input", function () { $(this).removeClass("is-invalid"); });
                 $("#assetNewJob").on("shown.bs.collapse", function () { $("#maintenanceJobstitle").focus(); });
+                {% endif %}
                 // asset.php?...#maintenance opens this tab (and #report-fault opens the form too)
                 if (location.hash === "#maintenance" || location.hash === "#report-fault") {
-                    $('a[href="#maintenance"]').tab("show");
+                    $('.nav-pills a[href="#maintenance"]').tab("show");
                     if (location.hash === "#report-fault") $("#assetNewJob").collapse("show");
                 }
-                {% endif %}
+                // The "Details" of a warning above
+                $(".showMaintenance").on("click", function (event) {
+                    event.preventDefault();
+                    var tab = $('.nav-pills a[href="#maintenance"]').tab("show");
+                    $("html, body").animate({scrollTop: tab.offset().top - 70}, 200);
+                });
                 {% if "ASSETS:TRANSFER"|instancePermissions %}
-                $("#assetMigrateInstance").select2({
-                    tags: false,
-                    multiple: false,
-                    theme: "bootstrap4",
-                    minimumInputLength: 0,
-                    width: '100%',
-                    minimumResultsForSearch: 1,
-                    placeholder: "Search for a Business",
-                    ajax: {
-                        url: "{{ CONFIG.ROOTURL }}/api/instances/list.php",
-                        dataType: "json",
-                        type: "POST",
-                        data: function (params) {
-                            var queryParameters = {
-                                term: params.term
-                            }
-                            return queryParameters;
-                        },
-                        processResults: function (data) {
-                            if (data && data.result && data.response) {
-                                return {
-                                    results: $.map(data.response, function (item) {
-                                        if (item.permissions.includes("ASSETS:TRANSFER") && item.instances_id != "{{ USERDATA.instance.instances_id }}") {
-                                            return {
-                                                text: item.instances_name,
-                                                id: item.instances_id
-                                            }
-                                        }
-                                    })
-                                };
-                            } else return {
-                                results: []
-                            };
-                        }
-                    }
-                })
+                Pickers.init($("#assetMigrateInstance"), {accept: function (item) {
+                    return item.permissions.includes("ASSETS:TRANSFER") && item.instances_id != "{{ USERDATA.instance.instances_id }}";
+                }});
 
                 $("#assetMigrateInstance").on('select2:select', function () {
                     var id = $(this).select2('data')[0].id;
                     $('#assetMigrateAssetType').parent().show();
-                    try {
-                        // destroy select2 if already initialized
-                        $('#assetMigrateAssetType').select2('destroy');
-                    } catch (e) {} // ignore
+                    Pickers.destroy('#assetMigrateAssetType');
                     $('#assetMigrateAssetType').empty();
-                    $('#assetMigrateAssetType').select2({
-                        tags: false,
-                        multiple: false,
-                        theme: "bootstrap4",
-                        minimumInputLength: 0,
-                        width: '100%',
-                        minimumResultsForSearch: 1,
-                        placeholder: "Search for an Asset Type",
-                        ajax: {
-                            url: "{{ CONFIG.ROOTURL }}/api/assets/searchType.php?other_instances_id=" + id,
-                            dataType: "json",
-                            type: "POST",
-                            data: function (params) {
-                                var queryParameters = {
-                                    term: params.term
-                                }
-                                return queryParameters;
-                            },
-                            processResults: function (data) {
-                                if (data && data.result && data.response) {
-                                    const responseData = $.map(data.response, function (item) {
-                                            return {
-                                                text: item.manufacturers_name + " - " + item.assetTypes_name,
-                                                id: item.assetTypes_id
-                                            }
-                                        });
-                                    return {
-                                        // add "Other" to the end of the list
-                                        results: [...responseData, {
-                                            text: "Copy the existing asset type ({{asset.assetTypes_name|escape("js")}}) into business",
-                                            id: "-1"
-                                        }]
-                                    };
-                                } else return {
-                                    results: [{
-                                            text: "Copy the existing asset type ({{asset.assetTypes_name|escape("js")}}) into business",
-                                            id: "-1"
-                                        }]
-                                };
-                            }
-                        }
-                    })
+                    Pickers.init($('#assetMigrateAssetType'), {
+                        url: "?other_instances_id=" + id,
+                        // "Copy the type" is always at the end of the list
+                        extra: [{text: "Copy the existing asset type ({{asset.assetTypes_name|escape("js")}}) into business", id: "-1"}]
+                    });
                 });
                 $("#assetMigrateAssetType").on('select2:select', function () {
                     const id = $(this).select2('data')[0].id;
                     const instanceId = $("#assetMigrateInstance").select2('data')[0].id;
                     //Reset selectboxes
-                    try {
-                        // destroy select2 if already initialized
-                        $('#assetMigrateManufacturer, #assetMigrateCategory').select2('destroy');
-                    } catch (e) {} // ignore
+                    Pickers.destroy('#assetMigrateManufacturer, #assetMigrateCategory');
                     $('#assetMigrateManufacturer, #assetMigrateCategory').empty();
 
                     if (id == "-1") {
                         $('#assetMigrateManufacturer').parent().show();
                         $('#assetMigrateCategory').parent().show();
-                        $('#assetMigrateManufacturer').select2({
-                            tags: false,
-                            multiple: false,
-                            theme: "bootstrap4",
-                            minimumInputLength: 0,
-                            width: '100%',
-                            minimumResultsForSearch: 1,
-                            placeholder: "Search for a Manufacturer",
-                            ajax: {
-                                url: "{{ CONFIG.ROOTURL }}/api/manufacturer/search.php?other_instances_id=" + instanceId,
-                                dataType: "json",
-                                type: "POST",
-                                data: function (params) {
-                                    var queryParameters = {
-                                        term: params.term
-                                    }
-                                    return queryParameters;
-                                },
-                                processResults: function (data) {
-                                    if (data && data.result && data.response) {
-                                        const responseData = $.map(data.response, function (item) {
-                                                return {
-                                                    text: item.manufacturers_name,
-                                                    id: item.manufacturers_id
-                                                }
-                                            })
-                                        return {
-                                        // add "Other" to the end of the list
-                                        results: [...responseData,{
-                                            text: "Copy {{ asset.manufacturers_name|escape("js") }} into business",
-                                            id: "-1"
-                                        }]
-                                    };
-                                    } else return {
-                                        results: [{
-                                            text: "Copy {{ asset.manufacturers_name|escape("js") }} into business",
-                                            id: "-1"
-                                        }]
-                                    };
-                                }
-                            }
+                        Pickers.init($('#assetMigrateManufacturer'), {
+                            url: "?other_instances_id=" + instanceId,
+                            extra: [{text: "Copy {{ asset.manufacturers_name|escape("js") }} into business", id: "-1"}]
                         });
-                        $('#assetMigrateCategory').select2({
-                            tags: false,
-                            multiple: false,
-                            theme: "bootstrap4",
-                            minimumInputLength: 0,
-                            width: '100%',
-                            minimumResultsForSearch: 1,
-                            placeholder: "Search for a Category",
-                            ajax: {
-                                url: "{{ CONFIG.ROOTURL }}/api/categories/search.php?other_instances_id=" + instanceId,
-                                dataType: "json",
-                                type: "POST",
-                                data: function (params) {
-                                    var queryParameters = {
-                                        term: params.term
-                                    }
-                                    return queryParameters;
-                                },
-                                processResults: function (data) {
-                                    if (data && data.result && data.response) {
-                                        return {
-                                            results: $.map(data.response, function (item) {
-                                                return {
-                                                    text: item.assetCategoriesGroups_name + " - " + item.assetCategories_name,
-                                                    id: item.assetCategories_id
-                                                }
-                                            })
-                                        };
-                                    } else return {
-                                        results: []
-                                    };
-                                }
-                            }
-                        })
+                        Pickers.init($('#assetMigrateCategory'), {url: "?other_instances_id=" + instanceId});
                     } else {
                         $('#assetMigrateManufacturer').parent().hide();
                         $('#assetMigrateCategory').parent().hide();
@@ -1822,19 +1348,15 @@
                 {% endif %}
                 {% if "LOCATIONS:VIEW"|instancePermissions and assets[0].barcodes[0] %}
                 $("#setAssetLocationButton").on("click", function () {
-                    bootbox.prompt({
+                    bootbox.dialog({
                         title: "Set Asset Location",
-                        inputType: "select",
-                        inputOptions: [
-                        {% for location in locations %}
-                            {
-                                text: '{{ location.locations_name }}',
-                                value: '{{ location.locations_name }}'
-                            },
-                        {% endfor %}
-                        ],
-                        callback: function (result) {
-                            if(result ){
+                        message: $("#setAssetLocationPicker").html(),
+                        onEscape: true,
+                        buttons: {
+                            cancel: {label: "Cancel", className: "btn-default"},
+                            ok: {label: "OK", className: "btn-primary", callback: function () {
+                                var result = $(this).find("select").val();
+                                if (!result) return false;
                                 const args = {
                                     "text": "{{ assets[0]['barcodes'][0]['assetsBarcodes_value'] }}",
                                     "type": "{{ assets[0]['barcodes'][0]['assetsBarcodes_type'] }}",
@@ -1844,9 +1366,9 @@
                                     "validation": "Location selected from list"
                                 }
                                 ajaxcall('assets/barcodes/search.php', args, () => {location.reload()});
-                            }
-                        },
-                    })
+                            }}
+                        }
+                    });
                 });
                 $("#setCustomLocationButton").on("click", function () {
                     bootbox.prompt({
@@ -1869,41 +1391,6 @@
                 $("#setAssetLocationAssetButton").on("click", function () {
                     $('#setAssetLocationAssetModal').modal('show');
                 });
-                $("#setAssetLocationAssetModal-assets").select2({
-                    tags: false,
-                    multiple: false,
-                    theme: "bootstrap4",
-                    minimumInputLength: 1,
-                    width: '100%',
-
-                    minimumResultsForSearch: 1,
-                    placeholder: "Enter asset numbers to search for assets",
-                    ajax: {
-                        url: "{{ CONFIG.ROOTURL }}/api/assets/searchAssets.php",
-                        dataType: "json",
-                        type: "POST",
-                        data: function (params) {
-                            var queryParameters = {
-                                term: params.term,
-                            }
-                            return queryParameters;
-                        },
-                        processResults: function (data) {
-                            if (data && data.result && data.response) {
-                                return {
-                                    results: $.map(data.response, function (item) {
-                                        return {
-                                            text: aTag(item.assets_tag) + " | " + item.assetTypes_name + " (" + item.manufacturers_name + ")",
-                                            id: item.assets_id
-                                        }
-                                    })
-                                };
-                            } else return {
-                                results: []
-                            };
-                        }
-                    }
-                });
                 $("#setAssetLocationAssetModal-button").on("click", function() {
                     const args = {
                         "text": "{{ assets[0]['barcodes'][0]['assetsBarcodes_value'] }}",
@@ -1917,22 +1404,6 @@
                 });
                 {% endif %} 
                 {% if "LOCATIONS:VIEW"|instancePermissions %}
-                $('#editAssetStoredLocation').select2({
-                    tags: false,
-                    multiple: false,
-                    theme: "bootstrap4",
-                    minimumInputLength: 0,
-                    minimumResultsForSearch: 1,
-                    templateResult: function (input) {
-                        if (!input.id || !input.title) {
-                            return input.text;
-                        }
-                        var $result = $(
-                            '<span><b>' + input.title + ' </b>' + input.text + '</span>'
-                        );
-                        return $result;
-                    }
-                });
                 limitToWarehouseLocations($('#editAssetStoredLocation'));
                 {% endif %}
             });

@@ -9,8 +9,8 @@ if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_TYPES:EDIT")) die($TWIG->rende
 $PAGEDATA['pageConfig'] = ["TITLE" => "Asset Types", "BREADCRUMB" => false];
 $instanceId = $AUTH->data['instance']['instances_id'];
 
-$DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
-$DBLIB->join("assetCategories", "assetCategories.assetCategories_id=assetTypes.assetCategories_id", "LEFT");
+$DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
+$DBLIB->join("assetCategories", SharedLists::on("assetCategories", "assetTypes.assetCategories_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
 $DBLIB->where("assetTypes.assetTypes_deleted", 0);
 $DBLIB->where("(assetTypes.instances_id = ? OR (assetTypes.instances_id IS NULL AND EXISTS (SELECT 1 FROM assets a WHERE a.assetTypes_id = assetTypes.assetTypes_id AND a.instances_id = ? AND a.assets_deleted = 0)))", [$instanceId, $instanceId]);
 $DBLIB->orderBy("assetCategories.assetCategories_name", "ASC");

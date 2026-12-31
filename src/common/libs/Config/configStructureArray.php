@@ -69,7 +69,7 @@ $configStructureArray = [
     "form" => [
       "type" => "select",
       "default" => function () {
-        return "Sendgrid";
+        return "SMTP";
       },
       "name" => "Email provider",
       "group" => "Email",
@@ -83,7 +83,7 @@ $configStructureArray = [
       }
     ],
     "specialRequest" => true,
-    "default" => "Sendgrid",
+    "default" => "SMTP",
     "envFallback" => "CONFIG_EMAILS_PROVIDER",
   ],
   "EMAILS_FROMEMAIL" => [
@@ -398,7 +398,7 @@ $configStructureArray = [
       },
       "name" => "Content Security Policy",
       "group" => "Security & Login",
-      "description" => "Whether to send a Content-Security-Policy header with every page response. Enabling this improves security but may block uploads to storage providers whose endpoints are not in the built-in allowlist (e.g. custom Backblaze B2 or MinIO endpoints). Disable if you experience network errors when uploading files.",
+      "description" => "Whether to send a Content-Security-Policy header with every page response. Enabling this improves security. Your file storage endpoints are allowed automatically; anything else your pages load from another site (such as an analytics script) must be listed in the extra sources setting below.",
       "required" => false,
       "maxlength" => 255,
       "minlength" => 5,
@@ -439,11 +439,11 @@ $configStructureArray = [
     "form" => [
       "type" => "select",
       "default" => function () {
-        return "Enabled";
+        return "Disabled";
       },
       "name" => "Lock sessions to IP address",
       "group" => "Security & Login",
-      "description" => "Whether a login is tied to the IP address it was created from. Enabling this limits the damage a stolen session could do, but it signs users out the moment their IP changes - switching between Wi-Fi and mobile data, a VPN, or an ISP that reconnects with a new address. Disable this if users report being logged out at random.",
+      "description" => "Whether a login is tied to the IP address it was created from. Disabled (the default) keeps people signed in when their address changes: switching between Wi-Fi and mobile data, a VPN, a provider handing out a new address, or a site behind Cloudflare seeing them over IPv6 one time and IPv4 the next. Enabled limits what a stolen session cookie or app login could do, at the price of signing people out whenever their address changes.",
       "required" => true,
       "maxlength" => 255,
       "minlength" => 5,
@@ -453,8 +453,33 @@ $configStructureArray = [
       }
     ],
     "specialRequest" => false,
-    "default" => "Enabled",
+    "default" => "Disabled",
     "envFallback" => "CONFIG_AUTH_SESSION_BIND_IP",
+  ],
+  "CSP_EXTRA_SOURCES" => [
+    "form" => [
+      "type" => "text",
+      "default" => function () {
+        return null;
+      },
+      "name" => "Content Security Policy extra sources",
+      "group" => "Security & Login",
+      "description" => "Extra sites that pages may load scripts, styles, fonts, images and frames from and connect to when the Content Security Policy is enabled, separated by spaces (400 characters at most). For example: https://analytics.example.com https://*.example.org",
+      "required" => false,
+      "maxlength" => 400, // Each source goes into six directives of the header, and proxies limit how large a response's headers can be (nginx: 4k or 8k by default)
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $sources = preg_split('/[\s,]+/', (string) $value, -1, PREG_SPLIT_NO_EMPTY);
+        foreach ($sources as $source) {
+          if (!preg_match('/^((https?|wss?):\/\/)?(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:\d{1,5})?$/', $source)) return ["valid" => false, "value" => null, "error" => "Each source must be a site address such as https://example.com or https://*.example.com"];
+        }
+        return ["valid" => true, "value" => implode(" ", $sources), "error" => ''];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => null,
+    "envFallback" => "CONFIG_CSP_EXTRA_SOURCES",
   ],
   "AUTH_PROVIDERS_GOOGLE_KEYS_ID" => [
     "form" => [
@@ -587,15 +612,112 @@ $configStructureArray = [
     "default" => "AdamRMS",
     "envFallback" => "CONFIG_PROJECT_NAME",
   ],
+  // Branding (fork): server-wide, for every business. Empty keeps the AdamRMS look
+  "BRANDING_TITLE" => [
+    "form" => [
+      "type" => "text",
+      "default" => function () {
+        return "";
+      },
+      "name" => "Branding: header title",
+      "description" => "The name shown in the header, the browser tab and the login page. Leave empty to use the project name.",
+      "group" => "Customisation",
+      "required" => false,
+      "maxlength" => 40,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $value = trim(preg_replace('/[\x00-\x1F\x7F]/u', '', (string) $value));
+        return ["valid" => true, "value" => $value, "error" => ''];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "",
+    "envFallback" => "CONFIG_BRANDING_TITLE",
+  ],
+  "BRANDING_ACCENT_COLOUR" => [
+    "form" => [
+      "type" => "text",
+      "default" => function () {
+        return "";
+      },
+      "name" => "Branding: accent colour",
+      "description" => "The interface's accent colour - the active menu item, primary buttons, links and highlights - as a hex colour like #f998b1. Leave empty for the AdamRMS colours.",
+      "group" => "Customisation",
+      "required" => false,
+      "maxlength" => 7,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $value = strtolower(trim((string) $value));
+        if (preg_match('/^#?([0-9a-f]{3})$/', $value, $short)) $value = "#" . $short[1][0] . $short[1][0] . $short[1][1] . $short[1][1] . $short[1][2] . $short[1][2];
+        elseif (preg_match('/^#?([0-9a-f]{6})$/', $value, $long)) $value = "#" . $long[1];
+        else return ["valid" => false, "value" => null, "error" => "Please give a hex colour like #f998b1"];
+        return ["valid" => true, "value" => $value, "error" => ''];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "",
+    "envFallback" => "CONFIG_BRANDING_ACCENT_COLOUR",
+  ],
+  "BRANDING_LOGO" => [
+    "form" => [
+      "type" => "text",
+      "default" => function () {
+        return "";
+      },
+      "name" => "Branding: logo",
+      "description" => "The logo in the header and on the login page: an https:// link to an image, a path on this server starting with /, or a data:image/... URL. Square images look best in the header. Leave empty for the AdamRMS logo.",
+      "group" => "Customisation",
+      "required" => false,
+      "maxlength" => 60000,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $value = trim((string) $value);
+        if (preg_match('#^data:image/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/]+=*$#', $value)) return ["valid" => true, "value" => $value, "error" => ''];
+        if (preg_match('#^/(?!/)[^\s"\'<>\\\\]*$#', $value)) return ["valid" => true, "value" => $value, "error" => ''];
+        if (filter_var($value, FILTER_VALIDATE_URL) and preg_match('#^https://[^\s"\'<>\\\\]+$#i', $value)) return ["valid" => true, "value" => $value, "error" => ''];
+        return ["valid" => false, "value" => null, "error" => "Please give an https:// link, a path starting with /, or a base64 data:image URL"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "",
+    "envFallback" => "CONFIG_BRANDING_LOGO",
+  ],
+  "BRANDING_LOGIN_BACKGROUND" => [
+    "form" => [
+      "type" => "text",
+      "default" => function () {
+        return "";
+      },
+      "name" => "Branding: login page background",
+      "description" => "An image shown on the login pages instead of the moving heads.",
+      "group" => "Customisation",
+      "required" => false,
+      "maxlength" => 1400000,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        require_once __DIR__ . '/../LoginBackground.php';
+        $value = trim((string) $value);
+        if (LoginBackground::valid($value)) return ["valid" => true, "value" => $value, "error" => ''];
+        return ["valid" => false, "value" => null, "error" => "Please use a PNG, JPG or WebP image"];
+      }
+    ],
+    "specialRequest" => true, // Up to 1.4 MB, and only the login pages need it
+    "default" => "",
+    "envFallback" => "CONFIG_BRANDING_LOGIN_BACKGROUND",
+  ],
   "LINKS_USERGUIDEURL" => [
     "form" => [
       "type" => "url",
       "default" => function () {
-        return "https://open-source.adam-rms.com/docs/v1/user-guide/";
+        return "https://github.com/jogaxell/adam-rms/blob/main/docs/guide/";
       },
       "name" => "User guide URL",
       "group" => "Customisation",
-      "description" => "The URL of the user guide, which is linked to from the help buttons",
+      "description" => "Where the Help links go: the folder with the guide's pages (docs/guide in the repository)",
       "required" => false,
       "maxlength" => 255,
       "minlength" => 0,
@@ -607,7 +729,7 @@ $configStructureArray = [
       }
     ],
     "specialRequest" => false,
-    "default" => "https://open-source.adam-rms.com/docs/v1/user-guide/",
+    "default" => "https://github.com/jogaxell/adam-rms/blob/main/docs/guide/",
     "envFallback" => false,
   ],
   "LINKS_SUPPORTURL" => [
@@ -677,26 +799,179 @@ $configStructureArray = [
     "default" => null,
     "envFallback" => false,
   ],
-  "ANALYTICS_CLARITY_PROJECT_ID" => [
+  "ANALYTICS_RETENTION_DAYS" => [
     "form" => [
-      "type" => "text",
+      "type" => "number",
       "default" => function () {
-        return null;
+        return 90;
       },
-      "name" => "Microsoft Clarity Project ID",
+      "name" => "Days to keep page view history",
       "group" => "Customisation",
-      "description" => "The Microsoft Clarity project ID to use for session recording and heatmaps. Leave blank to disable Clarity.",
+      "description" => "Every page view and API call is recorded for the server analytics pages. Records older than this many days are deleted automatically, a few thousand at a time. Set to 0 to keep them forever.",
       "required" => false,
-      "maxlength" => 64,
+      "maxlength" => 5,
       "minlength" => 0,
       "options" => [],
       "verifyMatch" => function ($value, $options) {
-        return ["valid" => true, "value" => $value, "error" => ''];
+        $valid = ctype_digit((string) $value);
+        return ["valid" => $valid, "value" => $valid ? intval($value) : "", "error" => $valid ? '' : "Must be a whole number of days, or 0 to keep records forever"];
       }
     ],
     "specialRequest" => false,
-    "default" => null,
-    "envFallback" => "bCMS__CLARITY_PROJECT_ID",
+    "default" => 90,
+    "envFallback" => "CONFIG_ANALYTICS_RETENTION_DAYS",
+  ],
+  "LINKS_SOURCECODEURL" => [
+    "form" => [
+      "type" => "url",
+      "default" => function () {
+        return "https://github.com/jogaxell/adam-rms";
+      },
+      "name" => "Source code link",
+      "group" => "Customisation",
+      "description" => "Shown in the footer and on the login page. AdamRMS is licensed under the AGPLv3, which requires offering the source code of the version you run to everyone using it over the network: if you change the code, link to your own copy here.",
+      "required" => false,
+      "maxlength" => 500,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $valid = filter_var($value, FILTER_VALIDATE_URL) !== false and preg_match('#^https?://#i', $value);
+        return ["valid" => $valid, "value" => $value, "error" => $valid ? '' : "Must be a web address starting with http:// or https://"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "https://github.com/jogaxell/adam-rms",
+    "envFallback" => false,
+  ],
+  "BACKUPS_INTERVAL_HOURS" => [
+    "form" => [
+      "type" => "number",
+      "default" => function () {
+        return 24;
+      },
+      "name" => "Hours between automatic backups",
+      "group" => "Backups & updates",
+      "description" => "AdamRMS backs up its database into the file storage (S3 bucket or local folder, under backups/) every this many hours. A backup is also made before every update that changes the database. 0 turns the automatic backups off.",
+      "required" => false,
+      "maxlength" => 4,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $valid = ctype_digit((string) $value);
+        return ["valid" => $valid, "value" => $valid ? intval($value) : "", "error" => $valid ? '' : "Must be a whole number of hours, or 0 for no automatic backups"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => 24,
+    "envFallback" => false,
+  ],
+  "BACKUPS_KEEP" => [
+    "form" => [
+      "type" => "number",
+      "default" => function () {
+        return 14;
+      },
+      "name" => "Backups to keep",
+      "group" => "Backups & updates",
+      "description" => "How many scheduled and hand-made backups are kept; older ones are deleted. Backups made before an update or a restore are kept twice as long. 0 keeps every backup.",
+      "required" => false,
+      "maxlength" => 4,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $valid = ctype_digit((string) $value);
+        return ["valid" => $valid, "value" => $valid ? intval($value) : "", "error" => $valid ? '' : "Must be a whole number, or 0 to keep every backup"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => 14,
+    "envFallback" => false,
+  ],
+  "UPDATES_REPOSITORY" => [
+    "form" => [
+      "type" => "text",
+      "default" => function () {
+        return "jogaxell/adam-rms";
+      },
+      "name" => "Where updates come from",
+      "group" => "Backups & updates",
+      "description" => "The GitHub repository (owner/name) whose releases the Updates page checks for new versions.",
+      "required" => false,
+      "maxlength" => 200,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $valid = $value === "" || preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $value);
+        return ["valid" => (bool) $valid, "value" => $value, "error" => $valid ? '' : "Must look like owner/repository"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "jogaxell/adam-rms",
+    "envFallback" => false,
+  ],
+  "UPDATES_WATCHTOWER_URL" => [
+    "form" => [
+      "type" => "url",
+      "default" => function () {
+        return "";
+      },
+      "name" => "Watchtower address",
+      "group" => "Backups & updates",
+      "description" => "Where the Update now button asks Watchtower (in HTTP API mode) to update AdamRMS, such as http://adamrms_watchtower:8080 inside Docker. Empty hides the button: then update with docker compose pull and up.",
+      "required" => false,
+      "maxlength" => 500,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        $valid = $value === "" || preg_match('#^https?://[^\s]+$#i', $value);
+        return ["valid" => (bool) $valid, "value" => rtrim($value, "/"), "error" => $valid ? '' : "Must be a web address starting with http:// or https://"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "",
+    "envFallback" => false,
+  ],
+  "UPDATES_WATCHTOWER_TOKEN" => [
+    "form" => [
+      "type" => "secret",
+      "default" => function () {
+        return "";
+      },
+      "name" => "Watchtower token",
+      "group" => "Backups & updates",
+      "description" => "The WATCHTOWER_HTTP_API_TOKEN set on the Watchtower container.",
+      "required" => false,
+      "maxlength" => 255,
+      "minlength" => 0,
+      "options" => [],
+      "verifyMatch" => function ($value, $options) {
+        return ["valid" => true, "value" => $value, "error" => null];
+      }
+    ],
+    "specialRequest" => true,
+    "default" => false,
+    "envFallback" => false,
+  ],
+  "ANALYTICS_ENABLED" => [
+    "form" => [
+      "type" => "select",
+      "default" => function () {
+        return "Enabled";
+      },
+      "name" => "Record page views and API calls",
+      "group" => "Telemetry",
+      "description" => "Disabled records no page views or API calls at all (the server analytics pages then stay empty) and leaves out the footer analytics code. The audit log of changes is kept either way.",
+      "required" => false,
+      "maxlength" => 8,
+      "minlength" => 7,
+      "options" => ["Enabled", "Disabled"],
+      "verifyMatch" => function ($value, $options) {
+        return ["valid" => in_array($value, $options), "value" => $value, "error" => in_array($value, $options) ? '' : "Invalid option selected"];
+      }
+    ],
+    "specialRequest" => false,
+    "default" => "Enabled",
+    "envFallback" => false,
   ],
   "FILES_ENABLED" => [
     "form" => [
@@ -1061,7 +1336,7 @@ $configStructureArray = [
         return "Enabled";
       },
       "name" => "Allow all users to create new instances",
-      "group" => "Billing",
+      "group" => "Businesses",
       "description" => "Controls whether users are allowed to create new instances themselves, or whether this must be done by an administrator. ",
       "required" => false,
       "maxlength" => 8,
@@ -1082,8 +1357,8 @@ $configStructureArray = [
         return "Do not suspend";
       },
       "name" => "Suspend new instances by default",
-      "group" => "Billing",
-      "description" => "When a new instance is created, whether it should be suspended by default. This can be used to prevent new instances from being created until they have been reviewed by an administrator, or have started a free trial",
+      "group" => "Businesses",
+      "description" => "When a new instance is created, whether it should be suspended by default. This can be used to prevent new instances from being created until they have been reviewed by a server administrator",
       "required" => false,
       "maxlength" => 20,
       "minlength" => 1,
@@ -1096,35 +1371,14 @@ $configStructureArray = [
     "default" => "Do not suspend",
     "envFallback" => false,
   ],
-  "NEW_INSTANCE_SUSPENDED_REASON_TYPE" => [
-    "form" => [
-      "type" => "select",
-      "default" => function () {
-        return "other";
-      },
-      "name" => "Reason for suspending new instances",
-      "group" => "Billing",
-      "description" => "When a new instance is suspended using the option above, what should AdamRMS prompt the user to do? It could prompt them to setup a plan, or to fix a billing issue using the stripe APIs, or to do something else using the text below.",
-      "required" => false,
-      "maxlength" => 20,
-      "minlength" => 1,
-      "options" => ["noplan", "billing", "other"],
-      "verifyMatch" => function ($value, $options) {
-        return ["valid" => in_array($value, $options), "value" => $value, "error" => in_array($value, $options) ? '' : "Invalid option selected"];
-      }
-    ],
-    "specialRequest" => true,
-    "default" => "other",
-    "envFallback" => false,
-  ],
   "NEW_INSTANCE_SUSPENDED_REASON" => [
     "form" => [
       "type" => "text",
       "default" => function () {
-        return "as no subscription has been chosen.";
+        return "until a server administrator has approved it.";
       },
       "name" => "Suspension reason for new instances",
-      "group" => "Billing",
+      "group" => "Businesses",
       "description" => "When a new instance is suspended using the option above, what reason should be given to the user? This can be used to explain why their instance is suspended, and what they need to do to get it unsuspended.",
       "required" => false,
       "maxlength" => 180,
@@ -1138,67 +1392,27 @@ $configStructureArray = [
     "default" => "",
     "envFallback" => false,
   ],
-  "STRIPE_KEY" => [
-    "form" => [
-      "type" => "text",
-      "default" => function () {
-        return null;
-      },
-      "name" => "Stripe Key",
-      "group" => "Billing",
-      "description" => "The stripe key to use for stripe billing support. Leave blank to disable stripe billing. Requires permissions for billing portal, prices, sessions and products.",
-      "required" => false,
-      "maxlength" => 255,
-      "minlength" => 0,
-      "options" => [],
-      "verifyMatch" => function ($value, $options) {
-        return ["valid" => true, "value" => $value, "error" => ''];
-      }
-    ],
-    "specialRequest" => true,
-    "default" => false,
-    "envFallback" => false,
-  ],
-  "STRIPE_WEBHOOK_SECRET"  => [
-    "form" => [
-      "type" => "text",
-      "default" => function () {
-        return null;
-      },
-      "name" => "Stripe Webhook secret",
-      "group" => "Billing",
-      "description" => "The secret key to use for stripe webhooks.",
-      "required" => false,
-      "maxlength" => 255,
-      "minlength" => 0,
-      "options" => [],
-      "verifyMatch" => function ($value, $options) {
-        return ["valid" => true, "value" => $value, "error" => ''];
-      }
-    ],
-    "specialRequest" => true,
-    "default" => false,
-    "envFallback" => false,
-  ],
   "TELEMETRY_MODE" => [
     "form" => [
       "type" => "select",
       "default" => function () {
-        return "Standard";
+        return "Off";
       },
-      "name" => "Reduce Telemetry collected",
+      "name" => "Send anonymous usage statistics to Bithell Studios?",
       "group" => "Telemetry",
-      "description" => "What level of telemetry should be collected? When set to limited, this will reduce the amount of information about the installation sent to the Bithell Studios telemetry server, such as the number of assets on the server. More details: https://telemetry.bithell.studio/privacy-and-security",
+      "description" => "Off sends nothing. Limited sends this installation's address, version and number of businesses once a day; Standard also the number of users and assets and their weight.",
+      "link" => ["url" => "https://telemetry.bithell.studio/privacy-and-security", "text" => "Privacy and security"],
+      "setup" => true, // Asked on the first setup screen although it isn't required
       "required" => false,
       "maxlength" => 10,
-      "minlength" => 5,
-      "options" => ["Standard", "Limited"],
+      "minlength" => 3,
+      "options" => ["Off", "Limited", "Standard"],
       "verifyMatch" => function ($value, $options) {
         return ["valid" => in_array($value, $options), "value" => $value, "error" => in_array($value, $options) ? '' : "Invalid option selected"];
       }
     ],
     "specialRequest" => true,
-    "default" => "Standard",
+    "default" => "Off",
     "envFallback" => false,
   ],
   "TELEMETRY_SHOW_URL" => [
@@ -1209,6 +1423,8 @@ $configStructureArray = [
       },
       "name" => "Show this installation url in list of installations",
       "group" => "Telemetry",
+      "setup" => true,
+      "telemetryOnly" => true, // Hidden while telemetry is off
       "description" => "Should the URL of this installation be shown in a table of installations on the telemetry server? If disabled, the installation is still counted in the public statistics, but its url and notes (set below) are not shown in the list of installations.",
       "required" => false,
       "maxlength" => 10,
@@ -1230,6 +1446,8 @@ $configStructureArray = [
       },
       "name" => "Telemetry Installation Notes",
       "group" => "Telemetry",
+      "setup" => true,
+      "telemetryOnly" => true,
       "description" => "A note to show on the public telemetry dashboard to associate with this installation. This could be the name of the main business. This is only shown publicly if the above option (show url) is enabled.",
       "required" => false,
       "maxlength" => 255,
@@ -1247,13 +1465,13 @@ $configStructureArray = [
     "form" => [
       "type" => "text",
       "default" => function () {
-        $client = new Hidehalo\Nanoid\Client();
-        return $client->generateId(21);
+        return null;
       },
       "name" => "Telemetry NanoID",
       "group" => "Telemetry",
-      "description" => "ID to associate with this installation, used to identify this installation on the telemetry server. Changing this will create a new installation on the telemetry server. It is not expected that you'd need to change this. You can change the level of telemetry collected in the configuration menu under the \"Reduce Telemetry collected\" option. More details: https://telemetry.bithell.studio/privacy-and-security",
-      "required" => true,
+      "description" => "ID to associate with this installation on the telemetry server. It's made automatically once telemetry is switched on.",
+      "hidden" => true, // Not on the setup screen or the config page; can still be set as CONFIG_TELEMETRY_NANOID
+      "required" => false,
       "maxlength" => 21,
       "minlength" => 21,
       "options" => [],
@@ -1261,7 +1479,7 @@ $configStructureArray = [
         return ["valid" => true, "value" => $value, "error" => ''];
       }
     ],
-    "specialRequest" => false, // Has to be false as it's generated, otherwise it wont generate
+    "specialRequest" => true,
     "default" => false,
     "envFallback" => false,
   ],

@@ -3,38 +3,23 @@ require_once __DIR__ . '/common/headSecure.php';
 
 $PAGEDATA['pageConfig'] = ["TITLE" => "Manufacturers", "BREADCRUMB" => false];
 
-if (isset($_GET['q'])) $PAGEDATA['search'] = $bCMS->sanitizeString($_GET['q']);
-else $PAGEDATA['search'] = null;
+$PAGEDATA['search'] = isset($_GET['q']) ? trim($_GET['q']) : "";
+$PAGEDATA['all'] = isset($_GET['all']);
+$instance = (int) $AUTH->data['instance']['instances_id'];
 
-$DBLIB->where("(manufacturers.instances_id IS NULL OR manufacturers.instances_id = '" . $AUTH->data['instance']['instances_id'] . "')");
-if (strlen($PAGEDATA['search']) > 0) {
-	//Search
-	$DBLIB->where("(
-		manufacturers.manufacturers_name LIKE '%" . $bCMS->sanitizeStringMYSQL($PAGEDATA['search']) . "%' OR
-		manufacturers.manufacturers_website LIKE '%" . $bCMS->sanitizeStringMYSQL($PAGEDATA['search']) . "%' 
-    )");
-	$PAGEDATA['manufacturers'] = $DBLIB->get('manufacturers', null, ["manufacturers.*"]);
-} else {
-	//Limit it to where there are assets in the project
-	$DBLIB->orderBy("manufacturers_name", "ASC");
-	$DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-	$DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
-	$DBLIB->where("(assets.instances_id = '" . $AUTH->data['instance']['instances_id'] . "' AND assets_deleted = 0)");
-	$manufacturers = $DBLIB->get('assets', null,["DISTINCT manufacturers.*"]);
-	$PAGEDATA['manufacturers'] = [];
-	foreach ($manufacturers as $manufacturer) {
-		$PAGEDATA['manufacturers'][$manufacturer['manufacturers_id']] = $manufacturer;
-	}
-	$DBLIB->where("instances_id",$AUTH->data['instance']['instances_id']);
-	$manufacturersInstance = $DBLIB->get("manufacturers");
-	foreach ($manufacturersInstance as $manufacturer) {
-		$PAGEDATA['manufacturers'][$manufacturer['manufacturers_id']] = $manufacturer;
-	}
-
-	usort($PAGEDATA['manufacturers'], function($a, $b) {
-		return $a['manufacturers_name'] <=> $b['manufacturers_name'];
-	});
+$where = SharedLists::visible("manufacturers", $instance, "m");
+$params = [];
+if ($PAGEDATA['search'] !== "") {
+    $where .= " AND (m.manufacturers_name LIKE ? OR m.manufacturers_website LIKE ?)";
+    array_push($params, "%" . $PAGEDATA['search'] . "%", "%" . $PAGEDATA['search'] . "%");
+} elseif (!$PAGEDATA['all']) { // the business's own, and shared ones it has assets of
+    $used = array_column($DBLIB->rawQuery("SELECT DISTINCT t.manufacturers_id FROM assets a JOIN assetTypes t ON t.assetTypes_id = a.assetTypes_id WHERE a.instances_id = ? AND a.assets_deleted = 0 AND t.manufacturers_id IS NOT NULL", [$instance]), 'manufacturers_id');
+    $where .= " AND (m.instances_id = ?" . ($used ? " OR m.manufacturers_id IN (" . implode(",", SharedLists::current("manufacturers", $instance, $used)) . ")" : "") . ")";
+    $params[] = $instance;
 }
+// Which can be deleted: its own if no asset type at all has it, a shared one if none of the business's does
+$PAGEDATA['manufacturers'] = $DBLIB->rawQuery("SELECT m.*, NOT EXISTS (SELECT 1 FROM assetTypes t WHERE t.manufacturers_id = m.manufacturers_id
+        AND (m.instances_id IS NOT NULL OR (t.assetTypes_deleted = 0 AND (t.instances_id = ? OR (t.instances_id IS NULL AND EXISTS (SELECT 1 FROM assets a WHERE a.assetTypes_id = t.assetTypes_id AND a.instances_id = ? AND a.assets_deleted = 0)))))) AS unused
+    FROM manufacturers m WHERE " . $where . " ORDER BY m.manufacturers_name", [$instance, $instance, ...$params]);
 
 echo $TWIG->render('manufacturers.twig', $PAGEDATA);
-?>

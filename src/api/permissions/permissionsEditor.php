@@ -1,35 +1,33 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/Auth/serverActions.php';
+require_once __DIR__ . '/../../common/libs/Auth/PermissionGroups.php';
 header("Content-Type: text/plain");
 
 
 if (!$AUTH->serverPermissionCheck("PERMISSIONS:EDIT") or !isset($_POST['position'])) die("404");
 
-$DBLIB->where ('positionsGroups_id', $bCMS->sanitizeString($_POST['position']));
-$position = $DBLIB->getone("positionsGroups");
-$position['permissions'] = explode(",",$position['positionsGroups_actions']);
-
-
-if (isset($_POST['removepermission'])) {
-	if(($key = array_search($_POST['removepermission'], $position['permissions'])) !== false) {
-		unset($position['permissions'][$key]);
-	} else die('2');
-} elseif (isset($_POST['addpermission'])) {
-	array_push($position['permissions'],$_POST['addpermission']);
+$DBLIB->startTransaction();
+$role = $DBLIB->rawQueryOne("SELECT * FROM positions WHERE positions_id = ? FOR UPDATE", [(int) $_POST['position']]);
+$actions = $role ? PermissionGroups::change($role['positions_actions'], $_POST, $serverActions) : null;
+if ($actions === null) die('2');
+$admins = PermissionGroups::serverAdmins();
+$DBLIB->where('positions_id', $role['positions_id']);
+if (!$DBLIB->update('positions', ['positions_actions' => $actions])) die('2');
+$refused = PermissionGroups::lockOut($admins, (int) $AUTH->data['users_userid']);
+if ($refused) {
+	$DBLIB->rollback();
+	die($refused);
 }
-asort($position['permissions']); //Prevents it being associative when downloaded
-$DBLIB->where ('positionsGroups_id', $bCMS->sanitizeString($_POST['position']));
-if ($DBLIB->update ('positionsGroups', ['positionsGroups_actions' => implode(",",$position['permissions'])])) {
-	$bCMS->auditLog("UPDATE", "positionsGroups", $bCMS->sanitizeString($_POST['position']) . " - " . implode(",",$position['permissions']), $AUTH->data['users_userid']);
-	die('1');
-}
-else die('2');
+$DBLIB->commit();
+$bCMS->auditLog("UPDATE", "positions", $role['positions_id'] . " - " . $actions, $AUTH->data['users_userid']);
+die('1');
 
 /** @OA\Post(
  *     path="/permissions/permissionsEditor.php", 
  *     summary="AdamRMS Permission Editor", 
- *     description="Edit the permissions of an AdamRMS position  
-Requires server permission PERMISSIONS:EDIT
+ *     description="Edit the permissions of a server role  
+Requires server permission PERMISSIONS:EDIT. position is a server role id; addpermission and removepermission take one key or an array of keys.
 ", 
  *     operationId="permissionEditor", 
  *     tags={"permissions"}, 
@@ -46,7 +44,7 @@ Requires server permission PERMISSIONS:EDIT
  *     @OA\Parameter(
  *         name="position",
  *         in="query",
- *         description="Position id",
+ *         description="Server role id",
  *         required="true", 
  *         @OA\Schema(
  *             type="number"), 

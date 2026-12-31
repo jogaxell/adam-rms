@@ -3,20 +3,22 @@ require_once __DIR__ . '/../apiHeadSecure.php';
 
 if (!$AUTH->instancePermissionCheck("CLIENTS:EDIT")) die("404");
 
-$array = [];
-foreach ($_POST['formData'] as $item) {
-    $array[$item['name']] = $item['value'];
-}
-if (strlen($array['clients_id']) <1) finish(false, ["code" => "PARAM-ERROR", "message"=> "No data for action"]);
-unset($array['instances_id']); //Records can't be moved to another business
+require_once __DIR__ . '/../../common/libs/Clients.php';
+
+$input = Clients::input($_POST);
+$id = $input['clients_id'] ?? '';
+if (!is_scalar($id) or strlen($id) < 1) finish(false, ["code" => "PARAM-ERROR", "message"=> "No data for action"]);
+[$fields, $error] = Clients::read($input);
+if ($error) finish(false, ["code" => "PARAM-ERROR", "message" => $error]);
+if (!$fields) finish(false, ["code" => "PARAM-ERROR", "message"=> "No data for action"]);
 
 $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
 $DBLIB->where("clients_deleted", 0);
-$DBLIB->where("clients_id", $array['clients_id']);
-$project = $DBLIB->update("clients", $array);
+$DBLIB->where("clients_id", $id);
+$project = $DBLIB->update("clients", $fields);
 if (!$project) finish(false);
 
-$bCMS->auditLog("EDIT", "clients", json_encode($array), $AUTH->data['users_userid']);
+$bCMS->auditLog("EDIT", "clients", json_encode(["clients_id" => $id] + $fields), $AUTH->data['users_userid']);
 finish(true);
 
 /** @OA\Post(

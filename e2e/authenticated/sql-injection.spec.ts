@@ -59,7 +59,7 @@ function realValue(param: string, a: Tenant): string | number {
   const ids: Record<string, number | string> = {
     instances_id: a.instanceId, projects_id: a.projectId, assets_id: a.spareAssetId, assetTypes_id: a.assetTypeId,
     clients_id: a.clientId, locations_id: a.locationId, manufacturers_id: a.manufacturerId, assetCategories_id: a.categoryId,
-    assetCategoriesGroups_id: a.categoryGroupId, assetGroups_id: a.assetGroupId, assetsAssignments_id: a.assignmentId,
+    assetCategoriesGroups_id: a.categoryGroupId, packages_id: a.packageId, assetsAssignments_id: a.assignmentId,
     maintenanceJobs_id: a.maintenanceJobId, maintenanceJobsMessages_id: a.maintenanceMessageId, cmsPages_id: a.cmsPageId,
     modules_id: a.moduleId, modulesSteps_id: a.moduleStepId, payments_id: a.paymentId, crewAssignments_id: a.crewAssignmentId,
     projectsVacantRoles_id: a.vacantRoleId, projectsVacantRolesApplications_id: a.vacancyApplicationId, users_userid: a.users.limited.id,
@@ -158,7 +158,7 @@ test("assets.php doesn't paste ?project= into SQL", async ({ playwright, seeded,
   // business's project IDs finds it; that value was then pasted into the asset availability query
   const context = await playwright.request.newContext({ baseURL: BASE_URL });
   const session = await newSession(context, seeded.a.users.full.email, seeded.password);
-  const response = await session.page(`/assets.php?project=${encodeURIComponent(`${a.projectId}${PAYLOAD.slice(1)}`)}`);
+  const response = await session.page(`/assets.php?resultsperpage=100&simple_keyword=${encodeURIComponent(`${a.marker} asset type`)}&project=${encodeURIComponent(`${a.projectId}${PAYLOAD.slice(1)}`)}`);
   await context.dispose();
   expect(response.body).not.toMatch(SQL_ERROR);
   expect(response.body).toContain(`${a.marker} asset type`);

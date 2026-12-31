@@ -3,10 +3,7 @@
 {% block content %}
 	<div class="row">
 		<div class="col-lg-6 offset-lg-3 col-md-12">
-			<div class="alert alert-warning alert-dismissible">
-				<h5><i class="icon fas fa-info"></i> Server-Wide Configuration</h5>
-				You are modifying settings and configuration that affect the whole of the {{ CONFIG.PROJECT_NAME }} Server, including all businesses (instances) running on it. Please be careful when making changes here.
-			</div>
+			<div class="alert alert-warning py-2"><i class="fas fa-exclamation-triangle mr-1"></i>From every business on this server</div>
 		</div>
 	</div>
     <div class="row">
@@ -54,7 +51,7 @@
                                     <td>{{ item.auditLog_id }}</td>
                                     <td>{{ item.auditLog_actionType }}</td>
                                     <td>{{ item.auditLog_actionTable }}</td>
-                                    <td>{{ item.auditLog_timestamp|date("d M Y H:i:s") }}</td>
+                                    <td>{{ item.auditLog_timestamp|userDateTime(false, true) }}</td>
                                     <td>
                                         {% if item.users_userid != null %}
                                         <a href="?userby={{ item.users_userid }}">{{ item.users_name1 ~ ' ' ~ item.users_name2 }}</a>

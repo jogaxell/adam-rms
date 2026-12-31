@@ -1,0 +1,97 @@
+{# The reference items and alternatives of a type. Needs typeLinks, typeAlternatives and asset (the type) #}
+{% import 'common/macros/pickers.twig' as picker %}
+{% set discount = USERDATA.instance.instances_config_linkedDefaultDiscount %}
+<h6 class="font-weight-bold mb-1">Reference items</h6>
+{% if discount > 0 %}<p class="text-muted small">Booked at {{ discount }}% discount</p>{% endif %}
+<table class="table table-sm" id="referenceList">
+    {% if typeLinks %}
+        <thead class="small text-muted"><tr><th>Item</th><th>Per unit</th><th style="white-space: normal;">Pre-ticked when booking</th><th></th></tr></thead>
+    {% endif %}
+    <tbody>
+    {% for linked in typeLinks %}
+        <tr data-id="{{ linked.assetTypes_id }}">
+            <td class="align-middle"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ linked.assetTypes_id }}">{{ linked.assetTypes_name }}</a></td>
+            <td style="width: 6rem;"><input type="number" class="form-control form-control-sm referenceQuantity" min="1" max="100" value="{{ linked.assetTypesLinkedTypes_quantity }}" aria-label="How many per unit"></td>
+            <td style="width: 7rem;" class="align-middle">
+                <div class="custom-control custom-switch">
+                    <input type="checkbox" class="custom-control-input referencePreTicked" id="referencePreTicked{{ linked.assetTypes_id }}"{{ linked.assetTypesLinkedTypes_preTicked ? ' checked' }}>
+                    <label class="custom-control-label" for="referencePreTicked{{ linked.assetTypes_id }}"><span class="sr-only">Pre-ticked when booking {{ linked.assetTypes_name }}</span></label>
+                </div>
+            </td>
+            <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm referenceRemove" title="Remove"><i class="fas fa-times"></i></button></td>
+        </tr>
+    {% else %}
+        <tr><td class="text-muted">No reference items yet.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+<div class="d-flex flex-wrap align-items-center" style="gap: .5rem;">
+    <div class="flex-grow-1" style="min-width: 12rem;">{{ picker.search('assetType', [], {id: 'referenceAdd', manual: true, placeholder: 'Search a type', label: 'Reference item type', attrs: {'data-minimum': 1}}) }}</div>
+    <input type="number" class="form-control" id="referenceAddQuantity" min="1" max="100" value="1" style="width: 5.5rem;" aria-label="How many per unit">
+    <div class="custom-control custom-switch">
+        <input type="checkbox" class="custom-control-input" id="referenceAddPreTicked" checked>
+        <label class="custom-control-label" for="referenceAddPreTicked">Pre-ticked</label>
+    </div>
+    <button type="button" class="btn btn-primary text-nowrap" id="referenceAddButton"><i class="fas fa-plus mr-1"></i>Add</button>
+</div>
+
+<h6 class="font-weight-bold mt-4 mb-1">Alternative types</h6>
+<table class="table table-sm" id="alternativeList">
+    <tbody>
+    {% for other in typeAlternatives %}
+        <tr data-id="{{ other.assetTypes_id }}">
+            <td class="align-middle"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ other.assetTypes_id }}">{{ other.assetTypes_name }}</a></td>
+            <td style="width: 3rem;" class="text-right"><button type="button" class="btn btn-outline-secondary btn-sm alternativeRemove" title="Remove"><i class="fas fa-times"></i></button></td>
+        </tr>
+    {% else %}
+        <tr><td class="text-muted">None named.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+<div class="d-flex" style="gap: .5rem;">
+    <div class="flex-grow-1" style="min-width: 0;">{{ picker.search('assetType', [], {id: 'alternativeAdd', manual: true, placeholder: 'Search a type', label: 'Alternative type', attrs: {'data-minimum': 1}}) }}</div>
+    <button type="button" class="btn btn-primary text-nowrap" id="alternativeAddButton"><i class="fas fa-plus mr-1"></i>Add</button>
+</div>
+<script>
+    $(function () {
+        var typeId = "{{ asset.assetTypes_id }}";
+        var tabKey = "adamrms.referenceItems";
+        /* After adding or removing, the page is loaded again and comes back to this tab */
+        function reload() {
+            try { sessionStorage.setItem(tabKey, typeId); } catch (e) {}
+            location.reload();
+        }
+        try {
+            if (sessionStorage.getItem(tabKey) === typeId) {
+                sessionStorage.removeItem(tabKey);
+                $('a[href="#settings"]').tab("show");
+                $('a[href="#accessories"]').tab("show");
+            }
+        } catch (e) {}
+        function saved() { Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 2500, type: 'success', title: 'Saved'}); }
+        function saveReference(id, quantity, preTicked, done) {
+            var data = {"assetTypes_id": typeId, "linkedAssetTypes_id": id, "quantity": quantity};
+            if (preTicked !== null) data.preTicked = preTicked ? 1 : 0;
+            ajaxcall("assets/linkTypeToType.php", data, done, false);
+        }
+        $("#referenceList").on("change", ".referenceQuantity, .referencePreTicked", function () {
+            var row = $(this).closest("tr"), quantity = parseInt(row.find(".referenceQuantity").val(), 10);
+            if (quantity >= 1 && quantity <= 100) saveReference(row.data("id"), quantity, row.find(".referencePreTicked").prop("checked"), saved);
+        }).on("click", ".referenceRemove", function () {
+            saveReference($(this).closest("tr").data("id"), 0, null, reload);
+        });
+        var other = {accept: function (item) { return String(item.assetTypes_id) !== typeId; }};
+        Pickers.init($("#referenceAdd"), other);
+        Pickers.init($("#alternativeAdd"), other);
+        $("#referenceAddButton").on("click", function () {
+            var id = $("#referenceAdd").val(), quantity = parseInt($("#referenceAddQuantity").val(), 10);
+            if (!id || !(quantity >= 1 && quantity <= 100)) return;
+            saveReference(id, quantity, $("#referenceAddPreTicked").prop("checked"), reload);
+        });
+        function saveAlternative(id, remove) {
+            ajaxcall("assets/linkAlternative.php", {"assetTypes_id": typeId, "alternativeAssetTypes_id": id, "remove": remove ? 1 : 0}, reload, false);
+        }
+        $("#alternativeList").on("click", ".alternativeRemove", function () { saveAlternative($(this).closest("tr").data("id"), true); });
+        $("#alternativeAddButton").on("click", function () { if ($("#alternativeAdd").val()) saveAlternative($("#alternativeAdd").val(), false); });
+    });
+</script>

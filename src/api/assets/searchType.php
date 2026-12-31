@@ -17,11 +17,11 @@ if (isset($_POST['other_instances_id'])) {
 }
 
 $DBLIB->where("assetTypes.assetTypes_deleted", 0);
-if (isset($_POST['manufacturer'])) $DBLIB->where("assetTypes.manufacturers_id", $_POST['manufacturer']);
+if (isset($_POST['manufacturer'])) $DBLIB->where("assetTypes.manufacturers_id", SharedLists::expand("manufacturers", (int) ($_POST['other_instances_id'] ?? $AUTH->data['instance']['instances_id']), [$_POST['manufacturer']]), "IN");
 
-$DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
-$DBLIB->join("assetCategories", "assetCategories.assetCategories_id=assetTypes.assetCategories_id", "LEFT");
-$DBLIB->join("assetCategoriesGroups", "assetCategoriesGroups.assetCategoriesGroups_id=assetCategories.assetCategoriesGroups_id", "LEFT");
+$DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) ($_POST['other_instances_id'] ?? $AUTH->data['instance']['instances_id'])), "LEFT");
+$DBLIB->join("assetCategories", SharedLists::on("assetCategories", "assetTypes.assetCategories_id", (int) ($_POST['other_instances_id'] ?? $AUTH->data['instance']['instances_id'])), "LEFT");
+$DBLIB->join("assetCategoriesGroups", SharedLists::on("assetCategoriesGroups", "assetCategories.assetCategoriesGroups_id", (int) ($_POST['other_instances_id'] ?? $AUTH->data['instance']['instances_id'])), "LEFT");
 if (isset($_POST['term'])) {
     $DBLIB->where("(
         assetTypes_description LIKE '%" . $bCMS->sanitizeStringMYSQL($_POST['term']) . "%' OR

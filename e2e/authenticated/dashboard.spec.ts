@@ -14,3 +14,14 @@ test("logging out returns to the login page", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("No token found")).toBeVisible();
 });
+
+// H&B Branch: the branding sits with the version at the bottom of every page, and the Bithell copyright stays
+test("the footer shows the H&B Branch logo and version next to the Bithell Studios copyright", async ({ page }) => {
+  const version = (await import("fs")).readFileSync(`${__dirname}/../../VERSION`, "utf8").trim();
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const footer = page.locator("#main-footer");
+  await expect(footer.locator(".hbBranch")).toContainText("H&B Branch");
+  await expect(footer.locator(".hbBranchVersion")).toHaveText(`v${version}`);
+  await expect(footer.locator(".hbBranchLogo svg")).toBeVisible();
+  await expect(footer).toContainText("Bithell Studios Ltd");
+});

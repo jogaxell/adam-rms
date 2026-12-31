@@ -1,30 +1,8 @@
 {% extends "assets/template.twig" %}
 {% block htmlIncludes %}
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.12.1/jquery-ui.min.js" integrity="sha256-KM512VNnjElC30ehFwehXjx1YCHPiQkOPmqnrWtpccM=" crossorigin="anonymous"></script>
+    <script src="{{ CONFIG.ROOTURL }}/static-assets/npm/jquery-ui/1.14.2/dist/jquery-ui.min.js"></script>
 {% endblock %}
 {% block content %}
-<div class="row">
-    <div class="col-12">
-        <div class="card">
-			<div class="card-header">
-				<ul class="nav nav-pills">
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/navigation.php"><i class="fas fa-arrow-left"></i> Back to Settings</span></a></li>
-					{% if "PROJECTS:PROJECT_TYPES:VIEW"|instancePermissions %}
-                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectTypes.php">Project Types</a></li>
-                    {% endif %}
-					{% if "PROJECTS:PROJECT_STATUSES:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectStatuses.php">Project Statuses</a></li>
-                    {% endif %}
-					{% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link active" href="{{CONFIG.ROOTURL}}/instances/configuration/asset-status.php">Asset Statuses</a></li>
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/invoices.php">Invoices</a></li>
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/pricing.php">Pricing</a></li>
-                    {% endif %}
-				</ul>
-			</div>
-		</div>
-    </div>
-</div>
 <div class="row">
     <div class="col-12 col-md-6 offset-md-3">
         <div class="card">
@@ -33,8 +11,18 @@
                     <h3 class="card-title">Asset Status</h3>
                 </div>
                 <div class="card-body">
+                    {% set noStep = STATUSES|filter(status => status.assetsAssignmentsStatus_step is null) %}
+                    {% if noStep|length > 0 %}
+                    <div class="alert alert-warning py-2">
+                        <i class="fas fa-exclamation-triangle mr-1"></i>{{ noStep|length }} {{ noStep|length == 1 ? 'status has' : 'statuses have' }} no warehouse step yet: {% for status in noStep %}{{ status.assetsAssignmentsStatus_name }}{{ loop.last ? '' : ', ' }}{% endfor %}.
+                        Units with {{ noStep|length == 1 ? 'it' : 'them' }} count as still to pick, can't be checked in and can't go missing.
+                    </div>
+                    {% endif %}
+                    {% if STATUSES|filter(status => status.assetsAssignmentsStatus_step == 'back')|length == 0 %}
+                    <div class="alert alert-warning py-2"><i class="fas fa-exclamation-triangle mr-1"></i>No status has the step Back, so nothing can be checked in on the scanner page.</div>
+                    {% endif %}
                     <table class="table table-borderless" id="statusTable">
-                        {% for status in USERDATA.instance['assetStatus'] %}
+                        {% for status in STATUSES %}
                             <tbody value="{{ status.assetsAssignmentsStatus_id }}">
                                 <tr class="row border">
                                     {% if "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
@@ -45,8 +33,15 @@
                                         </span>
                                     </td>
                                     {% endif %}
-                                    <td class="w-75">
-                                        <input type="text" class="assetStatusName form-control" name="{{ status.assetsAssignmentsStatus_id }}" value="{{ status.assetsAssignmentsStatus_name }}" />
+                                    <td class="w-50">
+                                        <input type="text" class="assetStatusName form-control" data-id="{{ status.assetsAssignmentsStatus_id }}" value="{{ status.assetsAssignmentsStatus_name }}" />
+                                    </td>
+                                    <td>
+                                        <select class="assetStatusStep form-control" data-id="{{ status.assetsAssignmentsStatus_id }}" title="Warehouse step">
+                                            {% for key, label in STEPS %}
+                                            <option value="{{ key }}"{{ (status.assetsAssignmentsStatus_step ?? '') == key ? ' selected' }}>{{ label }}</option>
+                                            {% endfor %}
+                                        </select>
                                     </td>
                                     <td class="text-right border-left">
                                         <button type="button" class="btn btn-danger" onclick="removeStatus({{ status.assetsAssignmentsStatus_id }})"><i class="fa fa-trash"></i></button>
@@ -59,6 +54,7 @@
                 <div class="card-footer">
                     {% if "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
                         <button type="button" class="btn btn-default" id="newStatus">Add Row</button>
+                        <button type="button" class="btn btn-default addDefaults" data-endpoint="instances/assetAssignmentStatus/addDefaults.php"><i class="fas fa-magic mr-1"></i>Add standard asset statuses</button>
                     {% endif %}
                 </div>
             </form>
@@ -75,30 +71,21 @@
                         }
                     });
                     $("#newStatus").on("click", function () {
-                        bootbox.prompt({
+                        var options = {{ STEPS|map((label, key) => '<option value="' ~ key ~ '">' ~ label|e ~ '</option>')|join|json_encode|raw }};
+                        bootbox.confirm({
                             title: "Create New Asset Status",
-                            inputType: "text",
-                            callback: function (result) {
-                                ajaxcall(
-                                    "instances/assetAssignmentStatus/new.php",
-                                    {"statusName": result, "statusOrder": {{ (USERDATA.instance['assetStatus']|last).assetsAssignmentsStatus_order + 1 }}},
-                                    function (returned) {
-                                        if (returned['result']) {
-                                            window.location.reload();
-                                        }
-                                    },
-                                    true
-                                );
+                            message: '<input type="text" class="form-control mb-2" id="newStatusName" placeholder="Name"><select class="form-control" id="newStatusStep">' + options + '</select>',
+                            callback: function (ok) {
+                                if (!ok) return;
+                                ajaxcall("instances/assetAssignmentStatus/new.php", {"statusName": $("#newStatusName").val(), "statusStep": $("#newStatusStep").val()}, function () { location.reload(); }, true);
                             }
                         });
                     });
                     $(".assetStatusName").on("focusout", function () {
-                        ajaxcall(
-                            "instances/assetAssignmentStatus/edit.php",
-                            {"statusName": $(this)[0].value, "statusId": $(this)[0].name},
-                            null,
-                            true
-                        );
+                        ajaxcall("instances/assetAssignmentStatus/edit.php", {"statusName": this.value, "statusId": $(this).data("id")}, null, true);
+                    });
+                    $(".assetStatusStep").on("change", function () {
+                        ajaxcall("instances/assetAssignmentStatus/edit.php", {"statusStep": this.value, "statusId": $(this).data("id")}, null, true);
                     });
                 });
                 function removeStatus(statusID){
@@ -113,6 +100,7 @@
                     );
                 }
             </script>
+            {% include 'instances/addDefaults.twig' %}
             {% endif %}
         </div>
    </div>

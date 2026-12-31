@@ -1,0 +1,392 @@
+/*
+ * H&B Branch theme (fork): one set of colours for every page, menu and plugin.
+ *
+ * Dark mode is true black: the page is #000, so OLED and mini-LED screens switch those pixels off, and
+ * cards, menus and fields sit a few steps above it. The sidebar is black in both modes. Pages should use
+ * these variables instead of their own greys; --hb-accent is the interface accent colour (see the
+ * server's branding settings), --hb-accent-contrast the text colour that reads on it.
+ *
+ * The block marked "generated" maps every dark grey surface and border in adminlte.css onto the
+ * variables; the rules after it cover what AdminLTE doesn't (header, sidebar, plugins, page details).
+ */
+:root {
+    --hb-accent: #f998b1; /* AdamRMS default (the sidebar pink); the server's branding settings can change it */
+    --hb-accent-contrast: #000;
+    /* Links and primary text; --hb-accent-text is the accent where it colours text */
+    --hb-link: #0062cc;
+    --hb-accent-text: color-mix(in srgb, var(--hb-accent) 55%, #000);
+    --hb-bg: #f4f6f9;
+    --hb-surface-1: #fff;
+    --hb-surface-2: #f8f9fa;
+    --hb-surface-3: #e9ecef;
+    --hb-border: rgba(0, 0, 0, .08);
+    --hb-border-strong: #ced4da;
+    --hb-text: #212529;
+    --hb-text-muted: #5c636a;
+    --hb-sidebar: #0b0b0c;
+    --hb-sidebar-text: #c2c7d0;
+    --hb-sidebar-hover: rgba(255, 255, 255, .07);
+    --hb-sidebar-border: rgba(255, 255, 255, .08);
+    --hb-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 2px 8px rgba(0, 0, 0, .05);
+    --hb-overlay-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .25);
+}
+.dark-mode {
+    --hb-bg: #000;
+    --hb-surface-1: #0d0d0f;
+    --hb-surface-2: #151518;
+    --hb-surface-3: #1e1e22;
+    --hb-border: #1f1f23;
+    --hb-border-strong: #2f2f35;
+    --hb-text: #e9ecef;
+    --hb-text-muted: #9aa0a6;
+    --hb-link: #4da3ff;
+    --hb-accent-text: color-mix(in srgb, var(--hb-accent) 75%, #fff);
+    --hb-sidebar: #000;
+    --hb-sidebar-text: #c2c7d0;
+    --hb-shadow: 0 0 0 1px #1a1a1e;
+    --hb-overlay-shadow: 0 0 0 1px #2a2a30, 0 .75rem 2rem rgba(0, 0, 0, .8);
+    color-scheme: dark;
+}
+
+/* ---- generated from adminlte.css: dark greys -> variables ---- */
+.dark-mode { background-color: var(--hb-bg); }
+.dark-mode .main-footer { background-color: var(--hb-surface-1); border-color: var(--hb-border); }
+.dark-mode .content-wrapper { background-color: var(--hb-bg); }
+.dark-mode .dropdown-menu { background-color: var(--hb-surface-1); }
+.dark-mode .dropdown-item:focus, .dark-mode .dropdown-item:hover { background-color: var(--hb-surface-3); }
+.dark-mode .dropdown-divider { border-color: var(--hb-border-strong); }
+.dark-mode .navbar-nav > .user-menu > .dropdown-menu > .user-footer { background-color: var(--hb-surface-2); }
+.dark-mode .navbar-nav > .user-menu > .dropdown-menu > .user-body { border-color: var(--hb-border-strong); }
+.dark-mode .nav-tabs { border-color: var(--hb-border); }
+.dark-mode .nav-tabs .nav-link:focus, .dark-mode .nav-tabs .nav-link:hover { border-color: var(--hb-border); }
+.dark-mode .nav-tabs .nav-item.show .nav-link, .dark-mode .nav-tabs .nav-link.active { background-color: var(--hb-surface-1); }
+.dark-mode .nav-tabs.flex-column .nav-item.show .nav-link:focus, .dark-mode .nav-tabs.flex-column .nav-item.show .nav-link:hover, .dark-mode .nav-tabs.flex-column .nav-link:focus, .dark-mode .nav-tabs.flex-column .nav-link:hover { background-color: var(--hb-surface-3); }
+.dark-mode .nav-tabs.flex-column.nav-tabs-right { border-color: var(--hb-border); }
+.dark-mode .page-item.disabled a, .dark-mode .page-item.disabled .page-link { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
+.dark-mode .page-item:not(.active) .page-link { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); }
+.dark-mode .page-item:not(.active) .page-link:hover, .dark-mode .page-item:not(.active) .page-link:focus { background-color: var(--hb-surface-3); }
+.dark-mode .form-control:not(.form-control-navbar):not(.form-control-sidebar), .dark-mode .custom-select, .dark-mode .custom-file-label, .dark-mode .custom-file-label::after, .dark-mode .custom-control-label::before, .dark-mode .input-group-text { background-color: var(--hb-surface-1); }
+.dark-mode .form-control:not(.form-control-navbar):not(.form-control-sidebar):not(.is-invalid):not(:focus), .dark-mode .custom-file-label, .dark-mode .custom-file-label::after { border-color: var(--hb-border-strong); }
+.dark-mode select { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); }
+.dark-mode .input-group-text { border-color: var(--hb-border-strong); }
+.dark-mode .custom-range::-moz-range-track { background-color: var(--hb-bg); }
+.dark-mode .custom-range::-ms-track { background-color: var(--hb-bg); }
+.dark-mode .card { background-color: var(--hb-surface-1); }
+.dark-mode .card .card { background-color: var(--hb-surface-3); }
+.dark-mode .card .nav.flex-column > li { border-bottom-color: var(--hb-border-strong); }
+.dark-mode .card.card-outline-tabs .card-header a:hover { border-color: var(--hb-border-strong); }
+.dark-mode .card-comments .card-comment { border-bottom-color: var(--hb-border); }
+.dark-mode .modal-header, .dark-mode .modal-footer { border-color: var(--hb-border-strong); }
+.dark-mode .modal-content { background-color: var(--hb-surface-1); }
+.dark-mode .table-bordered, .dark-mode .table-bordered td, .dark-mode .table-bordered th { border-color: var(--hb-border-strong); }
+.dark-mode .table-hover tbody tr:hover { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
+.dark-mode .table thead th { border-bottom-color: var(--hb-border-strong); }
+.dark-mode .table th, .dark-mode .table td { border-top-color: var(--hb-border-strong); }
+.dark-mode .table.table-head-fixed thead tr:nth-child(1) th { background-color: var(--hb-surface-3); }
+.dark-mode .info-box { background-color: var(--hb-surface-1); }
+.dark-mode .lockscreen-item { background-color: var(--hb-surface-1); }
+.dark-mode .login-card-body, .dark-mode .register-card-body { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); }
+.dark-mode .invoice { background-color: var(--hb-surface-1); }
+.dark-mode .post { border-color: var(--hb-border-strong); }
+.dark-mode .jsgrid-edit-row > .jsgrid-cell, .dark-mode .jsgrid-filter-row > .jsgrid-cell, .dark-mode .jsgrid-grid-body, .dark-mode .jsgrid-grid-header, .dark-mode .jsgrid-header-row > .jsgrid-header-cell, .dark-mode .jsgrid-insert-row > .jsgrid-cell, .dark-mode .jsgrid-row > .jsgrid-cell, .dark-mode .jsgrid-alt-row > .jsgrid-cell { border-color: var(--hb-border-strong); }
+.dark-mode .jsgrid-header-row > .jsgrid-header-cell, .dark-mode .jsgrid-row > .jsgrid-cell { background-color: var(--hb-surface-1); }
+.dark-mode .jsgrid-alt-row > .jsgrid-cell { background-color: var(--hb-surface-2); }
+.dark-mode .jsgrid-selected-row > .jsgrid-cell { background-color: var(--hb-surface-3); }
+.dark-mode .attachment-block { background-color: var(--hb-surface-2); }
+.dark-mode blockquote { background-color: var(--hb-surface-3); }
+.dark-mode .tab-custom-content { border-color: var(--hb-border-strong); }
+.dark-mode .list-group-item { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); }
+/* ---- page frame ---- */
+body.dark-mode, .dark-mode .wrapper, .dark-mode .content-wrapper { background-color: var(--hb-bg); color: var(--hb-text); }
+.dark-mode .main-header,
+.dark-mode .main-header.navbar { background-color: var(--hb-bg); border-bottom: 1px solid var(--hb-border); }
+.dark-mode .main-footer { background-color: var(--hb-bg); border-top-color: var(--hb-border); color: var(--hb-text-muted); }
+.dark-mode .main-header .form-control-navbar,
+.dark-mode .main-header .btn-navbar { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); color: var(--hb-text); }
+
+/* Sidebar: black in light and dark mode, the active item in the accent colour */
+.main-sidebar[class*="sidebar-dark-"],
+.main-sidebar[class*="sidebar-dark-"] .brand-link { background-color: var(--hb-sidebar); }
+.main-sidebar .brand-link { border-bottom: 1px solid var(--hb-sidebar-border) !important; color: rgba(255, 255, 255, .85) !important; }
+.main-sidebar .brand-link.navbar-white { background-color: var(--hb-sidebar); }
+[class*="sidebar-dark-"] .sidebar a { color: var(--hb-sidebar-text); }
+[class*="sidebar-dark-"] .nav-sidebar > .nav-item > .nav-link:hover,
+[class*="sidebar-dark-"] .nav-treeview > .nav-item > .nav-link:hover { background-color: var(--hb-sidebar-hover); color: #fff; }
+[class*="sidebar-dark-"] .nav-sidebar > .nav-item > .nav-link.active,
+[class*="sidebar-dark-"] .nav-treeview > .nav-item > .nav-link.active,
+[class*="sidebar-dark-"] .nav-treeview > .nav-item > .nav-link.active:hover {
+    background-color: var(--hb-accent) !important;
+    color: var(--hb-accent-contrast) !important;
+    box-shadow: none;
+}
+[class*="sidebar-dark-"] .nav-header { color: rgba(255, 255, 255, .55); }
+[class*="sidebar-dark-"] .user-panel { border-bottom-color: var(--hb-sidebar-border); }
+
+/* ---- surfaces ---- */
+.dark-mode .card { box-shadow: var(--hb-shadow); }
+.dark-mode .card > .card-header { border-bottom-color: var(--hb-border); }
+.dark-mode .card-footer { background-color: var(--hb-surface-2); border-top-color: var(--hb-border); }
+.dark-mode .list-group-item { background-color: var(--hb-surface-1); border-color: var(--hb-border); color: var(--hb-text); }
+.dark-mode .list-group-item-action:hover,
+.dark-mode .list-group-item-action:focus { background-color: var(--hb-surface-3); color: #fff; }
+.dark-mode .list-group-item-action:active { background-color: var(--hb-surface-3); }
+.dark-mode .breadcrumb { background-color: transparent; }
+.dark-mode .jumbotron { background-color: var(--hb-surface-2); }
+.dark-mode .popover { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
+.dark-mode .popover-header { background-color: var(--hb-surface-3); border-bottom-color: var(--hb-border-strong); color: var(--hb-text); }
+.dark-mode .popover-body { color: var(--hb-text); }
+.dark-mode .bs-popover-top > .arrow::after, .dark-mode .bs-popover-auto[x-placement^="top"] > .arrow::after { border-top-color: var(--hb-surface-2); }
+.dark-mode .bs-popover-bottom > .arrow::after, .dark-mode .bs-popover-auto[x-placement^="bottom"] > .arrow::after { border-bottom-color: var(--hb-surface-3); }
+.dark-mode .bs-popover-left > .arrow::after, .dark-mode .bs-popover-auto[x-placement^="left"] > .arrow::after { border-left-color: var(--hb-surface-2); }
+.dark-mode .bs-popover-right > .arrow::after, .dark-mode .bs-popover-auto[x-placement^="right"] > .arrow::after { border-right-color: var(--hb-surface-2); }
+.dark-mode .modal-content { box-shadow: var(--hb-overlay-shadow); }
+.dark-mode .modal-backdrop.show { opacity: .7; }
+.dark-mode .dropdown-menu { border: 1px solid var(--hb-border-strong); box-shadow: var(--hb-overlay-shadow); }
+.dark-mode .dropdown-item { color: var(--hb-text); }
+.dark-mode .dropdown-header { color: var(--hb-text-muted); }
+.dark-mode .close, .dark-mode .close:hover { color: var(--hb-text); text-shadow: none; }
+.dark-mode hr { border-top-color: var(--hb-border); }
+.dark-mode .text-muted { color: var(--hb-text-muted) !important; }
+.dark-mode .border, .dark-mode .border-top, .dark-mode .border-bottom, .dark-mode .border-left, .dark-mode .border-right { border-color: var(--hb-border) !important; }
+
+/* Forms */
+.dark-mode .form-control:not(.form-control-navbar):not(.form-control-sidebar),
+.dark-mode .custom-select,
+.dark-mode .custom-file-label { background-color: var(--hb-surface-2); color: var(--hb-text); }
+.dark-mode .form-control:disabled, .dark-mode .form-control[readonly] { background-color: var(--hb-surface-1); color: var(--hb-text-muted); }
+.dark-mode .input-group-text { background-color: var(--hb-surface-3); color: var(--hb-text-muted); }
+.dark-mode .custom-control-label::before { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
+
+/* Tables */
+.dark-mode .table { color: var(--hb-text); }
+.dark-mode .table-striped tbody tr:nth-of-type(odd) { background-color: rgba(255, 255, 255, .025); }
+.dark-mode .table-striped tbody tr:hover,
+.dark-mode .table-hover tbody tr:hover { background-color: rgba(255, 255, 255, .045); }
+.dark-mode .thead-light th { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); color: var(--hb-text); }
+
+/* Nav tabs and pills */
+.dark-mode .nav-tabs .nav-link.active, .dark-mode .nav-tabs .nav-item.show .nav-link { border-color: var(--hb-border-strong) var(--hb-border-strong) var(--hb-surface-1); color: #fff; }
+.dark-mode .card-outline-tabs .card-header .nav-link.active { border-top-color: var(--hb-accent); }
+
+/* ---- plugins ---- */
+/* Select2 */
+.dark-mode .select2-container--bootstrap4 .select2-selection,
+.dark-mode .select2-container--default .select2-selection,
+.dark-mode .select2-dropdown,
+.dark-mode .select2-search,
+.dark-mode .select2-search input,
+.dark-mode .select2-results { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); color: var(--hb-text); }
+.dark-mode .select2-container .select2-selection__rendered { color: var(--hb-text); }
+.dark-mode .select2-results__option[aria-selected="true"] { background-color: var(--hb-surface-3); }
+.dark-mode .select2-container--bootstrap4 .select2-selection__choice,
+.dark-mode .select2-container--default .select2-selection__choice { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); color: var(--hb-text); }
+/* Date range picker */
+.dark-mode .daterangepicker { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); color: var(--hb-text); }
+.dark-mode .daterangepicker::before { border-bottom-color: var(--hb-border-strong); }
+.dark-mode .daterangepicker::after { border-bottom-color: var(--hb-surface-2); }
+.dark-mode .daterangepicker .calendar-table { background-color: var(--hb-surface-2); border-color: var(--hb-surface-2); }
+.dark-mode .daterangepicker td.off, .dark-mode .daterangepicker td.off.in-range { background-color: var(--hb-surface-2); color: var(--hb-text-muted); }
+.dark-mode .daterangepicker td.available:hover, .dark-mode .daterangepicker th.available:hover { background-color: var(--hb-surface-3); color: #fff; }
+.dark-mode .daterangepicker td.in-range { background-color: rgba(0, 123, 255, .25); color: var(--hb-text); }
+.dark-mode .daterangepicker .calendar-table .next span, .dark-mode .daterangepicker .calendar-table .prev span { border-color: var(--hb-text); }
+.dark-mode .daterangepicker select { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); color: var(--hb-text); }
+.dark-mode .daterangepicker .drp-buttons, .dark-mode .daterangepicker .ranges li:hover { border-color: var(--hb-border); background-color: var(--hb-surface-3); }
+.dark-mode .daterangepicker.show-ranges.ltr .drp-calendar.left { border-left-color: var(--hb-border); }
+/* SweetAlert2 and Bootbox */
+.dark-mode .swal2-popup { background-color: var(--hb-surface-2); color: var(--hb-text); box-shadow: var(--hb-overlay-shadow); }
+.dark-mode .swal2-title, .dark-mode .swal2-content { color: var(--hb-text); }
+.dark-mode .swal2-input, .dark-mode .swal2-textarea, .dark-mode .swal2-select { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); color: var(--hb-text); }
+/* DataTables */
+.dark-mode .dataTables_wrapper .page-link { background-color: var(--hb-surface-1); border-color: var(--hb-border-strong); }
+.dark-mode table.dataTable thead th { border-bottom-color: var(--hb-border-strong); }
+/* FullCalendar, in the style of the dashboard timeline (each user can choose the classic look instead) */
+.fc.fc-style-timeline {
+    font-size: .82rem;
+    --fc-border-color: var(--hb-border);
+    --fc-page-bg-color: var(--hb-surface-1);
+    --fc-neutral-bg-color: var(--hb-surface-2);
+    --fc-today-bg-color: color-mix(in srgb, var(--hb-accent) 10%, transparent);
+    --fc-event-bg-color: var(--hb-accent);
+    --fc-event-border-color: transparent;
+    --fc-event-text-color: var(--hb-accent-contrast);
+    --fc-now-indicator-color: var(--hb-accent);
+}
+.fc.fc-style-timeline table, .fc.fc-style-timeline td, .fc.fc-style-timeline th, .fc.fc-style-timeline .fc-list { border-color: var(--hb-border); }
+.fc.fc-style-timeline .fc-toolbar.fc-header-toolbar { flex-wrap: wrap; gap: .4rem; margin: 0; padding: .75rem; }
+.fc.fc-style-timeline .fc-toolbar-title { font-size: 1.1rem; font-weight: 600; }
+.fc.fc-style-timeline .fc-toolbar .btn { padding: .25rem .5rem; font-size: .875rem; line-height: 1.5; background-color: var(--hb-surface-2) !important; border-color: var(--hb-border-strong) !important; color: var(--hb-text) !important; box-shadow: none !important; }
+.fc.fc-style-timeline .fc-toolbar .btn:hover:not(:disabled), .fc.fc-style-timeline .fc-toolbar .btn.active { background-color: var(--hb-surface-3) !important; }
+.fc.fc-style-timeline .fc-col-header-cell-cushion { font-weight: 400; color: inherit; font-size: .75rem; }
+.fc.fc-style-timeline .fc-col-header-cell.fc-day-today .fc-col-header-cell-cushion, .fc.fc-style-timeline .fc-day-today .fc-daygrid-day-number { color: var(--hb-accent-text); font-weight: 700; }
+.fc.fc-style-timeline .fc-daygrid-day-number { color: inherit; }
+.fc.fc-style-timeline .fc-col-header-cell.fc-day-sat, .fc.fc-style-timeline .fc-col-header-cell.fc-day-sun, .fc.fc-style-timeline .fc-daygrid-day.fc-day-sat:not(.fc-day-today), .fc.fc-style-timeline .fc-daygrid-day.fc-day-sun:not(.fc-day-today), .fc.fc-style-timeline .fc-timegrid-col.fc-day-sat:not(.fc-day-today), .fc.fc-style-timeline .fc-timegrid-col.fc-day-sun:not(.fc-day-today) { background-color: rgba(127, 127, 127, .08); }
+.fc.fc-style-timeline .fc-daygrid-week-number { background: none; color: var(--hb-text-muted); font-size: .7rem; }
+.fc.fc-style-timeline .fc-h-event, .fc.fc-style-timeline .fc-v-event { border: 0; border-radius: .3rem; font-size: .75rem; }
+.fc.fc-style-timeline .fc-h-event { padding: 0 .25rem; line-height: 1.35rem; }
+.fc.fc-style-timeline .fc-h-event:not(.fc-event-start) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.fc.fc-style-timeline .fc-h-event:not(.fc-event-end) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+/* A booking of the type whose units aren't chosen yet: outlined */
+.fc .fc-event.calendarOpen { background: transparent; box-shadow: inset 0 0 0 1px var(--hb-text-muted); border-color: transparent; }
+.fc .fc-event.calendarOpen .fc-event-main, .fc .fc-event.calendarOpen .fc-event-title, .fc .fc-event.calendarOpen .fc-event-time { color: var(--hb-text); }
+.fc.fc-style-timeline .fc-event:hover { filter: brightness(1.12); }
+.fc.fc-style-timeline .fc-timegrid-now-indicator-line { border-top-width: 2px; }
+.fc.fc-style-timeline .fc-list-day-cushion { background-color: var(--hb-surface-2); text-transform: uppercase; letter-spacing: .05em; font-size: .75rem; }
+.fc.fc-style-timeline .fc-list-event:hover td { background-color: var(--hb-surface-3); }
+/* FullCalendar, classic look: only dark mode needs help */
+.dark-mode .fc.fc-style-classic td, .dark-mode .fc.fc-style-classic th, .dark-mode .fc.fc-style-classic .fc-scrollgrid, .dark-mode .fc.fc-style-classic .fc-list { border-color: var(--hb-border); }
+.dark-mode .fc.fc-style-classic .fc-col-header-cell, .dark-mode .fc.fc-style-classic .fc-week-number, .dark-mode .fc.fc-style-classic .fc-daygrid-week-number { background-color: var(--hb-surface-2) !important; }
+.dark-mode .fc.fc-style-classic .fc-daygrid-day.fc-day-today { background-color: rgba(0, 123, 255, .14) !important; }
+.dark-mode .fc.fc-style-classic .fc-list-day-cushion { background-color: var(--hb-surface-2); }
+.dark-mode .fc.fc-style-classic .fc-list-event:hover td { background-color: var(--hb-surface-3); }
+.dark-mode .fc.fc-style-classic .fc-button-primary, .dark-mode .fc.fc-style-classic .fc-toolbar .btn-primary { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); }
+.dark-mode .fc.fc-style-classic a:not(.fc-event) { color: inherit; }
+/* Toolbars wrap rather than overflow where the calendar is narrow (half width on the dashboard) */
+.fc .fc-toolbar.fc-header-toolbar { flex-wrap: wrap; gap: .4rem; }
+/* Summernote */
+.dark-mode .note-editor.note-frame, .dark-mode .note-toolbar { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
+.dark-mode .note-editor .note-editing-area .note-editable { background-color: var(--hb-surface-1); color: var(--hb-text); }
+/* Pace loading bar in the accent colour */
+.pace .pace-progress { background: var(--hb-accent) !important; }
+
+/* ---- small screens ---- */
+@media (max-width: 575.98px) {
+    .content-wrapper > .content { padding: 0 .35rem; }
+    .card-body { padding: .9rem; }
+    .card-header { padding-left: .9rem; padding-right: .9rem; }
+    .table-responsive, .card-body.table-responsive { -webkit-overflow-scrolling: touch; }
+    .modal-dialog { margin: .5rem; }
+    .main-footer { font-size: .8rem; padding: .6rem .8rem; }
+}
+/* Wide tables scroll sideways instead of squashing or overflowing the page */
+.card-body > .table:not(.table-sm), .tab-pane > .table { min-width: 0; }
+@media (max-width: 767.98px) {
+    .card-body > .table, .tab-pane > .table, .card > .table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+
+/* A server branding logo (fork) in the header: any shape, fitted to the brand-image's height */
+.brand-link .brand-image.brandingLogo { width: auto; max-width: 2.6rem; height: 33px; max-height: 33px; object-fit: contain; border-radius: .25rem; }
+
+/* Dropping files anywhere on a page with an uploader (fork) */
+.hbDropOverlay { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .45); pointer-events: none; }
+.hbDropOverlayBox { padding: 2rem 3rem; border: 3px dashed var(--hb-accent, #f998b1); border-radius: 1rem; background: var(--hb-surface-1, #fff); color: var(--hb-text, #212529); text-align: center; font-size: 1.15rem; }
+
+/* ---- readable text (fork) ----
+ * Every text has 4.5:1 against what it sits on (3:1 when large), in both modes; e2e/authenticated/dark-mode-contrast.spec.ts
+ * checks it. Where AdminLTE's or Bootstrap's colour is too faint, it is corrected here. Grey text uses --hb-text-muted.
+ */
+a, .btn-link, .page-link { color: var(--hb-link); }
+.text-muted { color: var(--hb-text-muted) !important; }
+.text-primary { color: var(--hb-link) !important; }
+.text-success { color: #1e7e34 !important; }
+.text-info { color: #0f6e7d !important; }
+.text-warning { color: #8a5d00 !important; }
+.text-danger { color: #c1121f !important; }
+.dark-mode .text-success { color: #3fd6a8 !important; }
+.dark-mode .text-info { color: #6cc4e8 !important; }
+.dark-mode .text-warning { color: #ffc107 !important; }
+.dark-mode .text-danger { color: #ff7b72 !important; }
+.dark-mode .text-secondary { color: #adb5bd !important; }
+.dark-mode .todo-list > li { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); color: var(--hb-text); }
+/* Filled alerts: their links are white like their text; chat bubbles of one's own side carry white text */
+.alert .alert-link, .dark-mode .alert .alert-link { color: inherit; text-decoration: underline; }
+.alert-warning .alert-link { color: #1f2d3d; }
+.direct-chat-primary .right > .direct-chat-text, .dark-mode .direct-chat-primary .right > .direct-chat-text,
+.right > .direct-chat-text { background-color: #0069d9; border-color: #0069d9; color: #fff; }
+.right > .direct-chat-text::before, .right > .direct-chat-text::after { border-left-color: #0069d9; }
+.page-item.active .page-link { background-color: #0069d9; border-color: #0069d9; }
+.bg-primary { background-color: #0069d9 !important; }
+.card-primary:not(.card-outline) > .card-header { background-color: #0069d9; }
+.content code { color: #b4105a; }
+.dark-mode .content code { color: #ff8cc6; }
+.dark-mode .text-body, .dark-mode .text-dark { color: var(--hb-text) !important; }
+.dark-mode pre { color: var(--hb-text); }
+.form-control::placeholder,
+.navbar-light .form-control-navbar::placeholder,
+.navbar-dark .form-control-navbar::placeholder { color: var(--hb-text-muted); }
+.navbar-light .navbar-nav .nav-link { color: rgba(0, 0, 0, .65); }
+.main-footer { color: var(--hb-text-muted); }
+.breadcrumb-item.active { color: var(--hb-text-muted); }
+.btn-tool { color: var(--hb-text-muted); }
+.timeline > div > .timeline-item > .time { color: var(--hb-text-muted); }
+.dark-mode .timeline > div > .timeline-item { background-color: var(--hb-surface-2); border-color: var(--hb-border-strong); }
+.dark-mode .btn-default, .dark-mode .btn-app { background-color: #2a2a30; border-color: #4a4a53; color: var(--hb-text); }
+.dark-mode .btn-default:hover, .dark-mode .btn-app:hover { background-color: #36363d; border-color: #5a5a64; color: #fff; }
+/* bg-light and badge-light are light patches on a black page, with light text on them */
+.dark-mode .bg-light, .dark-mode .badge-light { background-color: var(--hb-surface-3) !important; color: var(--hb-text) !important; }
+/* The preview of a document is paper in both modes */
+.documentTextPreview .text-muted { color: #5c636a !important; }
+
+/* Solid colours carry white text, so they are a step darker than Bootstrap's (the branding accent still overrides primary) */
+.btn-primary, .dark-mode .nav-pills .nav-link.active, .nav-pills .nav-link.active,
+.dropdown-item.active, .dropdown-item:active, .badge-primary, .swal2-popup .swal2-styled.swal2-confirm { background-color: #0069d9; border-color: #0069d9; color: #fff; }
+.dark-mode .dropdown-item.active, .dark-mode .dropdown-item:active { background-color: #0069d9; color: #fff; }
+.dropdown-item.active .text-muted, .dropdown-item:active .text-muted { color: inherit !important; }
+.btn-info, .dark-mode .btn-info, .badge-info, .dark-mode .badge-info { background-color: #117a8b; border-color: #117a8b; color: #fff; }
+.btn-success, .dark-mode .btn-success, .badge-success, .dark-mode .badge-success { background-color: #1e7e34; border-color: #1e7e34; color: #fff; }
+.btn-danger, .dark-mode .btn-danger, .badge-danger, .dark-mode .badge-danger { background-color: #c82333; border-color: #c82333; color: #fff; }
+.bg-info, .dark-mode .bg-info, .alert-info, .dark-mode .alert-info { background-color: #117a8b !important; }
+.bg-success, .dark-mode .bg-success, .alert-success, .dark-mode .alert-success { background-color: #1e7e34 !important; }
+.bg-danger, .dark-mode .bg-danger, .bg-red, .dark-mode .bg-red, .alert-danger, .dark-mode .alert-danger { background-color: #c82333 !important; }
+.bg-pink, .dark-mode .bg-pink { background-color: #c2246b !important; }
+.bg-lightblue, .dark-mode .bg-lightblue { background-color: #2c6f96 !important; color: #fff !important; }
+
+/* AdminLTE's dark mode has brighter hover colours than the ones above */
+.btn-info:hover, .dark-mode .btn-info:hover, .dark-mode .btn-info:focus { background-color: #0f6674; border-color: #0c5460; color: #fff; }
+.btn-success:hover, .dark-mode .btn-success:hover, .dark-mode .btn-success:focus { background-color: #176428; border-color: #145523; color: #fff; }
+.btn-danger:hover, .dark-mode .btn-danger:hover, .dark-mode .btn-danger:focus { background-color: #a71d2a; border-color: #9c1a27; color: #fff; }
+
+/* Outlined buttons, until hovered or pressed (then they are filled) */
+.btn-outline-primary:where(:not(:hover):not(.active):not(:active)) { color: var(--hb-link); }
+.btn-outline-secondary:where(:not(:hover):not(.active):not(:active)) { color: #545b62; }
+.btn-outline-success:where(:not(:hover):not(.active):not(:active)) { color: #1e7e34; }
+.btn-outline-info:where(:not(:hover):not(.active):not(:active)) { color: #0f6e7d; }
+.btn-outline-danger:where(:not(:hover):not(.active):not(:active)) { color: #c1121f; }
+.btn-outline-warning:where(:not(:hover):not(.active):not(:active)) { color: #8a5d00; }
+.dark-mode .btn-outline-warning:where(:not(:hover):not(.active):not(:active)) { color: #ffc107; }
+.dark-mode .btn-outline-primary:where(:not(:hover):not(.active):not(:active)) { color: var(--hb-link); border-color: var(--hb-link); }
+.dark-mode .btn-outline-secondary:where(:not(:hover):not(.active):not(:active)) { color: #adb5bd; }
+.dark-mode .btn-outline-success:where(:not(:hover):not(.active):not(:active)) { color: #3fd6a8; }
+.dark-mode .btn-outline-info:where(:not(:hover):not(.active):not(:active)) { color: #6cc4e8; }
+.dark-mode .btn-outline-danger:where(:not(:hover):not(.active):not(:active)) { color: #ff7b72; }
+.dark-mode .page-item:not(.active):not(.disabled) .page-link { color: var(--hb-link); }
+
+/* Calendar: days of the neighbouring months are grey rather than faded out, and event blue carries white text */
+.fc .fc-daygrid-day.fc-day-other .fc-daygrid-day-top { opacity: 1; }
+.fc.fc .fc-day-other a.fc-daygrid-day-number { color: var(--hb-text-muted); }
+.fc { --fc-event-bg-color: #2b6cb0; --fc-event-border-color: #2b6cb0; }
+
+/* Date range picker */
+/* (body: the picker's own stylesheet is loaded after this one) */
+body .daterangepicker td.off, body .daterangepicker td.off.in-range, body .daterangepicker td.off.start-date, body .daterangepicker td.off.end-date { color: var(--hb-text-muted); }
+body .daterangepicker td.active, body .daterangepicker td.active:hover { background-color: #2b6da3; color: #fff; }
+.dark-mode .daterangepicker .calendar-time select { background-color: var(--hb-surface-3); border-color: var(--hb-border-strong); color: var(--hb-text); }
+
+body .note-editor .note-placeholder { color: var(--hb-text-muted); }
+
+/* SweetAlert toasts and Uppy's file browser link */
+.dark-mode .swal2-popup.swal2-toast .swal2-title { color: var(--hb-text); }
+body .uppy-Dashboard-browse, [data-uppy-theme="dark"] .uppy-Dashboard-browse { color: var(--hb-link); }
+
+/* Native date inputs keep their value but sit behind the box with the picker (static-assets/js/dates.js) */
+.datesMachine.datesMachine { position: absolute !important; opacity: 0; width: 1px !important; min-width: 0 !important; height: 1px !important; padding: 0 !important; border: 0 !important; margin: 0; pointer-events: none; }
+
+/* Breadcrumbs (fork): the path to the page, top left of every page */
+.content-header:has(#breadcrumbs) { padding-top: .5rem; padding-bottom: .5rem; }
+#breadcrumbs .breadcrumb { margin: 0 0 .25rem; padding: 0; background: transparent; font-size: .9rem; line-height: 1.5rem; }
+#breadcrumbs { display: flex; align-items: flex-start; }
+#breadcrumbs .breadcrumb { flex: 1 1 auto; min-width: 0; }
+#pageHelp { flex: 0 0 auto; margin-left: 1rem; font-size: .9rem; line-height: 1.5rem; color: #0062cc; }
+.dark-mode #pageHelp { color: #6cb2ff; }
+#breadcrumbs .breadcrumb-item { min-width: 0; overflow-wrap: anywhere; }
+#breadcrumbs .breadcrumb-item a { color: #0062cc; }
+.dark-mode #breadcrumbs .breadcrumb-item a { color: #6cb2ff; }
+#breadcrumbs .breadcrumb-item.active, #breadcrumbs .breadcrumb-item + .breadcrumb-item::before { color: var(--hb-text-muted); }
+@media (max-width: 575.98px) {
+	/* Only the way up: "‹ Parent" */
+	#breadcrumbs .breadcrumb:has(.crumbParent) .breadcrumb-item:not(.crumbParent) { display: none; }
+	#breadcrumbs .crumbParent { padding-left: 0; }
+	#breadcrumbs .crumbParent::before { content: "\2039"; font-size: 1.25rem; line-height: 1.4rem; padding-right: .4rem; }
+	#breadcrumbs .crumbParent a, #pageHelp { display: inline-block; min-height: 2rem; line-height: 2rem; }
+}
+/* The sidebar's marker on the account page */
+.main-sidebar .user-panel a.active { background: rgba(255, 255, 255, .12); border-radius: .25rem; }

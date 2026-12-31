@@ -1,6 +1,7 @@
 <?php
 if (basename(__FILE__) == basename($_SERVER["SCRIPT_FILENAME"])) require_once __DIR__ . '/../apiHeadSecure.php'; //Only if it wasn't included from somewhere else
-require_once __DIR__ . '/../../common/libs/bCMS/projectFinance.php';
+require_once __DIR__ . '/../../common/libs/Booking/JobMaterial.php';
+require_once __DIR__ . '/../../common/libs/Booking/JobTotals.php';
 use Money\Currencies\ISOCurrencies;
 use Money\Currency;
 use Money\Money;
@@ -16,16 +17,23 @@ if (isset($_POST['formData'])) {
 if (isset($_POST['id'])) $_GET['id'] = $_POST['id'];
 if (!$AUTH->instancePermissionCheck("PROJECTS:VIEW") or !isset($_GET['id'])) finish(false);
 
+/** A job of the user's business with its type, client, manager, venue and status; null when there is none */
+function projectRow(int $id): ?array
+{
+    global $DBLIB, $AUTH;
+    $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
+    $DBLIB->where("projects.projects_deleted", 0);
+    $DBLIB->where("projects.projects_id", $id);
+    $DBLIB->join("projectsTypes", "projects.projectsTypes_id=projectsTypes.projectsTypes_id", "LEFT");
+    $DBLIB->join("clients", "projects.clients_id=clients.clients_id", "LEFT");
+    $DBLIB->join("users", "projects.projects_manager=users.users_userid", "LEFT");
+    $DBLIB->join("locations","locations.locations_id=projects.locations_id","LEFT");
+    $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
+    return $DBLIB->getone("projects", ["projects.*", "projectsTypes.*", "clients.clients_id", "clients_name","clients_website","clients_email","clients_notes","clients_address","clients_phone","users.users_userid", "users.users_name1", "users.users_name2", "users.users_email","locations.locations_name","locations.locations_address","projectsStatuses.projectsStatuses_id", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_foregroundColour","projectsStatuses.projectsStatuses_backgroundColour","projectsStatuses.projectsStatuses_stockEffect","projectsStatuses.projectsStatuses_description"]) ?: null;
+}
+
 //The project itself
-$DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
-$DBLIB->where("projects.projects_deleted", 0);
-$DBLIB->where("projects.projects_id", $_GET['id']);
-$DBLIB->join("projectsTypes", "projects.projectsTypes_id=projectsTypes.projectsTypes_id", "LEFT");
-$DBLIB->join("clients", "projects.clients_id=clients.clients_id", "LEFT");
-$DBLIB->join("users", "projects.projects_manager=users.users_userid", "LEFT");
-$DBLIB->join("locations","locations.locations_id=projects.locations_id","LEFT");
-$DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
-$PAGEDATA['project'] = $DBLIB->getone("projects", ["projects.*", "projectsTypes.*", "clients.clients_id", "clients_name","clients_website","clients_email","clients_notes","clients_address","clients_phone","users.users_userid", "users.users_name1", "users.users_name2", "users.users_email","locations.locations_name","locations.locations_address","projectsStatuses.projectsStatuses_id", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_foregroundColour","projectsStatuses.projectsStatuses_backgroundColour","projectsStatuses.projectsStatuses_assetsReleased","projectsStatuses.projectsStatuses_description"]);
+$PAGEDATA['project'] = projectRow((int) $_GET['id']);
 if (!$PAGEDATA['project']) $PAGEDATA['USE_TWIG_404'] ? die($TWIG->render('404.twig', $PAGEDATA)) : die("404");
 
 //subprojects
@@ -38,7 +46,7 @@ $PAGEDATA['project']['subProjects'] = $DBLIB->get("projects", null, ["projects.*
 //Finances
 
 //Payments and also
-function projectFinancials($project) {
+function projectFinancials($project, JobMaterial $material) {
     global $DBLIB,$AUTH,$bCMS;
     $projectFinanceHelper = new projectFinance();
     $return = [];
@@ -50,8 +58,9 @@ function projectFinancials($project) {
     $DBLIB->where("payments.payments_deleted", 0);
     $DBLIB->orderBy("payments.payments_date", "ASC");
     $DBLIB->where("payments.projects_id", $project['projects_id']);
-    $payments = $DBLIB->get("payments");
-    $return['payments'] = ["received" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "sales" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "subHire" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "staff" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))]];
+    $DBLIB->join("vehicles", "payments.payments_vehicles_id=vehicles.vehicles_id", "LEFT"); // transport lines (fork)
+    $payments = $DBLIB->get("payments", null, ["payments.*", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate", "vehicles.vehicles_brand", "vehicles.vehicles_model"]);
+    $return['payments'] = ["received" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "sales" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "subHire" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "staff" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))], "transport" => ["ledger" => [], "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))]];
     foreach ($payments as $payment) {
         $payment['files'] = $bCMS->s3List(14, $payment['payments_id']);
         $key = false;
@@ -68,141 +77,114 @@ function projectFinancials($project) {
             case 4:
                 $key = 'staff';
                 break;
+            case 5:
+                $key = 'transport'; // fork: a vehicle's price per km x the km driven
+                break;
         }
         if ($key) {
+            $payment['payments_amountTotal'] = projectFinance::paymentTotal($payment, $AUTH->data['instance']['instances_config_currency']);
             $payment['payments_amount'] = new Money($payment['payments_amount'], new Currency($AUTH->data['instance']['instances_config_currency']));
-            $payment['payments_amountTotal'] = $payment['payments_amount']->multiply($payment['payments_quantity']);
             $return['payments'][$key]['total'] = $payment['payments_amountTotal']->add($return['payments'][$key]['total']);
             $return['payments'][$key]['ledger'][] = $payment;
         } else throw new Exception("Unknown payment type found");
     }
 
-    //Assets
-    $DBLIB->where("projects_id", $project['projects_id']);
-    $DBLIB->where("assetsAssignments.assetsAssignments_deleted", 0);
-    $DBLIB->join("assets", "assetsAssignments.assets_id=assets.assets_id", "LEFT");
-    $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-    $DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
-    $DBLIB->join("assetCategories", "assetTypes.assetCategories_id=assetCategories.assetCategories_id", "LEFT");
-    $DBLIB->join("assetCategoriesGroups", "assetCategoriesGroups.assetCategoriesGroups_id=assetCategories.assetCategoriesGroups_id", "LEFT");
-    $DBLIB->join("assetsAssignmentsStatus", "assetsAssignments.assetsAssignmentsStatus_id=assetsAssignmentsStatus.assetsAssignmentsStatus_id", "LEFT");
-    $DBLIB->orderBy("assetCategories.assetCategories_rank", "ASC");
-    $DBLIB->orderBy("assetCategories.assetCategories_id", "ASC");
-    $DBLIB->orderBy("assetTypes.assetTypes_id", "ASC");
-    $DBLIB->orderBy("assets.assets_tag", "ASC");
-    $DBLIB->where("assets.assets_deleted", 0);
-    $assets = $DBLIB->get("assetsAssignments", null, ["assetCategories.assetCategories_rank","assetsAssignmentsStatus.assetsAssignmentsStatus_id", "assetsAssignmentsStatus.assetsAssignmentsStatus_order", "assetsAssignmentsStatus.assetsAssignmentsStatus_name","assetsAssignments.*", "manufacturers.manufacturers_name", "assetTypes.*", "assets.*", "assetCategories.assetCategories_name", "assetCategories.assetCategories_fontAwesome", "assetCategoriesGroups.assetCategoriesGroups_name", "assets.instances_id"]);
+    $return['priceMaths'] = $projectFinanceHelper->durationMathsForProject($project);
+    $return['prices'] = ["subTotal" => $material->totals['subTotal'], "discounts" => $material->totals['discounts'], "total" => $material->totals['total']];
+    $return['mass'] = $material->totals['mass'];
+    $return['value'] = $material->totals['value'];
 
-    $return['assetsAssigned'] = [];
-    $return['assetsAssignedSUB'] = [];
-    $return['mass'] = 0.0; //TODO evaluate whether using floats for mass is a good idea....
-    $return['value'] = new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']));
-    $return['prices'] = ["subTotal" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency'])), "discounts" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency'])), "total" => new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']))];
+    // Crew (fork): bookings of a crew role, priced at day rate x people x days, count towards the staff total
+    $return['crew'] = [];
+    $return['payments']['staff']['crewTotal'] = new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']));
+    $DBLIB->where("projectsResources.projects_id", $project['projects_id']);
+    $DBLIB->where("projectsResources.projectsResources_deleted", 0);
+    $DBLIB->where("projectsResources.crewRoles_id IS NOT NULL");
+    $DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
+    $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
+    $DBLIB->orderBy("projectsResources.projectsResources_id", "ASC");
+    $crewBookings = $DBLIB->get("projectsResources", null, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_title", "projectsResources.projectsResources_start", "projectsResources.projectsResources_end", "projectsResources.projectsResources_status", "projectsResources.projectsResources_deleted", "projectsResources.projectsResources_quantity", "projectsResources.projectsResources_dayRate", "projectsResources.crewRoles_id", "crewRoles.crewRoles_name"]);
+    $crewPeople = $bCMS->resourcePeople(array_column($crewBookings, 'projectsResources_id'));
+    require_once __DIR__ . '/../../common/libs/Booking/ResourcePeriods.php';
+    $crewSlots = ResourcePeriods::slots(array_column($crewBookings, 'projectsResources_id'));
+    foreach ($crewBookings as $booking) {
+        $booking['slots'] = $crewSlots[$booking['projectsResources_id']] ?? [];
+        $booking['days'] = projectFinance::bookingDays($booking);
+        $booking['dayRanges'] = projectFinance::dayRanges($booking);
+        $booking['dayRate'] = new Money((int) $booking['projectsResources_dayRate'], new Currency($AUTH->data['instance']['instances_config_currency']));
+        $booking['price'] = projectFinance::crewResourcePrice($booking, $AUTH->data['instance']['instances_config_currency']);
+        $booking['formattedPrice'] = $moneyFormatter->format($booking['price']);
+        $booking['people'] = $crewPeople[$booking['projectsResources_id']] ?? [];
+        $return['payments']['staff']['crewTotal'] = $return['payments']['staff']['crewTotal']->add($booking['price']);
+        $return['crew'][] = $booking;
+    }
+    $return['payments']['staff']['total'] = $return['payments']['staff']['total']->add($return['payments']['staff']['crewTotal']);
 
-    $return['priceMaths'] = $projectFinanceHelper->durationMaths($project['projects_id']);
-    foreach ($assets as $asset) {
-        $return['mass'] += ($asset['assets_mass'] == null ? $asset['assetTypes_mass'] : $asset['assets_mass']);
-        $asset['value'] = new Money(($asset['assets_value'] != null ? $asset['assets_value'] : $asset['assetTypes_value']), new Currency($AUTH->data['instance']['instances_config_currency']));
-        $return['value'] = $return['value']->add($asset['value']);
-
-        if ($asset['assetsAssignments_customPrice'] == null) {
-            //The actual pricing calculator
-            $asset['price'] = new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']));
-            $asset['price'] = $asset['price']->add((new Money(($asset['assets_dayRate'] !== null ? $asset['assets_dayRate'] : $asset['assetTypes_dayRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($return['priceMaths']['days']));
-            $asset['price'] = $asset['price']->add((new Money(($asset['assets_weekRate'] !== null ? $asset['assets_weekRate'] : $asset['assetTypes_weekRate']), new Currency($AUTH->data['instance']['instances_config_currency'])))->multiply($return['priceMaths']['weeks']));
-        } else $asset['price'] = new Money($asset['assetsAssignments_customPrice'],new Currency($AUTH->data['instance']['instances_config_currency']));
-
-        $return['prices']['subTotal'] = $asset['price']->add($return['prices']['subTotal']);
-
-        if ($asset['assetsAssignments_discount'] > 0) $asset['discountPrice'] = $asset['price']->multiply(1 - ($asset['assetsAssignments_discount'] / 100));
-        else $asset['discountPrice'] = $asset['price'];
-
-        $return['prices']['discounts'] = $return['prices']['discounts']->add($asset['price']->subtract($asset['discountPrice']));
-        $return['prices']['total'] = $return['prices']['total']->add($asset['discountPrice']);
-
-        //Formatted values for each asset
-        $asset['formattedValue'] = $moneyFormatter->format($asset['value']);
-        $asset['formattedPrice'] = $moneyFormatter->format($asset['price']);
-        $asset['formattedDiscountPrice'] = $moneyFormatter->format($asset['discountPrice']);
-        $asset['formattedMass'] = number_format(($asset['assets_mass'] == null ? $asset['assetTypes_mass'] : $asset['assets_mass']), 2, '.', '') . "kg";
-
-        $asset['flagsblocks'] = assetFlagsAndBlocks($asset['assets_id']);
-
-        $asset['assetTypes_definableFields_ARRAY'] = array_filter(explode(",", $asset['assetTypes_definableFields']));
-
-        $asset['latestScan'] = assetLatestScan($asset['assets_id']);
-
-        //Storage location name, for the Location Dispatch asset table.
-        //Scoped to the asset's OWN instance (sub-business assets live in another
-        //instance), skipped when no storage location is set, and cached per
-        //(instances_id, locations_id) so the same location isn't re-queried per asset.
-        static $storageLocationCache = [];
-        $asset['storage_location'] = [];
-        if (!empty($asset['assets_storageLocation'])) {
-            $storageLocationCacheKey = $asset['instances_id'] . ':' . $asset['assets_storageLocation'];
-            if (!array_key_exists($storageLocationCacheKey, $storageLocationCache)) {
-                $DBLIB->where('locations_id', $asset['assets_storageLocation']);
-                $DBLIB->where('instances_id', $asset['instances_id']);
-                $DBLIB->where('locations_deleted', 0);
-                $DBLIB->where('locations_archived', 0);
-                $storageLocationCache[$storageLocationCacheKey] = $DBLIB->get('locations', 1, ['locations_id', 'locations_name']);
-            }
-            $asset['storage_location'] = $storageLocationCache[$storageLocationCacheKey];
-        }
-
-        if ($asset['instances_id'] != $project['instances_id']) {
-            if (!isset($return['assetsAssignedSUB'][$asset['instances_id']]['assets'])) $return['assetsAssignedSUB'][$asset['instances_id']]['assets'] = [];
-            if (!isset($return['assetsAssignedSUB'][$asset['instances_id']]['assets'][$asset['assetTypes_id']])) $return['assetsAssignedSUB'][$asset['instances_id']]['assets'][$asset['assetTypes_id']]['assets'] = [];
-            $return['assetsAssignedSUB'][$asset['instances_id']]['assets'][$asset['assetTypes_id']]['assets'][] = $asset;
+    // Priced resources other than crew (v2): vehicles count towards transport, the rest are services
+    $currency = new Currency($AUTH->data['instance']['instances_config_currency']);
+    $return['transportBookings'] = [];
+    $return['services'] = [];
+    $return['payments']['services'] = ["ledger" => [], "total" => new Money(0, $currency)];
+    $DBLIB->where("projectsResources.projects_id", $project['projects_id']);
+    $DBLIB->where("projectsResources.projectsResources_deleted", 0);
+    $DBLIB->where("projectsResources.crewRoles_id IS NULL");
+    $DBLIB->where("projectsResources.projectsResources_rate IS NOT NULL");
+    $DBLIB->where("projectsResources.projectsResources_priceMethod", ["flat", "hour", "day", "km"], "IN");
+    $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
+    $DBLIB->join("vehicles", "projectsResources.vehicles_id=vehicles.vehicles_id", "LEFT");
+    $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
+    $DBLIB->orderBy("projectsResources.projectsResources_id", "ASC");
+    foreach ($DBLIB->get("projectsResources", null, ["projectsResources.*", "resourceTypes.resourceTypes_name", "resourceTypes.resourceTypes_kind", "vehicles.vehicles_name", "vehicles.vehicles_licensePlate"]) as $booking) {
+        unset($booking['projectsResources_cost']); // Internal: JobCosts has it, for those who may see costs
+        $booking['price'] = projectFinance::resourcePrice($booking, $currency->getCode());
+        $booking['rate'] = new Money((int) $booking['projectsResources_rate'], $currency);
+        $booking['units'] = projectFinance::resourceUnits($booking) + 0;
+        $booking['dayRanges'] = projectFinance::dayRanges($booking);
+        $booking['name'] = $booking['projectsResources_title'] ?: ($booking['vehicles_name'] ?: $booking['resourceTypes_name']);
+        $booking['formattedPrice'] = $moneyFormatter->format($booking['price']);
+        if ($booking['resourceTypes_kind'] === 'vehicle') {
+            $return['transportBookings'][] = $booking;
+            $return['payments']['transport']['total'] = $return['payments']['transport']['total']->add($booking['price']);
         } else {
-            if (!isset($return['assetsAssigned'][$asset['assetTypes_id']])) $return['assetsAssigned'][$asset['assetTypes_id']]['assets'] = [];
-            $return['assetsAssigned'][$asset['assetTypes_id']]['assets'][] = $asset;
-        }
-    }
-    foreach ($return['assetsAssigned'] as $key => $type) {
-        if (!isset($return['assetsAssigned'][$key]['totals'])) $return['assetsAssigned'][$key]['totals'] = ["status" => null,"discountPrice"=>new Money(null, new Currency($AUTH->data['instance']['instances_config_currency'])),"price"=>new Money(null, new Currency($AUTH->data['instance']['instances_config_currency'])),"mass"=>0.0];
-        foreach ($type['assets'] as $asset) {
-            if ($return['assetsAssigned'][$key]['totals']['status'] == null) $return['assetsAssigned'][$key]['totals']['status'] = $asset['assetsAssignmentsStatus_name'];
-            elseif ($return['assetsAssigned'][$key]['totals']['status'] != $asset['assetsAssignmentsStatus_name']) $return['assetsAssigned'][$key]['totals']['status'] = false; //They aren't all the same
-            $return['assetsAssigned'][$key]['totals']['discountPrice'] = $return['assetsAssigned'][$key]['totals']['discountPrice']->add($asset['discountPrice']);
-            $return['assetsAssigned'][$key]['totals']['price'] = $return['assetsAssigned'][$key]['totals']['price']->add($asset['price']);
-            $return['assetsAssigned'][$key]['totals']['mass'] += ($asset['assets_mass'] == null ? $asset['assetTypes_mass'] : $asset['assets_mass']);
-        }
-        //formatted Totals
-        $return['assetsAssigned'][$key]['totals']['formattedDiscountPrice'] = $moneyFormatter->format($return['assetsAssigned'][$key]['totals']['discountPrice']);
-        $return['assetsAssigned'][$key]['totals']['formattedPrice'] = $moneyFormatter->format($return['assetsAssigned'][$key]['totals']['price']);
-        $return['assetsAssigned'][$key]['totals']['formattedMass'] = number_format($return['assetsAssigned'][$key]['totals']['mass'], 2, '.', '') . "kg";
-        //Quantity booking: how many of the type are booked, and how many of those have been picked by scanning
-        $return['assetsAssigned'][$key]['totals']['quantityBooking'] = ($type['assets'][0]['assetTypes_quantityBooking'] == 1);
-        $return['assetsAssigned'][$key]['totals']['count'] = count($type['assets']);
-        $return['assetsAssigned'][$key]['totals']['picked'] = count(array_filter($type['assets'], fn($asset) => $asset['assetsAssignments_bound'] == 1));
-    }
-    foreach ($return['assetsAssignedSUB'] as $instanceid => $instance) {
-        if (!isset($return['assetsAssignedSUB'][$instanceid]['instance'])) {
-            $DBLIB->where("instances_id",$instanceid);
-            $return['assetsAssignedSUB'][$instanceid]['instance'] = $DBLIB->getone("instances",["instances_id","instances_name"]);
-        }
-        foreach ($return['assetsAssignedSUB'][$instanceid]['assets'] as $key => $type) {
-            if (!isset($return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals'])) $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals'] = ["status" => null,"discountPrice"=>new Money(null, new Currency($AUTH->data['instance']['instances_config_currency'])),"price"=>new Money(null, new Currency($AUTH->data['instance']['instances_config_currency'])),"mass"=>0.0];
-            foreach ($type['assets'] as $asset) {
-                if ($return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['status'] == null) $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['status'] = $asset['assetsAssignmentsStatus_name'];
-                elseif ($return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['status'] != $asset['assetsAssignmentsStatus_name']) $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['status'] = false; //They aren't all the same
-                $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['discountPrice'] = $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['discountPrice']->add($asset['discountPrice']);
-                $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['price'] = $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['price']->add($asset['price']);
-                $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['mass'] += ($asset['assets_mass'] == null ? $asset['assetTypes_mass'] : $asset['assets_mass']);
-            }
-            //Formatted totals
-            $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['formattedDiscountPrice'] = $moneyFormatter->format($return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['discountPrice']);
-            $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['formattedPrice'] = $moneyFormatter->format($return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['price']);
-            $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['formattedMass'] = number_format($return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['mass'], 2, '.', '') . "kg";
-            $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['quantityBooking'] = ($type['assets'][0]['assetTypes_quantityBooking'] == 1);
-            $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['count'] = count($type['assets']);
-            $return['assetsAssignedSUB'][$instanceid]['assets'][$key]['totals']['picked'] = count(array_filter($type['assets'], fn($asset) => $asset['assetsAssignments_bound'] == 1));
+            $return['services'][] = $booking;
+            $return['payments']['services']['total'] = $return['payments']['services']['total']->add($booking['price']);
         }
     }
 
-    $return['payments']['subTotal'] = $return['prices']['total']->add($return['payments']['sales']['total'],$return['payments']['subHire']['total'],$return['payments']['staff']['total']);
-    $return['payments']['total'] = $return['payments']['subTotal']->subtract($return['payments']['received']['total']);
+    // Sub-jobs (fork): each counts towards this job with its total and with what was paid on it
+    $subJobs = projectFinance::subJobs($project['projects_id']);
+    $return['payments']['subJobs'] = ["ledger" => [], "total" => new Money($subJobs['total'], $currency), "paid" => new Money($subJobs['paid'], $currency), "viaParent" => new Money($subJobs['viaParent'], $currency),
+        "paidAltogether" => new Money($subJobs['paid'] + $subJobs['viaParent'], $currency), "outstanding" => new Money($subJobs['total'] - $subJobs['paid'] - $subJobs['viaParent'], $currency)];
+    foreach ($subJobs['jobs'] as $job) {
+        $job['total'] = new Money($job['contribution'], $currency);
+        $job['outstanding'] = new Money($job['contribution'] - $job['paid'] - $job['viaParent'], $currency);
+        $job['paidAltogether'] = new Money($job['paid'] + $job['viaParent'], $currency);
+        $job['viaParent'] = new Money($job['viaParent'], $currency);
+        $job['paid'] = new Money($job['paid'], $currency);
+        $job['formattedTotal'] = $moneyFormatter->format($job['total']);
+        $job['formattedPaid'] = $moneyFormatter->format($job['paid']);
+        $job['formattedOutstanding'] = $moneyFormatter->format($job['outstanding']);
+        unset($job['contribution']);
+        $DBLIB->where("projects_id", $job['projects_id']);
+        $DBLIB->where("payments_deleted", 0);
+        $DBLIB->where("payments_type", 1);
+        $DBLIB->orderBy("payments_date", "ASC");
+        $job['payments'] = array_map(fn($payment) => ["payments_amount" => new Money($payment['payments_amount'] * $payment['payments_quantity'], $currency)] + $payment,
+            $DBLIB->get("payments", null, ["payments_id", "payments_amount", "payments_quantity", "payments_date", "payments_method", "payments_reference", "payments_comment"]));
+        $return['payments']['subJobs']['ledger'][] = $job;
+    }
+
+    // A sub-job: what it was paid through its main job's payments
+    $cache = projectFinance::latestCache($project['projects_id']);
+    $return['payments']['viaParent'] = ["total" => new Money($project['projects_parent_project_id'] ? max(0, (int) ($cache['projectsFinanceCache_allocated'] ?? 0)) : 0, $currency), "parent" => null];
+    if ($project['projects_parent_project_id']) {
+        $DBLIB->where("projects_id", $project['projects_parent_project_id']);
+        $DBLIB->where("instances_id", $project['instances_id']);
+        $return['payments']['viaParent']['parent'] = $DBLIB->getOne("projects", ["projects_id", "projects_number", "projects_name"]);
+    }
+
+    $return['payments']['subTotal'] = $return['prices']['total']->add($return['payments']['sales']['total'],$return['payments']['subHire']['total'],$return['payments']['staff']['total'],$return['payments']['transport']['total'],$return['payments']['services']['total'],$return['payments']['subJobs']['total']);
+    $return['payments']['total'] = $return['payments']['subTotal']->subtract($return['payments']['received']['total'], $return['payments']['subJobs']['paid'], $return['payments']['viaParent']['total']);
 
     //add formatted values to everything
     $return['formattedValue'] = $moneyFormatter->format($return['value']);
@@ -216,67 +198,20 @@ function projectFinancials($project) {
             $return['payments']['formattedTotal'] = $moneyFormatter->format($return['payments']["total"]);
         } else {
             $return['payments'][$key]['formattedTotal'] = $moneyFormatter->format($return['payments'][$key]['total']);
+            if (isset($return['payments'][$key]['crewTotal'])) $return['payments'][$key]['formattedCrewTotal'] = $moneyFormatter->format($return['payments'][$key]['crewTotal']);
         }
     }
     
     return $return;
 }
-$PAGEDATA['FINANCIALS'] = projectFinancials($PAGEDATA['project']);
-$DBLIB->where("projects_id",$PAGEDATA['project']['projects_id']);
-$DBLIB->orderBy("projectsFinanceCache_timestamp", "DESC");
-$projectFinanceCache = $DBLIB->getone("projectsFinanceCache");
-$projectFinancesCacheMismatch = false;
-if (!$projectFinanceCache) {
-    //Insert a new project finance cache for this project as it doesn't seem to have one hmmm
-    $projectFinanceCacheInsert = [
-        "projects_id" => $PAGEDATA['project']['projects_id'],
-        "projectsFinanceCache_timestamp" => date("Y-m-d H:i:s"),
-        "projectsFinanceCache_equipmentSubTotal" =>$PAGEDATA['FINANCIALS']['prices']['subTotal']->getAmount(),
-        "projectsFinanceCache_equiptmentDiscounts" =>$PAGEDATA['FINANCIALS']['prices']['discounts']->getAmount(),
-        "projectsFinanceCache_equiptmentTotal" =>$PAGEDATA['FINANCIALS']['prices']['total']->getAmount(),
-        "projectsFinanceCache_salesTotal" =>$PAGEDATA['FINANCIALS']['payments']['sales']['total']->getAmount(),
-        "projectsFinanceCache_staffTotal" =>$PAGEDATA['FINANCIALS']['payments']['staff']['total']->getAmount(),
-        "projectsFinanceCache_externalHiresTotal" => $PAGEDATA['FINANCIALS']['payments']['subHire']['total']->getAmount(),
-        "projectsFinanceCache_paymentsReceived" =>$PAGEDATA['FINANCIALS']['payments']['received']['total']->getAmount(),
-        "projectsFinanceCache_grandTotal" =>$PAGEDATA['FINANCIALS']['payments']['total']->getAmount(),
-        "projectsFinanceCache_mass"=>$PAGEDATA['FINANCIALS']['mass'],
-        "projectsFinanceCache_value"=>$PAGEDATA['FINANCIALS']['value']->getAmount(),
-    ];
-    $DBLIB->insert("projectsFinanceCache", $projectFinanceCacheInsert); //Add a cache for the finance of the project
-//Just check the cache while we're here - shouldn't ever be thrown!
-} elseif ($projectFinanceCache["projectsFinanceCache_equipmentSubTotal"] != $PAGEDATA['FINANCIALS']['prices']['subTotal']->getAmount()) $projectFinancesCacheMismatch = true;
-elseif ($projectFinanceCache["projectsFinanceCache_equiptmentDiscounts"] != $PAGEDATA['FINANCIALS']['prices']['discounts']->getAmount()) $projectFinancesCacheMismatch = true;
-elseif ($projectFinanceCache["projectsFinanceCache_equiptmentTotal"] != $PAGEDATA['FINANCIALS']['prices']['total']->getAmount()) $projectFinancesCacheMismatch = true;
-elseif ($projectFinanceCache["projectsFinanceCache_salesTotal"] != $PAGEDATA['FINANCIALS']['payments']['sales']['total']->getAmount()) $projectFinancesCacheMismatch = true;
-elseif ($projectFinanceCache["projectsFinanceCache_staffTotal"] != $PAGEDATA['FINANCIALS']['payments']['staff']['total']->getAmount()) $projectFinancesCacheMismatch = true;
-elseif ($projectFinanceCache["projectsFinanceCache_externalHiresTotal"] !=  $PAGEDATA['FINANCIALS']['payments']['subHire']['total']->getAmount()) $projectFinancesCacheMismatch = true;
-elseif ($projectFinanceCache["projectsFinanceCache_paymentsReceived"] != $PAGEDATA['FINANCIALS']['payments']['received']['total']->getAmount()) $projectFinancesCacheMismatch = true;
-elseif ($projectFinanceCache["projectsFinanceCache_grandTotal"] != $PAGEDATA['FINANCIALS']['payments']['total']->getAmount()) $projectFinancesCacheMismatch = true;
-elseif ($projectFinanceCache["projectsFinanceCache_value"] != $PAGEDATA['FINANCIALS']['value']->getAmount()) $projectFinancesCacheMismatch = true;
-elseif (round($projectFinanceCache["projectsFinanceCache_mass"]*100000) != round($PAGEDATA['FINANCIALS']['mass']*100000)) $projectFinancesCacheMismatch = true;
-
-if ($projectFinancesCacheMismatch) {
-    //So there's a serious project finance mismatch - you can force a rebuild of the cache by passing a get parameter - otherwise throw an error so support are notified
-    $projectFinanceCacheInsert = [
-        "projects_id" => $PAGEDATA['project']['projects_id'],
-        "projectsFinanceCache_timestamp" => date("Y-m-d H:i:s"),
-        "projectsFinanceCache_equipmentSubTotal" =>$PAGEDATA['FINANCIALS']['prices']['subTotal']->getAmount(),
-        "projectsFinanceCache_equiptmentDiscounts" =>$PAGEDATA['FINANCIALS']['prices']['discounts']->getAmount(),
-        "projectsFinanceCache_equiptmentTotal" =>$PAGEDATA['FINANCIALS']['prices']['total']->getAmount(),
-        "projectsFinanceCache_salesTotal" =>$PAGEDATA['FINANCIALS']['payments']['sales']['total']->getAmount(),
-        "projectsFinanceCache_staffTotal" =>$PAGEDATA['FINANCIALS']['payments']['staff']['total']->getAmount(),
-        "projectsFinanceCache_externalHiresTotal" => $PAGEDATA['FINANCIALS']['payments']['subHire']['total']->getAmount(),
-        "projectsFinanceCache_paymentsReceived" =>$PAGEDATA['FINANCIALS']['payments']['received']['total']->getAmount(),
-        "projectsFinanceCache_grandTotal" =>$PAGEDATA['FINANCIALS']['payments']['total']->getAmount(),
-        "projectsFinanceCache_mass"=>$PAGEDATA['FINANCIALS']['mass'],
-        "projectsFinanceCache_value"=>$PAGEDATA['FINANCIALS']['value']->getAmount(),
-    ];
-    $newCache = $DBLIB->insert("projectsFinanceCache", $projectFinanceCacheInsert); //Add a cache for the finance of the project
-    if(!$newCache) throw new \Exception('Cache reload error');
-    else trigger_error("Project finance cache mismatch " . json_encode($projectFinanceCacheInsert) . " vs " . json_encode($projectFinanceCache), E_USER_WARNING);
-}
-
-
+$PAGEDATA['MATERIAL'] = new JobMaterial($PAGEDATA['project'], (new projectFinance())->durationMathsForProject($PAGEDATA['project']), $AUTH->data['instance']['instances_config_currency']);
+$PAGEDATA['FINANCIALS'] = projectFinancials($PAGEDATA['project'], $PAGEDATA['MATERIAL']);
+// Jobs made by older versions may not have stored totals yet, or ones that were off
+$storedTotals = projectFinance::latestCache($PAGEDATA['project']['projects_id']);
+if (!$storedTotals or (int) $storedTotals['projectsFinanceCache_grandTotal'] !== (int) $PAGEDATA['FINANCIALS']['payments']['total']->getAmount()
+    or (int) $storedTotals['projectsFinanceCache_equiptmentTotal'] !== (int) $PAGEDATA['FINANCIALS']['prices']['total']->getAmount()
+    or (int) $storedTotals['projectsFinanceCache_value'] !== (int) $PAGEDATA['FINANCIALS']['value']->getAmount()
+    or abs($storedTotals['projectsFinanceCache_mass'] - $PAGEDATA['FINANCIALS']['mass']) > 0.0001) JobTotals::refresh((int) $PAGEDATA['project']['projects_id']);
 
 usort($PAGEDATA['FINANCIALS']['payments']['subHire']['ledger'], function ($a, $b) {
     // Sort sub-hires in order of supplier so you can do supplier headings
@@ -306,11 +241,13 @@ $DBLIB->orderBy("crewAssignments.crewAssignments_id", "ASC");
 $PAGEDATA['project']['crewAssignments'] = $DBLIB->get("crewAssignments", null, ["crewAssignments.*", "users.users_name1", "users.users_name2", "users.users_email"]);
 
 //Files
-$PAGEDATA['files'] = $bCMS->s3List(7, $PAGEDATA['project']['projects_id']);
+$PAGEDATA['files'] = array_merge($bCMS->s3List(7, $PAGEDATA['project']['projects_id']), $bCMS->s3List(27, $PAGEDATA['project']['projects_id'], 's3files_meta_uploaded', 'DESC')); // Crewmail versions (v2) are among the job's files
 
 $PAGEDATA['invoices'] = $bCMS->s3List(20, $PAGEDATA['project']['projects_id'],'s3files_meta_uploaded', 'DESC');
 $PAGEDATA['quotes'] = $bCMS->s3List(21, $PAGEDATA['project']['projects_id'],'s3files_meta_uploaded', 'DESC');
 $PAGEDATA['deliveryNotes'] = $bCMS->s3List(22, $PAGEDATA['project']['projects_id'],'s3files_meta_uploaded', 'DESC');
+$PAGEDATA['pickingLists'] = $bCMS->s3List(23, $PAGEDATA['project']['projects_id'], 's3files_meta_uploaded', 'DESC');
+$PAGEDATA['returnNotes'] = $bCMS->s3List(24, $PAGEDATA['project']['projects_id'], 's3files_meta_uploaded', 'DESC');
 
 $DBLIB->orderBy("assetsAssignmentsStatus_order","ASC");
 $DBLIB->where("assetsAssignmentsStatus_deleted", 0);
@@ -322,8 +259,23 @@ $DATA = [
     "project" => $PAGEDATA['project'],
     "files" => $PAGEDATA['files'],
     "assetsAssignmentsStatus" => $PAGEDATA['assetsAssignmentsStatus'],
-    'FINANCIALS' => $PAGEDATA['FINANCIALS']
+    'FINANCIALS' => $PAGEDATA['FINANCIALS'],
+    'MATERIAL' => ["sections" => array_values($PAGEDATA['MATERIAL']->sections), "totals" => $PAGEDATA['MATERIAL']->totals, "statuses" => array_values($PAGEDATA['MATERIAL']->statuses)],
 ]; //Data that's safe to return to the app
+// Sub-hire costs only for those who may see costs
+if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_COSTS:VIEW")) {
+    unset($DATA['MATERIAL']['totals']['subHireCost']);
+    $withoutCosts = function (array $line) use (&$withoutCosts): array {
+        $line['subHires'] = array_map(function ($subHire) {
+            unset($subHire['projectsSubHires_cost']);
+            return $subHire;
+        }, $line['subHires'] ?? []);
+        $line['children'] = array_map($withoutCosts, $line['children'] ?? []);
+        return $line;
+    };
+    foreach ($DATA['MATERIAL']['sections'] as &$section) $section['lines'] = array_map($withoutCosts, $section['lines']);
+    unset($section);
+}
 
 
 if (basename(__FILE__) == basename($_SERVER["SCRIPT_FILENAME"])) finish(true, null, $DATA);

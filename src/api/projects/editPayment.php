@@ -1,8 +1,7 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
-require_once __DIR__ . '/../../common/libs/bCMS/projectFinance.php';
+require_once __DIR__ . '/../../common/libs/Booking/JobTotals.php';
 use Money\Currency;
-use Money\Money;
 use Money\Currencies\ISOCurrencies;
 use Money\Parser\DecimalMoneyParser;
 if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_PAYMENTS:CREATE") or !isset($_POST['formData'])) die("404");
@@ -34,22 +33,15 @@ $update = [
     "payments_amount" => $amount->getAmount(),
 ];
 
-$projectFinanceCacher = new projectFinanceCacher($payment['projects_id']);
-
 $DBLIB->where("payments_id", $payment['payments_id']);
 if (!$DBLIB->update("payments", $update)) finish(false);
-
-$oldAmount = (new Money($payment['payments_amount'], $currency))->multiply($payment['payments_quantity']);
-$newAmount = (new Money($update['payments_amount'], $currency))->multiply($update['payments_quantity']);
-$projectFinanceCacher->adjustPayment($payment['payments_type'], $oldAmount, true);
-$projectFinanceCacher->adjustPayment($payment['payments_type'], $newAmount, false);
 
 //The row is overwritten, so the audit log is the only record of what it was before
 $before = array_intersect_key($payment, $update);
 $bCMS->auditLog("UPDATE", "payments", ["payments_id" => $payment['payments_id'], "from" => $before, "to" => $update], $AUTH->data['users_userid'], null, $payment['projects_id'], $payment['payments_id']);
 
-if ($projectFinanceCacher->save()) finish(true);
-else finish(false,["message"=>"Finance Cacher Save failed"]);
+JobTotals::refresh((int) $payment['projects_id']);
+finish(true);
 
 /** @OA\Post(
  *     path="/projects/editPayment.php",

@@ -25,8 +25,10 @@ if (isset($_POST['name1']) and isset($_POST['password']) and isset($_POST['usern
     if (!$newUser) finish(false, ["code" => null, "message" => "Can't create user due to database error"]);
     else {
         $bCMS->auditLog("INSERT", "users", json_encode($data), null,$newUser);
-        $AUTH->verifyEmail($newUser);
-        finish(true);
+        require_once __DIR__ . '/../../common/libs/Auth/EmailVerification.php';
+        EmailVerification::send($newUser);
+        // Whether the sign-up page goes on to ask for the emailed code. The app login hands over to the app instead
+        finish(true, null, ["verify" => $CONFIGCLASS->get('EMAILS_ENABLED') === "Enabled" and !(isset($_SESSION['app-oauth']) and !$_SESSION['return']), "email" => $data['users_email']]);
     }
 } else finish(false, ["code" => null, "message" => "Parameter error"]);
 

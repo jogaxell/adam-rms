@@ -29,6 +29,15 @@ for (const file of pages) {
   });
 }
 
+test("server/config.php suggests SMTP as the email provider and doesn't ask for a telemetry ID", async () => {
+  dbQuery("DELETE FROM config WHERE config_key = 'EMAILS_PROVIDER'");
+  const { body } = await admin.page("/server/config.php?section=email");
+  const provider = body.slice(body.indexOf('<select name="EMAILS_PROVIDER"'));
+  expect(provider.slice(0, provider.indexOf("</select>"))).toMatch(/<option value="SMTP" selected>/);
+  expect(body).not.toContain("TELEMETRY_NANOID");
+  expect((await admin.page("/server/config.php?section=privacy")).body).not.toContain("TELEMETRY_NANOID");
+});
+
 test("server/auditLog.php filters by user", async ({ tenants: { a } }) => {
   expect((await admin.page(`/server/auditLog.php?userby=${a.users.full.id}&userto=${a.users.full.id}&q=e2e`)).status).toBe(200);
 });
@@ -41,14 +50,14 @@ test("api/server/users.php lists users for server admins only", async ({ asA, te
   expect(mentions(listed, a.users.full.email)).toBe(true);
 });
 
-test("a server position has no dates: it's listed and gives its permissions from when it's added until it's removed", async ({ asLimitedA, tenants: { a } }) => {
+test("a server role has no dates: it's listed and gives its permissions from when it's added until it's removed", async ({ asLimitedA, tenants: { a } }) => {
   const target = a.users.limited.id;
   const position = () => dbQuery<{ userPositions_id: number }>("SELECT userPositions_id FROM userPositions WHERE users_userid = ? AND positions_id = 1", [target])[0];
   try {
     const added = await admin.api("/api/account/permissions.php", { action: "EDIT", users_userid: target, userPositions_id: "new", positions_id: 1, userPositions_show: 0 });
     expect(succeeded(added), added.body.slice(0, 300)).toBe(true);
     expect((await asLimitedA.api("/api/server/users.php", { search: { value: a.users.full.email } })).status).not.toBe(403);
-    // The server users list shows it among the user's positions
+    // The server users list shows it among the user's roles
     const listed = await admin.api("/api/server/users.php", { search: { value: a.users.limited.email } });
     expect(listed.body).toContain("Super-admin");
     // The user page has no date boxes for it
@@ -84,8 +93,8 @@ test("account endpoints that need a server permission refuse a business admin", 
   expect(dbQuery("SELECT users_thumbnail FROM users WHERE users_userid = ?", [a.users.full.id])[0].users_thumbnail).toBe(123456);
 });
 
-test("a server admin can suspend, delete and change another user's settings", async ({ tenants: { a } }) => {
-  const target = a.users.limited.id;
+test("a server admin can suspend, delete and change another user's settings", async ({ tenants: { b } }) => {
+  const target = b.users.limited.id; // Nobody is signed in as them in other tests, as this ends every session
   const user = () => dbQuery<Record<string, any>>("SELECT users_suspended, users_deleted, users_thumbnail, users_notificationSettings FROM users WHERE users_userid = ?", [target])[0];
   expect((await admin.api("/api/account/suspend.php", { userid: target, suspendval: 1 })).body).toBe("1");
   expect(user().users_suspended).toBe(1);
@@ -128,12 +137,12 @@ test("api/account/viewSiteAs_terminate.php does nothing for someone not viewing 
   expect((await asA.api("/api/account/viewSiteAs_terminate.php")).body).toBe("404");
 });
 
-test("api/permissions/permissionsEditor.php edits server positions for server admins only", async ({ asA }) => {
-  const [group] = dbQuery<{ positionsGroups_id: number }>("SELECT positionsGroups_id FROM positionsGroups WHERE positionsGroups_name = 'E2E dev site access'");
-  const actions = () => dbQuery<{ positionsGroups_actions: string }>("SELECT positionsGroups_actions FROM positionsGroups WHERE positionsGroups_id = ?", [group.positionsGroups_id])[0].positionsGroups_actions.split(",");
-  expect((await asA.api("/api/permissions/permissionsEditor.php", { position: group.positionsGroups_id, addpermission: "USERS:VIEW" })).body).toBe("404");
+test("api/permissions/permissionsEditor.php edits server roles for server admins only", async ({ asA }) => {
+  const [role] = dbQuery<{ positions_id: number }>("SELECT positions_id FROM positions WHERE positions_displayName = 'E2E tenant user'");
+  const actions = () => dbQuery<{ positions_actions: string }>("SELECT positions_actions FROM positions WHERE positions_id = ?", [role.positions_id])[0].positions_actions.split(",");
+  expect((await asA.api("/api/permissions/permissionsEditor.php", { position: role.positions_id, addpermission: "USERS:VIEW" })).body).toBe("404");
   expect(actions()).not.toContain("USERS:VIEW");
-  expect((await admin.api("/api/permissions/permissionsEditor.php", { position: group.positionsGroups_id, addpermission: "USERS:VIEW" })).body).toBe("1");
+  expect((await admin.api("/api/permissions/permissionsEditor.php", { position: role.positions_id, addpermission: "USERS:VIEW" })).body).toBe("1");
   expect(actions()).toContain("USERS:VIEW");
 });
 
@@ -169,6 +178,57 @@ test("businesses are edited and deleted by server admins only", async ({ asA, te
     dbQuery("UPDATE instances SET instances_deleted = 1 WHERE instances_id = ?", [instances_id]);
   }
   expect(mentions(await asA.api("/api/instances/list.php"), `${a.marker} Ltd`)).toBe(true);
+});
+
+test("a server admin suspends a business and enables it again", async ({ asA, tenants: { a } }) => {
+  const state = () => dbQuery("SELECT instances_suspended, instances_suspendedReason FROM instances WHERE instances_id = ?", [a.instanceId])[0];
+  const suspend = { instances_id: a.instanceId, instances_suspended: 1, instances_suspendedReason: "whilst the committee reviews it." };
+  await asA.api("/api/instances/editInstanceServerAdmin.php", { formData: formData(suspend) });
+  expect(state(), "a business admin can't").toEqual({ instances_suspended: 0, instances_suspendedReason: null });
+  try {
+    expect(succeeded(await admin.api("/api/instances/editInstanceServerAdmin.php", { formData: formData(suspend) }))).toBe(true);
+    const page = await asA.page("/index.php");
+    expect(page.body).toContain(`${a.marker} Ltd is suspended`);
+    expect(page.body).toContain("whilst the committee reviews it.");
+    expect((await asA.api("/api/projects/list.php")).json).toMatchObject({ result: false, error: { code: "INSTANCE-SUSPENDED" } });
+    expect(mentions(await admin.page("/server/instances.php"), "SUSPENDED</span>")).toBe(true);
+    // Its users can't lift the suspension themselves
+    await asA.api("/api/instances/editInstanceServerAdmin.php", { formData: formData({ instances_id: a.instanceId, instances_suspended: 0 }) });
+    expect(state().instances_suspended).toBe(1);
+
+    expect(succeeded(await admin.api("/api/instances/editInstanceServerAdmin.php", { formData: formData({ instances_id: a.instanceId, instances_suspended: 0, instances_suspendedReason: "" }) }))).toBe(true);
+    expect(mentions(await asA.page("/index.php"), "is suspended")).toBe(false);
+    expect(succeeded(await asA.api("/api/projects/list.php"))).toBe(true);
+  } finally {
+    dbQuery("UPDATE instances SET instances_suspended = 0, instances_suspendedReason = NULL WHERE instances_id = ?", [a.instanceId]);
+  }
+});
+
+test("api/instances/editInstanceServerAdmin.php only changes the fields the businesses page edits", async ({ tenants: { a } }) => {
+  // A form left open across the upgrade that dropped the plan columns still posts them
+  const posted = { instances_id: a.instanceId, instances_serverNotes: "e2e note", instances_planName: "Pro", instances_billingUser: 1, instances_deleted: 1 };
+  try {
+    expect(succeeded(await admin.api("/api/instances/editInstanceServerAdmin.php", { formData: formData(posted) }))).toBe(true);
+    expect(dbQuery("SELECT instances_serverNotes, instances_deleted FROM instances WHERE instances_id = ?", [a.instanceId])).toEqual([{ instances_serverNotes: "e2e note", instances_deleted: 0 }]);
+  } finally {
+    dbQuery("UPDATE instances SET instances_serverNotes = NULL WHERE instances_id = ?", [a.instanceId]);
+  }
+});
+
+test("new businesses wait for a server admin's approval when NEW_INSTANCE_SUSPENDED is on", async () => {
+  dbQuery("REPLACE INTO config (config_key, config_value) VALUES ('NEW_INSTANCE_SUSPENDED', 'Suspended'), ('NEW_INSTANCE_SUSPENDED_REASON', 'until e2e has approved it.')");
+  const name = `E2E approval business ${Date.now()}`;
+  try {
+    expect(succeeded(await admin.api("/api/instances/new.php", { instances_name: name, role: "e2e" }))).toBe(true);
+    const [created] = dbQuery<{ instances_id: number; instances_suspended: number; instances_suspendedReason: string }>("SELECT instances_id, instances_suspended, instances_suspendedReason FROM instances WHERE instances_name = ?", [name]);
+    expect(created).toMatchObject({ instances_suspended: 1, instances_suspendedReason: "until e2e has approved it." });
+    expect(succeeded(await admin.api("/api/instances/editInstanceServerAdmin.php", { formData: formData({ instances_id: created.instances_id, instances_suspended: 0 }) }))).toBe(true);
+    expect(dbQuery("SELECT instances_suspended FROM instances WHERE instances_id = ?", [created.instances_id])).toEqual([{ instances_suspended: 0 }]);
+  } finally {
+    dbQuery("DELETE FROM config WHERE config_key IN ('NEW_INSTANCE_SUSPENDED', 'NEW_INSTANCE_SUSPENDED_REASON')");
+    dbQuery("UPDATE userInstances SET userInstances_deleted = 1 WHERE instancePositions_id IN (SELECT instancePositions_id FROM instancePositions WHERE instances_id IN (SELECT instances_id FROM instances WHERE instances_name = ?))", [name]);
+    dbQuery("UPDATE instances SET instances_deleted = 1 WHERE instances_name = ?", [name]);
+  }
 });
 
 test("a business can only be made with a real currency", async () => {

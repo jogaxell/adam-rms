@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../apiHeadSecure.php';
+require_once __DIR__ . '/../../../common/libs/bCMS/projectFinance.php';
 
 $array = [];
 foreach ($_POST['formData'] as $item) {
@@ -14,6 +15,11 @@ $DBLIB->where("projectsTypes_deleted", 0);
 $DBLIB->where("projectsTypes_id", $array['projectsTypes_id']);
 $category = $DBLIB->update("projectsTypes", $array);
 if (!$category) finish(false);
+// Switching finance on or off for a type moves its sub-jobs into or out of their parents' "Jobs" (fork)
+$DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
+$DBLIB->where("projects.projectsTypes_id", $array['projectsTypes_id']);
+$DBLIB->where("projects.projects_parent_project_id IS NOT NULL");
+foreach (array_unique(array_column($DBLIB->get("projects", null, ["projects.projects_parent_project_id"]), 'projects_parent_project_id')) as $parentId) projectFinance::refreshSubJobsTotal($parentId);
 
 $bCMS->auditLog("EDIT", "projectsTypes", json_encode($array), $AUTH->data['users_userid']);
 finish(true);

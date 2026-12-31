@@ -1,7 +1,7 @@
 {% extends "assets/template.twig" %}
 {% block htmlIncludes %}
     <!--Sortable-->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.12.1/jquery-ui.min.js" integrity="sha256-KM512VNnjElC30ehFwehXjx1YCHPiQkOPmqnrWtpccM=" crossorigin="anonymous"></script>
+    <script src="{{ CONFIG.ROOTURL }}/static-assets/npm/jquery-ui/1.14.2/dist/jquery-ui.min.js"></script>
     <!-- Resolve conflict in jQuery UI tooltip with Bootstrap tooltip -->
     <script>
         $.widget.bridge('uibutton', $.ui.button)
@@ -16,18 +16,14 @@
                         {{ (includeArchived ? "Archived")}} CMS Pages
                     </h3>
                     <div class="card-tools listTools">
-<a href="{{ CONFIG.LINKS_USERGUIDEURL }}cms/cms-pages" target="_blank" class="btn btn-tool">Help</a>
+<a href="{{ guide('pages.md') }}" target="_blank" class="btn btn-tool">Help</a>
 {% if "CMS:CMS_PAGES:EDIT:CUSTOM_DASHBOARDS"|instancePermissions %}<a href="customDashboards.php" class="btn btn-outline-secondary btn-sm"><i class="fas fa-th-large mr-1"></i>Custom dashboards</a>{% endif %}
-<div class="dropdown">
-    <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View</button>
-    <div class="dropdown-menu dropdown-menu-right">
-<a class="dropdown-item{{ not includeArchived ? ' active' }}" href="?">Published pages</a>
-<a class="dropdown-item{{ includeArchived ? ' active' }}" href="?archive=1">Archived pages</a>
-    </div>
-</div>
+
 <button type="button" class="btn btn-primary btn-sm text-nowrap" data-toggle="modal" data-target="#editModalNEW"><i class="fas fa-plus mr-1"></i>New page</button>
 </div>
                 </div>
+                {% import 'common/macros/listFilter.twig' as listFilter %}
+                {{ listFilter.bar([{label: "Published", url: '?', active: not includeArchived}, {label: "Archived", url: '?archive=1', active: includeArchived}]) }}
                 <div class="card-body table-responsive p-0">
                     <table class="table table-bordered"  id="pageListSortable">
                         <thead>
@@ -210,11 +206,8 @@
                                     <h3>{{ CONFIG.PROJECT_NAME }} Dashboard</h3>
                                     <div class="form-group">
                                         <label>Limit visibility to:</label>
-                                        <select multiple class="form-control select2 select2bs4" name="cmsPages_visibleToGroups">
-                                            {% for position in positions %}
-                                                <option value="{{ position.instancePositions_id }}" {% if position.instancePositions_id in page.cmsPages_visibleToGroups|split(',') %}selected{% endif %}>{{ position.instancePositions_displayName }}</option>
-                                            {% endfor %}
-                                        </select>
+                                        {% import 'common/macros/pickers.twig' as picker %}
+                                        {{ picker.position(positions, page.cmsPages_visibleToGroups|split(','), {name: 'cmsPages_visibleToGroups', multiple: true, label: 'Visible to groups'}) }}
                                     </div>
                                     <div class="form-group">
                                         <label>Show in Navigation Menu</label>
@@ -222,14 +215,9 @@
                                     </div>
                                     <div class="form-group">
                                         <label>Sub-page of</label>
-                                        <select class="form-control select2 select2bs4" name="cmsPages_subOf">
-                                            <option value="">None</option>
-                                            {% for pageList in CMSPages %}
-                                                {% if pageList.cmsPages_id != page.cmsPages_id %}
-                                                    <option value="{{ pageList.cmsPages_id }}" {% if pageList.cmsPages_id == page.cmsPages_subOf %}selected{% endif %}>{{ pageList.cmsPages_name }}</option>
-                                                {% endif %}
-                                            {% endfor %}
-                                        </select>
+                                        {% set parentPages = [{id: '', text: 'None'}] %}
+                                        {% for pageList in CMSPages %}{% if pageList.cmsPages_id != page.cmsPages_id %}{% set parentPages = parentPages|merge([{id: pageList.cmsPages_id, text: pageList.cmsPages_name}]) %}{% endif %}{% endfor %}
+                                        {{ picker.list('page', parentPages, page.cmsPages_subOf, {name: 'cmsPages_subOf', label: 'Sub page of'}) }}
                                     </div>
                                 </div>
                                 <div class="modal-footer justify-content-between">
@@ -278,8 +266,8 @@
                                 };
                             }
                         },
-                        templateResult: input => $('<span><i class="' + input.id + '"></i>&nbsp;' + input.text + '</span>'),
-                        templateSelection: input => $('<span><i class="' + input.id + '"></i></span>')
+                        templateResult: input => $('<span><i class="' + escapeHtml(input.id) + '"></i>&nbsp;' + escapeHtml(input.text) + '</span>'),
+                        templateSelection: input => $('<span><i class="' + escapeHtml(input.id) + '"></i></span>')
                     });
                 });
                 $('.modal').on('hidden.bs.modal', function () {
@@ -305,10 +293,6 @@
                     ajaxcall("cms/editPageConfig.php", {formData}, function (data) {
                         location.reload();
                     });
-                });
-                $('.editForm .select2').select2({
-                    theme: "bootstrap4",
-                    width: '100%'
                 });
                 $(".archiveButton").click(function () {
                     var id = $(this).data("id");

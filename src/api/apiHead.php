@@ -87,7 +87,8 @@ if (getenv('DEV_MODE') == "true") {
     error_reporting(E_ERROR | E_PARSE);
     ini_set('display_errors', 1);
 } else {
-    error_reporting(0);
+    // Errors are logged rather than shown - see common/head.php
+    error_reporting(E_ALL & ~E_WARNING & ~E_NOTICE & ~E_DEPRECATED & ~E_USER_DEPRECATED);
     ini_set('display_errors', 0);
 }
 
@@ -114,43 +115,4 @@ function apiMoney($variable) {
 }
 function apiMass($variable) {
     return number_format((float)$variable, 2, '.', '') . "kg";
-}
-
-class assetAssignmentSelector
-{
-    private $assignmentsProcess;
-    private $projectid = false;
-    private function selectAssignments($linkedassigmentid, $assignmentid = false)
-    {
-        global $DBLIB, $AUTH;
-        if ($assignmentid) $DBLIB->where("assetsAssignments_id", $assignmentid);
-        elseif ($linkedassigmentid) $DBLIB->where("assetsAssignments_linkedTo", $linkedassigmentid);
-        else return false;
-        $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
-        $DBLIB->where("projects.projects_deleted", 0);
-        $DBLIB->where("assets_deleted", 0);
-        $DBLIB->where("assetsAssignments_deleted", 0);
-        $DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "LEFT");
-        $DBLIB->join("assets", "assetsAssignments.assets_id=assets.assets_id","LEFT");
-        $DBLIB->join("assetTypes","assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-        $assignments = $DBLIB->get("assetsAssignments", null, ["assetsAssignments_id", "assetsAssignments.projects_id","assetsAssignments.assetsAssignments_discount","assetsAssignments.assetsAssignments_customPrice","assetsAssignments.assetsAssignments_bound","projects.projects_id","assetsAssignments.assets_id","assets.assets_dayRate","assets.assets_weekRate","assetTypes_dayRate","assetTypes_weekRate","assetTypes_mass","assetTypes_value","assets.assets_value","assets.assets_mass","assetTypes.assetTypes_name","assets.assets_tag","assets.assets_assetGroups"]);
-        if (!$assignments) return false;
-        foreach ($assignments as $assignment) {
-            $this->projectid = $assignment['projects_id'];
-            $this->assignmentsProcess[] = $assignment;
-            $this->selectAssignments($assignment['assetsAssignments_id']);
-        }
-    }
-    public function __construct($assetsAssignments)
-    {
-        $this->assignmentsProcess = [];
-        foreach ($assetsAssignments as $assignment) {
-            $this->selectAssignments(false, $assignment);
-        }
-        if (count($this->assignmentsProcess) < 1) finish(false, ["message" => "No assignments to modify found"]);
-        else return true;
-    }
-    public function getData() {
-        return ["assignments" => $this->assignmentsProcess, "projectid" => $this->projectid];
-    }
 }

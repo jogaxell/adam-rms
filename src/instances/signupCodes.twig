@@ -4,25 +4,6 @@
 <div class="row">
     <div class="col-lg-12">
         <div class="card">
-			<div class="card-header">
-				<ul class="nav nav-pills">
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/navigation.php"><i class="fas fa-arrow-left"></i> Back to Settings</span></a></li>
-					{% if "BUSINESS:USERS:VIEW:LIST"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/users.php">Users</a></li>
-					{% endif %}
-					{% if "BUSINESS:ROLES_AND_PERMISSIONS:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/permissions.php">Permissions</a></li>
-					{% endif %}
-					{% if "BUSINESS:USER_SIGNUP_CODES:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link active" href="{{CONFIG.ROOTURL}}/instances/signupCodes.php">Signup Codes</a></li>
-					{% endif %}
-					{% if "BUSINESS:SETTINGS:EDIT:TRUSTED_DOMAINS"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/trustedDomains.php">Trusted Domains</a></li>
-					{% endif %}
-				</ul>
-			</div>
-		</div>
-        <div class="card">
             <div class="card-header">
                 <h3 class="card-title">
                     Signup Codes
@@ -76,14 +57,9 @@
                                   {{ code.signupCodes_role }}
                               </td>
                               <td>
-                                  <select class="form-control roleGroupSelect" data-codeid="{{ code.signupCodes_id }}" {% if "BUSINESS:USER_SIGNUP_CODES:EDIT"|instancePermissions %}{% else %}disabled{% endif %}>
-                                      {% if code.instancePositions_id == "" %}
-                                          <option value="" selected></option>
-                                      {% endif %}
-                                      {% for position in positions %}
-                                        <option {{ code.instancePositions_id == position.instancePositions_id ? 'selected' : '' }} value="{{ position.instancePositions_id }}">{{ position.instancePositions_displayName }}</option>
-                                      {% endfor %}
-                                  </select>
+                                  {% import 'common/macros/pickers.twig' as picker %}
+                                      {% set codeAttrs = {'data-codeid': code.signupCodes_id} %}
+                                      {{ picker.position(positions, code.instancePositions_id, {class: 'roleGroupSelect', empty: code.instancePositions_id ? null : '', placeholder: 'No role group', label: 'Role Group', required: true, disabled: not ("BUSINESS:USER_SIGNUP_CODES:EDIT"|instancePermissions), attrs: codeAttrs}) }}
                               </td>
                               <td>
                                   <input type="checkbox" data-codeid="{{ code.signupCodes_id }}" {{ (code.signupCodes_valid == 1 ? 'checked' : '') }} {% if "BUSINESS:USER_SIGNUP_CODES:EDIT"|instancePermissions %}{% else %}disabled{% endif %}>
@@ -106,8 +82,7 @@
                 <i class="fas fa-sync fa-spin fa-3x"></i>
             </div>
             <div class="card-footer">
-                Use signup codes to allow users to join your business on {{ CONFIG.PROJECT_NAME }}, but keep them a secret as they allow anyone to join without needing to be approved<br/>
-                You can turn on email notifications for users in your <a href="{{ CONFIG.ROOTURL }}/user.php">account settings</a>
+                Anyone with a code joins without approval
             </div>
         </div>
         {% if "BUSINESS:USER_SIGNUP_CODES:CREATE"|instancePermissions %}
@@ -121,8 +96,7 @@
                 <form class="form-group" id="newCodeForm">
                     <div class="form-group">
                         <label for="signupCodes_name">Signup Code *</label>
-                        <input type="text" class="form-control" id="signupCodes_name" name="signupCodes_name" aria-describedby="code-help">
-                        <small id="code-help" class="form-text text-muted">Enter the code itself</small>
+                        <input type="text" class="form-control" id="signupCodes_name" name="signupCodes_name">
                         <div class="valid-feedback">Code is available</div>
                         <div class="invalid-feedback" id="signupCodes_name_invalid">Sorry - that code is taken</div>
                     </div>
@@ -133,11 +107,8 @@
                     </div>
                     <div class="form-group">
                         <label for="instancePositions_id">Role Group *</label>
-                        <select class="form-control" id="instancePositions_id" name="instancePositions_id">
-                            {% for position in positions %}
-                            <option value="{{ position.instancePositions_id }}">{{ position.instancePositions_displayName }}</option>
-                            {% endfor %}
-                        </select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {{ picker.position(positions, null, {id: 'instancePositions_id', name: 'instancePositions_id'}) }}
                     </div>
                     <div class="form-group">
                         <label for="signupCodes_notes">Notes</label>

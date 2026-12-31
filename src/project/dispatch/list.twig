@@ -1,0 +1,141 @@
+{# The list on Asset Dispatch, fetched again after each scan or change (static-assets/js/dispatch.js). DispatchList builds it #}
+{% set canStatus = "PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS"|instancePermissions %}
+{% set total = 0 %}
+{% for section in DISPATCH.sections %}{% for row in section.rows %}{% set total = total + row.own.total %}{% endfor %}{% endfor %}
+{% set anySubHire = MATERIAL.subHires()|length > 0 %}
+<div id="dispatchList">
+    {% include 'project/twigIncludes/dispatchAttention.twig' %}
+
+    <div class="dFilters" role="group" aria-label="Show">
+        <button type="button" class="dFilter" data-filter="" aria-pressed="false">All <b>{{ total }}</b></button>
+        {% for filter, label in {pick: "To pick", checkout: "To check out", out: "Out", checkin: "To check in", done: "Done", return: "To return", problem: "Problems"} %}
+            {% if filter != 'return' or anySubHire %}
+                <button type="button" class="dFilter{{ filter == 'problem' and DISPATCH.counts.problem ? ' dFilter-problem' }}{{ DISPATCH.counts[filter] ? '' : ' dFilter-none' }}" data-filter="{{ filter }}" aria-pressed="false">{{ label }} <b>{{ DISPATCH.counts[filter] }}</b></button>
+            {% endif %}
+        {% endfor %}
+    </div>
+
+    <div class="card dCard">
+        {% if canStatus and total %}
+            <div class="dRow dHead">
+                <label class="dCheck"><input type="checkbox" id="dSelectAll" aria-label="Select everything shown"></label>
+                <span class="dHeadName">Select all shown</span>
+            </div>
+        {% endif %}
+        <div class="dEmpty text-muted d-none">Nothing to show here.</div>
+        {% for section in DISPATCH.sections %}
+            <div class="dSection">
+                {% if section.name %}<div class="dSectionName">{{ section.name }}</div>{% endif %}
+                {% for row in section.rows %}
+                    {% set shown = row.shown %}
+                    {% set expandable = row.units or row.subHires %}
+                    <div class="dLine dLine-{{ row.isText ? 'counted' : row.kind }}" data-line="{{ row.id }}" data-ancestors="{{ row.ancestors|join(' ') }}" data-counts="{{ row.tree|json_encode }}" data-type="{{ row.typeId }}">
+                        <div class="dRow" style="--depth: {{ row.depth }}">
+                            {% if canStatus and row.tree.total %}<label class="dCheck"><input type="checkbox" class="dLineCheck" aria-label="Select {{ row.name }}"></label>{% else %}<span class="dCheck"></span>{% endif %}
+                            {% if expandable %}
+                                <button type="button" class="dToggle" aria-expanded="false" aria-label="Units of {{ row.name }}"><i class="fas fa-fw fa-chevron-right"></i></button>
+                            {% else %}<span class="dToggle"></span>{% endif %}
+                            <div class="dName">
+                                <span class="dTitle">{% if row.kind != 'text' or row.isText %}<span class="dQuantity">{{ row.quantity + 0 }}×</span> {% endif %}{{ row.name }}</span>
+                                {% if row.ownerName and row.kind == 'type' and row.owner != project.instances_id %}<span class="badge badge-secondary">{{ row.ownerName }}</span>{% endif %}
+                                <span class="dBadges">
+                                    {% if row.subHires and not row.isText %}
+                                        {% set subHired = row.subHires|reduce((sum, subHire) => sum + subHire.quantity, 0) %}
+                                        {% set own = row.own.total - subHired %}
+                                        {% set split = [] %}{% for supplier, quantity in row.suppliers %}{% set split = split|merge([quantity ~ (supplier ? ' from ' ~ supplier : ' without a supplier')]) %}{% endfor %}
+                                        <span class="dSplit" title="Sub-hired: {{ split|join(', ') }}. Only you see this">{% if row.own.total != row.quantity %}{{ row.own.total }} · {% endif %}{% if own > 0 %}{{ own }} own + {% endif %}{% if row.suppliers|length == 1 and not (row.suppliers|keys|first) %}{{ subHired }} sub-hired{% elseif row.suppliers|length == 1 %}{{ subHired }} from <span class="badge dSupplier"><i class="fas fa-truck-loading mr-1"></i>{{ row.suppliers|keys|first }}</span>{% else %}{{ subHired }} sub-hired from {{ row.suppliers|length }} suppliers{% endif %}</span>
+                                    {% endif %}
+                                    {% if row.open %}<span class="dNote" title="Scanning an asset of this type chooses it">{{ row.open }} not chosen</span>{% endif %}
+                                    {% if row.short %}<span class="badge badge-danger">{{ row.short }} short</span>{% endif %}
+                                    {% set problems = {} %}
+                                    {% for unit in row.units %}{% for problem in unit.problems %}{% set problems = problems|merge({(problem): (problems[problem] ?? 0) + 1}) %}{% endfor %}{% endfor %}
+                                    {% for problem, number in problems %}<span class="badge {{ problem in ['Missing', 'Overdue', 'Blocked', 'Double-booked'] ? 'badge-danger' : (problem == 'Written off' ? 'badge-secondary' : 'badge-warning') }}">{{ number }} {{ problem|lower }}</span>{% endfor %}
+                                    {% if row.return %}
+                                        {% set list = [] %}{% for subHire in row.return.list %}{% set list = list|merge([(subHire.supplier ~ (subHire.due ? ' ' ~ subHire.due|userDayMonthTime : ''))|trim]) %}{% endfor %}
+                                        {% set at = row.return.list|length == 1 ? row.return.list[0].supplier %}
+                                        <span class="badge {{ row.return.overdue ? 'badge-danger' : 'badge-warning' }} dDue" title="{{ list|join(', ') }}">{% if row.return.overdue %}Due back{{ at ? ' at ' ~ at }} {{ row.return.due|userDayMonthTime }}{% else %}Return{{ at ? ' to ' ~ at : (row.return.list|length > 1 ? ' to ' ~ (row.return.list|length) ~ ' suppliers') }}{% if row.return.due %} by {{ row.return.due|userDayMonthTime }}{% endif %}{% endif %}</span>
+                                    {% endif %}
+                                </span>
+                                {% if row.comment %}<span class="dComment">{{ row.comment }}</span>{% endif %}
+                            </div>
+                            {% if shown.total %}
+                                <div class="dProgress">
+                                    {% for label, done in {Picked: shown.picked, Out: shown.gone, Back: shown.back} %}
+                                        <div class="dStep{{ done >= shown.total ? ' is-full' }}" data-step="{{ label|lower }}">
+                                            <div class="dTrack"><span style="width: {{ (100 * done / shown.total)|round }}%"></span></div>
+                                            <small>{{ label }} <b>{{ done }}/{{ shown.total }}</b></small>
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                                <div class="dStatus"><span class="dChip">{{ row.status }}</span></div>
+                            {% else %}<div class="dProgress"></div><div class="dStatus"></div>{% endif %}
+                            {% set canPick = canStatus and row.kind == 'type' and row.may and row.pickable %}
+                            {% set canCheckIn = canStatus and row.may and row.units|filter(unit => unit.may and not unit.missing and unit.rank == 2)|length > 0
+                                and DISPATCH.statuses[row.owner]|default([])|filter(status => status.assetsAssignmentsStatus_step == 'back')|length > 0 %}
+                            {% set canCheckOut = canStatus and row.may and row.units|filter(unit => unit.may and not unit.missing and unit.rank == 1)|length > 0
+                                and DISPATCH.statuses[row.owner]|default([])|filter(status => status.assetsAssignmentsStatus_step == 'out')|length > 0 %}
+                            <div class="dActions">
+                                {% if canPick %}<button type="button" class="btn btn-sm btn-default dPick"><i class="fas fa-list-ul fa-fw mr-1"></i>Pick units…</button>{% endif %}
+                                {% if canCheckOut %}<button type="button" class="btn btn-sm btn-default dCheckOut"><i class="fas fa-truck-loading fa-fw mr-1"></i>Check out…</button>{% endif %}
+                                {% if canCheckIn %}<button type="button" class="btn btn-sm btn-default dCheckIn"><i class="fas fa-undo-alt fa-fw mr-1"></i>Check in…</button>{% endif %}
+                                {% if expandable and not canPick and not canCheckOut and not canCheckIn %}<button type="button" class="btn btn-sm btn-default dShow"><i class="fas {{ row.isText ? 'fa-list-ol' : 'fa-eye' }} fa-fw mr-1"></i>{{ row.units ? 'Show units' : (row.isText ? 'Count…' : 'Show sub-hire') }}</button>{% endif %}
+                            </div>
+                        </div>
+                        {% if expandable %}
+                            <div class="dUnits d-none" style="--depth: {{ row.depth }}">
+                                {% for unit in row.units %}
+                                    <div class="dUnit" data-unit="{{ unit.id }}" data-codes="{{ unit.codes|json_encode }}" data-asset="{{ unit.assetId }}" data-owner="{{ unit.owner }}" data-status="{{ unit.statusId }}" data-rank="{{ unit.rank }}" data-bucket="{{ unit.bucket }}" data-problem="{{ unit.problems ? 1 : 0 }}" data-missing="{{ unit.missing ? 1 : 0 }}" data-written-off="{{ unit.writtenOff ? 1 : 0 }}" data-tag="{{ unit.tag }}">
+                                        {% if canStatus and unit.may %}<label class="dCheck"><input type="checkbox" class="dUnitCheck" aria-label="Select {{ unit.tag }}"></label>{% elseif canStatus %}<span class="dCheck" title="Another business's asset: you need the permission there to change it"><i class="fas fa-lock text-muted" aria-label="Locked"></i></span>{% endif %}
+                                        <div class="dUnitName">
+                                            {% if unit.member %}<a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ unit.typeId }}&asset={{ unit.assetId }}&instance={{ unit.owner }}" target="_blank">{{ unit.tag|aTag }}</a>{% else %}<b>{{ unit.tag|aTag }}</b>{% endif %}
+                                            {% if unit.isCase %}<i class="fas fa-box-open text-muted ml-1" title="Case"></i>{% endif %}
+                                            {% for problem in unit.problems %}<span class="badge {{ problem == 'Written off' ? 'badge-secondary' : (problem == 'Inspection due' ? 'badge-warning' : 'badge-danger') }}">{{ problem }}</span>{% endfor %}
+                                            {% if unit.packedIn %}<span class="dNote"><i class="fas fa-box mr-1"></i>in {{ unit.packedIn|aTag }}</span>{% endif %}
+                                            {% if unit.location %}<span class="dNote" title="Last recorded location"><i class="fas fa-map-marker-alt mr-1"></i>{{ unit.location }}</span>{% elseif unit.storage %}<span class="dNote" title="Stored at"><i class="fas fa-warehouse mr-1"></i>{{ unit.storage }}</span>{% endif %}
+                                            {% if unit.notes %}<span class="dNote"><i class="fas fa-sticky-note mr-1"></i>{{ unit.notes }}</span>{% endif %}
+                                        </div>
+                                        <span class="dChip dUnitStatus">{{ unit.statusName }}</span>
+                                        {% if unit.may and (canStatus or "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions) %}
+                                            <div class="dropdown"><button type="button" class="btn btn-tool dUnitMenu" data-toggle="dropdown" aria-label="Actions for {{ unit.tag }}" aria-haspopup="true" aria-expanded="false"><i class="fas fa-ellipsis-v"></i></button><div class="dropdown-menu dropdown-menu-right"></div></div>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                                {% for subHire in row.subHires %}
+                                    <div class="dSubHire" data-subhire="{{ subHire.id }}" data-quantity="{{ subHire.quantity }}" data-prepared="{{ subHire.prepared }}" data-out="{{ subHire.out }}" data-back="{{ subHire.back }}" data-buckets="{{ subHire.buckets|join(' ') }}">
+                                        {% if canStatus %}<label class="dCheck"><input type="checkbox" class="dSubCheck" aria-label="Select {{ row.isText ? row.name : 'the sub-hire' ~ (subHire.supplier ? ' from ' ~ subHire.supplier) }}"></label>{% endif %}
+                                        <div class="dUnitName">
+                                            {% if row.isText %}<b>{{ subHire.quantity }}×</b> {{ row.name }}{% else %}<i class="fas fa-truck-loading text-muted mr-1"></i><b>{{ subHire.quantity }}×</b> {{ subHire.supplier ? 'from ' ~ subHire.supplier : 'sub-hired' }}{% endif %}
+                                            {% if subHire.reference %}<span class="dNote">Ref. {{ subHire.reference }}</span>{% endif %}
+                                            {% if subHire.due %}<span class="dNote{{ subHire.overdue ? ' text-danger font-weight-bold' }}">due back {{ subHire.due|userDayMonthTime }}</span>{% endif %}
+                                        </div>
+                                        <div class="dSteppers">
+                                            {% for step, label in {prepared: "Picked", out: "Out", back: "Back"} %}
+                                                <div class="dStepper">
+                                                    <small>{{ label }}</small>
+                                                    <div class="dStepperRow">
+                                                        {% if canStatus %}
+                                                            <button type="button" class="btn btn-sm btn-default dSubStep" data-step="{{ step }}" data-change="-1" aria-label="One less {{ label|lower }}"><i class="fas fa-minus"></i></button>
+                                                            <label class="dSubBox"><input type="text" inputmode="numeric" class="dSubCount" data-step="{{ step }}" value="{{ attribute(subHire, step) }}" style="width: {{ (attribute(subHire, step) ~ '')|length }}ch" autocomplete="off" aria-label="{{ label }}{{ subHire.supplier ? ' from ' ~ subHire.supplier : (row.isText ? ' of ' ~ row.name : ' of the sub-hire') }}">/{{ subHire.quantity }}</label>
+                                                            <button type="button" class="btn btn-sm btn-default dSubStep" data-step="{{ step }}" data-change="1" aria-label="One more {{ label|lower }}"><i class="fas fa-plus"></i></button>
+                                                        {% else %}<b>{{ attribute(subHire, step) }}/{{ subHire.quantity }}</b>{% endif %}
+                                                    </div>
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                        <div class="dSubStatus"><span class="dChip">{{ subHire.returned ? 'Returned' : (subHire.back >= subHire.quantity ? 'Back' : (subHire.out >= subHire.quantity ? 'Out' : (subHire.out ? 'Partly out' : (subHire.prepared >= subHire.quantity ? 'Picked' : (subHire.prepared ? 'Partly picked' : 'To pick'))))) }}</span></div>
+                                        <div class="dActions">
+                                            {% if canStatus and not row.isText %}
+                                                <button type="button" class="btn btn-sm dReturned {{ subHire.returned ? 'btn-success' : 'btn-default' }}" data-subhire="{{ subHire.id }}" data-returned="{{ subHire.returned ? 1 : 0 }}" title="{{ subHire.returned ? 'Undo' : '' }}"><i class="fas {{ subHire.returned ? 'fa-check' : 'fa-truck' }} fa-fw mr-1"></i>{{ subHire.returned ? 'Returned to supplier' : 'Return to supplier' }}</button>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                                {% if row.open %}<div class="dUnit dOpen text-muted"><span class="dOpenText">{{ row.open }} still to choose</span></div>{% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endfor %}
+    </div>
+</div>

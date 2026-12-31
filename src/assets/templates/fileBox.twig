@@ -16,7 +16,7 @@
                 </a>
                 {% endif %}
                 <span class="mailbox-attachment-size clearfix mt-1">
-                    <span style="padding-top: 0;">{{ file.s3files_meta_uploaded|date("d M Y G:i") }}</span><br/>
+                    <span style="padding-top: 0;">{{ file.s3files_meta_uploaded|userDateTime }}</span><br/>
                     {% if galleryOnly != true %}
                         <span style="padding-top: 0;">{{ file.s3files_extension }} - {{ file.s3files_meta_size|formatsize }}</span><br/><br/>
                     {% else %}

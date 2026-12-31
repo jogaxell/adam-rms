@@ -1,0 +1,88 @@
+{# "Check your email": the 6-digit code from the verification email, for the signed in user. Included hidden by the
+   sign-up page, which calls showVerifyStep(), and shown straight away to unverified users (index_emailVerified.twig).
+   The link in the email does the same as the code (common/libs/Auth/EmailVerification.php) #}
+<div id="verifyStep" style="display: none;">
+    <h1 class="login-title" id="verifyTitle" tabindex="-1">Check your email</h1>
+    <p>We've emailed a 6-digit code to <strong id="verifyEmailAddress">{{ verifyAddress }}</strong>. Enter it here, or click the link in the email.</p>
+    <div id="verifyError" class="alert alert-danger text-left" role="alert" style="display: none; border: 0;"></div>
+    <div id="verifyInfo" class="alert alert-success text-left" role="status" style="display: none; border: 0;"></div>
+    <form id="verifyForm" novalidate>
+        <div class="form-group">
+            <label for="verifyCodeInput">Verification code</label>
+            <input class="form-control form-control-lg text-center" id="verifyCodeInput" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" placeholder="000000" style="font-family: monospace; font-size: 1.8rem; letter-spacing: .4em; padding-left: .4em; height: auto;" aria-describedby="verifyHint verifyError">
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit" id="verifyButton">Verify email</button>
+    </form>
+    <p class="login-muted small mt-3 mb-1" id="verifyHint">Nothing there? Check your spam folder{% if fromEmail %} for an email from {{ fromEmail }}{% endif %}. The code and the link work for 48 hours.</p>
+    <button type="button" class="btn btn-link" id="resendButton">Resend email</button>
+    <div class="login-footnote">
+        <a href="{{ CONFIG.ROOTURL }}/login/?logout">Log out</a>
+        {% if CONFIG.LINKS_SUPPORTURL %} &middot; <a href="{{ CONFIG.LINKS_SUPPORTURL }}">Contact support</a>{% endif %}
+    </div>
+</div>
+<script>
+    (function () {
+        var api = "{{ CONFIG.ROOTURL|escape('js') }}/api/account/";
+        var redirect = null; // Where to go once verified. Null: reload, to see the page that was asked for
+        var busy = false;
+
+        function message(box, text) {
+            $("#verifyError, #verifyInfo").hide().text("");
+            if (box) $(box).show().text(text);
+        }
+        function done() {
+            if (redirect) window.location.href = redirect;
+            else window.location.reload();
+        }
+        function post(endpoint, data, success) {
+            if (busy) return;
+            busy = true;
+            $("#verifyButton, #resendButton").prop("disabled", true);
+            var release = function () {
+                busy = false;
+                $("#verifyButton, #resendButton").prop("disabled", false);
+            };
+            $.ajax({ url: api + endpoint, type: "POST", dataType: "json", data: data })
+                .done(function (result) { release(); success(result); })
+                .fail(function () { release(); message("#verifyError", "Please refresh the page and check your internet connection"); });
+        }
+        function resend() {
+            post("reSendVerificationEmail.php", {}, function (result) {
+                if (result.result) {
+                    $("#verifyCodeInput").val("").removeAttr("aria-invalid").focus();
+                    message("#verifyInfo", "A new email is on its way. Earlier codes and links no longer work.");
+                } else if (result.error.code === "VERIFIED") done();
+                else message("#verifyError", result.error.message || "We couldn't send the email. Please try again, or contact support.");
+            });
+        }
+
+        $("#verifyCodeInput").on("input", function () {
+            // Pasted codes often bring spaces or words with them
+            var digits = this.value.replace(/\D/g, "").slice(0, 6);
+            if (this.value !== digits) this.value = digits;
+        });
+        $("#verifyForm").on("submit", function (e) {
+            e.preventDefault();
+            message(null);
+            post("verifyEmailCode.php", { code: $("#verifyCodeInput").val() }, function (result) {
+                if (result.result) {
+                    message("#verifyInfo", "Email verified.");
+                    done();
+                } else {
+                    message("#verifyError", result.error.message || "Something went wrong. Please log in again.");
+                    $("#verifyCodeInput").attr("aria-invalid", "true").focus().select();
+                }
+            });
+        });
+        $("#resendButton").on("click", function () { message(null); resend(); });
+
+        window.showVerifyStep = function (options) {
+            options = options || {};
+            redirect = options.redirect || null;
+            if (options.email) $("#verifyEmailAddress").text(options.email);
+            $("#verifyStep").show();
+            $("#verifyCodeInput").focus();
+            if (options.send) resend();
+        };
+    })();
+</script>

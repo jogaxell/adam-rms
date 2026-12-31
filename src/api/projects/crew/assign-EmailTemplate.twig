@@ -6,7 +6,7 @@
                 <td style="padding: 20px; font-family: sans-serif; font-size: 15px; line-height: 20px; color: #555555;">
                     <h1 style="margin: 0 0 10px 0; font-family: sans-serif; font-size: 25px; line-height: 30px; color: #333333; font-weight: normal;">{{SUBJECT}}</h1>
                     <p style="margin: 0;">
-                        The project runs from {{ DATA.project.projects_dates_use_start|date('d M Y h:ia') }} to {{ DATA.project.projects_dates_use_end|date('d M Y h:ia') }}<br/>
+                        The project runs from {{ DATA.project.projects_dates_use_start|documentDateTime }} to {{ DATA.project.projects_dates_use_end|documentDateTime }}<br/>
                     </p>
                     <p style="margin: 0;">Please get in touch with the project manager {{ DATA.project.users_name1 ~ " " ~ DATA.project.users_name2 ~ " (" ~ DATA.project.users_email ~ ")" }} if you're unsure about your role</p>
                 </td>

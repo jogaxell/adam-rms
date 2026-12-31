@@ -51,7 +51,9 @@ if (strlen($PAGEDATA['search']) > 0) {
     //Search
     $DBLIB->where("(
 		projects.projects_name LIKE ?
-    )", ['%' . $PAGEDATA['search'] . '%']);
+		OR projects.projects_number LIKE ?
+		OR projects.projects_id = ?
+    )", ['%' . $PAGEDATA['search'] . '%', '%' . $PAGEDATA['search'] . '%', ltrim($PAGEDATA['search'], '#')]);
 }
 if ($PAGEDATA['CLIENT']) $DBLIB->where("projects.clients_id", $PAGEDATA['CLIENT']['clients_id']);
 if ($PAGEDATA['LOCATION']) $DBLIB->where("projects.locations_id", $PAGEDATA['LOCATION']['locations_id']);
@@ -63,7 +65,7 @@ $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.
 
 $DBLIB->orderBy("projects.projects_archived", "ASC");
 $bCMS->applyProjectsSort($sort);
-$projectlist = $DBLIB->arraybuilder()->paginate("projects", $page, ["projects_id", "projectsTypes.*","projects_archived", "projects_name", "clients_name", "projects.clients_id", "projects_dates_deliver_start", "projects_dates_deliver_end","projects_dates_use_start", "projects_dates_use_end", "projects_manager", "users.users_name1", "users.users_name2", "users.users_email", "users.users_thumbnail", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_description"]);
+$projectlist = $DBLIB->arraybuilder()->paginate("projects", $page, ["projects_id", "projects_number", "projectsTypes.*","projects_archived", "projects_name", "clients_name", "projects.clients_id", "projects_dates_deliver_start", "projects_dates_deliver_end","projects_dates_use_start", "projects_dates_use_end", "projects_manager", "users.users_name1", "users.users_name2", "users.users_email", "users.users_thumbnail", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_description"]);
 $PAGEDATA['pagination'] = ["page" => $page, "total" => $DBLIB->totalPages];
 $PAGEDATA['PROJECTSLIST'] = [];
 foreach ($projectlist as $project) {
@@ -79,7 +81,7 @@ foreach ($projectlist as $project) {
     $DBLIB->join("projectsTypes", "projects.projectsTypes_id=projectsTypes.projectsTypes_id", "LEFT");
     $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
     $bCMS->applyProjectsSort($sort);
-    $subProjects = $DBLIB->get("projects", null, ["projects_id", "projectsTypes.*","projects_archived", "projects_name", "clients_name", "projects.clients_id", "projects_dates_deliver_start", "projects_dates_deliver_end","projects_dates_use_start", "projects_dates_use_end", "projects_manager", "users.users_name1", "users.users_name2", "users.users_email", "users.users_thumbnail", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_description"]);
+    $subProjects = $DBLIB->get("projects", null, ["projects_id", "projects_number", "projectsTypes.*","projects_archived", "projects_name", "clients_name", "projects.clients_id", "projects_dates_deliver_start", "projects_dates_deliver_end","projects_dates_use_start", "projects_dates_use_end", "projects_manager", "users.users_name1", "users.users_name2", "users.users_email", "users.users_thumbnail", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_description"]);
     $project['subProjects'] = [];
     foreach ($subProjects as $subProject) {
         $DBLIB->where("projects_id", $project['projects_id']);

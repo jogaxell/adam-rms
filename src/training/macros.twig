@@ -1,0 +1,64 @@
+{# The parts every training page shares (v2), see common/libs/Training.php #}
+
+{# Where someone is with a module #}
+{% macro state(progress) %}
+{% set state = trainingStates()[progress.state] %}
+<span class="badge {{ progress.overdue ? 'badge-danger' : state[1] }} trainingState" data-state="{{ progress.state }}"><i class="{{ state[2] }} mr-1"></i>{{ state[0] }}</span>
+{% endmacro %}
+
+{% macro bar(progress) %}
+{% if progress.stepsTotal > 0 %}
+<div class="d-flex align-items-center trainingBar" style="gap: .5rem;">
+    <div class="progress flex-grow-1" style="height: .5rem;" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="{{ progress.stepsTotal }}" aria-valuenow="{{ progress.stepsDone|length }}"><div class="progress-bar{{ progress.percent == 100 ? ' bg-success' }}" style="width: {{ progress.percent }}%"></div></div>
+    <span class="small text-muted text-nowrap">{{ progress.stepsDone|length }} / {{ progress.stepsTotal }}</span>
+</div>
+{% endif %}
+{% endmacro %}
+
+{# When it was done, and what is due when #}
+{% macro dates(progress) %}
+{% if progress.date and progress.state != 'expired' %}<span class="d-block">Done {{ progress.date|userDate }}</span>{% endif %}
+{% if progress.expires %}<span class="d-block{{ progress.state == 'expired' ? ' text-danger font-weight-bold' : (progress.expiring ? ' font-weight-bold') }}">{{ progress.state == 'expired' ? 'Expired' : 'Valid until' }} {{ progress.expires|userDate }}</span>
+{% elseif progress.due %}<span class="d-block{{ progress.overdue ? ' text-danger font-weight-bold' }}">Due {{ progress.due|userDate }}</span>{% endif %}
+{% endmacro %}
+
+{# The tabs of a module for those who look after it #}
+{% macro tabs(module, active) %}
+{% import 'common/macros/listFilter.twig' as listFilter %}
+{% set address = '?id=' ~ module.modules_id %}
+{% set tabs = [{label: "Module", url: address, active: active == 'module'}] %}
+{% if "TRAINING:VIEW:USER_PROGRESS_IN_MODULES"|instancePermissions %}{% set tabs = tabs|merge([{label: "Crew", url: address ~ '&users', active: active == 'users'}]) %}{% endif %}
+{% if "TRAINING:EDIT"|instancePermissions %}
+    {% if module.modules_type != 3 %}{% set tabs = tabs|merge([{label: "Steps", url: address ~ '&steps', active: active == 'steps'}]) %}{% endif %}
+    {% set tabs = tabs|merge([{label: "Settings", url: address ~ '&settings', active: active == 'settings'}]) %}
+{% endif %}
+{% if tabs|length > 1 %}{{ listFilter.bar(tabs) }}{% endif %}
+{% endmacro %}
+
+{# The sign-off dialog; the page opens it with trainingSignOff([{id, name}], moduleId, moduleName) #}
+{% macro signOff() %}
+<div class="modal fade" id="signOffModal" tabindex="-1" role="dialog" aria-labelledby="signOffTitle">
+    <div class="modal-dialog"><form class="modal-content" id="signOffForm">
+        <div class="modal-header"><h4 class="modal-title" id="signOffTitle">Sign off</h4><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button></div>
+        <div class="modal-body">
+            <p><b id="signOffModule"></b><span class="d-block" id="signOffNames"></span></p>
+            <div class="form-group"><label for="signOffDate">Date</label><input type="date" class="form-control" id="signOffDate" value="{{ 'now'|date('Y-m-d') }}" max="{{ 'now'|date('Y-m-d') }}" required></div>
+            <div class="form-group mb-0"><label for="signOffComment">Comment</label><input type="text" class="form-control" id="signOffComment" maxlength="2000"></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button><button type="submit" class="btn btn-success">Sign off</button></div>
+    </form></div>
+</div>
+<script>
+    function trainingSignOff(people, moduleId, moduleName) {
+        $("#signOffModule").text(moduleName);
+        $("#signOffNames").text(people.map(function (person) { return person.name; }).join(", "));
+        $("#signOffForm").off("submit").on("submit", function (event) {
+            event.preventDefault();
+            ajaxcall("training/certify.php", {
+                userids: people.map(function (person) { return person.id; }), modules_id: moduleId, date: $("#signOffDate").val(), comment: $("#signOffComment").val()
+            }, function () { location.reload(); });
+        });
+        $("#signOffModal").modal("show");
+    }
+</script>
+{% endmacro %}

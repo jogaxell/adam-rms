@@ -1,163 +1,134 @@
 {% extends "assets/template.twig" %}
 {% block content %}
-<div class="card">
-    <div class="card-header">
-        <h3 class="card-title">
-           Crew Role Vacancies
-        </h3>
+{# Open crew places (v2): see vacancies.php for who sees which rows #}
+{% set applications = module('crewApplications') %}
+<style>
+    /* Narrow screens: each row as a block */
+    @media (max-width: 991.98px) {
+        #vacancyTable, #vacancyTable tbody { display: block; width: 100%; }
+        #vacancyTable thead { display: none; }
+        #vacancyTable tr { display: block; padding: .6rem .75rem; border-top: 1px solid var(--hb-border, #dee2e6); }
+        #vacancyTable td { display: block; border: 0; padding: .15rem 0; text-align: left !important; white-space: normal !important; }
+        #vacancyTable td:empty { display: none; }
+    }
+    #vacancyFilter label { font-size: .8rem; margin-bottom: .15rem; }
+</style>
+<div class="card" id="vacanciesCard">
+    <div class="card-header d-flex flex-wrap align-items-center" style="gap: .5rem;">
+        <h3 class="card-title mr-auto">Open crew places</h3>
+        {% if SHOW == 'open' and PLACES > 0 %}<span class="badge badge-warning" id="openPlacesCount">{{ PLACES }} {{ PLACES == 1 ? 'place' : 'places' }} open</span>{% endif %}
     </div>
-    <div class="card-body p-0 d-none d-lg-block">
-        <table class="table table-striped table-responsive">
-            <thead>
-            <tr>
-                <th style="width: 15%; min-width:300px;">
-                    Project
-                </th>
-                <th style="width: 15%; min-width:150px;">
-                    Project Client
-                </th>
-                <th style="width: 10%; min-width:200px;">
-                    Project Dates
-                </th>
-                <th style="min-width:150px;">
-                    Role Name
-                </th>
-                <th style="width: 10%; min-width:250px;">
-                    Deadline
-                </th>
-                <th style="width: 10%; min-width:100px;">
-                    Places Remaining
-                </th>
-                <th style="width: 300px">
-                </th>
-            </tr>
-            </thead>
+    {% if applications and CAN_VACANCIES %}{% import 'common/macros/listFilter.twig' as listFilter %}
+    {{ listFilter.bar([{label: "Open", url: '?' ~ setGet({show: 'open'}), active: SHOW == 'open'}, {label: "My applications", url: '?' ~ setGet({show: 'mine'}), active: SHOW == 'mine'}]) }}{% endif %}
+    <div class="card-body border-bottom py-2">
+        <form method="get" class="form-row align-items-end" id="vacancyFilter">
+            <input type="hidden" name="show" value="{{ SHOW }}">
+            <div class="col-6 col-md-2 mb-1"><label class="text-muted" for="vacancyFrom">From date</label><input type="date" class="form-control form-control-sm" name="from" id="vacancyFrom" value="{{ FROM }}"></div>
+            <div class="col-6 col-md-2 mb-1"><label class="text-muted" for="vacancyTo">To date</label><input type="date" class="form-control form-control-sm" name="to" id="vacancyTo" value="{{ TO }}"></div>
+            <div class="col-12 col-md-3 mb-1"><label class="text-muted" for="vacancyRole">Role</label>
+                <select class="custom-select custom-select-sm" name="role" id="vacancyRole">
+                    <option value="">All roles</option>
+                    {% for name in ROLES %}<option value="{{ name }}"{{ name == ROLE ? ' selected' }}>{{ name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-3 mb-1"><label class="text-muted" for="vacancyJob">Job</label>
+                <select class="custom-select custom-select-sm" name="job" id="vacancyJob">
+                    <option value="">All jobs</option>
+                    {% for option in JOBS %}<option value="{{ option.id }}"{{ option.id == JOB ? ' selected' }}>{{ option.name }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-2 mb-1">
+                <button type="submit" class="btn btn-default btn-sm">Filter</button>
+                {% if FROM or TO or ROLE or JOB %}<a class="btn btn-link btn-sm" href="?show={{ SHOW }}">Clear</a>{% endif %}
+            </div>
+        </form>
+    </div>
+    <div class="card-body p-0">
+        {% if not ROWS %}
+            <p class="text-muted p-3 mb-0" id="vacancyNone">{% if FROM or TO or ROLE or JOB %}Nothing matches the filter.{% elseif SHOW == 'mine' %}You haven't applied for any role.{% else %}No crew places are open.{% endif %}</p>
+        {% else %}
+        <table class="table table-hover mb-0" id="vacancyTable">
+            <thead><tr><th>Role</th><th>Job</th><th>When and where</th><th>Places</th><th></th></tr></thead>
             <tbody>
-            {% for role in roles %}
+            {% for row in ROWS %}
                 <tr>
                     <td>
-                        {% if project != role.projects_id %}
-                            {% if role.parentProject %}
-                                {{role.parentProject.projects_name}} &rarr;
-                            {% endif %}
-                            {{ role.projects_name }}
+                        <b>{{ row.role }}</b>
+                        {% for vacancy in row.vacancies %}
+                            <span class="d-block small text-muted vacancyAdvert">
+                                {% if applications %}<span class="badge badge-info">Advertised</span>{% endif %}
+                                {% if vacancy.projectsVacantRoles_name != row.role %}{{ vacancy.projectsVacantRoles_name }} &middot; {% endif %}{{ vacancy.state.filledText }}
+                                {% if vacancy.state.closed %}<span class="badge badge-secondary">{{ vacancy.state.closedText }}</span>{% endif %}
+                                {% if vacancy.projectsVacantRoles_deadline and not vacancy.state.closed %}<span class="d-block">{{ applications ? "Apply by" : "Deadline" }} {{ vacancy.projectsVacantRoles_deadline|userDateTime }}</span>{% endif %}
+                            </span>
+                        {% endfor %}
+                    </td>
+                    <td>
+                        {% if row.mainName %}{{ row.mainName }} &rarr; {% endif %}
+                        {% if CAN_OPEN_JOB %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ row.projects_id }}">{{ row.projects_number }} {{ row.projects_name }}</a>{% else %}{{ row.projects_number }} {{ row.projects_name }}{% endif %}
+                        {% if row.clients_name %}<span class="d-block small text-muted">{{ row.clients_name }}</span>{% endif %}
+                    </td>
+                    <td>
+                        {% if row.slots|length > 1 %}
+                            {% for slot in row.slots %}<span class="d-block">{% if slot.name %}<span class="small text-muted">{{ slot.name }}:</span> {% endif %}{{ slot.start|userDayMonthTime(true) }} &ndash; {{ slot.start|date("Y-m-d") == slot.end|date("Y-m-d") ? slot.end|userTime : slot.end|userDayMonthTime(true) }}</span>{% endfor %}
                         {% else %}
-                            &#8627;
+                            {% set period = row.period ?? (row.slots ? row.slots[0].name : null) %}
+                            {% if period %}<span class="d-block small text-muted"><i class="far fa-clock fa-fw"></i> {{ period }}</span>{% endif %}
+                            {% if row.start %}{{ row.start|userDateTime(true) }}{% if row.end %} &ndash; {{ row.start|date("Y-m-d") == row.end|date("Y-m-d") ? row.end|userTime : row.end|userDateTime(true) }}{% endif %}{% else %}<span class="text-muted">No dates yet</span>{% endif %}
+                        {% endif %}
+                        {% if row.locations_name %}<span class="d-block small text-muted"><i class="fas fa-map-marker-alt fa-fw"></i> {{ row.locations_name }}</span>{% endif %}
+                    </td>
+                    <td class="text-nowrap">
+                        {% if row.open > 0 %}<span class="badge badge-warning vacancyOpen">{{ row.open }} open</span>{% endif %}
+                        {% if row.quantity %}<span class="d-block small text-muted">{{ row.people }} of {{ row.quantity }} assigned</span>{% endif %}
+                        {# On the public site: the booking's places, or a vacancy that has no booking #}
+                        {% set single = row.vacancies[0] ?? null %}
+                        {% if CAN_PUBLISH and SHOW == 'open' and (row.projectsResources_id or (single and not single.projectsResources_id)) %}
+                            {% set key = row.projectsResources_id ? 'r' ~ row.projectsResources_id : 'v' ~ single.projectsVacantRoles_id %}
+                            {% set limited = row.vacancies|filter(v => v.projectsVacantRoles_visibleToGroups is not null)|length > 0 and row.vacancies|filter(v => v.projectsVacantRoles_visibleToGroups is null)|length == 0 %}
+                            <div class="custom-control custom-switch mt-1"{% if limited %} title="Limited to some roles"{% endif %}>
+                                <input type="checkbox" class="custom-control-input vacancyPublic" id="public_{{ key }}" data-booking="{{ row.projectsResources_id }}" data-vacancy="{{ row.projectsResources_id ? '' : single.projectsVacantRoles_id }}"{{ (row.projectsResources_id ? row.projectsResources_id in PUBLIC.bookings : single.projectsVacantRoles_id in PUBLIC.vacancies) ? ' checked' }}{{ limited ? ' disabled' }}>
+                                <label class="custom-control-label font-weight-normal" for="public_{{ key }}">Public site</label>
+                            </div>
                         {% endif %}
                     </td>
-                    <td>
-                        {% if project != role.projects_id %}
-                        {{role.clients_name}}
+                    <td class="project-actions text-right text-nowrap">
+                        {% if CAN_ASSIGN and row.projectsResources_id and row.quantity %}
+                            <a class="btn btn-primary btn-sm mb-1 vacancyAssign" href="{{ CONFIG.ROOTURL }}/project/?id={{ row.projects_id }}&assign={{ row.projectsResources_id }}#crew-view"><i class="fas fa-user-plus mr-1"></i>Assign people</a>
+                        {% elseif CAN_ASSIGN and not row.vacancies %}
+                            <a class="btn btn-primary btn-sm mb-1 vacancyAssign" href="{{ CONFIG.ROOTURL }}/project/?id={{ row.projects_id }}#crew-view"><i class="fas fa-user-plus mr-1"></i>Assign people</a>
                         {% endif %}
-                    </td>
-                    <td>
-                        {% if project != role.projects_id %}
-                            {{role.projects_dates_use_start ? role.projects_dates_use_start|date("d M Y h:ia") }}<br/>
-                            {{ role.projects_dates_use_end? role.projects_dates_use_end|date("d M Y h:ia") }}
+                        {% if applications and CAN_RECRUIT and row.projectsResources_id and not row.vacancies %}
+                            <a class="btn btn-default btn-sm mb-1 vacancyFind" href="{{ CONFIG.ROOTURL }}/project/crew/vacantCrew.php?id={{ row.projects_id }}&booking={{ row.projectsResources_id }}"><i class="fas fa-search mr-1"></i>Find people</a>
                         {% endif %}
-                        {% set project = role.projects_id %}
-                    </td>
-                    <td>
-                        {{ role.projectsVacantRoles_name }}
-                    </td>
-                    <td>
-                        {{ role.projectsVacantRoles_deadline ? role.projectsVacantRoles_deadline|date("d M Y h:ia") : '' }}
-                    </td>
-                    <td>
-                        {{ role.projectsVacantRoles_slots - role.projectsVacantRoles_slotsFilled }}
-                    </td>
-                    <td class="project-actions text-right">
-                        <div class="btn-group">
-                            <a type="button" class="btn btn-default btn-sm" href="{{CONFIG.ROOTURL}}/project/crew/vacancy.php?id={{ role.projectsVacantRoles_id }}">More Info</a>
-                            {% if role.users_userid == USERDATA.users_userid %}
-                                <a href="vacantCrew.php?id={{ role.projects_id }}" class="btn btn-secondary btn-sm">Manage</a>
-                            {% endif %}
-                            {% if role.application %}
-                                <button type="button" class="btn btn-default btn-sm" disabled>Applied</button>
-                            {% else %}
-                                <a type="button" class="btn btn-default btn-sm" href="{{CONFIG.ROOTURL}}/project/crew/vacancy.php?id={{ role.projectsVacantRoles_id }}">
-                                    {% if role.projectsVacantRoles_firstComeFirstServed %}
-                                    Sign Up
-                                    {% else %}
-                                    Apply
+                        {% for vacancy in row.vacancies %}
+                            <div class="mb-1">
+                                {% if applications and vacancy.applicationText %}<span class="badge mr-1 {{ vacancy.applicationText == 'Accepted' ? 'badge-success' : (vacancy.applicationText == 'Waiting for a decision' ? 'badge-info' : 'badge-secondary') }} vacancyMine">{{ vacancy.applicationText }}</span>{% endif %}
+                                <div class="btn-group">
+                                    <a class="btn btn-default btn-sm" href="{{CONFIG.ROOTURL}}/project/crew/vacancy.php?id={{ vacancy.projectsVacantRoles_id }}">More Info</a>
+                                    {% if CAN_RECRUIT %}<a href="vacantCrew.php?id={{ vacancy.projects_id }}" class="btn btn-secondary btn-sm">Manage</a>{% endif %}
+                                    {% if applications and not vacancy.application and not vacancy.state.closed %}
+                                        <a class="btn btn-success btn-sm vacancyApply" href="{{CONFIG.ROOTURL}}/project/crew/vacancy.php?id={{ vacancy.projectsVacantRoles_id }}">{{ vacancy.projectsVacantRoles_firstComeFirstServed ? "Sign Up" : "Apply" }}</a>
                                     {% endif %}
-                                </a>
-                            {% endif %}
-                        </div>
+                                </div>
+                            </div>
+                        {% endfor %}
                     </td>
                 </tr>
             {% endfor %}
             </tbody>
         </table>
+        {% endif %}
     </div>
 </div>
-
-<div class="d-lg-none">
-    {% for role in roles %}
-        {% if project != role.projects_id %}
-        {% if project != null %}
-            </div>    
-        </div>
-        {% endif %}
-
-        <div class="card">
-            <div class="card-header">
-                <h3 class="card-title">
-                        {% if role.parentProject %}
-                            {{role.parentProject.projects_name}} &rarr;
-                        {% endif %}
-                        {{ role.projects_name }}
-                </h3>
-            </div>
-            <div class="card-body">
-        {% set project = role.projects_id %}
-        {% endif %}
-                <div class="row">
-                    <div class="col-12">
-                        <h4>{{ role.projectsVacantRoles_name }}</h4>
-                        <p>
-                            {{ role.projectsVacantRoles_description }}
-                        </p>
-                        <p>
-                            <strong>Project Dates: </strong>
-                            {{role.projects_dates_use_start ? role.projects_dates_use_start|date("d M Y h:ia") }}
-                            {{role.projects_dates_use_start and role.projects_dates_use_end ? " - " }} 
-                            {{role.projects_dates_use_end ? role.projects_dates_use_end|date("d M Y h:ia") }}
-                        </p>
-                        {% if role.projectsVacantRoles_deadline %}
-                            <p>
-                                <strong>Deadline: </strong>
-                                {{ role.projectsVacantRoles_deadline|date("d M Y h:ia") }}
-                            </p>
-                        {% endif %}
-                        <p>
-                            <strong>Places Remaining: </strong>
-                            {{ role.projectsVacantRoles_slots - role.projectsVacantRoles_slotsFilled }}
-                        </p>
-                        <div class="project-actions text-center">
-                            <div class="btn-group">
-                                <a type="button" class="btn btn-default btn-sm" href="{{CONFIG.ROOTURL}}/project/crew/vacancy.php?id={{ role.projectsVacantRoles_id }}">More Info</a>
-                                {% if role.users_userid == USERDATA.users_userid %}
-                                    <a href="vacantCrew.php?id={{ role.projects_id }}" class="btn btn-secondary btn-sm">Manage</a>
-                                {% endif %}
-                                {% if role.application %}
-                                    <button type="button" class="btn btn-default btn-sm" disabled>Applied</button>
-                                {% else %}
-                                    <a type="button" class="btn btn-default btn-sm" href="{{CONFIG.ROOTURL}}/project/crew/vacancy.php?id={{ role.projectsVacantRoles_id }}">
-                                        {% if role.projectsVacantRoles_firstComeFirstServed %}
-                                        Sign Up
-                                        {% else %}
-                                        Apply
-                                        {% endif %}
-                                    </a>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>      
-                </div>
-                <hr />
-    {% endfor %}
-        </div>    
-    </div>
-</div>
+<script>
+    $(function () {
+        $(".vacancyPublic").on("change", function () {
+            ajaxcall("projects/crew/crewRoles/public.php", {
+                projectsResources_id: $(this).data("booking"), projectsVacantRoles_id: $(this).data("vacancy"), "public": this.checked ? 1 : 0
+            }, function () { location.reload(); }, true);
+        });
+        $("#vacancyRole, #vacancyJob").on("change", function () { $("#vacancyFilter").trigger("submit"); });
+    });
+</script>
 {% endblock %}

@@ -6,7 +6,7 @@ require_once __DIR__ . '/EmailHandler.php';
  */
 class PostmarkEmailHandler extends EmailHandler
 {
-  public static function sendEmail($user, $subject, $body): bool
+  public static function sendEmail($user, $subject, $body, array $attachments = [], array $bcc = []): bool
   {
     global $CONFIG, $bCMS, $CONFIGCLASS;
 
@@ -25,15 +25,19 @@ class PostmarkEmailHandler extends EmailHandler
         $from_email,
         $user["userData"]["users_email"],
         $bCMS->cleanString($subject),
-        $body
+        $body,
+        null, null, null, null, null,
+        $bcc ? implode(",", $bcc) : null,
+        null,
+        $attachments ? array_map(fn($file) => \Postmark\Models\PostmarkAttachment::fromFile($file['path'], $file['name'], $file['mime']), $attachments) : null
       );
 
       if ($sendResult->getErrorCode() == 0) {
-        return parent::logEmail($user, $subject, $body);
+        return parent::logEmail($user, $subject, $body, $bcc);
       }
       return false;
     } catch (Exception $e) {
-      trigger_error($e, E_USER_ERROR);
+      error_log("AdamRMS - Postmark email could not be sent: " . $e->getMessage());
       return false;
     }
   }

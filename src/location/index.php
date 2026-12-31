@@ -28,6 +28,8 @@ if (strlen($PAGEDATA['search']) > 0) {
 		locations.locations_address LIKE ? OR
         locations.locations_notes LIKE ?
     )", array_fill(0, 3, '%' . $PAGEDATA['search'] . '%'));
+    $PAGEDATA['showArchived'] = isset($_GET['archive']);
+    $DBLIB->where("locations.locations_archived", $PAGEDATA['showArchived'] ? 1 : 0);
 } elseif (isset($_GET['archive'])) {
     //We need all locations if it's archived
     $DBLIB->where("locations.locations_archived", 1);

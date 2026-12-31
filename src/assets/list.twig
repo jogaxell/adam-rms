@@ -1,0 +1,63 @@
+{# The asset list as a table without images: one row per package and asset type, a type's assets folded out below it. Pass: sr (searchResults) #}
+{% set money = sr.INSTANCE.instances_config_currency %}
+<div class="table-responsive">
+<table class="table table-sm table-hover mb-0 assetList">
+    <thead>
+        <tr><th>Tag</th><th>Type</th><th>Category</th><th>Manufacturer</th><th>Free</th><th>Location</th><th>Status</th><th></th></tr>
+    </thead>
+    <tbody>
+        {% for package in sr.PACKAGES %}
+            <tr class="assetListPackage">
+                <td>{{ package.packages_barcode }}</td>
+                <td class="assetListName"><i class="fas fa-box-open text-muted mr-1"></i><b>{{ package.packages_name }}</b> <span class="badge badge-secondary" title="{{ package.contents|join(', ') }}">Package</span></td>
+                <td></td><td></td><td></td><td></td><td></td>
+                <td class="assetListActions text-right">{% if sr.BOOKABLE %}<button type="button" class="btn btn-sm btn-success assetPackageAdd" data-package="{{ package.packages_id }}"><i class="fas fa-plus"></i> Add</button>{% endif %}</td>
+            </tr>
+        {% endfor %}
+        {% for asset in sr.ASSETS %}
+            {% set single = asset.count == 1 ? asset.assets[0] %}
+            {% set url = CONFIG.ROOTURL ~ '/asset.php?id=' ~ asset.assetTypes_id ~ (single ? '&asset=' ~ single.assets_id) ~ (sr.SEARCH.SHOWARCHIVED ? '&showArchived') ~ '&instance=' ~ sr.STOCK_INSTANCE %}
+            <tr class="assetListType" data-type="{{ asset.assetTypes_id }}">
+                <td class="text-nowrap">
+                    {% if asset.count %}<button type="button" class="btn btn-sm btn-default assetListToggle" data-type="{{ asset.assetTypes_id }}" aria-expanded="false"><i class="fas fa-chevron-right fa-fw"></i> {{ single ? single.assets_tag|aTag : asset.count ~ ' assets' }}</button>
+                    {% else %}<span class="text-muted">0 assets</span>{% endif %}
+                </td>
+                <td class="assetListName"><a href="{{ url }}" target="_blank"><b>{{ asset.assetTypes_name }}</b></a></td>
+                <td><span class="text-muted">{{ asset.assetCategories_name }}</span></td>
+                <td>{% if asset.manufacturers_id != 1 %}<span class="text-muted">{{ asset.manufacturers_name }}</span>{% endif %}</td>
+                <td class="text-nowrap">
+                    {% if asset.stockNow and asset.count %}
+                        <b class="{{ asset.stockNow.free < 1 ? 'text-danger' : (asset.stockNow.free < asset.stockNow.owned ? 'text-warning' : 'text-success') }}">{{ asset.stockNow.free }}</b> of {{ asset.stockNow.owned }}
+                    {% else %}0{% endif %}
+                </td>
+                <td>{{ asset.places|length > 1 ? asset.places|length ~ ' locations' : asset.places|first }}</td>
+                <td>
+                    {% if single %}{% include 'assets/unitStatus.twig' with {unit: single} %}
+                    {% elseif asset.count %}
+                        {% if asset.blocked and module('maintenance') %}<span class="badge badge-danger">{{ asset.blocked }} blocked</span>{% endif %}
+                        {% if asset.stockNow and asset.stockNow.free < 1 %}<span class="badge badge-warning">None free</span>{% elseif not asset.blocked %}<span class="badge badge-success">Free</span>{% endif %}
+                    {% endif %}
+                    {% if sr.PROJECT and asset.onProject > 0 %}<span class="badge badge-info">{{ asset.onProject }} on this job</span>{% endif %}
+                </td>
+                <td class="assetListActions text-right">
+                    <div class="d-inline-flex align-items-center justify-content-end" style="gap: .25rem;">
+                        {% if sr.BOOKABLE and asset.count %}{% include 'assets/quantity.twig' %}{% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% if asset.count %}
+                {% for unit in asset.assets %}
+                    <tr class="assetListUnit d-none" data-of="{{ asset.assetTypes_id }}">
+                        <td class="text-nowrap pl-4"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&asset={{ unit.assets_id }}&instance={{ sr.STOCK_INSTANCE }}" target="_blank">{{ unit.assets_tag|aTag }}</a></td>
+                        <td class="assetListName text-muted">{% for field in asset.fields %}{% if unit['asset_definableFields_' ~ loop.index] %}<span class="mr-2">{{ field }}: {{ unit['asset_definableFields_' ~ loop.index] }}</span>{% endif %}{% endfor %}</td>
+                        <td></td><td></td><td></td>
+                        <td>{{ unit.locations_name }}</td>
+                        <td>{% include 'assets/unitStatus.twig' %}</td>
+                        <td class="assetListActions text-right">{% if sr.BOOKABLE or sr.DATES %}{% include 'assets/unitButton.twig' %}{% endif %}</td>
+                    </tr>
+                {% endfor %}
+            {% endif %}
+        {% endfor %}
+    </tbody>
+</table>
+</div>

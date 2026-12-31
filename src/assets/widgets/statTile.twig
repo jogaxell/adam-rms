@@ -11,7 +11,8 @@
                 {% if label %}<span class="statTileSub">{{ label }}</span>{% endif %}
                 {% if sub %}<span class="statTileSub">{{ sub }}</span>{% endif %}
             </a>
-            {% if WIDGETS.checkUser(name) %}
+            {% if DASHBOARD %}{# The dashboard's edit mode arranges the cards #}
+            {% elseif WIDGETS.checkUser(name) %}
                 <button type="button" class="btn btn-tool removeWidgetButton p-0 ml-1" data-widgetname="{{ name }}" title="Remove from dashboard"><i class="fas fa-times"></i></button>
             {% else %}
                 <button type="button" class="btn btn-tool addWidgetButton p-0 ml-1" data-widgetname="{{ name }}" title="Add to dashboard"><i class="fas fa-plus"></i></button>

@@ -3,6 +3,8 @@ require_once __DIR__ . '/common/headSecure.php';
 
 $PAGEDATA['pageConfig'] = ["TITLE" => "Dashboard", "BREADCRUMB" => false];
 
+require_once __DIR__ . '/common/libs/bCMS/dashboard.php';
+
 if (isset($_GET['i'])) {
     if ($AUTH->serverPermissionCheck("INSTANCES:FULL_PERMISSIONS_IN_INSTANCE")) {
         $_SESSION['instanceID'] = intval($_GET['i']); //It doesn't even bother to verify the instance ID as the user is trusted to be server admins
@@ -36,7 +38,7 @@ if ($AUTH->data['instance']["instancePositions_id"] && $AUTH->data['instance']["
             "users_userid" => $AUTH->data['users_userid'],
             "cmsPages_type" => 3
         ]);
-        if ($AUTH->instancePermissionCheck("BUSINESS:BUSINESS_STATS:VIEW")) $PAGEDATA['WIDGETS'] = new statsWidgets(explode(",", $AUTH->data['users_widgets']), true);
+        if ($AUTH->instancePermissionCheck("BUSINESS:BUSINESS_STATS:VIEW")) $PAGEDATA['WIDGETS'] = new statsWidgets((new Dashboard($AUTH))->removedWidgets(), true);
         die($TWIG->render('dashboard-cmsPage.twig', $PAGEDATA));
     }
 }
@@ -45,6 +47,10 @@ if ($AUTH->data['instance']["instancePositions_id"] && $AUTH->data['instance']["
  * Default dashboard, this is not executed if a CMS_PAGE is found above
  */
 
-$PAGEDATA['WIDGETS'] = new statsWidgets(explode(",", $AUTH->data['users_widgets']), false);
+$PAGEDATA['WIDGETS'] = new statsWidgets([], true); // Some cards get their data from the widgets
+$dashboard = new Dashboard($AUTH);
+$PAGEDATA['CATALOGUE'] = $dashboard->catalogue();
+$PAGEDATA['CARDS'] = $dashboard->cards();
+$PAGEDATA['LAYOUT'] = $dashboard->editorState();
 
 echo $TWIG->render('dashboard.twig', $PAGEDATA);

@@ -2,514 +2,26 @@
 <html lang='en'>
 <head>
     <meta charset='utf-8'>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/pdfmake.min.js" integrity="sha512-7BzHjLXs8xehClrkJEtJtAwXxcbLast87k+XekuItHxrMr/v6POWkoKS2/8CU6DHdIjY+A4NwvsBQ8PxoRH7xQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/vfs_fonts.min.js" integrity="sha512-P0bOMePRS378NwmPDVPU455C/TuxDS+8QwJozdc7PGgN8kLqR4ems0U/3DeJkmiE31749vYWHvBOtR+37qDCZQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="{{ CONFIG.ROOTURL }}/static-assets/npm/pdfmake/0.2.6/build/pdfmake.min.js"></script>
+    <script src="{{ CONFIG.ROOTURL }}/static-assets/npm/pdfmake/0.2.6/build/vfs_fonts.js"></script>
+    <script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/pdfImages.js'|withFileVersion }}"></script>
     <script>
-        var docDefinition = {
-            content: [
-                {% if INSTANCELOGO %}
-                {
-                    image: "{{ INSTANCELOGO|escape("js") }}",
-                    width: 200,
-                    margin: [157, 0, 0, 20]
-                },
-                {% endif %}
-                {
-                    columns: [
-                        {
-                            stack: [
-                                {% if project.projectsTypes_config_client == 1 %}
-                                    {
-                                        text: "{{ project.clients_name|escape("js") }}",
-                                        style: { bold: true}
-                                    },
-                                    {% if GET['addresses'] %}
-                                        "{{ project.clients_address|escape("js") }}",
-                                        " ",
-                                        "{{ project.clients_website|escape("js") }}",
-                                        "{{ project.clients_email|escape("js") }}",
-                                        "{{ project.clients_phone|escape("js") }}"
-                                    {% endif %}
-                                {% endif %}
-                            ],
-                            width: "50%"
-                        },
-                        {
-                            stack: [
-                                {
-                                    text: "{{ USERDATA['instance']['instances_name']|escape("js") }}",
-                                    style: { bold: true}
-                                },
-                                {% if GET['addresses'] %}
-                                    "{{ USERDATA.instance.instances_address|escape("js") }}",
-                                    " ",
-                                    "{{ USERDATA.instance.instances_website|escape("js") }}",
-                                    "{{ USERDATA.instance.instances_phone|escape("js") }}",
-                                    "{{ USERDATA.instance.instances_email|escape("js") }}",
-                                {% endif %}
-                            ],
-                            style: { alignment: "right" },
-                            width: "50%"
-                        }
-                    ],
-                },
-                " ",
-                {% if GET['pmdetails'] %}
-                    { text: "{{ project.users_name1|escape("js") ~ " " ~ project.users_name2|escape("js")  }}", style: { bold: true, alignment: "right" } },
-                    {text: "{{ project.users_email|escape("js") }}", style: { alignment: "right" } },
-                {% endif %}
-                {% if fileNumber %}
-                    {text: "v{{ fileNumber|escape("js") }}", style: { alignment: "right" } },
-                {% endif %}
-                " ",
-                { text: "{{ project.projects_name|escape("js") }}", style: { bold: true, fontSize: 25 } },
-                { text: "{{ GET['fileType']}}", style: { fontSize: 16 } },
-                {
-                    table: {
-                        widths: [ "50%", "50%"],
-                        body: [[
-                            {
-                                table: {
-                                    body: [
-                                        ['Our Reference:',"{{project.projects_id|escape("js")}}"],
-                                        {% if project.projects_dates_deliver_start %}
-                                            ['Deliver:',"{{ project.projects_dates_deliver_start|date("j M Y h:ia")|escape("js")}}"],
-                                        {% endif %}
-                                        {% if project.projects_dates_use_start %}
-                                            ['Start:',"{{ project.projects_dates_use_start|date("j M Y h:ia")|escape("js")}}"],
-                                        {% endif %}
-                                        {% if project.projects_dates_use_end %}
-                                            ['Finish:',"{{ project.projects_dates_use_end|date("j M Y h:ia")|escape("js") }}"],
-                                        {% endif %}
-                                        {% if project.projects_dates_deliver_end %}
-                                            ['Collect:',"{{ project.projects_dates_deliver_end|date("j M Y h:ia")|escape("js") }}"],
-                                        {% endif %}
-                                        {% if GET['finance'] and "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 and FINANCIALS.priceMaths.dayRateMultiplier is defined %}
-                                            {% set hireLength %}{{ FINANCIALS.priceMaths.durationDays }} day{{ FINANCIALS.priceMaths.durationDays != 1 ? 's' }}, charged as {{ FINANCIALS.priceMaths.dayRateMultiplier }} day rate{{ FINANCIALS.priceMaths.dayRateMultiplier != 1 ? 's' }}{% endset %}
-                                            ['Hire Length:',"{{ hireLength|escape("js") }}"],
-                                        {% endif %}
-                                        {% if GET['totalmass'] and project.projectsTypes_config_assets == 1 %}
-                                            ['Mass Estimate:',"{{FINANCIALS.mass|mass|escape("js") }}"],
-                                        {% endif %}
-                                        {% if GET['totalvalue'] and project.projectsTypes_config_assets == 1 %}
-                                            ['Value Estimate:',"{{FINANCIALS.value|money|escape("js") }}"],
-                                        {% endif %}
-                                    ],
-                                },
-                                layout: 'noBorders',
-                                margin: 10
-                            },
-                            {% if GET['venue'] and project.projectsTypes_config_venue == 1 %}
-                            {
-                                stack: [
-                                    { text: 'Venue', style: {bold: true}},
-                                    "{{ project.locations_name|escape("js") }}",
-                                    "{{ project.locations_address|escape("js") }}"
-                                ],
-                                style: { alignment: "right" },
-                                margin: 10
-                            },
-                            {% endif %}
-                        ]],
-                    },
-                    fillColor: '#F5F5F5',
-                    layout: 'noBorders',
-                    margin: [ 0, 10, 0, 10 ]
-                },
-                {% if GET['finance'] and "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 %}
-                {
-                    table: {
-                        widths: [ "35%", "15%", "35%", "15%"],
-                        body: [
-                            [
-                                { text: "Equipment SubTotal" },
-                                { text: "{{ FINANCIALS.prices.subTotal|money|escape("js") }}", style: { alignment: 'right' } },
-                                { text: "Sales" },
-                                { text: "{{ FINANCIALS.payments.sales.total|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                            [
-                                { text: "{% if FINANCIALS.prices.discounts|moneyPositive %}Discounts{% else %}Adjustments{% endif %}" },
-                                { text: "{% if FINANCIALS.prices.discounts|moneyPositive %}-{{ FINANCIALS.prices.discounts|money|escape("js") }}{% else %}None{% endif %}", style: { alignment: 'right' } },
-                                { text: "Staffing" },
-                                { text: "{{ FINANCIALS.payments.staff.total|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                            [
-                                { text: "Equipment Total", style: { bold: true } },
-                                { text: "{{ FINANCIALS.prices.total|money|escape("js") }}", style: { alignment: 'right' } },
-                                { text: "Sub Hires" },
-                                { text: "{{ FINANCIALS.payments.subHire.total|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                            {% if GET['type'] == "invoice" %}
-                            [
-                                { text: "" },
-                                { text: "" },
-                                { text: "SubTotal", style: { bold: true } },
-                                { text: "{{ FINANCIALS.payments.subTotal|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                            [
-                                { text: "" },
-                                { text: "" },
-                                { text: "Payments Received to Date" },
-                                { text: "-{{ FINANCIALS.payments.received.total|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                            {% endif %}
-                            [
-                                { text: "" },
-                                { text: "" },
-                                { text: "{% if GET['type'] == 'quote' %}Grand Total{% else %}Grand Total Outstanding{% endif %}", style: { bold: true } },
-                                { text: "{{ FINANCIALS.payments.total|money|escape("js") }}", style: { alignment: 'right' } },
-                            ],
-                        ],
-                    },
-                    layout: 'noBorders',
-                },
-                {% endif %}
-                {% if project.projects_invoiceNotes|length > 0 and GET['invoiceNotes'] %}
-                    { text: "Notes", style: { fontSize: 20, bold: true } },
-                    "{{ project.projects_invoiceNotes|escape("js") }}",
-                {% endif %}
-                {% if project.projects_deliveryNotes|length > 0 and GET['type'] == 'deliveryNote' %}
-                    { text: "Delivery Notes", style: { fontSize: 20, bold: true }, margin: [ 0, 20, 0, 0 ] },
-                    "{{ project.projects_deliveryNotes|escape("js") }}",
-                {% endif %}
-                {% if GET['assets'] and project.projectsTypes_config_assets == 1 %}
-                    { text: "Equipment", style: { fontSize: 20, bold: true }, pageBreak: 'before' },
-                    
-                    {% set columnCount = 2 %}
-                    {% if GET['checkboxes'] %}{% set columnCount = columnCount + 1 %}{% endif %}
-                    {% if GET['comments'] %}{% set columnCount = columnCount + 1 %}{% endif %}
-                    {% if GET['masses'] %}{% set columnCount = columnCount + 1 %}{% endif %}
-                    {% if project.projectsTypes_config_finance == 1 %}
-                        {% if GET['prices'] %}{% set columnCount = columnCount + 1 %}{% endif %}
-                        {% if GET['discounts'] %}{% set columnCount = columnCount + 1 %}{% endif %}
-                    {% endif %}
-
-                    {% if FINANCIALS.assetsAssigned|length > 0 %}
-                        { 
-                            table: {
-                                headerRows: 1,
-                                widths: [
-                                    {% if GET['checkboxes'] %}'auto',{% endif %}
-                                    '*',
-                                    {% if GET['comments'] %}'auto',{% endif %}
-                                    'auto',
-                                    {% if GET['masses'] %}'auto',{% endif %}
-                                    {% if project.projectsTypes_config_finance == 1 %}
-                                        {% if GET['prices'] %}'auto',{% endif %}
-                                        {% if GET['discounts'] %}'auto',{% endif %}
-                                    {% endif %}
-                                ],
-                                body: [
-                                    [
-                                        {% if GET['checkboxes'] %}' ',{% endif %}
-                                        'Item',
-                                        {% if GET['comments'] %}' ',{% endif %}
-                                        '{# Definable Fields #} ',
-                                        {% if GET['masses'] %}'Mass',{% endif %}
-                                        {% if project.projectsTypes_config_finance == 1 %}
-                                            {% if GET['prices'] %}'Price {{ moneySymbol() }}',{% endif %}
-                                            {% if GET['discounts'] %}'Disc {{ moneySymbol() }}',{% endif %}
-                                        {% endif %}
-                                    ],
-                                {% set currentCategory = "" %}
-                                {% for type in FINANCIALS.assetsAssigned %}
-                                    {% if type['assets'][0].assetCategories_name != currentCategory %}
-                                        {% set currentCategory = type['assets'][0].assetCategories_name %}
-                                        {% set currentCategoryID = type['assets'][0].assetCategories_id %}
-                                        [{ 
-                                            text: "{{ type['assets'][0].assetCategories_name|escape("js") }}", 
-                                            style: { bold: true },
-                                            fillColor: '#F5F5F5',
-                                            colSpan: {{ columnCount }},
-                                            margin: 3
-                                        },
-                                        {% for i in range(2, columnCount) %}{},{% endfor %}
-                                    ],
-                                    {% endif %}
-                                    {% embed 'project/twigIncludes/assetList/tableItemPDF.twig' with {"type": type,"all": FINANCIALS.assetsAssigned, "categoryid":currentCategoryID,"instanceid": USERDATA.instance.instances_id} %}{% endembed %}
-                                {% endfor %}
-                                ],
-                            },
-                            layout: 'lightHorizontalLines',
-                            margin: [ 0, 10, 0, 10 ]
-                        },
-                    {% endif %}
-                    {% if FINANCIALS.assetsAssignedSUB|length > 0 %}{% for instance in FINANCIALS.assetsAssignedSUB %}
-                        { text: "{{ instance['instance']['instances_name']|escape("js") }} Equipment", style: { fontSize: 20, bold: true }, pageBreak: 'before' },
-                        { 
-                            table: {
-                                headerRows: 1,
-                                widths: [
-                                    {% if GET['checkboxes'] %}'auto',{% endif %}
-                                    '*',
-                                    {% if GET['comments'] %}'auto',{% endif %}
-                                    'auto',
-                                    {% if GET['masses'] %}'auto',{% endif %}
-                                    {% if project.projectsTypes_config_finance == 1 %}
-                                        {% if GET['prices'] %}'auto',{% endif %}
-                                        {% if GET['discounts'] %}'auto',{% endif %}
-                                    {% endif %}
-                                ],
-                                body: [
-                                    [
-                                        {% if GET['checkboxes'] %}' ',{% endif %}
-                                        'Item',
-                                        {% if GET['comments'] %}' ',{% endif %}
-                                        '{# Definable Fields #} ',
-                                        {% if GET['masses'] %}'Mass',{% endif %}
-                                        {% if project.projectsTypes_config_finance == 1 %}
-                                            {% if GET['prices'] %}'Price {{ moneySymbol() }}',{% endif %}
-                                            {% if GET['discounts'] %}'Disc {{ moneySymbol() }}',{% endif %}
-                                        {% endif %}
-                                    ],
-                                {% set currentCategory = "" %}
-                                {% for type in instance['assets'] %}
-                                    {% if type['assets'][0].assetCategories_name != currentCategory %}
-                                        {% set currentCategory = type['assets'][0].assetCategories_name %}
-                                        {% set currentCategoryID = type['assets'][0].assetCategories_id %}
-                                        [{ 
-                                            text: "{{ type['assets'][0].assetCategories_name|escape("js") }}", 
-                                            style: { bold: true },
-                                            fillColor: '#F5F5F5',
-                                            colSpan: {{ columnCount }},
-                                            margin: 3
-                                        },
-                                        {% for i in range(2, columnCount) %}{},{% endfor %}
-                                    ],
-                                    {% endif %}
-                                    {% embed 'project/twigIncludes/assetList/tableItemPDF.twig' with {"type": type,"all": instance, "categoryid":currentCategoryID,"instanceid": instance['instance'].instances_id} %}{% endembed %}
-                                {% endfor %}
-                                ],
-                            },
-                            layout: 'lightHorizontalLines',
-                            margin: [ 0, 10, 0, 10 ]
-                        },
-                    {% endfor %}{% endif %}
-                    {% if GET['flagsBlocks'] %}{ text: "[F] indicates asset flagged, [B] indicates asset blocked" },{% endif %}
-                    { text: "[L] indicates asset linked to another" },
-                    { text: "{{ (FINANCIALS.assetsAssigned|length + FINANCIALS.assetsAssignedSUB|length) }} Total Item{{ (FINANCIALS.assetsAssigned|length + FINANCIALS.assetsAssignedSUB|length) != 1 ? 's' }}", style: { fontSize: 16, bold: true, alignment: 'right' } },
-                {% endif %}
-                {% if FINANCIALS.payments.subHire.ledger|length > 0 and project.projectsTypes_config_finance == 1 and GET['subHires']  %}
-                    { text: "Additional Hire Items", style: { fontSize: 20, bold: true }, pageBreak: 'before' },
-                    { 
-                        table: {
-                            widths: ['auto', '*'{% if GET['prices'] %},'auto','auto'{% endif %}],
-                            body: [
-                                {% set currentSupplier = "" %}
-                                {% for payment in FINANCIALS.payments.subHire.ledger %}
-                                {% if currentSupplier != payment.payments_supplier %}
-                                    {% set currentSupplier = payment.payments_supplier %}
-                                    [{ 
-                                        text: "{{ payment.payments_supplier|escape("js") }}", 
-                                        style: { bold: true },
-                                        fillColor: '#F5F5F5',
-                                        colSpan: {{ GET['prices'] ? 4 : 2 }},
-                                        margin: 3
-                                    },
-                                    {% for i in range(2, (GET['prices'] ? 4 : 2)) %}{},{% endfor %}
-                                    ],
-                                {% endif %}
-                                [
-                                    "{{ payment.payments_quantity > 1 ? payment.payments_quantity ~ "x" : "" }}",
-                                    "{{ payment.payments_comment|escape("js") }}",
-                                    {% if GET['prices'] %}
-                                        {
-                                            text: "{{ payment.payments_amount|money|escape("js") }}",
-                                            style: {alignment: 'right'}
-                                        },
-                                        {
-                                            text: "{{ payment.payments_amountTotal|money|escape("js") }}",
-                                            style: {alignment: 'right'}
-                                        },
-                                    {% endif %}
-                                ],
-                                {% endfor %}
-                            ],
-                        },
-                        layout: 'noBorders',
-                        margin: [ 0, 10, 0, 10 ]
-                    },
-                    {% if GET['prices'] %}
-                    {
-                        columns: [
-                            {
-                                width: '*',
-                                text: 'Total: ',
-                                style: { bold: true, alignment: 'right' },
-                                margin: [ 0, 0, 5, 0 ]
-                            },
-                            {
-                                width: 'auto',
-                                text: "{{ FINANCIALS.payments.subHire.total|money|escape("js") }}",
-                            },
-                            
-                        ]
-                    },
-                    {% endif %}
-                {% endif %}
-                {% if FINANCIALS.payments.sales.ledger|length > 0 and project.projectsTypes_config_finance == 1 and GET['sales'] %}
-                    { text: "Sales", style: { fontSize: 20, bold: true } },
-                    { 
-                        table: {
-                            widths: ['auto', '*'{% if GET['prices'] %},'auto','auto'{% endif %}],
-                            body: [
-                                {% set currentSupplier = "" %}
-                                {% for payment in FINANCIALS.payments.sales.ledger %}
-                                {% if currentSupplier != payment.payments_supplier %}
-                                    {% set currentSupplier = payment.payments_supplier %}
-                                    [{ 
-                                        text: "{{ payment.payments_supplier|escape("js") }}", 
-                                        style: { bold: true },
-                                        fillColor: '#F5F5F5',
-                                        colSpan: {{ GET['prices'] ? 4 : 2 }},
-                                        margin: 3
-                                    },
-                                    {% for i in range(2, (GET['prices'] ? 4 : 2)) %}{},{% endfor %}
-                                    ],
-                                {% endif %}
-                                [
-                                    "{{ payment.payments_quantity > 1 ? payment.payments_quantity ~ "x" : "" }}",
-                                    "{{ payment.payments_comment|escape("js") }}",
-                                    {% if GET['prices'] %}
-                                        {
-                                            text: "{{ payment.payments_amount|money|escape("js") }}",
-                                            style: {alignment: 'right'}
-                                        },
-                                        {
-                                            text: "{{ payment.payments_amountTotal|money|escape("js") }}",
-                                            style: {alignment: 'right'}
-                                        },
-                                    {% endif %}
-                                ],
-                                {% endfor %}
-                            ],
-                        },
-                        layout: 'noBorders',
-                        margin: [ 0, 10, 0, 10 ]
-                    },
-                    {% if GET['prices'] %}
-                    {
-                        columns: [
-                            {
-                                width: '*',
-                                text: 'Total: ',
-                                style: { bold: true, alignment: 'right' },
-                                margin: [ 0, 0, 5, 0 ]
-                            },
-                            {
-                                width: 'auto',
-                                text: "{{ FINANCIALS.payments.sales.total|money|escape("js") }}",
-                            },
-                            
-                        ]
-                    },
-                    {% endif %}
-                {% endif %}
-                {% if project.projectsTypes_config_finance == 1 and FINANCIALS.payments.staff.ledger|length > 0 and GET['staff'] %}
-                    { text: "Staff", style: { fontSize: 20, bold: true } },
-                    { 
-                        table: {
-                            widths: ['auto', '*'{% if GET['prices'] %},'auto','auto'{% endif %}],
-                            body: [
-                                {% set currentSupplier = "" %}
-                                {% for payment in FINANCIALS.payments.staff.ledger %}
-                                {% if currentSupplier != payment.payments_supplier %}
-                                    {% set currentSupplier = payment.payments_supplier %}
-                                    [{ 
-                                        text: "{{ payment.payments_supplier|escape("js") }}", 
-                                        style: { bold: true },
-                                        fillColor: '#F5F5F5',
-                                        colSpan: {{ GET['prices'] ? 4 : 2 }},
-                                        margin: 3
-                                    },
-                                    {% for i in range(2, (GET['prices'] ? 4 : 2)) %}{},{% endfor %}
-                                    ],
-                                {% endif %}
-                                [
-                                    "{{ payment.payments_quantity > 1 ? payment.payments_quantity ~ "x" : "" }}",
-                                    "{{ payment.payments_comment|escape("js") }}",
-                                    {% if GET['prices'] %}
-                                        {
-                                            text: "{{ payment.payments_amount|money|escape("js") }}",
-                                            style: {alignment: 'right'}
-                                        },
-                                        {
-                                            text: "{{ payment.payments_amountTotal|money|escape("js") }}",
-                                            style: {alignment: 'right'}
-                                        },
-                                    {% endif %}
-                                ],
-                                {% endfor %}
-                            ],
-                        },
-                        layout: 'noBorders',
-                        margin: [ 0, 10, 0, 10 ]
-                    },
-                    {% if GET['prices'] %}
-                    {
-                        columns: [
-                            {
-                                width: '*',
-                                text: 'Total: ',
-                                style: { bold: true, alignment: 'right' },
-                                margin: [ 0, 0, 5, 0 ]
-                            },
-                            {
-                                width: 'auto',
-                                text: "{{ FINANCIALS.payments.staff.total|money|escape("js") }}",
-                            },
-                            
-                        ]
-                    },
-                    {% endif %}
-                {% endif %}
-                {% if GET['paymentTerms'] and GET['type'] != 'deliveryNote'  %}
-                {
-                    table: {
-                        widths: [ "100%"],
-                        body: [[
-                            { text: "{{ GET['type'] == 'quote' ? USERDATA.instance.instances_quoteTerms|striptags|escape("js") : USERDATA.instance.instances_termsAndPayment|replace({"</p>":"\n", "<br/>":"\n"})|striptags|escape("js") }}", margin: 5 }
-                        ]],
-                    },
-                    fillColor: '#F5F5F5',
-                    layout: 'noBorders',
-                    margin: [ 0, 10, 0, 0 ]
-                },
-                {% endif %}
-            ],
-            header: function(currentPage) { 
-                if (currentPage === 1) return null;
-                return {
-                    columns: [
-                        {text: "{{ USERDATA['instance']['instances_name']|escape("js") }}", width: "40%"},
-                        {text: "{{ GET['fileType']}}", alignment: 'center', width: "20%"},
-                        { text: "{% if project.projectsTypes_config_client == 1 and project['clients_name'] %}{{  project['clients_name']|escape("js") }} - {% endif %}{{ project['projects_name']|escape("js") }}", alignment: 'right', width: "40%"}
-                    ]
-                    , margin: [40, 20, 40, 20]
-                };           
-            },
-            footer: function(currentPage, pageCount) { 
-                if (currentPage === 1) return null;
-                return {
-                    columns: [
-                        {text: "{{ "now"|date("j M Y h:i:sa")|escape("js") }}", width: "40%"},
-                        {text: currentPage.toString() + '/' + pageCount, alignment: 'center', width: "20%"},
-                        {text: "Generated by AdamRMS", alignment: 'right', width: "40%" }]
-                    , margin: [40, 20, 40, 20]
-                }; 
-            },
-            {% if GET['draft'] %}watermark: { text: 'DRAFT', opacity: 0.2, bold: true, italics: false },{% endif %}
-            pageSize: 'A4',
-            pageOrientation: 'portrait',
-            pageMargins: [ 40, 40, 40, 40 ],
-            info: {
-                title: "{% if project.projectsTypes_config_client == 1 and project['clients_name'] %}{{  project['clients_name']|escape("js") }} - {% endif %}{{ project['projects_name']|escape("js") }}",
-                author: "{{ USERDATA['instance']['instances_name']|escape("js") }}",
-                subject: "{{ project['projects_name']|escape("js") }}",
-                keywords: 'AdamRMS',
-            },
-            compress: true,
-        };
+        // Whatever goes wrong is said on the page instead of leaving it blank
+        function failed(message) {
+            function show() {
+                if (window.Pace) Pace.stop();
+                var status = document.getElementById("pdfStatus");
+                status.style.display = "block";
+                status.textContent = "The document could not be made: " + (message || "unknown error");
+                document.getElementById("previewCreate").disabled = true;
+            }
+            if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", show); else show();
+        }
+        window.addEventListener("error", function (event) { if (event.message) failed(event.message); });
+        window.addEventListener("unhandledrejection", function (event) { failed(event.reason && event.reason.message); });
+    </script>
+    <script>
+        var docDefinition = {% include 'project/pdf/definition.twig' %};
         // Safari cancels a download of in-page (blob) data when the tab that started it closes, which
         // shows as a "WebKitBlobResource" error in its downloads list (#822). So Safari keeps the tab
         // open, with buttons to download again or open the PDF; other browsers close it as before.
@@ -555,25 +67,25 @@
                         if (onStored) onStored(false);
                     } else if (response.result && response.response && response.response.url) {
                         if (onStored) onStored(true);
-                        downloadPdf(pdf, "{{ project['projects_name']|escape("js") }} - {{ GET['fileType'] }} v{{ fileNumber|escape("js") }}.pdf");
+                        downloadPdf(pdf, "{{ (project|jobNumber)|escape("js") }} {{ project['projects_name']|escape("js") }} - {{ GET['fileType']|escape("js") }} v{{ fileNumber|escape("js") }}.pdf");
                     } else {
                         alert("Error loading PDF");
                         if (onStored) onStored(false);
                     }
                 };
                 oReq.onerror = function(error) {
-                    alert("Error creating {{ GET['fileType']|lower }}");
+                    alert("Error creating {{ GET['fileType']|lower|escape("js") }}");
                     if (onStored) onStored(false);
                 }
                 oReq.send(formData);
             });
         }
         {% set canStore = CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 %}
-        try {
+        Promise.all([PdfImages.ready(docDefinition), new Promise(function (loaded) { if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", loaded); else loaded(); })]).then(function () {
             var pdf = pdfMake.createPdf(docDefinition);
             {% if GET['preview'] and not GET['draft'] %}
             // Preview (fork): show the document exactly as it will be stored; nothing is saved until "Create" is pressed
-            document.addEventListener("DOMContentLoaded", function () {
+            (function () {
                 document.getElementById("pdfStatus").style.display = "none";
                 document.getElementById("previewBar").style.display = "flex";
                 pdf.getBlob(function (blob) {
@@ -634,33 +146,40 @@
                     createButton.textContent = "Saving...";
                     uploadPdf(pdf, function (stored) {
                         if (stored) {
-                            document.getElementById("previewNote").textContent = "Saved to the project's files as {{ GET['fileType'] }} v{{ fileNumber|escape("js") }}.";
+                            document.getElementById("previewNote").textContent = "Saved to the project's files as {{ GET['fileType']|escape("js") }} v{{ fileNumber|escape("js") }}.";
                             document.getElementById("previewBar").classList.add("saved");
                             createButton.textContent = "Saved";
                             document.getElementById("previewCancel").textContent = "Close";
                         } else {
                             createButton.disabled = false;
-                            createButton.textContent = "Create {{ GET['fileType'] }} v{{ fileNumber|escape("js") }}";
+                            createButton.textContent = "Create {{ GET['fileType']|escape("js") }} v{{ fileNumber|escape("js") }}";
                         }
                     });
                     {% else %}
-                    pdf.download("{{ project['projects_name']|escape("js") }} - {{ GET['fileType'] }}.pdf");
+                    pdf.download("{{ (project|jobNumber)|escape("js") }} {{ project['projects_name']|escape("js") }} - {{ GET['fileType']|escape("js") }}.pdf");
                     {% endif %}
                 };
-            });
+            })();
             {% elseif GET['draft'] or not canStore %}
-            downloadPdf(pdf, "{{ project['projects_name']|escape("js") }} - Draft {{ GET['fileType'] }}.pdf");
+            downloadPdf(pdf, "{{ project['projects_name']|escape("js") }} - Draft {{ GET['fileType']|escape("js") }}.pdf");
             {% else %}
             uploadPdf(pdf);
             {% endif %}
-        } catch(err) {
-            alert(err.message);
-        }
+        });
     </script>
 </head>
 <body>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pace/1.0.2/pace.min.js" integrity="sha256-EPrkNjGEmCWyazb3A/Epj+W7Qm2pB9vnfXw+X6LImPM=" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/static-assets/libs/pace/pace.css">
+    <script src="{{ CONFIG.ROOTURL }}/static-assets/npm/pace-js/1.0.2/pace.min.js"></script>
+    <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/libs/pace/pace.css'|withFileVersion }}">
+		<script>
+			// Loading bar (fork): Pace writes the percentage onto its moving bar; copy it to the bar's container, which shows it top right
+			new MutationObserver(function (changes) {
+				changes.forEach(function (change) {
+					var pace = change.target.parentNode;
+					if (pace && pace.classList && pace.classList.contains("pace")) pace.setAttribute("data-progress-text", change.target.getAttribute("data-progress-text") || "");
+				});
+			}).observe(document.documentElement, {attributes: true, attributeFilter: ["data-progress-text"], subtree: true});
+		</script>
     <!--Pace Loader-->
     <script>
         window.paceOptions = {
@@ -702,7 +221,7 @@
         <button type="button" id="previewEditToggle" aria-controls="previewEdit" aria-expanded="true" title="Show or hide what you can change">Edit</button>
         <button type="button" id="previewOpen" title="Open the preview in its own tab">Open full screen</button>
         <button type="button" id="previewCancel" onclick="window.close()">Cancel</button>
-        <button type="button" id="previewCreate" class="primary">{% if canStore %}Create {{ GET['fileType'] }} v{{ fileNumber }}{% else %}Download PDF{% endif %}</button>
+        <button type="button" id="previewCreate" class="primary">{% if canStore %}Create {{ GET['fileType']|escape("js") }} v{{ fileNumber }}{% else %}Download PDF{% endif %}</button>
     </div>
     <div id="previewBody">
     {% if GET['preview'] and not GET['draft'] %}
@@ -721,6 +240,13 @@
             <p class="hint">{{ notesValue ? notesValue|nl2br : 'None.' }}<br/>You can't change these.</p>
         {% endif %}
         {% endif %}
+        {% if PREVIEWSECTIONS %}
+        <h2>Sub-jobs</h2>
+        <label><input type="checkbox" name="withSections" value="1" {{ GET['withSections'] ? 'checked' }}> Include sub-jobs (a section each)</label>
+        {% for job in PREVIEWSECTIONS %}
+            <label style="margin-left: 1.3rem;"><input type="checkbox" name="sections[]" value="{{ job.projects_id }}" {{ job.checked or not GET['withSections'] ? 'checked' }}> #{{ job|jobNumber }} {{ job.projects_name }}</label>
+        {% endfor %}
+        {% endif %}
         <h2>Show in the document</h2>
         {% for option in PREVIEWOPTIONS %}
             {% if option.finance and loop.index0 > 0 and not PREVIEWOPTIONS[loop.index0 - 1].finance %}<h2>Money</h2>{% endif %}
@@ -731,7 +257,7 @@
         <div class="actions"><button type="submit" id="previewUpdate">Update preview</button></div>
     </form>
     {% endif %}
-    <iframe id="previewFrame" title="{{ GET['fileType'] }} preview"></iframe>
+    <iframe id="previewFrame" title="{{ GET['fileType']|escape("js") }} preview"></iframe>
     </div>
     <div style="font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; padding: 2rem;">
         <p id="pdfStatus">Generating PDF, please wait...</p>

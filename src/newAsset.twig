@@ -1,6 +1,5 @@
 {% extends "assets/template.twig" %}
 {% block htmlIncludes %}
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/sweetalert2/8.19.1/sweetalert2.min.js" integrity="sha512-wKdazFGbrow0TxFpymoSlXoqpHt9SOXw94CYLZV+BTCbk6RH67FuaVTjMo2/rs0doYWEy8mdGbk0/mSSUOJG7A==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <link rel="stylesheet"  href="{{ CONFIG.ROOTURL }}/static-assets/libs/sweetalert2/sweetAlert2-bootstrap-4.min.css" />
 {% endblock %}
 {% block content %}
@@ -12,8 +11,7 @@
                 <h3 class="card-title">Cannot create assets</h3>
             </div>
             <div class="card-body">
-                <p>Your current plan does not enable you to create any more assets. You have {{ NOASSETCAPACITY.USED }} assets, with a limit of {{ NOASSETCAPACITY.CAPACITY }}.</p>
-                <a href="{{ CONFIG.ROOTURL }}/instances/billing.php" class="btn btn-default">Billing Settings</a>
+                <p>This business has reached its limit of {{ NOASSETCAPACITY.CAPACITY }} asset{{ NOASSETCAPACITY.CAPACITY == 1 ? "" : "s" }} set by your server administrator, so no more can be created. It has {{ NOASSETCAPACITY.USED }}.</p>
             </div>
         </div>
     </div>
@@ -25,7 +23,7 @@
             <div class="card-header">
                 <h3 class="card-title">Add new Asset</h3>
                 <div class="card-tools pull-right">
-<a href="{{ CONFIG.LINKS_USERGUIDEURL }}assets/new-assets" target="_blank" type="button" class="btn btn-info btn-sm">Help</a>
+<a href="{{ guide('assets/adding-assets.md') }}" target="_blank" type="button" class="btn btn-info btn-sm">Help</a>
 
                 </div>
             </div>
@@ -33,11 +31,8 @@
                 <form id="addNewForm">
                 <div class="form-group">
                     <label>Manufacturer</label>
-                    <select class="form-control  select2bs4" id="manufacturer">
-                        {% for manufacturer in manufacturers %}
-                            <option {%  if manufacturer.manufacturers_id == 1 %} selected {% endif %} value="{{ manufacturer.manufacturers_id }}">{{ manufacturer.manufacturers_name }}</option>
-                        {% endfor %}
-                    </select>
+                    {% import 'common/macros/pickers.twig' as picker %}
+                    {{ picker.manufacturer(manufacturers, genericManufacturer, {id: 'manufacturer', label: 'Manufacturer'}) }}
                     <div style="text-align: right">
                         
                             <p></p>
@@ -52,7 +47,7 @@
                 </div>
                 <div class="form-group">
                     <label>Asset Type</label>
-                    <select class="form-control  select2bs4" id="assetType" placeholder=""></select>
+                    {{ picker.search('assetType', [], {id: 'assetType', manual: true, placeholder: 'Select a manufacturer then search for asset types', label: 'Asset Type'}) }}
                     {% if "ASSETS:ASSET_TYPES:CREATE"|instancePermissions %}
                     <div style="text-align: right">
                         <p><a href="#" id="addNewType">Add new type</a></p>
@@ -93,7 +88,7 @@
                         <input type="number" step="0.001" min="0" name="assetTypes_value" class="form-control" id="addNewType-value" />
                     </div>
 
-                    <div class="input-group">
+                    <div class="input-group{{ not module('finance') ? ' d-none' }}">
                         <div class="input-group-prepend">
                             <span class="input-group-text">
                               Day Rate - {{ moneySymbol() }}
@@ -104,7 +99,7 @@
                             <div class="input-group-text" id="addNewType-dayRate-guide">Guide 2% of value</div>
                         </div>
                     </div>
-                    <div class="input-group{{ USERDATA.instance.instances_hideWeekRates ? ' d-none' }}">
+                    <div class="input-group{{ (USERDATA.instance.instances_hideWeekRates or not module('finance')) ? ' d-none' }}">
                         <div class="input-group-prepend">
                             <span class="input-group-text">
                               Weekly Rate - {{ moneySymbol() }}
@@ -117,25 +112,26 @@
                     </div>
 
                     <div class="form-group">
-                        <input type="hidden" name="assetTypes_quantityBooking" value="0" />
-                        <div class="custom-control custom-switch">
-                            <input type="checkbox" class="custom-control-input" name="assetTypes_quantityBooking" value="1" id="addNewType-quantityBooking" />
-                            <label class="custom-control-label" for="addNewType-quantityBooking">Book by quantity</label>
-                        </div>
-                        <small class="form-text text-muted">Projects book a number of these, not specific assets. Which assets go out is decided when they are scanned in Barcode Dispatch.</small>
+                        <label for="addNewType-bufferHours">Hours needed after a return</label>
+                        <input type="number" step="1" min="0" name="assetTypes_bufferHours" class="form-control" id="addNewType-bufferHours" />
                     </div>
+                    {% if inspectionTemplates|length > 0 %}
+                    <div class="form-group">
+                        <label>Inspections it needs</label>
+                        {% for template in inspectionTemplates %}
+                            <div class="custom-control custom-checkbox">
+                                <input type="checkbox" class="custom-control-input" id="newTypeInspection{{ template.inspectionTemplates_id }}" name="inspectionTemplate_{{ template.inspectionTemplates_id }}" value="1">
+                                <label class="custom-control-label font-weight-normal" for="newTypeInspection{{ template.inspectionTemplates_id }}">{{ template.inspectionTemplates_name }}{% if template.inspectionTemplates_intervalMonths %} <span class="text-muted">(every {{ template.inspectionTemplates_intervalMonths }} months)</span>{% endif %}</label>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
                     <div class="form-group">
                         <label>Category</label>
-                        <select class="form-control  select2bs4" id="category" name="assetCategories_id">
-                            {% for category in categories %}
-                                <option value="{{ category.assetCategories_id }}">{{ category.assetCategoriesGroups_name }} - {{ category.assetCategories_name }}</option>
-                            {% endfor %}
-                        </select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {{ picker.category(categories, null, {id: 'category', name: 'assetCategories_id', label: 'Category'}) }}
                     </div>
 
-                    <div class="callout callout-info">
-                        <p>Definable fields are specific attributes for assets of this type - for a lighting fixture this might be the lens fitted</p>
-                    </div>
 
                 </div>
                     <div class="input-group" id="assetNotes" style="display:none;">
@@ -182,29 +178,20 @@
                     <div class="input-group-prepend"><span class="input-group-text definableFieldsLabel" data-fieldcount="10"></span></div>
                     <input type="text" class="definableFieldsInput form-control" name="asset_definableFields_10"  data-fieldcount="10" />
                 </div>
-                <div class="form-group" id="assetGroupsDiv">
-                    <label>Asset Groups</label>
-                    <select class="form-control" id="assetGroups" multiple></select>
-                </div>
                 {% if "LOCATIONS:VIEW"|instancePermissions %}
                 <div class="form-group" id="storageLocationDiv">
                     <label>Storage Location</label>
-                    <select class="form-control" id="storageLocation" name="assets_storageLocation">
-                        <option value="">No location selected</option>
-                        {% for location in locations %}
-                            <option value="{{ location.locations_id }}" data-tier="{{ location.tier }}">{{ location.locations_name }}</option>
-                        {% endfor %}
-                    </select>
+                    {% import 'common/macros/pickers.twig' as picker %}
+                    {{ picker.location(locations, null, {id: 'storageLocation', name: 'assets_storageLocation', empty: 'No location selected', label: 'Storage Location'}) }}
                 </div>
                 {% endif %}
                 <div class="form-group" id="assetTagDiv">
                     <label>Asset Tag</label>
-                    <input type="text" class="form-control" id="assetTag" placeholder="Autogenerated by default" />
+                    <input type="text" class="form-control" id="assetTag" placeholder="Next free tag" />
                 </div>
                 <div class="form-group" id="assetQuantityDiv">
                     <label for="assetQuantity">Quantity</label>
                     <input type="number" class="form-control" id="assetQuantity" name="assets_quantity" min="1" max="500" value="1" />
-                    <small class="form-text text-muted">Adds this many assets with the same details, each with its own generated tag and barcode.</small>
                 </div>
                 </form>
             </div>
@@ -228,69 +215,19 @@
         $(document).ready(function () {
             $(".overlay").hide();
             $(".definableFieldsGroup").hide();
-            $("#assetGroupsDiv").hide();
             $("#storageLocationDiv").hide();
             $("#assetTagDiv").hide();
             $("#assetQuantityDiv").hide();
 
-            $("#storageLocation").select2({
-                theme: "bootstrap4",
-                width: '100%',
-                templateResult: function (input) {
-                    var tier = input.element ? $(input.element).data("tier") : 0;
-                    if (!tier) return input.text;
-                    return $('<span></span>').css("padding-left", (tier * 1.25) + "em").text("↳ " + input.text);
-                }
-            });
             limitToWarehouseLocations($("#storageLocation"));
-            $("#manufacturer").select2({
-                theme: "bootstrap4",
-                width: '100%'
-            });
-            $("#category").select2({
-                theme: "bootstrap4",
-                width: '100%'
-            });
-            $("#assetType").select2({
-                tags: false,
-                multiple: false,
-                theme: "bootstrap4",
-                minimumInputLength: 0,
-                width: '100%',
-                minimumResultsForSearch: 1,
-                placeholder: "Select a manufacturer then search for asset types",
-                ajax: {
-                    url: "{{ CONFIG.ROOTURL }}/api/assets/searchType.php",
-                    dataType: "json",
-                    type: "POST",
-                    data: function (params) {
-                        var queryParameters = {
-                            term: params.term,
-                            manufacturer: $("#manufacturer").val()
-                        }
-                        return queryParameters;
-                    },
-                    processResults: function (data) {
-                        if (data && data.result && data.response) {
-                            return {
-                                results: $.map(data.response, function (item) {
-                                    return {
-                                        text: item.assetTypes_name,
-                                        id: item.assetTypes_id
-                                    }
-                                })
-                            };
-                        } else return {
-                            results: []
-                        };
-                    }
-                }
+            Pickers.init($("#assetType"), {
+                params: function () { return {manufacturer: $("#manufacturer").val()}; },
+                item: function (row) { return {id: row.assetTypes_id, text: row.assetTypes_name, secondary: row.assetCategories_name}; }
             });
             $('#assetType').on('change', function() {
                 $(".definableFieldsGroup").hide();
                 $("#addNewTypeGroup").hide();
                 $("#assetNotes").show();
-                $("#assetGroupsDiv").show();
                 $("#storageLocationDiv").show();
                 $("#assetTagDiv").show();
                 $("#assetQuantityDiv").show();
@@ -316,7 +253,6 @@
                 $('#assetType').trigger('change');
                 $('#addNewTypeGroup').show();
                 $("#assetNotes").hide();
-                $("#assetGroupsDiv").hide();
                 $("#storageLocationDiv").hide();
                 $("#assetTagDiv").hide();
                 $("#assetQuantityDiv").hide();
@@ -347,8 +283,6 @@
                 formData.push({"name": "manufacturers_id", "value":$('#manufacturer').val()}, {"name": "assetTypes_id", "value": $('#assetType').val()},{"name":"assets_tag", "value":$('#assetTag').val()});
                 if ($('#assetType').val() != null) {
                     //Existing asset type
-                    var assetGroups = $("#assetGroups").select2("val");
-                    formData.push({"name": "assets_assetGroups", "value":assetGroups.join(',')});
                     ajaxcall("assets/newAssetFromType.php", {formData}, function (data) {
                         $("#saveButton").text("Add Another");
                         $('#assetTag').val("");
@@ -357,7 +291,7 @@
                             var ids = created.map(function (asset) { return asset['assets_id']; }).join(',');
                             Toast.fire({
                                 type: 'success',
-                                title: (created.length + ' assets added (' + aTag(created[0]['assets_tag']) + ' to ' + aTag(created[created.length - 1]['assets_tag']) + ')&nbsp;<a href="{{ CONFIG.ROOTURL }}/maintenance/barcodePrint.php?barcodeType=QR_CODE&ids=' + ids + '" target="_blank">Print labels</a>'),
+                                title: (created.length + ' assets added (' + aTag(created[0]['assets_tag']) + ' to ' + aTag(created[created.length - 1]['assets_tag']) + ')&nbsp;<a href="{{ CONFIG.ROOTURL }}/maintenance/barcodeGenerator.php?ids=' + ids + '">Print labels</a>'),
                                 timer: 30000
                             });
                         } else {
@@ -386,41 +320,6 @@
             $("#addNewType-value").change(function() {
                 $("#addNewType-dayRate-guide").html("2% = {{ moneySymbol() }}" + ($(this).val()*0.02).toFixed(2));
                 $("#addNewType-weekRate-guide").html("6% = {{ moneySymbol() }}" + ($(this).val()*0.06).toFixed(2));
-            });
-
-            $("#assetGroups").select2({
-                tags: false,
-                multiple: true,
-                theme: "bootstrap4",
-                minimumInputLength: 1,
-                width: '100%',
-                minimumResultsForSearch: 1,
-                placeholder: "Enter group name to search",
-                ajax: {
-                    url: "{{ CONFIG.ROOTURL }}/api/groups/search.php",
-                    dataType: "json",
-                    type: "POST",
-                    data: function (params) {
-                        var queryParameters = {
-                            term: params.term
-                        }
-                        return queryParameters;
-                    },
-                    processResults: function (data) {
-                        if (data && data.result && data.response) {
-                            return {
-                                results: $.map(data.response, function (item) {
-                                    return {
-                                        text: item.assetGroups_name,
-                                        id: item.assetGroups_id
-                                    }
-                                })
-                            };
-                        } else return {
-                            results: []
-                        };
-                    }
-                }
             });
         });
     </script>

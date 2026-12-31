@@ -24,6 +24,16 @@ $TWIG->addFilter(new \Twig\TwigFilter('timeago', function ($datetime) {
             .' '.$val.(($numberOfUnits>1) ? 's' : '').' ago';
     }
 }));
+// Dates and times (fork): user* follow the signed-in user's choice; document* are the same for everyone, for PDFs and messages
+require_once __DIR__ . '/bCMS/dateFormat.php';
+foreach (["user" => false, "document" => true] as $prefix => $standard) {
+    $TWIG->addFilter(new \Twig\TwigFilter($prefix . 'Date', fn($value, $weekday = false) => DateFormat::date($value, $weekday, $standard)));
+    $TWIG->addFilter(new \Twig\TwigFilter($prefix . 'DayMonth', fn($value, $weekday = false) => DateFormat::dayMonth($value, $weekday, $standard)));
+    $TWIG->addFilter(new \Twig\TwigFilter($prefix . 'Time', fn($value, $seconds = false) => DateFormat::time($value, $seconds, $standard)));
+    $TWIG->addFilter(new \Twig\TwigFilter($prefix . 'DateTime', fn($value, $weekday = false, $seconds = false) => DateFormat::dateTime($value, $weekday, $seconds, $standard)));
+    $TWIG->addFilter(new \Twig\TwigFilter($prefix . 'DayMonthTime', fn($value, $weekday = false) => DateFormat::dayMonthTime($value, $weekday, $standard)));
+}
+$TWIG->addFunction(new \Twig\TwigFunction('datePreferences', fn() => DateFormat::preferences()));
 $TWIG->addFilter(new \Twig\TwigFilter('formatsize', function ($var) {
     global $bCMS;
     return $bCMS->formatSize($var);
@@ -46,6 +56,16 @@ $TWIG->addFilter(new \Twig\TwigFilter('modifyGet', function ($array) {
     global $bCMS;
     return http_build_query(($bCMS->modifyGet($array)));
 }));
+// Pickers (common/macros/pickers.twig): location rows in tree order, and rows grouped under a column's value
+$TWIG->addFilter(new \Twig\TwigFilter('locationTree', function ($rows) {
+    global $bCMS;
+    return $bCMS->locationTree($rows ?: []);
+}));
+$TWIG->addFilter(new \Twig\TwigFilter('groupRows', function ($rows, $column) {
+    $groups = [];
+    foreach ($rows ?: [] as $row) $groups[$row[$column] ?? ""][] = $row;
+    return $groups;
+}));
 // The current query string with one flag switched on or off (and back to the first page), for View menus.
 // Unlike modifyGet it leaves $_GET alone, so a menu can offer several of these.
 $TWIG->addFunction(new \Twig\TwigFunction('toggleGet', function ($key, $state = null) {
@@ -64,6 +84,12 @@ $TWIG->addFilter(new \Twig\TwigFilter('withFileVersion', function ($path) {
     return $path . (is_file($file) ? '?v=' . filemtime($file) : '');
 }));
 // The current query string with keys set to values (null removes a key), back to the first page; leaves $_GET alone
+$TWIG->addFunction(new \Twig\TwigFunction('keepGet', function ($keys) {
+    // Hidden fields for a search form, so that searching keeps the list's filter
+    $html = '';
+    foreach ($keys as $key) if (isset($_GET[$key]) and is_string($_GET[$key])) $html .= '<input type="hidden" name="' . htmlspecialchars($key, ENT_QUOTES) . '" value="' . htmlspecialchars($_GET[$key], ENT_QUOTES) . '">';
+    return $html;
+}, ['is_safe' => ['html']]));
 $TWIG->addFunction(new \Twig\TwigFunction('setGet', function ($values) {
     $query = $_GET;
     foreach ($values as $key => $value) {
@@ -212,6 +238,12 @@ $TWIG->addFilter(new \Twig\TwigFilter('fontAwesomeFile', function ($extension) {
     }
 }));
 
+// Job number (fork): a project's custom number, or its ID when it has none
+$TWIG->addFilter(new \Twig\TwigFilter('jobNumber', function ($project) {
+    if (!is_array($project)) return $project;
+    if (isset($project['projects_number']) and $project['projects_number'] !== null and $project['projects_number'] !== '') return $project['projects_number'];
+    return $project['projects_id'] ?? '';
+}));
 $TWIG->addFilter(new \Twig\TwigFilter('aTag', function ($id) {
     global $bCMS;
     return $bCMS->aTag($id);
@@ -264,3 +296,61 @@ $TWIG->addFilter(new \Twig\TwigFilter('nbsp', function ($string) {
     'pre_escape' => 'html',
     'is_safe' => ['html'],
 ]));
+// Whether a module is switched on for the current business (v2). Without a business everything counts as on
+$TWIG->addFunction(new \Twig\TwigFunction('module', function (string $key) {
+    global $AUTH;
+    if (!$AUTH->login or !$AUTH->data['instance']) return true;
+    return (Modules::enabled($AUTH->data['instance'])[$key] ?? true) === true;
+}));
+// Training: the states someone can be in with a module, and how many required ones the user still has to do
+$TWIG->addFunction(new \Twig\TwigFunction('trainingStates', function () {
+    require_once __DIR__ . '/Training.php';
+    return Training::STATES;
+}));
+// The guide (v2): guide('jobs/jobs.md') is a page's address, currentGuide() the current page's (see Help)
+$TWIG->addFunction(new \Twig\TwigFunction('guide', function (string $page = '') {
+    global $CONFIG;
+    require_once __DIR__ . '/Help.php';
+    return Help::url($CONFIG, $page);
+}));
+$TWIG->addFunction(new \Twig\TwigFunction('currentGuide', function () {
+    global $CONFIG;
+    require_once __DIR__ . '/Help.php';
+    return Help::current($CONFIG);
+}));
+$TWIG->addFunction(new \Twig\TwigFunction('trainingTodo', function () {
+    global $AUTH;
+    if (!$AUTH->login or !$AUTH->data['instance']) return 0;
+    require_once __DIR__ . '/Training.php';
+    return Training::todoCount($AUTH->data);
+}));
+// The server's own background for the login pages, or null for the moving heads
+$TWIG->addFunction(new \Twig\TwigFunction('loginBackground', function () {
+    require_once __DIR__ . '/LoginBackground.php';
+    return LoginBackground::url();
+}));
+// The server settings sidebar (v2), see ServerSettings
+$TWIG->addFunction(new \Twig\TwigFunction('serverSettingsMenu', function () {
+    global $AUTH, $CONFIG;
+    if (!$AUTH->login) return ["open" => false, "url" => null, "groups" => []];
+    require_once __DIR__ . '/ServerSettings.php';
+    return ServerSettings::menu($AUTH, $CONFIG, $_SERVER['REQUEST_URI'] ?? '');
+}));
+// Where the current page is (fork): breadcrumbs and the sidebar entry to mark, see Navigation
+$TWIG->addFunction(new \Twig\TwigFunction('navigation', function (array $context) {
+    global $AUTH, $CONFIG;
+    if (!$AUTH->login) return ["crumbs" => [], "sidebar" => [], "tabs" => false];
+    require_once __DIR__ . '/Navigation.php';
+    require_once __DIR__ . '/ServerSettings.php';
+    require_once __DIR__ . '/SettingsMenu.php';
+    $uri = $_SERVER['REQUEST_URI'] ?? '';
+    $settings = $AUTH->data['instance'] ? SettingsMenu::build($AUTH, $CONFIG, $uri) : ["open" => false, "groups" => []];
+    return Navigation::build($AUTH, $CONFIG, $context, $settings, ServerSettings::menu($AUTH, $CONFIG, $uri));
+}, ['needs_context' => true]));
+// The business settings sidebar (v2), see SettingsMenu
+$TWIG->addFunction(new \Twig\TwigFunction('settingsMenu', function () {
+    global $AUTH, $CONFIG;
+    if (!$AUTH->login or !$AUTH->data['instance']) return ["open" => false, "groups" => []];
+    require_once __DIR__ . '/SettingsMenu.php';
+    return SettingsMenu::build($AUTH, $CONFIG, $_SERVER['REQUEST_URI'] ?? '');
+}));

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../apiHeadSecure.php';
+require_once __DIR__ . '/../../../common/libs/Booking/Inspections.php';
 
 // Marks some of a job's assets as fixed (or not fixed again). A fixed asset stays on the job, but the job no longer
 // flags or blocks it - so it can go back out while the job carries on for the others.
@@ -19,6 +20,11 @@ if (count(array_diff($assetIds, $onJob)) > 0) finish(false, ["code" => "PARAM-ER
 $fixed = (($_POST['resolved'] ?? 1) == 1);
 
 $changed = $fixed ? array_diff($assetIds, $resolved) : array_intersect($assetIds, $resolved);
+// A unit that failed an inspection is completed by passing it again
+if ($fixed) {
+    $needs = Inspections::jobNeeds((int) $job['maintenanceJobs_id'], $changed, (int) $AUTH->data['instance']['instances_id']);
+    if ($needs) finish(false, ["code" => "REINSPECT", "message" => $bCMS->sanitizeString("Re-inspection needed first: " . implode(", ", array_unique(array_merge(...array_map(fn($templates) => array_column($templates, 'name'), array_values($needs))))))]);
+}
 if (count($changed) > 0) {
     $resolved = $fixed ? array_values(array_unique(array_merge($resolved, $changed))) : array_values(array_diff($resolved, $changed));
     $DBLIB->where("maintenanceJobs_id", $job['maintenanceJobs_id']);

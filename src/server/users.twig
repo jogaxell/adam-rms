@@ -1,22 +1,15 @@
 {% extends "assets/template.twig" %}
 {% block htmlIncludes %}
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/datatables/1.10.21/js/jquery.dataTables.min.js" integrity="sha512-BkpSL20WETFylMrcirBahHfSnY++H2O1W+UnEEO4yNIl+jI2+zowyoGJpbtk6bx97fBXf++WJHSSK2MV4ghPcg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/datatables/1.10.21/js/dataTables.bootstrap4.min.js" integrity="sha512-OQlawZneA7zzfI6B1n1tjUuo3C5mtYuAWpQdg+iI9mkDoo7iFzTqnQHf+K5ThOWNJ9AbXL4+ZDwH7ykySPQc+A==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/datatables/1.10.21/css/dataTables.bootstrap4.min.css" integrity="sha512-PT0RvABaDhDQugEbpNMwgYBCnGCiTZMh9yOzUsJHDgl/dMhD9yjHAwoumnUk3JydV3QTcIkNDuN40CJxik5+WQ==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+<script src="{{ CONFIG.ROOTURL }}/static-assets/npm/datatables.net/1.13.11/js/jquery.dataTables.min.js"></script>
+<script src="{{ CONFIG.ROOTURL }}/static-assets/npm/datatables.net-bs4/1.13.11/js/dataTables.bootstrap4.min.js"></script>
+<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/static-assets/npm/datatables.net-bs4/1.13.11/css/dataTables.bootstrap4.min.css">
 
 {% endblock %}
 {% block content %}
 	<div class="row">
 		<div class="col-lg-6 offset-lg-3 col-md-12">
-			<div class="alert alert-warning alert-dismissible">
-				<h5><i class="icon fas fa-info"></i> Server-Wide Configuration</h5>
-				You are modifying settings and configuration that affect the whole of the {{ CONFIG.PROJECT_NAME }} Server, including all businesses (instances) running on it. Please be careful when making changes here.
-			</div>
-            <div class="alert alert-warning alert-dismissible" style="border: 0px; margin-bottom: 15px;">
-                <h4><i class="fa fa-exclamation"></i> You have permission to view E-Mail addresses in this list</h4>
-                Please use caution and do not divulge these email addresses as per appropriate privacy policies
-            </div>
+			<div class="alert alert-warning py-2"><i class="fas fa-exclamation-triangle mr-1"></i>Applies to every business on this server</div>
 		</div>
 	</div>
     <div class="row">
@@ -33,7 +26,7 @@
                             <th>Firstname</th>
                             <th>Lastname</th>
                             <th>Email</th>
-                            <th>Roles</th>
+                            <th>Server roles</th>
                             <th>Instances</th>
                             <th>Accepted TOS</th>
                             <th>Last Login</th>
@@ -95,14 +88,7 @@
                 if (!dateStr) return '';
                 var d = parseServerDate(dateStr);
                 if (!d || isNaN(d.getTime())) return '';
-                var day = ('0' + d.getDate()).slice(-2);
-                var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-                var month = months[d.getMonth()];
-                var year = d.getFullYear();
-                var hours = d.getHours();
-                var minutes = ('0' + d.getMinutes()).slice(-2);
-                var seconds = ('0' + d.getSeconds()).slice(-2);
-                return day + '/' + month + '/' + year + ' ' + hours + ':' + minutes + ':' + seconds;
+                return Dates.dateTime(d);
             }
 
             $(document).ready(function () {
@@ -174,7 +160,7 @@
                                     if (isArchived) {
                                         html += '<span class="badge bg-danger">Archived</span> ';
                                     }
-                                    html += escapeHtml(inst.instances_name) + ' (' + escapeHtml(inst.instances_planName) + ') - '
+                                    html += escapeHtml(inst.instances_name) + ' - '
                                         + escapeHtml(inst.userInstances_label) + ' (' + escapeHtml(inst.instancePositions_displayName) + ')<br/>';
                                 }
                                 return html;

@@ -1,0 +1,90 @@
+{# One unit: the case it is in, or for a unit of a case type what is in it. Needs assets (the one unit), ASSET_INSTANCE, typeLinks #}
+{% set unit = assets[0] %}
+{% set own = ASSET_INSTANCE.instances_id == USERDATA.instance.instances_id %}
+{% set edit = own and "ASSETS:EDIT"|instancePermissions %}
+{% set unitUrl = CONFIG.ROOTURL ~ '/asset.php?id=' %}
+{% if unit.link and unit.assets_caseFixed %}
+    <div class="alert alert-info py-2 d-flex align-items-center" id="inCase"><i class="fas fa-box mr-2"></i>
+        <span class="mr-auto">In case <a class="alert-link" href="{{ unitUrl }}{{ unit.link.assetTypes_id }}&amp;asset={{ unit.link.assets_id }}&amp;instance={{ ASSET_INSTANCE.instances_id }}">{{ unit.link.assets_tag|aTag }}</a></span>
+        {% if edit %}<button type="button" class="btn btn-sm btn-light caseRemove" data-unit="{{ unit.assets_id }}">Take out</button>{% endif %}
+    </div>
+{% endif %}
+{% if unit.filling %}
+    <div class="card" id="caseContentsCard">
+        <div class="card-header d-flex flex-wrap align-items-center" style="gap: .35rem;">
+            <h3 class="card-title mr-auto">Contents</h3>
+            {% include 'assets/templates/caseStatus.twig' with {filling: unit.filling} %}
+        </div>
+        <div class="card-body p-0">
+            <table class="table table-sm w-100 mb-0">
+                <tbody>
+                {% for content in unit.filling.units %}
+                    <tr data-unit="{{ content.assets_id }}">
+                        <td class="align-middle"><a href="{{ unitUrl }}{{ content.assetTypes_id }}&amp;asset={{ content.assets_id }}&amp;instance={{ ASSET_INSTANCE.instances_id }}">{{ content.assets_tag|aTag }}</a> <span class="text-muted">{{ content.assetTypes_name }}</span></td>
+                        {% if edit %}<td class="text-right"><button type="button" class="btn btn-outline-secondary btn-xs caseRemove" data-unit="{{ content.assets_id }}" aria-label="Take out {{ content.assets_tag }}" title="Take out"><i class="fas fa-times fa-fw"></i></button></td>{% endif %}
+                    </tr>
+                {% else %}
+                    <tr><td class="text-muted">Empty</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% for line in unit.takenOut %}
+                <div class="px-2 py-1 small text-danger border-top caseTakenOut">{{ line.case }} incomplete: {{ line.unit }} on {% if line.projects_id %}<a href="{{ CONFIG.ROOTURL }}/project/?id={{ line.projects_id }}#assets-view">{{ line.job }}</a>{% else %}{{ line.job }}{% endif %}, {{ line.from|userDate }} – {{ line.to|userDate }}</div>
+            {% endfor %}
+            {% if edit %}
+                <div class="d-flex p-2 border-top" style="gap: .5rem;">
+                    <div class="flex-grow-1" style="min-width: 0;">{% import 'common/macros/pickers.twig' as picker %}{{ picker.search('asset', [], {id: 'caseAdd', manual: true, placeholder: 'Asset', label: 'Asset'}) }}</div>
+                    <button type="button" class="btn btn-primary text-nowrap" id="caseAddButton">Add</button>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}
+{# Items set on this one unit earlier: booked with it #}
+{% if unit.linkedTypes %}
+    <div class="card" id="unitItemsCard">
+        <div class="card-header"><h3 class="card-title">Booked with this unit</h3></div>
+        <div class="card-body p-0">
+            <table class="table table-sm w-100 mb-0">
+                <tbody>
+                {% for linked in unit.linkedTypes %}
+                    <tr>
+                        <td class="align-middle"><b>{{ linked.assetsLinkedTypes_quantity }}×</b> <a href="{{ unitUrl }}{{ linked.assetTypes_id }}">{{ linked.assetTypes_name }}</a></td>
+                        {% if edit %}<td class="text-right"><button type="button" class="btn btn-outline-secondary btn-xs unitItemRemove" data-id="{{ linked.assetTypes_id }}" aria-label="Remove {{ linked.assetTypes_name }}" title="Remove"><i class="fas fa-times fa-fw"></i></button></td>{% endif %}
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endif %}
+{% if edit %}
+    <script>
+        $(function () {
+            const unit = "{{ unit.assets_id }}";
+            const reload = () => location.reload();
+            $(".caseRemove").on("click", function () {
+                ajaxcall("assets/linkAsset.php", {assets_id: $(this).data("unit"), assets_linkedTo: 0}, reload, false);
+            });
+            $(".unitItemRemove").on("click", function () {
+                ajaxcall("assets/linkType.php", {assets_id: unit, assetTypes_id: $(this).data("id"), quantity: 0}, reload, false);
+            });
+            if (!$("#caseAdd").length) return;
+            const skip = {{ ([unit.assets_id]|merge((unit.filling.units ?? [])|map(c => c.assets_id)))|json_encode|raw }}.map(String);
+            Pickers.init($("#caseAdd"), {select2: {
+                minimumInputLength: 1,
+                ajax: {
+                    transport: function (params, success, failure) {
+                        $.ajax({url: "{{ CONFIG.ROOTURL }}/api/assets/searchAssets.php", dataType: "json", type: "POST", data: {term: params.data.term}}).then(function (data) {
+                            const assets = (data && data.result && data.response) ? data.response : [];
+                            success({results: assets.filter(item => skip.indexOf(String(item.assets_id)) === -1).map(item => ({id: item.assets_id, text: item.tag + " | " + item.assetTypes_name}))});
+                        }, failure);
+                    }
+                }
+            }});
+            $("#caseAddButton").on("click", function () {
+                if ($("#caseAdd").val()) ajaxcall("assets/linkAsset.php", {assets_id: $("#caseAdd").val(), assets_linkedTo: unit}, reload, false);
+            });
+        });
+    </script>
+{% endif %}

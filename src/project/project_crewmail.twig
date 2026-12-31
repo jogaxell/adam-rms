@@ -1,0 +1,458 @@
+{# The job's Crewmail (PDF for the crew) and its schedule; the periods are on the project page (twigIncludes/periods.twig). The PDF is built in the browser by crewmail.js from api/projects/crewmail/data.php #}
+{% set cmCanEdit = "PROJECTS:RESOURCES:EDIT"|instancePermissions %}
+{% include 'dashboardTimelineStyle.twig' %}
+<style>
+    /* The job's own timeline; bands are the periods */
+    .tl.tl-job { --tl-label: 13rem; }
+    .tl-job .tl-track { overflow: clip; }
+    .tl-job .tl-head .tl-track { display: block; }
+    .tl-job .tl-band { position: absolute; top: 0; bottom: 0; opacity: .35; pointer-events: none; }
+    .dark-mode .tl-job .tl-band { opacity: .14; }
+    .tl-job .tl-line { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--hb-border, #dee2e6); opacity: .5; }
+    .tl-job .tl-line.is-midnight { opacity: 1; border-left-width: 2px; }
+    .tl-job .tl-weekend { position: absolute; top: 0; bottom: 0; background: rgba(127,127,127,.09); pointer-events: none; }
+    .tl-job .tl-bar.tl-period { color: #000; font-weight: 700; border-radius: 0; }
+    .tl-job .tl-ticks { position: relative; height: 1.4rem; }
+    .tl-job .tl-ticks span { position: absolute; top: 0; padding-left: .2rem; border-left: 1px solid var(--hb-border, #dee2e6); height: 100%; font-size: .72rem; line-height: 1.3rem; white-space: nowrap; }
+    .tl-job .tl-ticks span.is-midnight { font-weight: 700; }
+    .tl-job .tl-group { border-top-width: 2px; font-weight: 700; }
+    .tl-job .tl-group .tl-label, .tl-job .tl-group .tl-track { background: var(--hb-surface-2, #f1f3f5); }
+    .tl-job .is-open .tl-label { font-style: italic; opacity: 1; }
+    .tl-job .is-open .tl-label i, .tl-job .is-open .tl-bar { opacity: .55; }
+    .dark-mode .tl-job .is-open .tl-bar { opacity: .8; }
+</style>
+<div class="row">
+    <div class="col-12">
+        {# The job's schedule as it goes into the Crewmail, drawn by crewmail.js #}
+        <div class="card" id="cmTimelineCard">
+            <div class="card-header d-flex flex-wrap align-items-center" style="gap: .5rem">
+                <h3 class="card-title">Schedule <span class="text-muted ml-2 small" id="cmSpan"></span></h3>
+                <div class="d-flex flex-wrap align-items-center ml-auto" style="gap: .75rem">
+                    <div class="custom-control custom-checkbox d-none" id="cmViewSubGroup">
+                        <input type="checkbox" class="custom-control-input" id="cmViewSubJobs" checked>
+                        <label class="custom-control-label font-weight-normal" for="cmViewSubJobs">Show sub-jobs</label>
+                    </div>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Zoom">
+                        <button type="button" class="btn btn-default timelineZoom" data-zoom="out" title="Zoom out" aria-label="Zoom out"><i class="fas fa-minus"></i></button>
+                        <button type="button" class="btn btn-default timelineZoom" data-zoom="in" title="Zoom in" aria-label="Zoom in"><i class="fas fa-plus"></i></button>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div class="tl tl-job" id="cmTimeline" aria-label="Schedule timeline" tabindex="0"></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12">
+        <div class="card" id="crewmailCard">
+            <div class="card-header d-flex flex-wrap align-items-center">
+                <h3 class="card-title">Crewmail</h3>
+                <span class="badge badge-secondary ml-2 d-none" id="cmVersions"></span>
+                <span class="badge badge-warning ml-2 d-none" id="cmChanged">Changed since the last Crewmail</span>
+                <div class="btn-group ml-auto">
+                    <button type="button" class="btn btn-default btn-sm" id="cmPreview"><i class="fas fa-eye mr-1"></i>Preview</button>
+                    <button type="button" class="btn btn-default btn-sm" id="cmDownload"><i class="fas fa-download mr-1"></i>Download</button>
+                    {% if cmCanEdit %}
+                        <button type="button" class="btn btn-primary btn-sm" id="cmCreate"><i class="fas fa-file-pdf mr-1"></i>Create</button>
+                        <button type="button" class="btn btn-primary btn-sm" id="cmSend"><i class="fas fa-paper-plane mr-1"></i>Send</button>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="d-flex flex-wrap mb-3" style="gap: 1rem">
+                    <div class="custom-control custom-checkbox">
+                        <input type="checkbox" class="custom-control-input" id="cmShowOpen" checked>
+                        <label class="custom-control-label font-weight-normal" for="cmShowOpen">Show open places</label>
+                    </div>
+                    <div class="custom-control custom-checkbox d-none cmSubGroup">
+                        <input type="checkbox" class="custom-control-input cmSubJobs" id="cmSubJobs" checked>
+                        <label class="custom-control-label font-weight-normal" for="cmSubJobs">Include sub-jobs</label>
+                    </div>
+                </div>
+                <div class="d-none cmSubGroup ml-4 mb-3 cmSubList" style="margin-top: -.75rem"></div>
+                <div id="cmFields"></div>
+                {% if cmCanEdit %}<button type="button" class="btn btn-default btn-sm" id="cmFieldAdd"><i class="fas fa-plus mr-1"></i>Add text field</button>{% endif %}
+                <div class="alert d-none mt-3 mb-0" id="cmStatus" role="status"></div>
+            </div>
+            <div class="card-footer small text-muted py-1" id="cmSaved">&nbsp;</div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="cmPreviewModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">Crewmail preview</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button></div>
+        <div class="modal-body p-0"><iframe id="cmPreviewFrame" title="Crewmail preview" style="width: 100%; height: 75vh; border: 0;"></iframe></div>
+    </div></div>
+</div>
+{% if cmCanEdit %}
+<div class="modal fade" id="cmSendModal" tabindex="-1" role="dialog" aria-labelledby="cmSendTitle" aria-hidden="true">
+    <div class="modal-dialog" role="document"><form class="modal-content" id="cmSendForm" autocomplete="off" novalidate>
+        <div class="modal-header"><h5 class="modal-title" id="cmSendTitle">Send Crewmail</h5><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button></div>
+        <div class="modal-body">
+            <div class="custom-control custom-checkbox mb-2 d-none cmSubGroup">
+                <input type="checkbox" class="custom-control-input cmSubJobs" id="cmSendSubJobs" checked>
+                <label class="custom-control-label font-weight-normal" for="cmSendSubJobs">Include sub-jobs <span class="text-muted small">(in the PDF and the recipients)</span></label>
+            </div>
+            <div class="d-none cmSubGroup ml-4 mb-2 cmSubList"></div>
+            <p class="mb-1">Recipients (<span id="cmRecipientCount">0</span>)</p>
+            <div class="border rounded px-2 mb-2" style="max-height: 12rem; overflow-y: auto;">
+                <ul class="list-unstyled mb-0" id="cmRecipients"></ul>
+                <p class="text-muted small my-2 d-none" id="cmRecipientsNone">Nobody yet</p>
+            </div>
+            <label class="sr-only" for="cmExtraEmail">Another email address</label>
+            <div class="input-group input-group-sm">
+                <input type="email" class="form-control" id="cmExtraEmail" maxlength="200" placeholder="Another email address">
+                <div class="input-group-append"><button type="button" class="btn btn-default" id="cmExtraAdd"><i class="fas fa-plus mr-1"></i>Add</button></div>
+            </div>
+            <div class="text-danger small mb-2" id="cmExtraError" role="alert"></div>
+            <div class="form-group">
+                <label for="cmSubject">Subject</label>
+                <input type="text" class="form-control" id="cmSubject" maxlength="200">
+            </div>
+            <div class="form-group mb-2">
+                <label for="cmText">Text of the email</label>
+                <textarea class="form-control" id="cmText" rows="7" maxlength="10000"></textarea>
+            </div>
+            <p class="small text-muted mb-0">With the PDF, to you ({{ USERDATA.users_email }}) and everyone above in blind copy</p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="cmSendGo">Send</button>
+        </div>
+    </form></div>
+</div>
+{% endif %}
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/timelinePan.js'|withFileVersion }}"></script>
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/crewmail.js'|withFileVersion }}"></script>
+<script>
+$(function () {
+    $("#cmPreviewModal, #cmSendModal").appendTo("body");
+    var pid = {{ project.projects_id }}, canEdit = {{ cmCanEdit ? 'true' : 'false' }};
+    var data = null, lastFileId = null, pdfLoading = null;
+    function esc(text) { return $("<div>").text(text).html(); }
+    function status(text, kind) { $("#cmStatus").toggleClass("d-none", !text).attr("class", "alert mt-3 mb-0 alert-" + (kind || "info") + (text ? "" : " d-none")).html(text || ""); }
+    function api(path, payload, callback) {
+        ajaxcall("projects/crewmail/" + path, $.extend({projects_id: pid}, payload), callback, false);
+    }
+    function loadScript(src) {
+        return $.ajax({url: src, dataType: "script", cache: true});
+    }
+    function pdfLib() {
+        if (!pdfLoading) {
+            pdfLoading = loadScript("{{ CONFIG.ROOTURL }}/static-assets/npm/pdfmake/0.2.6/build/pdfmake.min.js").then(function () {
+                return loadScript("{{ CONFIG.ROOTURL }}/static-assets/npm/pdfmake/0.2.6/build/vfs_fonts.js");
+            });
+            pdfLoading.fail(function () { pdfLoading = null; status("The PDF library could not be loaded.", "danger"); });
+        }
+        return pdfLoading;
+    }
+    /* ---- Schedule: the job's days, from the earliest period, booking or delivery to the latest end, dragged sideways ---- */
+    var view = null, rootUrl = {{ CONFIG.ROOTURL|json_encode|raw }};
+    var el = document.getElementById("cmTimeline");
+    var dayPx = 0, keep = 0; // Where the view is, in days from the first
+    function parseTime(value) {
+        var m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(value || "");
+        return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : null;
+    }
+    // Whole days around everything on the schedule and the job's own dates
+    function jobDays(timeline) {
+        var starts = [], ends = [];
+        $.each([timeline].concat(timeline.groups), function (i, part) {
+            var items = (part.periods || []).concat(part.job ? [part.job] : []);
+            $.each(part.rows || [], function (j, row) { items = items.concat(row.bars); });
+            $.each(items, function (j, item) {
+                if (parseTime(item.start)) starts.push(parseTime(item.start));
+                if (parseTime(item.end)) ends.push(parseTime(item.end));
+            });
+        });
+        var all = starts.concat(ends);
+        if (!all.length) all = [new Date()];
+        var first = new Date(Math.min.apply(null, all)), last = new Date(Math.max.apply(null, all));
+        var from = new Date(first.getFullYear(), first.getMonth(), first.getDate());
+        var to = new Date(last.getFullYear(), last.getMonth(), last.getDate());
+        if (to < last || to <= from) to.setDate(to.getDate() + 1);
+        return {from: from, to: to, days: Math.round((to - from) / 86400000)};
+    }
+    function showTimeline() {
+        if (!view || !el.clientWidth) return; // Not there yet, or the Crew tab isn't open
+        var timeline = view.timeline;
+        if (!$("#cmViewSubJobs").is(":checked")) timeline = $.extend({}, timeline, {groups: []});
+        var span = jobDays(timeline);
+        // Up to twelve days fit; a longer job is dragged through
+        var sized = TimelinePan.size(el, span.days, window.matchMedia("(max-width: 575.98px)").matches ? Math.min(2, span.days) : Math.min(12, span.days), 80, 208);
+        dayPx = sized.day;
+        // Hours between the days where there's room for them
+        var step = dayPx >= 420 ? 3 : dayPx >= 210 ? 6 : dayPx >= 110 ? 12 : 24;
+        // Zoomed out, only every second, third ... day is named
+        var every = Math.ceil(66 / dayPx);
+        var last = new Date(span.to.getFullYear(), span.to.getMonth(), span.to.getDate() - 1);
+        $("#cmSpan").text(span.days > 1 ? Dates.dayMonth(span.from, true) + " – " + Dates.date(last, true) : Dates.date(span.from, true));
+        var at = keep * dayPx;
+        $(el).html(window.CrewmailPdf.timelineHtml(timeline, {
+            window: {from: span.from, to: span.to, step: step, every: every},
+            trackPx: span.days * dayPx,
+            link: function (id) { return rootUrl + "/project/?id=" + id + "#crew-view"; }
+        }));
+        el.scrollLeft = at;
+    }
+    TimelinePan.attach(el, showTimeline, $("#cmTimelineCard .timelineZoom").get());
+    el.addEventListener("scroll", function () { if (el.clientWidth && dayPx) keep = el.scrollLeft / dayPx; });
+    TimelinePan.onResize(el, showTimeline);
+    $("#cmViewSubJobs").on("change", showTimeline);
+    // The periods are changed on the project page's card: the schedule follows
+    $(document).on("hbPeriods", function () { markChanged(); load(function () {}); });
+
+    /* ---- Text fields ---- */
+    var $fields = $("#cmFields");
+    function fieldBox(f) {
+        var $box = $("<div>").addClass("border rounded p-2 mb-3 cmField").attr("data-id", f.projectsCrewmailFields_id || "");
+        var $title = $("<input type=text>").addClass("form-control form-control-sm font-weight-bold cmTitle").attr({maxlength: 200, placeholder: "Title", "aria-label": "Title"}).val(f.projectsCrewmailFields_title || "").prop("disabled", !canEdit);
+        var $body = $("<textarea>").addClass("form-control mt-1 cmBody").attr({rows: 6, maxlength: 50000, "aria-label": "Text"}).val(f.projectsCrewmailFields_body || "").prop("disabled", !canEdit);
+        $box.append($title);
+        if (canEdit) {
+            var tools = [["bold", "fa-bold", "Bold"], ["heading", "fa-heading", "Heading"], ["list", "fa-list-ul", "List"]];
+            var $bar = $("<div>").addClass("d-flex mt-1");
+            $.each(tools, function (i, t) { $bar.append($("<button type=button>").addClass("btn btn-default btn-sm mr-1 cmFormat").attr({"data-format": t[0], title: t[2]}).html("<i class='fas " + t[1] + "'></i>")); });
+            $bar.append($("<span>").addClass("ml-auto").append(
+                $("<button type=button>").addClass("btn btn-default btn-sm cmUp").attr("title", "Move up").html("<i class='fas fa-arrow-up'></i>"), " ",
+                $("<button type=button>").addClass("btn btn-default btn-sm cmDown").attr("title", "Move down").html("<i class='fas fa-arrow-down'></i>"), " ",
+                $("<button type=button>").addClass("btn btn-danger btn-sm cmRemove").attr("title", "Remove").html("<i class='fas fa-trash'></i>")));
+            $box.append($bar);
+        }
+        return $box.append($body);
+    }
+    function fieldsList() {
+        return $fields.children().map(function () { return {id: $(this).attr("data-id"), title: $.trim($(this).find(".cmTitle").val()), body: $(this).find(".cmBody").val()}; }).get();
+    }
+    var fieldTimer = null, fieldSaving = false, fieldDirty = false;
+    function fieldsFlush(done) {
+        clearTimeout(fieldTimer);
+        if (fieldSaving) { fieldDirty = true; if (done) setTimeout(function () { fieldsFlush(done); }, 300); return; }
+        if (!fieldDirty && !done) return;
+        if (!fieldDirty) { done(); return; }
+        var list = fieldsList();
+        if ($.grep(list, function (f) { return !f.title; }).length) { $("#cmSaved").text("Give every text field a title. Not saved yet."); if (done) done(); return; }
+        fieldSaving = true; fieldDirty = false;
+        ajaxcall("projects/crewmail/fields.php", {projects_id: pid, fields: list}, function (response) {
+            fieldSaving = false;
+            $fields.children().each(function (i) { if (response.response.fields[i]) $(this).attr("data-id", response.response.fields[i].projectsCrewmailFields_id); });
+            $("#cmSaved").text(fieldDirty ? "Saving..." : "Saved.");
+            markChanged();
+            if (fieldDirty) fieldsFlush(done); else if (done) done();
+        }, false);
+        $(document).one("ajaxError", function () { fieldSaving = false; });
+    }
+    function fieldsSave() { fieldDirty = true; $("#cmSaved").text("Saving..."); clearTimeout(fieldTimer); fieldTimer = setTimeout(fieldsFlush, 800); }
+    $fields.on("input", ".cmTitle, .cmBody", fieldsSave);
+    $fields.on("click", ".cmUp", function () { var $b = $(this).closest(".cmField"); $b.prev().before($b); fieldsSave(); });
+    $fields.on("click", ".cmDown", function () { var $b = $(this).closest(".cmField"); $b.next().after($b); fieldsSave(); });
+    $fields.on("click", ".cmRemove", function () {
+        var $box = $(this).closest(".cmField");
+        bootbox.confirm({
+            message: "Remove the text field \"" + esc($box.find(".cmTitle").val() || "Untitled") + "\"?",
+            buttons: {confirm: {label: "Remove", className: "btn-danger"}, cancel: {label: "Cancel"}},
+            callback: function (yes) { if (yes) { $box.remove(); fieldsSave(); } }
+        });
+    });
+    $fields.on("click", ".cmFormat", function () {
+        var kind = $(this).data("format"), el = $(this).closest(".cmField").find(".cmBody")[0], text = el.value, a = el.selectionStart, b = el.selectionEnd;
+        if (kind === "bold") {
+            el.value = text.slice(0, a) + "**" + text.slice(a, b) + "**" + text.slice(b);
+            el.setSelectionRange(a + 2, b + 2);
+        } else {
+            var prefix = kind === "heading" ? "# " : "- ";
+            var from = text.lastIndexOf("\n", a - 1) + 1, to = text.indexOf("\n", b);
+            if (to < 0) to = text.length;
+            var lines = text.slice(from, to).split("\n").map(function (line) { return prefix + line; }).join("\n");
+            el.value = text.slice(0, from) + lines + text.slice(to);
+            el.setSelectionRange(from, from + lines.length);
+        }
+        el.focus();
+        fieldsSave();
+    });
+    $("#cmFieldAdd").on("click", function () { var $b = fieldBox({}); $fields.append($b); $b.find(".cmTitle").trigger("focus"); });
+
+    /* ---- Data, preview, create, send ---- */
+    function showMeta() {
+        $("#cmVersions").text("v" + data.versions).toggleClass("d-none", !data.versions);
+        $("#cmChanged").toggleClass("d-none", !data.changedSinceLast || !data.versions);
+    }
+    function markChanged() { if (data && data.versions) $("#cmChanged").removeClass("d-none"); lastFileId = null; }
+    // forPdf leaves the sub-jobs out when the Crewmail shouldn't have them; the page's schedule has its own switch
+    // Which sub-jobs the Crewmail has: 0 none, 1 all, else their ids
+    var leftOut = {};
+    function subJobChoice() {
+        if (!$("#cmSubJobs").is(":checked")) return 0;
+        if (!data || !data.subJobList || $.isEmptyObject(leftOut)) return 1;
+        var ids = $.map(data.subJobList, function (job) { return leftOut[job.projects_id] ? null : job.projects_id; });
+        return ids.length ? ids.join(",") : 0;
+    }
+    // The list of sub-jobs to tick, in the card and in the send dialog
+    function showSubList() {
+        $(".cmSubList").each(function (n) {
+            var $list = $(this).empty();
+            $.each(data.subJobList || [], function (i, job) {
+                var id = "cmSub" + n + "_" + job.projects_id;
+                $list.append($("<div class='custom-control custom-checkbox'>").append(
+                    $("<input type='checkbox' class='custom-control-input cmSubJob'>").attr({id: id, value: job.projects_id}).prop("checked", !leftOut[job.projects_id]).prop("disabled", !$("#cmSubJobs").is(":checked")),
+                    $("<label class='custom-control-label font-weight-normal'>").attr("for", id).text(job.name)));
+            });
+        });
+    }
+    function load(callback, forPdf) {
+        var subJobs = !forPdf || subJobChoice() !== 0;
+        api("data.php", {showOpen: $("#cmShowOpen").is(":checked") ? 1 : 0, subJobs: forPdf ? subJobChoice() : 1}, function (response) {
+            data = response.response;
+            if (!data.changedSinceLast && data.latestFile && lastFileId !== false) lastFileId = data.latestFile;
+            $(".cmSubGroup").toggleClass("d-none", !data.subJobs);
+            showSubList();
+            $("#cmViewSubGroup").toggleClass("d-none", !data.subJobs);
+            showMeta();
+            if (subJobs) { view = data; showTimeline(); }
+            callback(data);
+        });
+    }
+    function build(callback) {
+        // What is on screen is saved first, so the PDF has it
+        fieldsFlush(function () { load(function (d) { pdfLib().done(function () { callback(window.pdfMake.createPdf(window.CrewmailPdf.docDefinition(d)), d); }); }, true); });
+    }
+    $("#cmPreview").on("click", function () {
+        status("Building the preview...");
+        build(function (pdf) {
+            pdf.getBlob(function (blob) {
+                status("");
+                $("#cmPreviewFrame").attr("src", URL.createObjectURL(blob));
+                $("#cmPreviewModal").modal("show");
+            });
+        });
+    });
+    $("#cmPreviewModal").on("hidden.bs.modal", function () { $("#cmPreviewFrame").attr("src", "about:blank"); });
+    $("#cmDownload").on("click", function () { status("Building the PDF..."); build(function (pdf, d) { status(""); pdf.download(d.job.fileName); }); });
+    // The Files tab's lists, fetched anew and swapped in, so the new version is there without reloading the page
+    function refreshFiles() {
+        $.get(window.location.pathname + window.location.search).done(function (html) {
+            var $page = $("<div>").append($.parseHTML(html, document, false));
+            $.each(["#projectFilesCard", "#projectFilesModal .modal-body"], function (i, selector) {
+                var $new = $page.find(selector).first();
+                if ($new.length) $(selector).first().html($new.html()).find('[data-toggle="popover"]').popover();
+            });
+        });
+    }
+    function create(callback) {
+        // One at a time: a second click while storing would make a second version
+        var $buttons = $("#cmCreate, #cmSend");
+        if ($buttons.prop("disabled")) return;
+        $buttons.prop("disabled", true);
+        status("Creating the Crewmail...");
+        build(function (pdf, d) {
+            pdf.getBlob(function (blob) {
+                var form = new FormData();
+                form.append("projects_id", pid);
+                form.append("file", blob, d.job.fileName);
+                $.ajax({url: "{{ CONFIG.ROOTURL }}/api/projects/crewmail/save.php", type: "POST", data: form, processData: false, contentType: false, cache: false}).always(function () { $buttons.prop("disabled", false); }).done(function (result) {
+                    if (!result.result) { status(esc(result.error && result.error.message || "The Crewmail could not be stored."), "danger"); return; }
+                    lastFileId = result.response.id;
+                    data.versions = result.response.version; data.changedSinceLast = false; showMeta();
+                    status("Version " + result.response.version + " is in the job's files.", "success");
+                    refreshFiles();
+                    if (callback) callback();
+                }).fail(function () { status("The Crewmail could not be stored.", "danger"); });
+            });
+        });
+    }
+    $("#cmCreate").on("click", function () { create(); });
+    var emailPattern = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
+    function recipientRow(value, label, extra) {
+        var $row = $("<li>").addClass("d-flex align-items-center py-1 cmRecipient" + (extra ? " cmExtra" : "")).attr("data-value", value);
+        $row.append($("<span>").addClass("mr-auto text-break pr-2").html(label));
+        return $row.append($("<button type=button>").addClass("btn btn-default btn-sm cmRecipientRemove").attr({title: "Remove", "aria-label": "Remove " + value}).html("<i class='fas fa-times'></i>"));
+    }
+    function recipientState() {
+        var count = $("#cmRecipients .cmRecipient").length;
+        $("#cmRecipientCount").text(count);
+        $("#cmRecipientsNone").toggleClass("d-none", count > 0);
+        $("#cmSendGo").prop("disabled", !count).text(count ? "Send to " + count : "Send");
+    }
+    function addExtra() {
+        var $input = $("#cmExtraEmail"), address = $.trim($input.val());
+        if (address === "") return true;
+        var known = $.map(data.recipients, function (r) { return r.email.toLowerCase(); }).filter(function (email) {
+            return $("#cmRecipients .cmRecipient:not(.cmExtra)").filter(function () { return $(this).data("email") === email; }).length;
+        }).concat($("#cmRecipients .cmExtra").map(function () { return String($(this).attr("data-value")).toLowerCase(); }).get());
+        var problem = !emailPattern.test(address) ? "That is not an email address." : (known.indexOf(address.toLowerCase()) !== -1 ? "That address is on the list already." : "");
+        $input.toggleClass("is-invalid", !!problem);
+        $("#cmExtraError").text(problem);
+        if (problem) return false;
+        $("#cmRecipients").append(recipientRow(address, esc(address), true));
+        $input.val("");
+        recipientState();
+        return true;
+    }
+    $("#cmExtraAdd").on("click", addExtra);
+    $("#cmExtraEmail").on("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); addExtra(); } })
+        .on("input", function () { $(this).removeClass("is-invalid"); $("#cmExtraError").text(""); });
+    $("#cmRecipients").on("click", ".cmRecipientRemove", function () { $(this).closest("li").remove(); recipientState(); });
+    // The people booked, keeping the addresses added by hand
+    function recipientList() {
+        var $list = $("#cmRecipients"), $extra = $list.children(".cmExtra").detach();
+        $list.empty();
+        $.each(data.recipients, function (i, r) {
+            $list.append(recipientRow(r.key, esc(r.name) + " <span class='text-muted small'>" + esc(r.email) + "</span>" + (r.external ? " <span class='badge badge-light border'>external</span>" : ""), false).data("email", r.email.toLowerCase()));
+        });
+        $list.append($extra);
+    }
+    $("#cmSend").on("click", function () {
+        function ask() {
+            recipientList();
+            $("#cmRecipients .cmExtra").remove();
+            $("#cmExtraEmail").val("").removeClass("is-invalid");
+            $("#cmExtraError").text("");
+            $("#cmSubject").val(data.email.subject);
+            $("#cmText").val(data.email.text);
+            recipientState();
+            $("#cmSendModal").modal("show");
+        }
+        load(function (d) { if (lastFileId && !d.changedSinceLast) ask(); else create(ask); }, true);
+    });
+    // Other contents, so a stored version no longer matches: the next Send makes a new one
+    $("#cmShowOpen").on("change", function () { lastFileId = false; load(function () {}); });
+    $(".cmSubJobs").on("change", function () {
+        var on = this.checked;
+        $(".cmSubJobs").prop("checked", on);
+        $(".cmSubJob").prop("disabled", !on);
+        lastFileId = false;
+        if (this.id !== "cmSendSubJobs") return;
+        // In the send dialog: the PDF to attach is made anew, and who can get it follows
+        $("#cmSendGo").prop("disabled", true).text("Creating the Crewmail...");
+        create(function () { recipientList(); recipientState(); });
+    });
+    $(document).on("change", ".cmSubJob", function () {
+        if (this.checked) delete leftOut[this.value]; else leftOut[this.value] = true;
+        lastFileId = false;
+        var inDialog = $(this).closest("#cmSendModal").length > 0;
+        showSubList();
+        if (!inDialog) return;
+        $("#cmSendGo").prop("disabled", true).text("Creating the Crewmail...");
+        create(function () { recipientList(); recipientState(); });
+    });
+    $("#cmSendForm").on("submit", function (event) {
+        event.preventDefault();
+        if (!addExtra()) return; // An address still in the box is added, or said to be wrong
+        var keys = $("#cmRecipients .cmRecipient:not(.cmExtra)").map(function () { return $(this).attr("data-value"); }).get();
+        var extra = $("#cmRecipients .cmExtra").map(function () { return $(this).attr("data-value"); }).get();
+        if (!keys.length && !extra.length) return;
+        $("#cmSendGo").prop("disabled", true);
+        api("send.php", {file: lastFileId, recipients: keys, extra: extra, subject: $("#cmSubject").val(), text: $("#cmText").val(), subJobs: subJobChoice()}, function (response) {
+            $("#cmSendModal").modal("hide");
+            var r = response.response;
+            status("Sent one email to " + esc(r.sent.join(", ")) + ".", "success");
+        });
+        $(document).one("ajaxComplete", function () { $("#cmSendGo").prop("disabled", false); });
+    });
+
+    /* ---- First load ---- */
+    load(function (d) {
+        $.each(d.fields, function (i, f) { $fields.append(fieldBox(f)); });
+    });
+});
+</script>

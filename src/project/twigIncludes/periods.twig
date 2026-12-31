@@ -1,0 +1,195 @@
+{# The job's periods (load-in, show, load-out ...), changed in place in the overview's Schedule, each with what is booked for it. Crew and vehicle bookings pick one, and the Crewmail's
+   timeline shows them. PERIODS is Crewmail::periods(); a sub-job also lists the main job's (PERIODGROUPS), to read #}
+{% set canEditPeriods = "PROJECTS:RESOURCES:EDIT"|instancePermissions %}
+<style>
+    #periodsTable td { vertical-align: middle; }
+    #periodsTable .periodName-input { min-width: 7rem; }
+    #periodsTable input.datesShown { min-width: 10rem; }
+    #periodsTable .periodBookedCell { white-space: nowrap; }
+    #periodsTable.noBookings .periodBookedCell { display: none; }
+    /* Narrow screens: each period as a block */
+    @media (max-width: 767.98px), (min-width: 992px) and (max-width: 1399.98px) {
+        #periodsTable thead { display: none; }
+        /* Name and what is booked share the first line */
+        #periodsTable tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; padding: .35rem .25rem; border-top: 1px solid var(--hb-border, #dee2e6); }
+        #periodsTable td, #periodsTable tr.periodGroupRow th { display: block; border: 0; padding: .15rem .4rem; }
+        #periodsTable td.periodNameCell { grid-area: 1 / 1 / auto / 3; }
+        #periodsTable td.periodBookedCell { grid-area: 1 / 3; text-align: right; }
+        #periodsTable td[data-label] { grid-column: 1 / -1; }
+        #periodsTable td.periodTools { grid-column: 1 / -1; text-align: right; }
+        #periodsTable tr.periodGroupRow th { grid-column: 1 / -1; }
+        #periodsTable td[data-label]::before { content: attr(data-label); display: block; font-size: .75rem; opacity: .7; }
+    }
+    @media (min-width: 576px) and (max-width: 767.98px), (min-width: 992px) and (max-width: 1399.98px) {
+        #periodsTable td[data-label="From"] { grid-column: 1; }
+        #periodsTable td[data-label="To"] { grid-column: 2 / -1; }
+    }
+</style>
+<div class="border-top" id="periodsCard">
+    <div class="d-flex align-items-center px-3 pt-3">
+        <h6 class="scheduleHeading mb-0">Periods</h6>
+        {% if canEditPeriods %}<button type="button" class="btn btn-default btn-sm ml-auto" id="periodAdd"><i class="fas fa-plus mr-1"></i>Add period</button>{% endif %}
+    </div>
+    <p class="text-muted px-3 py-2 mb-0 d-none" id="periodsEmpty">No periods yet.</p>
+    <table class="table table-sm mb-0 d-none" id="periodsTable">
+        <thead><tr><th>Name</th><th>From</th><th>To</th><th class="periodBookedCell">Booked</th>{% if canEditPeriods %}<th></th>{% endif %}</tr></thead>
+        <tbody id="ownPeriods"></tbody>
+        {% if project.projects_parent_project_id and PERIODGROUPS|default([]) %}
+            <tbody id="parentPeriods">
+                {% for group in PERIODGROUPS %}
+                    <tr class="periodGroupRow"><th colspan="{{ canEditPeriods ? 5 : 4 }}" class="pl-3">Main job</th></tr>
+                    {% for period in group.periods %}
+                        <tr>
+                            <td class="periodNameCell pl-3">{{ period.projectsPeriods_name }}</td>
+                            <td data-label="From">{{ period.projectsPeriods_start ? period.projectsPeriods_start|userDayMonthTime(true) : '–' }}</td>
+                            <td data-label="To">{{ period.projectsPeriods_end ? period.projectsPeriods_end|userDayMonthTime(true) : '–' }}</td>
+                            <td class="periodBookedCell small text-muted">{% if PERIODBOOKINGS[period.projectsPeriods_id] is defined %}<span class="periodBookings">{{ PERIODBOOKINGS[period.projectsPeriods_id] }}</span>{% endif %}</td>
+                            {% if canEditPeriods %}<td class="periodTools"></td>{% endif %}
+                        </tr>
+                    {% endfor %}
+                {% endfor %}
+            </tbody>
+        {% endif %}
+    </table>
+    <div class="small text-muted px-3 py-1" id="periodsStatus" role="status">&nbsp;</div>
+</div>
+<script>
+(function () {
+    var list = {{ PERIODS|default([])|json_encode|raw }};
+    var booked = {{ PERIODBOOKINGS|default({})|json_encode(constant('JSON_FORCE_OBJECT') b-or constant('JSON_HEX_TAG'))|raw }};
+    window.hbPeriodCache = list; // The booking dialog reads it
+    window.hbPeriodGroups = {{ PERIODGROUPS|default([])|json_encode|raw }}; // The main job's or the sub-jobs' periods, for it too
+    $(function () {
+        var pid = {{ project.projects_id }}, canEdit = {{ canEditPeriods ? 'true' : 'false' }};
+        // Periods are within the job's dates (ResourcePeriods::jobSpan())
+        var jobDates = {{ JOBSPAN|default({})|json_encode|raw }};
+        var $periods = $("#ownPeriods"), timer = null, saving = false, again = false;
+        function pad(n) { return (n < 10 ? "0" : "") + n; }
+        function toInput(sql) { return String(sql || "").substr(0, 16).replace(" ", "T"); }
+        function local(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+        function fillPeriodNames() {
+            var names = {};
+            $.each(window.hbPeriodGroups || [], function (i, group) { $.each(group.periods, function (j, p) { names[p.projectsPeriods_id] = p.projectsPeriods_name; }); });
+            $.each(window.hbPeriodCache || [], function (i, p) { names[p.projectsPeriods_id] = p.projectsPeriods_name; });
+            $(".periodName").each(function () { $(this).text(names[$(this).data("period")] || ""); });
+        }
+        function periodRow(p) {
+            var $row = $("<tr>").attr("data-id", p.projectsPeriods_id || "");
+            function cell(type, value, label, extra) {
+                var $input = $("<input>").attr({type: type, "aria-label": label}).addClass("form-control form-control-sm " + extra).val(value).prop("disabled", !canEdit);
+                if (type === "text") $input.attr("maxlength", 100);
+                var $td = $("<td>").append($input);
+                if (type === "text") {
+                    $td.addClass("periodNameCell");
+                } else $td.attr("data-label", label);
+                return $td;
+            }
+            $row.append(cell("text", p.projectsPeriods_name || "", "Name", "periodName-input"), cell("datetime-local", toInput(p.projectsPeriods_start), "From", ""), cell("datetime-local", toInput(p.projectsPeriods_end), "To", ""));
+            var $booked = $("<td>").addClass("periodBookedCell small text-muted");
+            if (booked[p.projectsPeriods_id]) $booked.append($("<span>").addClass("periodBookings").text(booked[p.projectsPeriods_id]));
+            $row.append($booked);
+            if (canEdit) $row.append($("<td>").addClass("text-right text-nowrap periodTools").append(
+                $("<button type=button>").addClass("btn btn-default btn-sm periodUp").attr({title: "Move up", "aria-label": "Move up"}).html("<i class='fas fa-arrow-up'></i>"), " ",
+                $("<button type=button>").addClass("btn btn-default btn-sm periodDown").attr({title: "Move down", "aria-label": "Move down"}).html("<i class='fas fa-arrow-down'></i>"), " ",
+                $("<button type=button>").addClass("btn btn-danger btn-sm periodRemove").attr({title: "Remove", "aria-label": "Remove"}).html("<i class='fas fa-trash'></i>")));
+            return $row;
+        }
+        function show() {
+            var any = $periods.children().length > 0 || $("#parentPeriods").length > 0;
+            $("#periodsTable").toggleClass("d-none", !any);
+            $("#periodsEmpty").toggleClass("d-none", any);
+            $periods.find(".periodUp, .periodDown").prop("disabled", false);
+            $periods.children(":first").find(".periodUp").prop("disabled", true);
+            $periods.children(":last").find(".periodDown").prop("disabled", true);
+        }
+        function outside(p) {
+            if (!p.start || !p.end || !jobDates.start || !jobDates.end) return false;
+            return p.start < jobDates.start.substr(0, 16) || p.end > jobDates.end.substr(0, 16);
+        }
+        // One stored before a job was shortened stays, marked
+        function markOutside() {
+            var rows = $periods.children();
+            $.each(values(), function (i, p) {
+                var $cell = rows.eq(i).children("[data-label='To']");
+                $cell.children(".periodOutside").remove();
+                if (outside(p)) $cell.append($("<span>").addClass("periodOutside badge badge-warning").text("Outside the job's dates"));
+            });
+        }
+        // Crew and vehicles followed a period: the Crew and Resources tabs show their new times
+        function refreshBookings() {
+            $.get(window.location.pathname + window.location.search).done(function (html) {
+                var $page = $("<div>").append($.parseHTML(html, document, false));
+                $.each(["#crewBookingsTable", "#resourcesTable"], function (i, selector) {
+                    var $new = $page.find(selector).first();
+                    if ($new.length) $(selector).html($new.html());
+                });
+                fillPeriodNames();
+            });
+        }
+        function values() {
+            return $periods.children().map(function () {
+                var $i = $(this).find("input:not(.datesShown)"); // Not the boxes dates.js puts in front of the date inputs
+                return {id: $(this).attr("data-id"), name: $.trim($i.eq(0).val()), start: $i.eq(1).val().replace("T", " "), end: $i.eq(2).val().replace("T", " ")};
+            }).get();
+        }
+        // One save at a time, so a period added while one is under way isn't added twice
+        function flush() {
+            if (saving) { again = true; return; }
+            var rows = $periods.children().get(), periods = values(), problem = "";
+            $.each(periods, function (i, p) {
+                if (!p.name) problem = "Give every period a name.";
+                else if (!p.start !== !p.end) problem = "Give \"" + p.name + "\" both a start and an end, or neither.";
+                else if (p.start && p.end <= p.start) problem = "\"" + p.name + "\" ends before it starts.";
+            });
+            markOutside();
+            $.each(periods, function (i, p) {
+                var stored = $.grep(window.hbPeriodCache || [], function (c) { return String(c.projectsPeriods_id) === String(p.id); })[0];
+                var asBefore = stored && toInput(stored.projectsPeriods_start).replace("T", " ") === p.start && toInput(stored.projectsPeriods_end).replace("T", " ") === p.end;
+                if (!problem && !asBefore && outside(p)) problem = "\"" + p.name + "\" is outside the job's dates (" + Dates.dateTime(jobDates.start, true) + " – " + Dates.dateTime(jobDates.end, true) + ").";
+            });
+            if (problem) { $("#periodsStatus").text(problem + " Not saved yet."); return; }
+            saving = true;
+            $(document).one("ajaxError", function () { saving = false; });
+            ajaxcall("projects/crewmail/periods.php", {projects_id: pid, periods: periods}, function (response) {
+                var saved = response.response.periods;
+                saving = false;
+                $.each(rows, function (i, row) { if (saved[i]) $(row).attr("data-id", saved[i].projectsPeriods_id); }); // Answered in the order sent
+                window.hbPeriodCache = saved;
+                fillPeriodNames();
+                $("#periodsStatus").text("Saved.");
+                $(document).trigger("hbPeriods");
+                if (response.response.bookingsMoved) refreshBookings();
+                if (again) { again = false; flush(); }
+            }, false);
+        }
+        function save() { $("#periodsStatus").text("Saving..."); clearTimeout(timer); timer = setTimeout(flush, 700); }
+        $periods.on("input change", "input", save);
+        $periods.on("click", ".periodUp", function () { var $r = $(this).closest("tr"); $r.prev().before($r); show(); save(); });
+        $periods.on("click", ".periodDown", function () { var $r = $(this).closest("tr"); $r.next().after($r); show(); save(); });
+        $periods.on("click", ".periodRemove", function () {
+            var $row = $(this).closest("tr");
+            bootbox.confirm({
+                message: "Remove this period? Bookings on it keep their times.",
+                buttons: {confirm: {label: "Remove", className: "btn-danger"}, cancel: {label: "Cancel"}},
+                callback: function (yes) { if (yes) { $row.remove(); show(); save(); } }
+            });
+        });
+        $("#periodAdd").on("click", function () {
+            // After the last period's end, else empty until the times are known
+            var last = values().pop(), start = last && last.end ? last.end.replace(" ", "T") : "", end = "";
+            if (start) { var d = new Date(start + ":00"); d.setHours(d.getHours() + 1); end = local(d); }
+            if (outside({start: start.replace("T", " "), end: end.replace("T", " ")})) start = end = "";
+            var $row = periodRow({projectsPeriods_start: start, projectsPeriods_end: end});
+            $periods.append($row);
+            show();
+            $row.find("input:first").trigger("focus");
+            $("#periodsStatus").text("Name it to save.");
+        });
+        $.each(list, function (i, p) { $periods.append(periodRow(p)); });
+        $("#periodsTable").toggleClass("noBookings", $.isEmptyObject(booked));
+        show();
+        markOutside();
+        fillPeriodNames();
+    });
+})();
+</script>

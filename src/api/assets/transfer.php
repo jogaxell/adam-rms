@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/Booking/JobMaterialEditor.php';
 
 if (!isset($_POST['assets_id']) or !isset($_POST['new_instances_id'])) die("404");
 
@@ -20,6 +21,8 @@ if (!$asset) finish(false, ["code"=>"ASSET_NOT_FOUND", "message"=>"Asset not fou
 
 //Check if asset is already in instance
 if ($asset['instances_id'] == $_POST['new_instances_id']) finish(false, ["code"=>"ASSET_ALREADY_IN_INSTANCE", "message"=>"Asset already in new instance"]);
+
+if (!$bCMS->instanceHasAssetCapacity($_POST['new_instances_id'])) finish(false, ["code" => "ASSET-LIMIT-REACHED", "message" => "The business you are transferring to has reached its limit of assets set by your server administrator."]);
 
 //Get assetType
 // $_POST['assetTypes_id'] is either an id of a type in the new instance or ``false`` if we need to create the asset type in the new instance
@@ -44,33 +47,33 @@ if (isset($_POST['assetTypes_id'])) {
     if (!$assetType) finish(false, ["code"=>"ASSET_TYPE_NOT_FOUND", "message"=>"Asset type not found"]);
 
     //Get Manufacturer
-    if ($_POST['manufacturers_id']) {
+    $newInstanceId = (int) $_POST['new_instances_id'];
+    if ($_POST['manufacturers_id'] and $_POST['manufacturers_id'] !== "false") {
         //We have been given the new manufacturer id to use, double check it exists
-        $DBLIB->where("manufacturers_id", $_POST['manufacturers_id']);
-        $DBLIB->where("(instances_id IS NULL or instances_id = " .  $_POST['new_instances_id'] . ")");
-        $manufacturer = $DBLIB->getOne("manufacturers", ["manufacturers.*"]);
+        $manufacturer = SharedLists::find("manufacturers", $newInstanceId, $_POST['manufacturers_id']);
         if (!$manufacturer) finish(false, ["code"=>"MANUFACTURER_NOT_FOUND", "message"=>"Manufacturer from given id not found"]);
-
     } else {
-        //We need to create a manufacturer in the new instance
+        //Take the type's manufacturer across
         $DBLIB->where("manufacturers_id", $assetType['manufacturers_id']);
-        $DBLIB->where("(instances_id IS NULL or instances_id = " .  $_POST['new_instances_id'] . ")");
         $oldInstanceManufacturer = $DBLIB->getOne("manufacturers", ["manufacturers.*"]);
         if (!$oldInstanceManufacturer) finish(false, ["code"=>"MANUFACTURER_NOT_FOUND", "message"=>"Manufacturer from asset type not found"]);//Shouldn't be possible to get here!
-        //Create new manufacturer if needed
-        if ($oldInstanceManufacturer['instances_id'] != NULL) {
-            $oldInstanceManufacturer['instances_id'] = $_POST['new_instances_id'];
+        // A shared one the new business sees (or has made its own), else one of the same name, else a new one
+        $manufacturer = $oldInstanceManufacturer['instances_id'] === null ? SharedLists::find("manufacturers", $newInstanceId, $oldInstanceManufacturer['manufacturers_id']) : null;
+        if (!$manufacturer) {
+            $DBLIB->where(SharedLists::visible("manufacturers", $newInstanceId));
+            $DBLIB->where("manufacturers_name", $oldInstanceManufacturer['manufacturers_name']);
+            $manufacturer = $DBLIB->getOne("manufacturers", ["manufacturers.manufacturers_id"]);
+        }
+        if (!$manufacturer) {
+            $oldInstanceManufacturer['instances_id'] = $newInstanceId;
             $oldInstanceManufacturer['manufacturers_internalAdamRMSNote'] = "Created during asset migration";
             unset($oldInstanceManufacturer['manufacturers_id']);
-            $manufacturer['manufacturers_id'] = $DBLIB->insert("manufacturers", $oldInstanceManufacturer);
+            $manufacturer = ['manufacturers_id' => $DBLIB->insert("manufacturers", $oldInstanceManufacturer)];
         }
     }
 
     //Get Category
-    $DBLIB->where("assetCategories_id", $_POST['assetCategories_id']);
-    $DBLIB->where("assetCategories_deleted", 0);
-    $DBLIB->where("(instances_id IS NULL OR instances_id = " . $_POST['new_instances_id'] . ")");
-    $category = $DBLIB->getOne("assetCategories", ["assetCategories.*"]);
+    $category = SharedLists::find("assetCategories", $newInstanceId, $_POST['assetCategories_id']);
     if (!$category) finish(false, ["code"=>"CATEGORY_NOT_FOUND", "message"=>"Category not found"]);
 
     //Create AssetType
@@ -88,6 +91,19 @@ $asset['instances_id'] = $_POST['new_instances_id'];
 $asset['assetTypes_id'] = $assetType['assetTypes_id'];
 $asset['assets_storageLocation'] = NULL;
 $asset['assets_linkedTo'] = NULL; //We don't migrate linked assets
+$asset['assets_caseFixed'] = 0;
+$asset['assets_isCase'] = 0;
+$DBLIB->rawQuery("UPDATE assets SET assets_linkedTo = NULL, assets_caseFixed = 0 WHERE assets_linkedTo = ? AND instances_id = ?", [(int) $_POST['assets_id'], $AUTH->data['instance']['instances_id']]);
+//Each business numbers its own tags, so the new one may already have an asset with this tag
+if ($asset['assets_tag'] != null) {
+    $DBLIB->where("instances_id", $_POST['new_instances_id']);
+    $DBLIB->where("assets_tag", $asset['assets_tag']);
+    $DBLIB->where("assets_deleted", 0);
+    if ($DBLIB->getValue("assets", "count(*)") > 0) {
+        $asset['assets_tag'] = generateNewTag($_POST['new_instances_id']);
+        if ($asset['assets_tag'] === false) finish(false, ["code" => "TAG-GENERATION-FAIL", "message" => ASSET_TAG_GENERATION_FAILED_MESSAGE]);
+    }
+}
 unset($asset['assets_id']);
 $asset['assets_id'] = $DBLIB->insert("assets", $asset);
 if (!$asset['assets_id']) finish(false, ["code"=>"ASSET_NOT_CREATED", "message"=>"Asset not created"]);
@@ -101,7 +117,8 @@ $archiveAssetData = [
 $DBLIB->where("assets_id", $_POST['assets_id']);
 $result = $DBLIB->update("assets", $archiveAssetData);
 if (!$result) finish(false, ["code" => "ARCHIVE-FAIL", "message"=> "Could not archive asset"]);
-else $bCMS->auditLog("ARCHIVE", "assets", $_POST['assets_id'], $AUTH->data['users_userid']);
+$bCMS->auditLog("ARCHIVE", "assets", $_POST['assets_id'], $AUTH->data['users_userid']);
+JobMaterialEditor::assetGone((int) $_POST['assets_id']);
 
 finish(true);
 

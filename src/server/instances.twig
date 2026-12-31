@@ -2,12 +2,13 @@
 {% block content %}
 	<div class="row">
 		<div class="col-lg-6 offset-lg-3 col-md-12">
-			<div class="alert alert-warning alert-dismissible">
-				<h5><i class="icon fas fa-info"></i> Server-Wide Configuration</h5>
-				You are modifying settings and configuration that affect the whole of the {{ CONFIG.PROJECT_NAME }} Server, including all businesses (instances) running on it. Please be careful when making changes here.
-			</div>
+			<div class="alert alert-warning py-2"><i class="fas fa-exclamation-triangle mr-1"></i>Applies to every business on this server</div>
 		</div>
 	</div>
+	{% if SETTINGSFORM is defined %}
+		<div class="row"><div class="col-lg-6 offset-lg-3">{% include 'server/settingsForm.twig' %}</div></div>
+	{% endif %}
+	{% if instances is defined %}
     <div class="row">
         <div class="col-lg-12">
             <div class="card ">
@@ -36,8 +37,6 @@
                             <tr>
                                 <th>ID</th>
                                 <th>Name</th>
-                                <th>Billing Contact</th>
-                                <th>Plan</th>
                                 <th>Storage Used</th>
                                 <th>Storage Limit</th>
                                 <th>Users</th>
@@ -52,7 +51,7 @@
                                 <th>Admin Actions</th>
                             </tr>
                             <tr>
-                                <td colspan="4"><b>Server Totals</b></td>
+                                <td colspan="2"><b>Server Totals</b></td>
                                 <td>
                                     {{ totals['STORAGEUSED']|formatsize }}
                                 </td>
@@ -71,12 +70,12 @@
                                     <td></td>
                                 {% endfor %}
                                 <td>
-                                    {{ totals.lastActivity.auditLog|date("d M Y") }}
+                                    {{ totals.lastActivity.auditLog|userDate }}
                                 </td>
                                 <td></td>
                             </tr>
                             <tr>
-                                <td colspan="5" style="text-align: right;">Users without Businesses</td>
+                                <td colspan="3" style="text-align: right;">Users without Businesses</td>
                                 <td>
                                     {{ totals.users.noInstances|number_format(0) }}
                                 </td>
@@ -97,16 +96,6 @@
                                         {% endif %}
                                     </td>
                                     <td>
-                                        {% if instance.usersForBillingUser|length > 0 %}
-                                            {% for user in instance.usersForBillingUser %}
-                                                {% if instance.instances_billingUser == user.users_userid %}
-                                                    <a href="{{ CONFIG.ROOTURL }}/user.php?id={{ user.users_userid }}" target="_blank">{{ user.users_name1 ~ " " ~ user.users_name2 }}</a>
-                                                {% endif %}
-                                            {% endfor %}
-                                        {% endif %}
-                                    </td>
-                                    <td>{{ instance.instances_planName }}</td>
-                                    <td>
                                         {{ instance['STORAGEUSED']|formatsize }}
                                     </td>
                                     <td>
@@ -116,10 +105,12 @@
                                     {% endif %}
                                     </td>
                                     <td>
-                                        {{ instance.USERS }}/{{instance.instances_userLimit > 0 ?  instance.instances_userLimit : "&infin;"}}
+                                        {{ instance.USERS }}{% if instance.instances_userLimit > 0 %} / {{ instance.instances_userLimit }}{% endif %}
+
                                     </td>
                                     <td>
-                                        {{ instance.assets.COUNT|number_format(0) }}/{{instance.instances_assetLimit > 0 ? instance.instances_assetLimit : "&infin;"}}
+                                        {{ instance.assets.COUNT|number_format(0) }}{% if instance.instances_assetLimit > 0 %} / {{ instance.instances_assetLimit }}{% endif %}
+
                                     </td>
                                     <td>
                                        {{ instance.assets.VALUE|money(instance['instances_config_currency']) }}
@@ -128,7 +119,8 @@
                                         {{ instance.assets.MASS|mass }}
                                     </td>
                                     <td>
-                                        {{ instance.PROJECTS > 0 ? instance.PROJECTS|number_format(0) : "" }}/{{instance.instances_projectLimit > 0 ? instance.instances_projectLimit : "&infin;"}}
+                                        {{ instance.PROJECTS > 0 ? instance.PROJECTS|number_format(0) : "" }}{% if instance.instances_projectLimit > 0 %} / {{ instance.instances_projectLimit }}{% endif %}
+
                                     </td>
                                     {% for table in ['cmsPages','maintenanceJobs','locations','clients','modules', 'projectsTypes'] %}
                                     <td>
@@ -136,7 +128,7 @@
                                     </td>
                                 {% endfor %}
                                     <td>
-                                        {{ instance.ACTIVITY.projectAuditLog ? instance.ACTIVITY.projectAuditLog|date("d M Y") : "" }}
+                                        {{ instance.ACTIVITY.projectAuditLog ? instance.ACTIVITY.projectAuditLog|userDate : "" }}
                                     </td>
                                     <td>
                                         <div class="btn-group" role="group" aria-label="Basic example">
@@ -219,33 +211,9 @@
                                                         </div>
                                                         <div class="input-group" style="margin-bottom: 5px;">
                                                             <div class="input-group-prepend">
-                                                                <span class="input-group-text">Plan</span>
-                                                            </div>
-                                                            <input type="text" class="form-control" name="instances_planName" value="{{ instance.instances_planName }}">
-                                                        </div>
-                                                        <div class="input-group" style="margin-bottom: 5px;">
-                                                            <div class="input-group-prepend">
                                                                 <span class="input-group-text">Storage limit (bytes, 0 is unlimited)</span>
                                                             </div>
                                                             <input required type="number" min="0" class="form-control" name="instances_storageLimit" value="{{ instance.instances_storageLimit }}">
-                                                        </div>
-                                                        <div class="input-group" style="margin-bottom: 5px;">
-                                                            <div class="input-group-prepend">
-                                                                <span class="input-group-text">User Limit (0 is unlmited)</span>
-                                                            </div>
-                                                            <input required type="number" min="0" class="form-control" name="instances_userLimit" value="{{ instance.instances_userLimit }}">
-                                                        </div>
-                                                        <div class="input-group" style="margin-bottom: 5px;">
-                                                            <div class="input-group-prepend">
-                                                                <span class="input-group-text">Asset Limit (0 is unlimited)</span>
-                                                            </div>
-                                                            <input required type="number" min="0" class="form-control" name="instances_assetLimit" value="{{ instance.instances_assetLimit }}">
-                                                        </div>
-                                                        <div class="input-group" style="margin-bottom: 5px;">
-                                                            <div class="input-group-prepend">
-                                                                <span class="input-group-text">Project Limit (0 is unlimited)</span>
-                                                            </div>
-                                                            <input required type="number" min="0" class="form-control" name="instances_projectLimit" value="{{ instance.instances_projectLimit }}">
                                                         </div>
                                                         <div class="input-group" style="margin-bottom: 5px;">
                                                             <div class="input-group-prepend">
@@ -256,17 +224,23 @@
                                                                 <option value="0" {% if instance.instances_storageEnabled == 0 %}selected{% endif %}>Disabled</option>
                                                             </select>
                                                         </div>
-                                                        
-                                                        <div class="form-group">
-                                                            <label>Billing Contact</label>
-                                                            <select class="form-control select2 select2bs4" name="instances_billingUser">
-                                                                {% if instance.instances_billingUser == null %}
-                                                                    <option value="" selected disabled></option>
-                                                                {% endif %}
-                                                                {% for user in instance.usersForBillingUser %}
-                                                                    <option value="{{ user.users_userid }}" {% if instance.instances_billingUser == user.users_userid %}selected{% endif %}>{{ user.users_name1 }} {{ user.users_name2 }} {{ user.users_email }}</option>
-                                                                {% endfor %}
-                                                            </select>
+                                                        <div class="input-group" style="margin-bottom: 5px;">
+                                                            <div class="input-group-prepend">
+                                                                <span class="input-group-text">User limit (0 is unlimited)</span>
+                                                            </div>
+                                                            <input required type="number" min="0" step="1" class="form-control" name="instances_userLimit" value="{{ instance.instances_userLimit }}">
+                                                        </div>
+                                                        <div class="input-group" style="margin-bottom: 5px;">
+                                                            <div class="input-group-prepend">
+                                                                <span class="input-group-text">Asset limit (0 is unlimited)</span>
+                                                            </div>
+                                                            <input required type="number" min="0" step="1" class="form-control" name="instances_assetLimit" value="{{ instance.instances_assetLimit }}">
+                                                        </div>
+                                                        <div class="input-group" style="margin-bottom: 5px;">
+                                                            <div class="input-group-prepend">
+                                                                <span class="input-group-text">Project limit (0 is unlimited)</span>
+                                                            </div>
+                                                            <input required type="number" min="0" step="1" class="form-control" name="instances_projectLimit" value="{{ instance.instances_projectLimit }}">
                                                         </div>
                                                     </div>
                                                     <div class="modal-footer justify-content-between">
@@ -388,12 +362,9 @@
                         location.reload();
                     });
                 });
-                $('.editForm .select2').select2({
-                    theme: "bootstrap4",
-                    width: '100%'
-                });
                 {% endif %}
             });
         </script>
     </div>
+	{% endif %}
 {% endblock %}

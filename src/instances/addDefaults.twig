@@ -1,0 +1,12 @@
+{# The "Add standard ..." buttons of the settings pages: a button with class addDefaults and data-endpoint #}
+<script>
+    $(function () {
+        $(".addDefaults").on("click", function () {
+            ajaxcall($(this).data("endpoint"), {}, function (result) {
+                const added = result.response.added;
+                if (!added.length) return bootbox.alert("You already have all the standard entries.");
+                bootbox.alert("Added: " + $("<div>").text(added.join(", ")).html(), function () { location.reload(); });
+            }, true);
+        });
+    });
+</script>

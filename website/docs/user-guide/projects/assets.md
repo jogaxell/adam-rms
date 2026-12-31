@@ -25,7 +25,7 @@ PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS
 
 Assets are assigned using the [Asset Search functionality](../assets/finding-assets).  
 To select the project you are assigning assets to, either use the `+ Add Assets` button on the project toolbar, or select a project when searching assets.
-You can also assign all assets to the project, using the add all button.
+**Add** opens the same dialog as the Material tab: quantity, reference items and alternatives.
 
 ![Select Project on the Project information page](/img/tutorial/projects/assets-shopping.png)
 _Shopping buttons are highlighted: Add All Assets to Project in blue, Add assets to this project in red_

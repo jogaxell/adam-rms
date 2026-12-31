@@ -1,3 +1,6 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Table of barcodes</title></head>
 <body>
     <div class="container">
         <table border="1">
@@ -25,31 +28,32 @@
                 </th>   
             </tr>
 
-        {% for i in range(0,(assets|length - 1)) %}
+        {% for asset in assets %}
             <tr>
                 <td>
-                    {{ assets[i].isAsset ? assets[i].assets_tag : '<i>Not yet associated with asset</i>' }}
+                    {{ asset.assets_tag }}
                 </td>
                 <td>
-                     {{ assets[i].isAsset ? assets[i].assetTypes_name : '<i>Not yet associated with asset</i>' }}
+                     {{ asset.assetTypes_name }}
                 </td>
                 <td>
-                    {{ assets[i].isAsset ? assets[i].assetCategories_name : '' }}
+                    {{ asset.assetCategories_name }}
                 </td>
                 <td>
-                    {{ assets[i].isAsset ? assets[i].manufacturers_name : '' }}
+                    {{ asset.manufacturers_name }}
                 </td>
                 <td>
-                    {{ assets[i].isAsset ? assets[i].locations_path : '' }}
+                    {{ asset.locations_path }}
                 </td>
                 <td>
-                    {{ assets[i].barcode.assetsBarcodes_value }}
+                    {{ asset.barcode.assetsBarcodes_value }}
                 </td>
                 <td>
-                    {{ assets[i].barcode.assetsBarcodes_type }}
+                    {{ asset.barcode.assetsBarcodes_type }}
                 </td>
             </tr>
         {% endfor %}
         </table>
     </div>
 </body>
+</html>

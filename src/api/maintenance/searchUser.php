@@ -20,7 +20,7 @@ if (strlen($_POST['term']) > 0) {
 		OR CONCAT( users_name1,  ' ', users_name2 ) LIKE ?
     )", [$like, $like, $like]);
 }
-$users = $DBLIB->get("users", 15, ["users.users_userid", "users.users_name1", "users.users_name2"]);
+$users = $DBLIB->get("users", 15, ["users.users_userid", "users.users_name1", "users.users_name2", "userInstances.userInstances_label"]);
 if (!$users) finish(false, ["code" => "LIST-USERS-FAIL", "message"=> "Could not search for Users"]);
 else {
     finish(true, null, $users);

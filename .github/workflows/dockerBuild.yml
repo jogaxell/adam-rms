@@ -23,6 +23,15 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@v4
+      - name: Release tag matches VERSION
+        # H&B Branch: the image shows VERSION's number, so a release must be tagged with it (v2.0.0 for 2.0.0)
+        run: |
+          if [ "${TAG#v}" != "$(tr -d '[:space:]' < VERSION)" ]; then
+            echo "::error::Release tag $TAG does not match VERSION ($(cat VERSION)) - raise VERSION or tag the release v$(tr -d '[:space:]' < VERSION)"; exit 1
+          fi
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
       - name: Create Version Folder if not exists
         run: |
           test -d src/version || mkdir src/version
@@ -41,14 +50,17 @@ jobs:
           context: git
           labels: |
             maintainer=adam-rms
-            org.opencontainers.image.source=https://github.com/adam-rms/adam-rms
-            org.opencontainers.image.documentation=https://open-source.adam-rms.com/self-hosting
-            org.opencontainers.image.url=https://open-source.adam-rms.com
-            org.opencontainers.image.vendor="Bithell Studios Ltd."
-            org.opencontainers.image.description="AdamRMS is a free, open source advanced Rental Management System for Theatre, AV & Broadcast. This image is a PHP Apache2 docker container, which exposes AdamRMS on port 80."
+            org.opencontainers.image.source=https://github.com/jogaxell/adam-rms
+            org.opencontainers.image.documentation=https://github.com/jogaxell/adam-rms/tree/main/docs/guide
+            org.opencontainers.image.url=https://github.com/jogaxell/adam-rms
+            org.opencontainers.image.vendor="H&B Branch"
+            org.opencontainers.image.description="H&B Branch of AdamRMS, a free, open source Rental Management System for Theatre, AV & Broadcast by Bithell Studios Ltd. and contributors. PHP Apache2 container, AdamRMS on port 80."
             org.opencontainers.image.licenses=AGPL-3.0
           tags: |
             type=semver,pattern=${{ github.event.release.tag_name }}
+            # H&B Branch: :2 and :2.0 follow the newest release of that major/minor version (ADAMRMS_VERSION in .env)
+            type=semver,pattern={{major}},value=${{ github.event.release.tag_name }},enable=${{ !github.event.release.prerelease }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.release.tag_name }},enable=${{ !github.event.release.prerelease }}
       - name: Set up Docker buildx
         uses: docker/setup-buildx-action@v3
       - name: Log in to GitHub Container Registry
@@ -105,14 +117,17 @@ jobs:
           context: workflow
           labels: |
             maintainer=adam-rms
-            org.opencontainers.image.source=https://github.com/adam-rms/adam-rms
-            org.opencontainers.image.documentation=https://open-source.adam-rms.com/self-hosting
-            org.opencontainers.image.url=https://open-source.adam-rms.com
-            org.opencontainers.image.vendor="Bithell Studios Ltd."
-            org.opencontainers.image.description="AdamRMS is a free, open source advanced Rental Management System for Theatre, AV & Broadcast. This image is a PHP Apache2 docker container, which exposes AdamRMS on port 80."
+            org.opencontainers.image.source=https://github.com/jogaxell/adam-rms
+            org.opencontainers.image.documentation=https://github.com/jogaxell/adam-rms/tree/main/docs/guide
+            org.opencontainers.image.url=https://github.com/jogaxell/adam-rms
+            org.opencontainers.image.vendor="H&B Branch"
+            org.opencontainers.image.description="H&B Branch of AdamRMS, a free, open source Rental Management System for Theatre, AV & Broadcast by Bithell Studios Ltd. and contributors. PHP Apache2 container, AdamRMS on port 80."
             org.opencontainers.image.licenses=AGPL-3.0
           tags: |
             type=semver,pattern=${{ github.event.release.tag_name }}
+            # H&B Branch: :2 and :2.0 follow the newest release of that major/minor version (ADAMRMS_VERSION in .env)
+            type=semver,pattern={{major}},value=${{ github.event.release.tag_name }},enable=${{ !github.event.release.prerelease }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ github.event.release.tag_name }},enable=${{ !github.event.release.prerelease }}
       - name: Set up Docker buildx
         uses: docker/setup-buildx-action@v3
       - name: Log in to GitHub Container Registry

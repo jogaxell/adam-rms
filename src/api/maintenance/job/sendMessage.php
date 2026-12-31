@@ -53,7 +53,7 @@ if (count($job['tagged']) > 0 and isset($data["maintenanceJobsMessages_text"])) 
     }
 }
 
-finish(true);
+finish(true, null, ["maintenanceJobsMessages_id" => $message]);
 
 /** @OA\Post(
  *     path="/maintenance/job/sendMessage.php", 

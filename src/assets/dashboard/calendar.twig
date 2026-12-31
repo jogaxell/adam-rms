@@ -1,0 +1,4 @@
+<div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="{{ card.icon }} mr-2 dashIcon"></i>{{ card.title }}</h3></div>
+    {% embed 'assets/widgets/calendar.twig' with {"calendarView": card.settings.view ?: null, "calendarHeight": card.size == "m" ? 600 : 800} %}{% endembed %}
+</div>

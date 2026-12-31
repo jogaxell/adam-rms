@@ -6,18 +6,10 @@
             <div class="card">
                 <div class="card-header">
                     <h3 class="card-title">Asset Types</h3>
-                    <div class="card-tools">
-                        <div class="btn-group btn-group-sm" role="group" aria-label="Which types to show">
-                            <a href="{{ CONFIG.ROOTURL }}/assetTypes.php" class="btn btn-default {{ not showUnusedOnly ? 'active' }}">All ({{ types|length }})</a>
-                            <a href="{{ CONFIG.ROOTURL }}/assetTypes.php?unused=1" class="btn btn-default {{ showUnusedOnly ? 'active' }}">Unused ({{ unusedCount }})</a>
-                        </div>
-                        <a href="{{ CONFIG.ROOTURL }}/assets.php" class="btn btn-tool" title="Back to the asset search"><i class="fas fa-search"></i> Assets</a>
-                    </div>
                 </div>
+                {% import 'common/macros/listFilter.twig' as listFilter %}
+                {{ listFilter.bar([{label: "All", url: '?', active: not showUnusedOnly, count: types|length}, {label: "Unused", url: '?unused=1', active: showUnusedOnly, count: unusedCount}]) }}
                 <div class="card-body p-0 table-responsive">
-                    <p class="text-muted px-3 pt-3 mb-2">
-                        Types with no assets clutter the <i>New Asset</i> picker. A type can be deleted once no business has any assets of it; past projects keep showing its name.
-                    </p>
                     <table class="table table-hover table-sm mb-0">
                         <thead>
                             <tr>

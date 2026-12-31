@@ -1,0 +1,20 @@
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title"><i class="{{ card.icon }} mr-2 dashIcon"></i>{{ card.title }}</h3>
+    </div>
+    <div class="card-body p-0">
+        <div class="dashCounts"><div class="dashCount"><span class="dashCountValue" data-total>{{ card.data.total|money(USERDATA.instance.instances_config_currency) }}</span><span class="small dashMuted">{{ card.data.count }} {{ card.data.count == 1 ? "job" : "jobs" }}</span></div></div>
+        <div class="list-group list-group-flush">
+            {% for job in card.data.jobs %}
+                <a href="{{ CONFIG.ROOTURL }}/project/?id={{ job.projects_id }}" class="list-group-item list-group-item-action">
+                    <div class="d-flex align-items-baseline">
+                        <span class="text-truncate mr-auto"><span class="dashMuted">#{{ job|jobNumber }}</span> {{ job.projects_name }}</span>
+                        <span class="text-nowrap ml-2 font-weight-bold">{{ job.outstanding|money(USERDATA.instance.instances_config_currency) }}</span>
+                    </div>
+                    <div class="small dashMuted text-truncate">{{ [job.clients_name, job.projectsStatuses_name]|filter(v => v)|join(" · ") }}</div>
+                </a>
+            {% endfor %}
+        </div>
+        {% if not card.data.jobs %}<div class="listEmpty"><i class="fas fa-check-circle fa-2x"></i>Nothing is outstanding.</div>{% endif %}
+    </div>
+</div>

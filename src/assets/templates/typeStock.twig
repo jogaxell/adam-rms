@@ -1,0 +1,15 @@
+{# How many of the type there are and where, for one business's stock (TypeAvailability): the top of an asset page #}
+{% set a = AVAILABILITY %}
+<div class="typeStock">
+    {% for tile in [
+        {"label": "Units", "value": a.stock.units, "tone": "", "title": "Not archived or deleted"},
+        {"label": "Free now", "value": a.stock.free, "tone": a.stock.free > 0 ? "text-success" : "text-danger", "title": "Usable and not booked at this moment"},
+        {"label": "Out now", "value": a.stock.out, "tone": "", "title": "Dispatched to a job"},
+        {"label": "Blocked", "value": a.stock.blocked, "tone": a.stock.blocked ? "text-danger" : "", "title": "By maintenance or a failed inspection"},
+        {"label": "Missing", "value": a.stock.missing, "tone": a.stock.missing ? "text-danger" : "", "title": "Marked missing on a job"}
+    ] %}
+        {% if tile.label != "Missing" or tile.value %}
+            <div class="typeStockTile" data-stock="{{ tile.label }}" title="{{ tile.title }}"><span class="small text-muted">{{ tile.label }}</span><b class="{{ tile.tone }}">{{ tile.value }}</b></div>
+        {% endif %}
+    {% endfor %}
+</div>

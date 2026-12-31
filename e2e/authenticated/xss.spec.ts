@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { cacheCdn } from "../cdn";
+import { blockOtherSites } from "../offline";
 import { TEST_USER } from "../env";
 import { login } from "../fixtures";
 import { businessPages, placeholders, serverPages } from "../pages";
@@ -29,7 +29,7 @@ const FIELDS: Field[] = [
   f("assetTypes", "assetTypes_id", "assetTypes_name", (a) => a.assetTypeId),
   f("assetCategories", "assetCategories_id", "assetCategories_name", (a) => a.categoryId),
   f("assetCategoriesGroups", "assetCategoriesGroups_id", "assetCategoriesGroups_name", (a) => a.categoryGroupId),
-  f("assetGroups", "assetGroups_id", "assetGroups_name", (a) => a.assetGroupId),
+  f("packages", "packages_id", "packages_name", (a) => a.packageId),
   f("assets", "assets_id", "assets_notes", (a) => a.assetId),
   f("assetsAssignments", "assetsAssignments_id", "assetsAssignments_comment", (a) => a.assignmentId),
   f("assetsAssignmentsStatus", "assetsAssignmentsStatus_id", "assetsAssignmentsStatus_name", (a) => a.assignmentStatusId),
@@ -89,7 +89,7 @@ test.describe("record names and notes containing script", () => {
   });
 
   test.beforeEach(async ({ page }) => {
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await page.addInitScript(() => {
       const w = window as unknown as { __xssRan: number[]; __xss: (n: number) => void };
       w.__xssRan = [];
@@ -118,7 +118,7 @@ test.describe("record names and notes containing script", () => {
  */
 test.describe("server audit log action data", () => {
   test.beforeEach(async ({ page }) => {
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await page.addInitScript(() => {
       const w = window as unknown as { __xssRan: number[]; __xss: (n: number) => void };
       w.__xssRan = [];
@@ -172,7 +172,7 @@ test.describe("server audit log action data", () => {
  */
 test.describe("training steps created through the API", () => {
   test.beforeEach(async ({ page }) => {
-    await cacheCdn(page.context());
+    await blockOtherSites(page.context());
     await page.addInitScript(() => {
       const w = window as unknown as { __xssRan: number[]; __xss: (n: number) => void };
       w.__xssRan = [];

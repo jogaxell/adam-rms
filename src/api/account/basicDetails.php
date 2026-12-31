@@ -22,10 +22,26 @@ if (!$currentUserData) finish(false, ["message" => "User not found error"]);
 $array["users_email"] = strtolower($array["users_email"]);
 $array["users_username"] = strtolower($array["users_username"]);
 
+// How the signed-in user sees dates and calendars (fork). An empty choice: as the business writes them
+$display = [];
+if ($userid == $AUTH->data['users_userid']) {
+    foreach (["users_dateFormat" => ["", ...array_keys(DateFormat::DATES)], "users_timeFormat" => ["", ...DateFormat::TIMES], "users_weekdayNames" => ["", ...array_keys(DateFormat::WEEKDAYS)], "users_calendarStyle" => ["timeline", "classic"]] as $field => $choices) {
+        if (!array_key_exists($field, $array)) continue;
+        $display[$field] = (string) $array[$field];
+        if (!in_array($display[$field], $choices, true)) finish(false, ["code" => "PARAM-ERROR", "message" => "Choose the date format, time format, weekday names and calendar style from the lists"]);
+    }
+}
+
 // Restrict the fields that can be edited
-$array = array_intersect_key($array, array_flip(["users_username", "users_name1", "users_name2", "users_email", "users_social_facebook", "users_social_twitter", "users_social_instagram", "users_social_linkedin", "users_social_snapchat"]));
+$array = array_intersect_key($array, array_flip(["users_username", "users_name1", "users_name2", "users_company", "users_email", "users_social_facebook", "users_social_twitter", "users_social_instagram", "users_social_linkedin", "users_social_snapchat"]));
 
 if ($array["users_email"] != $currentUserData["users_email"] and $AUTH->emailTaken($array["users_email"])) finish(false, ["message" => "Sorry this email is in use for another account"]);
+// The company they work for (fork), shown next to their name where crew is chosen
+if (array_key_exists("users_company", $array) and $array["users_company"] !== null) {
+    $array["users_company"] = trim($array["users_company"]);
+    if ($array["users_company"] === '') $array["users_company"] = null;
+    elseif (mb_strlen($array["users_company"]) > 100) finish(false, ["message" => "The company can be up to 100 characters"]);
+}
 if (strlen(trim($array["users_username"])) < 1) finish(false, ["message" => "Sorry that username is invalid, please try another"]);
 if ($array["users_username"] != $currentUserData["users_username"] and $AUTH->usernameTaken($array["users_username"])) finish(false, ["message" => "Sorry this username is in use for another account, please pick another"]);
 
@@ -33,10 +49,14 @@ if ($array["users_email"] != $currentUserData["users_email"]) $array["users_emai
 else $array["users_emailVerified"] = $currentUserData["users_emailVerified"];
 
 $DBLIB->where("users_userid", $userid);
+$array += $display;
 $result = $DBLIB->update("users", $array, 1);
 if (!$result) finish(false, ["code" => "UPDATE-FAIL", "message"=> "Could not update account details"]);
 else {
-    if ($array["users_emailVerified"] == 0) $AUTH->verifyEmail($userid);
+    if ($array["users_emailVerified"] == 0) {
+        require_once __DIR__ . '/../../common/libs/Auth/EmailVerification.php';
+        EmailVerification::send($userid);
+    }
     $bCMS->auditLog("EDIT-ACCOUNT", "users", json_encode($array), $AUTH->data['users_userid'], $userid);
     finish(true);
 }

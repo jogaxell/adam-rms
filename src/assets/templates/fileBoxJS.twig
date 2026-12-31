@@ -1,7 +1,8 @@
 <script>
     $(document).ready(function () {
         {% if "ASSETS:FILE_ATTACHMENTS:EDIT"|instancePermissions %}
-        $(".renameFile").click(function () {
+        // Delegated (fork), so files listed again without a reload work too; bound once however often this is included
+        $(document).off("click.fileBox", ".renameFile").on("click.fileBox", ".renameFile", function () {
             var id = $(this).data("s3fileid");
             var filename = $(this).data("s3filename");
             bootbox.prompt({
@@ -22,7 +23,8 @@
         });
         {% endif %}
         {% if "ASSETS:FILE_ATTACHMENTS:DELETE"|instancePermissions %}
-        $(".deleteFile").click(function () {
+        // Delegated (fork), so files listed again without a reload work too; bound once however often this is included
+        $(document).off("click.fileBox", ".deleteFile").on("click.fileBox", ".deleteFile", function () {
             var id = $(this).data("s3fileid");
             bootbox.confirm({
                 message: "Are you sure you wish to delete this file?",
@@ -90,7 +92,8 @@
                 }
             });
         }
-        $(".shareFile").click(function () {
+        // Delegated (fork), so files listed again without a reload work too; bound once however often this is included
+        $(document).off("click.fileBox", ".shareFile").on("click.fileBox", ".shareFile", function () {
             var id = $(this).data("s3fileid");
             var shareKey = $(this).data("s3filesharekey");
             if (shareKey !== undefined && shareKey != "") {

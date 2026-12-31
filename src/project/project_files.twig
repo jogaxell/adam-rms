@@ -37,7 +37,7 @@
 			</div>
 		{% endif %}
 		{% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and project.projectsTypes_config_files == 1 %}
-			<div class="card">
+			<div class="card" id="projectFilesCard">
 				<div class="card-header">
 					<h3 class="card-title">File Attachments</h3>
 					<div class="card-tools">
@@ -57,7 +57,7 @@
 									<span class="text">
 										{{ file.s3files_name }}
 									</span>
-									<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|date("d M Y G:i") }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
+									<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|userDateTime }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
 									<div class="tools">
 										<a href="{{ file.s3files_id|s3URL }}" style="color: #495057;" target="_blank" title="Download File">
 											<i class="fas fa-cloud-download-alt"></i>
@@ -73,6 +73,7 @@
 	</div>
 
 	<div class="col-sm-12 col-md-12 {% if project.projectsTypes_config_files == 1 or project.projectsTypes_config_notes == 1 %}col-lg-6{% else %}col-lg-12{% endif %}">
+		{% if module('finance') %}
 		<div class="card">
 			<div class="card-header">
 				<h3 class="card-title">Invoices</h3>
@@ -94,9 +95,9 @@
 							<span class="text">
 								{{ file.s3files_name }}
 								-
-								{{ file.s3files_meta_uploaded|date("d M Y G:i") }}
+								{{ file.s3files_meta_uploaded|userDateTime }}
 							</span>
-							<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|date("d M Y G:i") }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
+							<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|userDateTime }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
 							<div class="tools">
 								<a href="{{ file.s3files_id|s3URL }}" style="color: #495057;" target="_blank" title="Download File">
 									<i class="fas fa-cloud-download-alt"></i>
@@ -135,9 +136,10 @@
 							<span class="text">
 								{{ file.s3files_name }}
 								-
-								{{ file.s3files_meta_uploaded|date("d M Y G:i") }}
+								{{ file.s3files_meta_uploaded|userDateTime }}
+								{% if project.projects_changed and file.s3files_meta_uploaded|date('U') < project.projects_changed|date('U') %}<span class="badge badge-warning ml-1" title="The material, dates or prices changed after this quote was made">Job changed since</span>{% endif %}
 							</span>
-							<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|date("d M Y G:i") }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
+							<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|userDateTime }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
 							<div class="tools">
 								<a href="{{ file.s3files_id|s3URL }}" style="color: #495057;" target="_blank" title="Download File">
 									<i class="fas fa-cloud-download-alt"></i>
@@ -155,6 +157,7 @@
 				</div>
 			</div>
 		</div>
+		{% endif %}
         <div class="card">
 			<div class="card-header">
 				<h3 class="card-title">Delivery Notes</h3>
@@ -176,9 +179,9 @@
 							<span class="text">
 								{{ file.s3files_name }}
 								-
-								{{ file.s3files_meta_uploaded|date("d M Y G:i") }}
+								{{ file.s3files_meta_uploaded|userDateTime }}
 							</span>
-							<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|date("d M Y G:i") }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
+							<i class="fas fa-info-circle" data-toggle="popover" title="File Details" data-content="Generated {{ file.s3files_meta_uploaded|userDateTime }}. file size {{ file.s3files_meta_size|formatsize }}. file type {{ file.s3files_extension }}"></i>
 							<div class="tools">
 								<a href="{{ file.s3files_id|s3URL }}" style="color: #495057;" target="_blank" title="Download File">
 									<i class="fas fa-cloud-download-alt"></i>
@@ -193,6 +196,40 @@
 					<button type="button" class="btn btn-default" data-toggle="modal" data-target="#pdfGenerateModal" data-delivery-note="true">
 						Create Delivery Note
 					</button>
+				</div>
+			</div>
+		</div>
+		<div class="card">
+			<div class="card-header">
+				<h3 class="card-title">Picking Lists and Return Notes</h3>
+			</div>
+			<div class="card-body p-0">
+				<ul class="todo-list">
+					{% for label, list in {"Picking list": pickingLists, "Return note": returnNotes} %}
+					{% for file in list %}
+						<li>
+							<span class="handle">
+								<i class="fa {{ file.s3files_extension|fontAwesomeFile }}"></i>
+							</span>
+							<span class="text">
+								{{ label }} {{ file.s3files_name }}
+								-
+								{{ file.s3files_meta_uploaded|userDateTime }}
+							</span>
+							<div class="tools">
+								<a href="{{ file.s3files_id|s3URL }}" style="color: #495057;" target="_blank" title="Download File">
+									<i class="fas fa-cloud-download-alt"></i>
+								</a>
+							</div>
+						</li>
+					{% endfor %}
+					{% endfor %}
+				</ul>
+			</div>
+			<div class="card-footer">
+				<div class="btn-group float-right">
+					<button type="button" class="btn btn-default" data-toggle="modal" data-target="#pdfGenerateModal" data-document="pickingList">Create Picking List</button>
+					<button type="button" class="btn btn-default" data-toggle="modal" data-target="#pdfGenerateModal" data-document="returnNote">Create Return Note</button>
 				</div>
 			</div>
 		</div>

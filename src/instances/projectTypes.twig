@@ -1,28 +1,6 @@
 {% extends "assets/template.twig" %}
 {% block content %}
 <div class="row">
-    <div class="col-12">
-        <div class="card">
-			<div class="card-header">
-				<ul class="nav nav-pills">
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/navigation.php"><i class="fas fa-arrow-left"></i> Back to Settings</span></a></li>
-					{% if "PROJECTS:PROJECT_TYPES:VIEW"|instancePermissions %}
-                    <li class="nav-item"><a class="nav-link active" href="{{CONFIG.ROOTURL}}/instances/projectTypes.php">Project Types</a></li>
-                    {% endif %}
-					{% if "PROJECTS:PROJECT_STATUSES:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectStatuses.php">Project Statuses</a></li>
-                    {% endif %}
-					{% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/asset-status.php">Asset Statuses</a></li>
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/invoices.php">Invoices</a></li>
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/pricing.php">Pricing</a></li>
-                    {% endif %}
-				</ul>
-			</div>
-		</div>
-    </div>
-</div>
-<div class="row">
     <div class="col-lg-12">
         <div class="card ">
             <div class="card-header">
@@ -36,7 +14,7 @@
         <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
     </div>
 </form>
-{% if "PROJECTS:PROJECT_TYPES:CREATE"|instancePermissions %}<button type="button" class="btn btn-primary btn-sm text-nowrap" id="addType"><i class="fas fa-plus mr-1"></i>New project type</button>{% endif %}
+{% if "PROJECTS:PROJECT_TYPES:CREATE"|instancePermissions %}<button type="button" class="btn btn-default btn-sm text-nowrap addDefaults" data-endpoint="instances/projectTypes/addDefaults.php"><i class="fas fa-magic mr-1"></i>Add standard project types</button><button type="button" class="btn btn-primary btn-sm text-nowrap" id="addType"><i class="fas fa-plus mr-1"></i>New project type</button>{% endif %}
 </div>
             </div>
             <div class="card-body table-responsive p-0">
@@ -159,6 +137,7 @@
 
         });
     </script>
+    {% include 'instances/addDefaults.twig' %}
 </div>
 
 {% endblock %}

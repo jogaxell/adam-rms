@@ -1,8 +1,8 @@
 <?php
 require_once __DIR__ . '/apiHead.php';
 
-$positionsGroups = $DBLIB->getValue("positionsGroups", "count(*)");
-if (!$positionsGroups or $positionsGroups < 1) {
+$positions = $DBLIB->getValue("positions", "count(*)");
+if (!$positions or $positions < 1) {
   http_response_code(500);
   die("ERROR");
 } else {

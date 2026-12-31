@@ -1,9 +1,14 @@
 <?php
 require_once __DIR__ . '/../common/headSecure.php';
+require_once __DIR__ . '/../common/libs/ServerSettings.php';
 
 $PAGEDATA['pageConfig'] = ["TITLE" => "Businesses", "BREADCRUMB" => false];
 
-if (!$AUTH->serverPermissionCheck("INSTANCES:VIEW")) die($TWIG->render('404.twig', $PAGEDATA));
+if (!$AUTH->serverPermissionCheck("INSTANCES:VIEW") and !$AUTH->serverPermissionCheck("CONFIG:SET")) die($TWIG->render('404.twig', $PAGEDATA));
+
+// The settings for new businesses (v2) are on this page, for whoever may change the server's settings
+if ($AUTH->serverPermissionCheck("CONFIG:SET")) $PAGEDATA['SETTINGSFORM'] = ServerSettings::form($CONFIGCLASS, "businesses", $CONFIG['ROOTURL'], "server/instances.php");
+if (!$AUTH->serverPermissionCheck("INSTANCES:VIEW")) die($TWIG->render('server/instances.twig', $PAGEDATA));
 
 if (isset($_GET['q'])) $PAGEDATA['search'] = $bCMS->sanitizeString($_GET['q']);
 else $PAGEDATA['search'] = null;
@@ -60,15 +65,6 @@ foreach ($instances as $instance) {
 		$DBLIB->where($table . "_deleted", 0);
 		$instance[strtoupper($table)] = $DBLIB->getValue($table, "COUNT(*)");
 	}
-
-	// For selecting a billing user
-	$DBLIB->join("userInstances", "users.users_userid=userInstances.users_userid", "LEFT");
-	$DBLIB->join("instancePositions", "userInstances.instancePositions_id=instancePositions.instancePositions_id", "LEFT");
-	$DBLIB->orderBy("users.users_name1", "ASC");
-	$DBLIB->where("instances_id", $instance['instances_id']);
-	$DBLIB->where("userInstances.userInstances_deleted",  0);
-	$DBLIB->where("(userInstances.userInstances_archived IS NULL OR userInstances.userInstances_archived >= '" . date('Y-m-d H:i:s') . "')");
-	$instance['usersForBillingUser'] = $DBLIB->get("users", null, ["users.users_userid", "users.users_name1", "users.users_name2"]);
 
 	$PAGEDATA['instances'][] = $instance;
 }

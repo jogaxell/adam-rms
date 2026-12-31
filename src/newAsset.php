@@ -5,38 +5,28 @@ if (!$AUTH->instancePermissionCheck("ASSETS:CREATE")) die($TWIG->render('404.twi
 $PAGEDATA['pageConfig'] = ["TITLE" => "Add Asset", "BREADCRUMB" => false];
 
 
-$DBLIB->where("(manufacturers.instances_id IS NULL OR manufacturers.instances_id = '" . $AUTH->data['instance']['instances_id'] . "')");
+$DBLIB->where(SharedLists::visible("manufacturers", (int) $AUTH->data['instance']['instances_id']));
 $DBLIB->orderBy("manufacturers_name", "ASC");
 $PAGEDATA['manufacturers'] = $DBLIB->get('manufacturers', null, ["manufacturers.manufacturers_id", "manufacturers.manufacturers_name"]);
+// "Unknown/Generic" (1) is preselected, or the business's copy of it
+$PAGEDATA['genericManufacturer'] = SharedLists::current("manufacturers", (int) $AUTH->data['instance']['instances_id'], [1])[0];
 
 $DBLIB->orderBy("assetCategoriesGroups.assetCategoriesGroups_order", "ASC");
 $DBLIB->orderBy("assetCategories.assetCategories_rank", "ASC");
-$DBLIB->where("assetCategories.assetCategories_deleted", 0);
-$DBLIB->where("(assetCategories.instances_id IS NULL OR assetCategories.instances_id = '" . $AUTH->data['instance']["instances_id"] . "')");
-$DBLIB->where("assetCategoriesGroups.assetCategoriesGroups_deleted", 0);
-$DBLIB->where("(assetCategoriesGroups.instances_id IS NULL OR assetCategoriesGroups.instances_id = '" . $AUTH->data['instance']["instances_id"] . "')");
-$DBLIB->join("assetCategoriesGroups", "assetCategoriesGroups.assetCategoriesGroups_id=assetCategories.assetCategoriesGroups_id", "LEFT");
+SharedLists::categories((int) $AUTH->data['instance']['instances_id']);
 $PAGEDATA['categories'] = $DBLIB->get('assetCategories');
+// The inspections a new type can need
+require_once __DIR__ . '/common/libs/Booking/Inspections.php';
+$PAGEDATA['inspectionTemplates'] = Inspections::templates((int) $AUTH->data['instance']['instances_id']);
 
-//Storage locations, flattened into tree order with a tier for indenting sub-locations
+//Storage locations (the picker puts them in tree order)
 $PAGEDATA['locations'] = [];
 if ($AUTH->instancePermissionCheck("LOCATIONS:VIEW")) {
     $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->where("locations_deleted", 0);
     $DBLIB->where("locations_archived", 0);
     $DBLIB->orderBy("locations_name", "ASC");
-    $locationsBySubOf = [];
-    foreach ($DBLIB->get("locations", null, ["locations_id", "locations_name", "locations_subOf"]) as $location) {
-        $locationsBySubOf[$location['locations_subOf'] ?? 0][] = $location;
-    }
-    $addLocations = function ($subOf, $tier) use (&$addLocations, &$locationsBySubOf, &$PAGEDATA) {
-        foreach ($locationsBySubOf[$subOf] ?? [] as $location) {
-            $location['tier'] = $tier;
-            $PAGEDATA['locations'][] = $location;
-            $addLocations($location['locations_id'], $tier + 1);
-        }
-    };
-    $addLocations(0, 0);
+    $PAGEDATA['locations'] = $DBLIB->get("locations", null, ["locations_id", "locations_name", "locations_subOf", "locations_address"]);
 }
 
 $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);

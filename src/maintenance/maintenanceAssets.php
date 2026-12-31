@@ -14,8 +14,8 @@ function maintenanceAssetDetails(array $assetIds): array
     $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->where("assets.assets_deleted", 0);
     $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-    $DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
-    $DBLIB->join("assetCategories", "assetTypes.assetCategories_id=assetCategories.assetCategories_id", "LEFT");
+    $DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
+    $DBLIB->join("assetCategories", SharedLists::on("assetCategories", "assetTypes.assetCategories_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
     $DBLIB->join("locations", "locations.locations_id=assets.assets_storageLocation AND locations.locations_deleted=0", "LEFT");
     $DBLIB->orderBy("assetCategories.assetCategories_rank", "ASC");
     $DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
@@ -29,7 +29,7 @@ function maintenanceAssetDetails(array $assetIds): array
 
 /**
  * The next project each of these assets is booked on (one that hasn't ended and whose status doesn't release
- * its assets), keyed by asset id. Project names are left out for people who can't view projects.
+ * stock), keyed by asset id. Project names are left out for people who can't view projects.
  */
 function maintenanceNextBookings(array $assetIds): array
 {
@@ -43,7 +43,7 @@ function maintenanceNextBookings(array $assetIds): array
     $DBLIB->where("projects.projects_archived", 0);
     $DBLIB->where("projects.projects_dates_deliver_start IS NOT NULL");
     $DBLIB->where("projects.projects_dates_deliver_end", date("Y-m-d H:i:s"), ">=");
-    $DBLIB->where("(projectsStatuses.projectsStatuses_assetsReleased = 0 OR projectsStatuses.projectsStatuses_assetsReleased IS NULL)");
+    $DBLIB->where("(projectsStatuses.projectsStatuses_stockEffect IS NULL OR projectsStatuses.projectsStatuses_stockEffect != 'release')");
     $DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "LEFT");
     $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
     $DBLIB->orderBy("projects.projects_dates_deliver_start", "ASC");

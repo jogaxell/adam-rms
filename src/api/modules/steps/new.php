@@ -18,11 +18,16 @@ $DBLIB->where("modules.instances_id", $AUTH->data['instance']['instances_id']);
 $module = $DBLIB->getOne('modules', ["modules.modules_id"]);
 if (!$module) finish(false, ["message" => "Can't find module"]);
 
+if (($array['modulesSteps_type'] ?? 1) == 3 and isset($array['modulesSteps_content'])) { // The link or the video's code
+    require_once __DIR__ . '/../../../common/libs/Training.php';
+    $array['modulesSteps_content'] = Training::youtube((string) $array['modulesSteps_content']);
+    if (!$array['modulesSteps_content']) finish(false, ["message" => "Please enter a YouTube link"]);
+}
 $insert = $DBLIB->insert("modulesSteps", $array);
 if (!$insert) finish(false, ["message" => "Can't insert module step"]);
 
 $bCMS->auditLog("INSERT", "modulesSteps", json_encode($array), $AUTH->data['users_userid']);
-finish(true);
+finish(true, null, ["modulesSteps_id" => $insert]);
 
 /** @OA\Post(
  *     path="/modules/steps/new.php", 

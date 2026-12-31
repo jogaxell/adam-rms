@@ -4,32 +4,12 @@
 <div class="row justify-content-center">
     <div class="col-12 col-lg-6">
         <div class="card">
-			<div class="card-header">
-				<ul class="nav nav-pills">
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/navigation.php"><i class="fas fa-arrow-left"></i> Back to Settings</span></a></li>
-					{% if "BUSINESS:USERS:VIEW:LIST"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/users.php">Users</a></li>
-					{% endif %}
-					{% if "BUSINESS:ROLES_AND_PERMISSIONS:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/permissions.php">Permissions</a></li>
-					{% endif %}
-					{% if "BUSINESS:USER_SIGNUP_CODES:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/signupCodes.php">Signup Codes</a></li>
-					{% endif %}
-					{% if "BUSINESS:SETTINGS:EDIT:TRUSTED_DOMAINS"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link active" href="{{CONFIG.ROOTURL}}/instances/trustedDomains.php">Trusted Domains</a></li>
-					{% endif %}
-				</ul>
-			</div>
-		</div>
-        <div class="card">
             <form id="settings">
                 <div class="card-header">
                     <h3 class="card-title">Trusted Domains</h3>
                 </div>
                 <div class="card-body">
-                    <p>Trusted Domains allows users on {{ CONFIG.PROJECT_NAME }} with verified email addresses to join your businesses if their email matches a domain you enter below.
-                    <br/><br/>They are similar to Signup Codes, in that they allow others to join your business, but they are automatic and are offered to any user in any domain you list.</p>
+                    <p>Users with a verified address at one of these domains can join without approval</p>
                     <hr/>
                     <div class="form-group">
                         <label>Trusted Domains</label>
@@ -38,11 +18,8 @@
                     </div>
                     <div class="form-group">
                         <label>Role Group</label>
-                        <select class="form-control" name="instancePositions_id">
-                            {% for position in positions %}
-                                <option {{ instanceTrustedDomains.instancePositions_id == position.instancePositions_id ? 'selected' : '' }} value="{{ position.instancePositions_id }}">{{ position.instancePositions_displayName }}</option>
-                            {% endfor %}
-                        </select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {{ picker.position(positions, instanceTrustedDomains.instancePositions_id, {name: 'instancePositions_id', label: 'Role Group'}) }}
                     </div>
                     <div class="form-group">
                         <label>Role</label>

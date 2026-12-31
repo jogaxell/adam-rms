@@ -23,15 +23,20 @@ if ($argv[1] !== "snapshot") exit("Unknown command\n");
 
 $instance = (int) $argv[2];
 $byInstance = ["instancePositions", "clients", "locations", "manufacturers", "assetCategoriesGroups", "assetCategories", "assetTypes",
-    "assetGroups", "assets", "projectsTypes", "projectsStatuses", "assetsAssignmentsStatus", "projects", "maintenanceJobs",
-    "maintenanceJobsStatuses", "cmsPages", "modules", "signupCodes", "s3files"];
+    "packages", "labelTemplates", "assets", "projectsTypes", "projectsStatuses", "assetsAssignmentsStatus", "projects", "maintenanceJobs",
+    "maintenanceJobsStatuses", "cmsPages", "modules", "signupCodes", "s3files", "vehicles", "resourceTypes", "projectsResources", "crewRoles", "crewExternal", "usersDashboards", "jobNumberCounters"];
 $children = [ // table => SQL picking the rows that belong to the business through a parent row
     "assetsBarcodes" => "assets_id IN (SELECT assets_id FROM assets WHERE instances_id = ?)",
     "assetsBarcodesScans" => "assetsBarcodes_id IN (SELECT assetsBarcodes_id FROM assetsBarcodes JOIN assets USING (assets_id) WHERE instances_id = ?)",
     "assetsAssignments" => "projects_id IN (SELECT projects_id FROM projects WHERE instances_id = ?)",
+    "projectsSections" => "projects_id IN (SELECT projects_id FROM projects WHERE instances_id = ?)",
+    "projectsLines" => "projects_id IN (SELECT projects_id FROM projects WHERE instances_id = ?)",
+    "projectsStatusChanges" => "instances_id = ?",
     "projectsNotes" => "projects_id IN (SELECT projects_id FROM projects WHERE instances_id = ?)",
     "payments" => "projects_id IN (SELECT projects_id FROM projects WHERE instances_id = ?)",
     "projectsFinanceCache" => "projects_id IN (SELECT projects_id FROM projects WHERE instances_id = ?)",
+    "projectsResourcesPeriods" => "projectsResources_id IN (SELECT projectsResources_id FROM projectsResources WHERE instances_id = ?)",
+    "projectsResourcesPeople" => "projectsResources_id IN (SELECT projectsResources_id FROM projectsResources WHERE instances_id = ?)",
     "crewAssignments" => "projects_id IN (SELECT projects_id FROM projects WHERE instances_id = ?)",
     "projectsVacantRoles" => "projects_id IN (SELECT projects_id FROM projects WHERE instances_id = ?)",
     "projectsVacantRolesApplications" => "projectsVacantRoles_id IN (SELECT projectsVacantRoles_id FROM projectsVacantRoles JOIN projects USING (projects_id) WHERE instances_id = ?)",
@@ -46,8 +51,8 @@ $children = [ // table => SQL picking the rows that belong to the business throu
     "users" => "users_userid IN (SELECT users_userid FROM userInstances JOIN instancePositions USING (instancePositions_id) WHERE instances_id = ?)",
 ];
 $snapshot = ["data" => ["instances" => rows("SELECT * FROM instances WHERE instances_id = ?", [$instance])]];
-foreach ($byInstance as $table) $snapshot["data"][$table] = rows("SELECT * FROM `$table` WHERE instances_id = ?", [$instance]);
-foreach ($children as $table => $where) $snapshot["data"][$table] = rows("SELECT * FROM `$table` WHERE $where", [$instance]);
+foreach ($byInstance as $table) $snapshot["data"][$table] = rows("SELECT * FROM `$table` WHERE instances_id = ? ORDER BY 1", [$instance]);
+foreach ($children as $table => $where) $snapshot["data"][$table] = rows("SELECT * FROM `$table` WHERE $where ORDER BY 1", [$instance]);
 foreach ($snapshot["data"]["users"] as &$user) unset($user["users_selectedInstanceIDLast"]);
 // History shown on the project and maintenance job pages: some requests (quick comments, re-setting a value) only show up here
 $snapshot["history"] = rows("SELECT auditLog_id, auditLog_actionType, auditLog_actionData, users_userid, projects_id, auditLog_targetID FROM auditLog

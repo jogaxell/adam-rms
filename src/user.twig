@@ -1,8 +1,4 @@
 {% extends "assets/template.twig" %}
-{% block htmlIncludes %}
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.24.0/moment.min.js"
-            integrity="sha256-4iQZ6BVL4qNKlQ27TExEhBN1HFPvAvAMbFavKKosSWQ=" crossorigin="anonymous"></script>
-{% endblock %}
 {% block content %}
     <div class="row">
         <div class="col-md-3">
@@ -16,6 +12,7 @@
                                  alt="{{ user.users_name1 }} {{ user.users_name2 }}">
                         </div>
                     <h3 class="profile-username text-center">{{ user.users_name1 }} {{ user.users_name2 }}</h3>
+                    {% if user.users_company %}<p class="text-muted text-center mb-2">{{ user.users_company }}</p>{% endif %}
                     <p class="text-muted text-center">{{ user.users_email }}</p>
 
                     <ul class="list-group list-group-unbordered mb-3">
@@ -85,8 +82,8 @@
                         {% if user.users_userid == USERDATA.users_userid %}
                             <li class="nav-item"><a class="nav-link" href="#passwordsocial" data-toggle="tab">Password & Sign-in</a></li>
                         {% endif %}
-                        {% if (16|serverPermissions and user.users_userid == USERDATA.users_userid) or "USERS:EDIT"|serverPermissions %}
-                            <li class="nav-item"><a class="nav-link" href="#positions" data-toggle="tab">{{ CONFIG.PROJECT_NAME }} Positions</a></li>
+                        {% if user.users_userid == USERDATA.users_userid or "USERS:EDIT"|serverPermissions %}
+                            <li class="nav-item"><a class="nav-link" href="#positions" data-toggle="tab">Server roles</a></li>
                         {% endif %}
                         {% if user.crewAssignments|length > 0 %}<li class="nav-item"><a class="nav-link" href="#roles" data-toggle="tab">Crew Roles</a></li>{% endif %}
                         {% if user.projectManagement|length > 0 %}<li class="nav-item"><a class="nav-link" href="#projects" data-toggle="tab">Projects Managed</a></li>{% endif %}
@@ -114,10 +111,14 @@
                                         <input type="text" class="form-control" name="users_name2" required  value="{{user['users_name2']}}" />
                                     </div>
                                     <div class="form-group">
+                                        <label for="users_company">Company:</label>
+                                        <input type="text" class="form-control" name="users_company" id="users_company" maxlength="100" value="{{ user['users_company'] }}" placeholder="Who you work for, e.g. a hire company - shown next to your name when crew is booked" />
+                                    </div>
+                                    <div class="form-group">
                                         <label>Email address:</label>
                                         <input type="email" class="form-control" name="users_email" required value="{{user['users_email']}}" />
                                     </div>
-                                    <p>Share links to your social media profiles to be displayed on your user profile page</p>
+                                    <p><b>Social media on your profile page</b></p>
                                     <label>Facebook</label>
                                     <div class="input-group">
                                         <div class="input-group-prepend">
@@ -152,15 +153,49 @@
                                         <div class="input-group-prepend"><span class="input-group-text"><i class="fab fa-snapchat-ghost"></i></span></div>
                                         <input type="text" class="form-control" name="users_social_snapchat" value="{{ user.users_social_snapchat }}">
                                     </div><br/>
+                                    {% if user.users_userid == USERDATA.users_userid %}
+                                    {# How dates and times are shown and picked (fork). Empty: as the business writes them #}
+                                    {% import 'common/macros/dateChoices.twig' as dateChoices %}
+                                    <hr/>
+                                    <div class="form-row">
+                                        {% for field, setting in {users_dateFormat: ["Date format", "dateFormat"], users_timeFormat: ["Time format", "timeFormat"], users_weekdayNames: ["Weekday names", "weekdays"]} %}
+                                        <div class="form-group col-sm-6">
+                                            <label for="{{ field }}">{{ setting[0] }}:</label>
+                                            <select class="custom-select" id="{{ field }}" name="{{ field }}">
+                                                <option value="">Business default</option>
+                                                {{ dateChoices.options(setting[1], attribute(user, field)) }}
+                                            </select>
+                                        </div>
+                                        {% endfor %}
+                                        <div class="form-group col-sm-6">
+                                            <label for="users_calendarStyle">Calendar style:</label>
+                                            <select class="custom-select" id="users_calendarStyle" name="users_calendarStyle">
+                                                <option value="timeline"{{ user.users_calendarStyle != "classic" ? " selected" }}>Modern - in the style of the dashboard timeline</option>
+                                                <option value="classic"{{ user.users_calendarStyle == "classic" ? " selected" }}>Classic</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <small class="form-text text-muted mt-n2 mb-3">Quotes, invoices and other documents always use business defaults.</small>
+                                    {% endif %}
                                     <input type="hidden" name="users_userid" value="{{ user.users_userid }}" />
                                     <button type="submit" class="btn btn-default">Save</button>
+                                    <span class="text-muted small ml-2" id="accountState" role="status"></span>
                                 </form>
                                 <script>
                                     $(document).ready(function() {
+                                        var display = function () { return $("#account-form select").serialize(); }, shown = display();
+                                        if (location.hash === "#account") $('.nav-link[href="#account"]').tab("show");
+                                        $("#account-form").on("input change", function () { $("#accountState").text(""); });
                                         $("#account-form").on("submit", function(e){
                                             e.preventDefault();
                                             var formData = $(this).serializeArray();
-                                            ajaxcall("account/basicDetails.php", {formData});
+                                            ajaxcall("account/basicDetails.php", {formData}, function () {
+                                                if (display() !== shown) { // The page itself has dates and a calendar
+                                                    history.replaceState(null, "", "#account");
+                                                    return location.reload();
+                                                }
+                                                $("#accountState").html("<i class='fas fa-check text-success mr-1'></i>Saved " + Dates.time(new Date()));
+                                            }, false);
                                         });
                                     });
                                 </script>
@@ -250,7 +285,6 @@
                                 <label for="username">New Password</label>
                                 <input type="password" placeholder="New Password (min. 12 characters)" class="form-control" id="passnew" /><br/>
                                 <input type="password" placeholder="Confirm New Password" class="form-control" id="passconf" />
-                                <small class="form-text text-muted">Choose a strong, unique password. We recommend using a password manager such as <a href="https://bitwarden.com" target="_blank" rel="noopener noreferrer">Bitwarden</a> to generate and store secure passwords.</small>
                             </div>
                             <button id="save-password-settings" class="btn btn-default">Change Password</button>
                             <script>
@@ -315,12 +349,12 @@
                             {% endif %}
                         </div>
                         {% endif %}
-                        {% if (16|serverPermissions and user.users_userid == USERDATA.users_userid) or "USERS:EDIT"|serverPermissions %}
+                        {% if user.users_userid == USERDATA.users_userid or "USERS:EDIT"|serverPermissions %}
                         <div class="tab-pane table-responsive p-0" id="positions" style="height: 600px;">
                             <table class="table" border="0" style="overflow-x: scroll;">
                                 <thead>
                                 <tr>
-                                    <th>Title</th>
+                                    <th>Server role</th>
                                     {% if user.users_userid != USERDATA.users_userid and "PERMISSIONS:EDIT:USER_POSITION"|serverPermissions %}
                                         <th></th>
                                     {% endif %}
@@ -332,12 +366,9 @@
                                         {% if "PERMISSIONS:EDIT:USER_POSITION"|serverPermissions and user.users_userid != USERDATA.users_userid %}
                                             <td>
                                                 <div class="form-group">
-                                                    <select class="form-control positionID">
-                                                        {% for subposition in POSSIBLEPOSITIONS %}
-
-                                                            <option {{ subposition.positions_id == position.positions_id ? 'selected' : '' }} value="{{ subposition.positions_id }}">{{ subposition.positions_displayName }}</option>
-                                                        {% endfor %}
-                                                    </select>
+                                                    {% import 'common/macros/pickers.twig' as picker %}
+                                                    {% set serverRoles = POSSIBLEPOSITIONS|map(r => {id: r.positions_id, text: r.positions_displayName}) %}
+                                                    {{ picker.list('serverRole', serverRoles, position.positions_id, {class: 'positionID', label: 'Server role'}) }}
                                                 </div>
 
                                             </td>
@@ -365,15 +396,12 @@
                                     </tr>
                                     {% endfor %}
                                 {% if user.users_userid != USERDATA.users_userid and "PERMISSIONS:EDIT:USER_POSITION"|serverPermissions %}
-                                    <tr><td colspan="999" style="font-weight: bold;">Add position</td></tr>
+                                    <tr><td colspan="999" style="font-weight: bold;">Add server role</td></tr>
                                     <tr>
                                         <td>
                                             <div class="form-group">
-                                                <select class="form-control positionID" id="newPositionID">
-                                                    {% for position in POSSIBLEPOSITIONS %}
-                                                        <option value="{{ position.positions_id }}">{{ position.positions_displayName }}</option>
-                                                    {% endfor %}
-                                                </select>
+                                                {% import 'common/macros/pickers.twig' as picker %}
+                                                {{ picker.list('serverRole', POSSIBLEPOSITIONS|map(r => {id: r.positions_id, text: r.positions_displayName}), null, {id: 'newPositionID', class: 'positionID', label: 'Server role'}) }}
                                             </div>
 
                                         </td>
@@ -405,7 +433,7 @@
                                         $('.deletePermissionEdit').on('click', function() {
                                             thispositonid = $(this).data("positionid");
                                             bootbox.confirm({
-                                                message: "Are you sure you wish to remove this position? The user will lose the server permissions it gives them.",
+                                                message: "Are you sure you wish to remove this server role? The user will lose the permissions it gives them.",
                                                 buttons: {
                                                     confirm: {
                                                         label: 'Yes',

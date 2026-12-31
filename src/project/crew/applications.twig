@@ -45,7 +45,7 @@
                                     {% endif %}
                                 </td>
                                 <td>
-                                    {{ app.projectsVacantRolesApplications_submitted|date("d M Y h:ia") }}
+                                    {{ app.projectsVacantRolesApplications_submitted|userDateTime }}
                                 </td>
                                 <td class="project-actions text-right">
                                     <div class="btn-group">
@@ -139,10 +139,10 @@
             $(".rejectButton").click(function () {
                 var id = $(this).data("id");
                 bootbox.prompt({
-                    title: "Rejection message to be emailed to candidate",
+                    title: "Reject: message for the email to the candidate (optional)",
                     inputType: 'textarea',
                     callback: function (result) {
-                        if (result) {
+                        if (result !== null) {
                             ajaxcall("projects/crew/crewRoles/reject.php", {"projectsVacantRolesApplications_id":id, "message":result}, function (data) {
                                 location.reload();
                             });

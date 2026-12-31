@@ -1,0 +1,50 @@
+{# What still has to be done about this job's material (v2), as one slim line of counts above the list. A chip filters the
+   list to the lines it counts (static-assets/js/material.js), or opens a short list for what isn't on a line. What the
+   warehouse has to do, such as picking, is on Asset Dispatch (dispatchAttention.twig). See docs/job-page-warnings.md #}
+{% set chips = [] %}
+{% set effect = project.projectsStatuses_stockEffect %}
+{% set units = MATERIAL.units() %}
+{% if effect == 'release' %}
+    {% set chips = chips|merge([{kind: 'released', panel: true, colour: 'danger', icon: 'fa-unlock', text: 'Stock not held', title: "With this status others can book everything on the job"}]) %}
+{% elseif effect == 'hold' and MATERIAL.totals.lines > 0 %}
+    {% set chips = chips|merge([{kind: 'reserved', panel: true, colour: 'secondary', icon: 'fa-hand-paper', text: 'Reserved only', title: "Other jobs can still book this stock"}]) %}
+{% endif %}
+{% if MATERIAL.totals.short > 0 %}
+    {% set chips = chips|merge([{kind: 'short', colour: 'danger', icon: 'fa-exclamation-circle', text: MATERIAL.totals.short ~ ' short', title: "Not enough free stock"}]) %}
+{% endif %}
+{% if ATTENTION.overdue > 0 %}
+    {% set chips = chips|merge([{kind: 'overdue', colour: 'danger', icon: 'fa-clock', text: ATTENTION.overdue ~ ' overdue', title: "Still out although the job has ended: check them in, or mark them missing on the scanner page"}]) %}
+{% endif %}
+{% set missing = ATTENTION.missing %}
+{% set stillMissing = missing|filter(unit => not unit.writtenOff)|length %}
+{% if missing|length > 0 %}
+    {% set chips = chips|merge([{kind: 'missing', panel: true, colour: stillMissing ? 'danger' : 'secondary', icon: 'fa-search', text: stillMissing ? stillMissing ~ ' missing' : missing|length ~ ' written off', title: "Missing units of this job"}]) %}
+{% endif %}
+{% if module('maintenance') %}
+    {% set blocked = units|filter(unit => unit.flagsblocks.COUNT.BLOCK > 0 or (unit.caseWarning and unit.caseWarning.blocked > 0))|length %}
+    {% set flagged = units|filter(unit => not unit.flagsblocks.COUNT.BLOCK and (unit.flagsblocks.COUNT.FLAG > 0 or (unit.caseWarning and unit.caseWarning.flagged > 0)))|length %}
+    {% if blocked > 0 %}{% set chips = chips|merge([{kind: 'blocked', colour: 'danger', icon: 'fa-ban', text: blocked ~ ' blocked', title: "Blocked by maintenance: get them fixed in time or swap them"}]) %}{% endif %}
+    {% if flagged > 0 %}{% set chips = chips|merge([{kind: 'flagged', colour: 'warning', icon: 'fa-flag', text: flagged ~ ' flagged', title: "Open maintenance jobs: they can go out, but check them first"}]) %}{% endif %}
+{% endif %}
+{% if module('inspections') %}
+    {% set due = units|filter(unit => unit.inspectionDue or (unit.caseWarning and unit.caseWarning.inspectionDue > 0))|length %}
+    {% if due > 0 %}{% set chips = chips|merge([{kind: 'inspection', colour: 'warning', icon: 'fa-clipboard-check', text: due ~ ' inspection' ~ (due == 1 ? '' : 's') ~ ' due', title: "Due before the job ends"}]) %}{% endif %}
+{% endif %}
+{% set taken = units|filter(unit => unit.taken)|length %}
+{% if taken > 0 %}{% set chips = chips|merge([{kind: 'taken', colour: 'danger', icon: 'fa-clone', text: taken ~ ' double-booked', title: "Chosen on another job at the same time"}]) %}{% endif %}
+{% if chips %}
+<div class="jobAttentionBar" id="needsAttention" role="group" aria-label="Needs attention">
+    <span class="jobAttentionLabel"><i class="fas fa-exclamation-triangle mr-1"></i>Needs attention</span>
+    {% for chip in chips %}
+        <button type="button" class="jobChip jobChip-{{ chip.colour }}" data-attention="{{ chip.kind }}"{% if chip.panel %} data-panel="1" aria-expanded="false" aria-controls="jobPanel-{{ chip.kind }}"{% else %} aria-pressed="false"{% endif %} title="{{ chip.title }}"><i class="fas {{ chip.icon }} mr-1"></i>{{ chip.text }}</button>
+    {% endfor %}
+</div>
+{% if effect == 'release' %}
+    <div class="jobAttentionPanel d-none" id="jobPanel-released">This job doesn't hold any stock. Its status is "{{ project.projectsStatuses_name }}", so everything on it can be booked by others. Change the status before confirming with the client.</div>
+{% elseif effect == 'hold' %}
+    <div class="jobAttentionPanel d-none" id="jobPanel-reserved">Reserved only: with the status "{{ project.projectsStatuses_name }}" other jobs can still book this stock.</div>
+{% endif %}
+{% if missing|length > 0 %}
+    <div class="jobAttentionPanel d-none" id="jobPanel-missing">{% include 'project/twigIncludes/missingUnits.twig' %}</div>
+{% endif %}
+{% endif %}

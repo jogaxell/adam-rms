@@ -11,7 +11,7 @@
                 <div>
                     <b>Status:</b> {{ summary.status }}
                     {% if summary.priority %} &middot; <b>Priority:</b> {{ summary.priority }}{% endif %}
-                    {% if summary.due %} &middot; <b>Due:</b> {{ summary.due|date("D j M Y, H:i") }}{% endif %}
+                    {% if summary.due %} &middot; <b>Due:</b> {{ summary.due|documentDateTime(true) }}{% endif %}
                 </div>
                 {% if summary.blocked %}<div style="color: #b02a37;"><b>The assets are blocked</b> from being added to projects.</div>{% elseif summary.flagged %}<div style="color: #997404;"><b>The assets are flagged.</b></div>{% endif %}
                 {% if showDescription is defined and showDescription and summary.description|trim|length > 0 %}

@@ -1,7 +1,9 @@
 <?php
 require_once __DIR__ . '/../../../apiHeadSecure.php';
+require_once __DIR__ . '/../../../../common/libs/Booking/Vacancies.php';
 
-if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES")) die("404");
+if (!$AUTH->instancePermissionCheck("PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT")) die("404"); //The permission the applications page needs: applying for a role doesn't let you decide applications
+if (!Vacancies::applicationsOn($AUTH->data['instance'])) finish(false, ["code" => "MODULE-OFF", "message" => "Crew applications are switched off"]);
 
 $DBLIB->where("projectsVacantRoles.projectsVacantRoles_deleted",0);
 $DBLIB->where("projects.instances_id", $AUTH->data['instance']['instances_id']);
@@ -10,14 +12,17 @@ $DBLIB->join("projectsVacantRoles","projectsVacantRolesApplications.projectsVaca
 $DBLIB->join("projects","projectsVacantRoles.projects_id=projects.projects_id","LEFT");
 $DBLIB->join("users","projectsVacantRolesApplications.users_userid=users.users_userid","LEFT");
 $DBLIB->where("projectsVacantRolesApplications.projectsVacantRolesApplications_deleted",0);
+$DBLIB->where("projectsVacantRolesApplications.projectsVacantRolesApplications_withdrawn",0);
+$DBLIB->where("projectsVacantRolesApplications.projectsVacantRolesApplications_status",0); //Only an application still waiting for a decision, so one can't be accepted twice (filling two places) or rejected after it was accepted
 $DBLIB->where("projectsVacantRolesApplications_id",$_POST["projectsVacantRolesApplications_id"]);
-$application = $DBLIB->getOne("projectsVacantRolesApplications", ["projectsVacantRolesApplications_id","projects_name","projects.projects_id","projectsVacantRoles_name","users.users_userid","projectsVacantRoles_name"]);
+$application = $DBLIB->getOne("projectsVacantRolesApplications", ["projectsVacantRolesApplications_id","projects_name","projects.projects_id","projectsVacantRoles_name","users.users_userid","projectsVacantRoles_name","projectsVacantRoles_privateToPM","projectsVacantRoles_applicationVisibleToUsers","projects.projects_manager"]);
+if ($application and !Vacancies::mayDecide($application, (int) $AUTH->data['users_userid'])) finish(false, ["code" => "AUTH-ERROR", "message" => "Only the people this vacancy names can decide its applications"]);
 if (!$application) finish(false,["message"=>"Application not found"]);
 
 $DBLIB->where("projectsVacantRolesApplications_id",$application["projectsVacantRolesApplications_id"]);
 $DBLIB->update("projectsVacantRolesApplications",["projectsVacantRolesApplications_status"=>2]);
 
-notify(41,$application['users_userid'], $AUTH->data['instance']['instances_id'], "Application unsuccessful for " . $application['projects_name'], "Unfortunately your application for the role of " . $application['projectsVacantRoles_name'] . " on " . $application['projects_name'] . " wasn't successful.<br/><br/>" . $bCMS->sanitizeString($_POST['message']) . "<br/><br/>If you have any queries please contact " . $AUTH->data['users_name1'] . " " .  $AUTH->data['users_name2'] . " (" . $AUTH->data['users_email'] . ")");
+notify(41,$application['users_userid'], $AUTH->data['instance']['instances_id'], "Application unsuccessful for " . $application['projects_name'], "Unfortunately your application for the role of " . $application['projectsVacantRoles_name'] . " on " . $application['projects_name'] . " wasn't successful.<br/><br/>" . (trim((string) ($_POST['message'] ?? '')) !== '' ? $bCMS->sanitizeString($_POST['message']) . "<br/><br/>" : '') . "If you have any queries please contact " . $AUTH->data['users_name1'] . " " .  $AUTH->data['users_name2'] . " (" . $AUTH->data['users_email'] . ")");
 
 finish(true);
 
@@ -25,7 +30,7 @@ finish(true);
  *     path="/projects/crew/crewRoles/reject.php", 
  *     summary="Reject Vacant Role Application", 
  *     description="Reject a vacant role application  
-Requires Instance Permission PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES
+Requires Instance Permission PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT
 ", 
  *     operationId="rejectVacantRoleApplication", 
  *     tags={"recruitment"}, 

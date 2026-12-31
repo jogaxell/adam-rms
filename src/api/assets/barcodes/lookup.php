@@ -1,9 +1,10 @@
 <?php
 require_once __DIR__ . '/../../apiHeadSecure.php';
+require_once __DIR__ . '/../../../common/libs/Booking/AssetInfo.php';
 
 // Read-only barcode lookup for the Barcode Scanner page: never records a scan, so looking something up
 // can't change where an asset is believed to be.
-if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:VIEW")) finish(false, ["code" => "AUTH", "message" => "Sorry - you can't look up barcodes"]);
+if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:VIEW")) finish(false, ["code" => "AUTH-ERROR", "message" => "Sorry - you can't look up barcodes"]);
 
 $instanceId = $AUTH->data['instance']['instances_id'];
 $hasType = isset($_POST['type']) && strlen($_POST['type']) > 0 && $_POST['type'] !== 'UNKNOWN';
@@ -32,9 +33,9 @@ function lookupAsset($assetsId) {
     $DBLIB->where("assets.instances_id", $instanceId);
     $DBLIB->where("assets.assets_deleted", 0);
     $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-    $DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
-    $DBLIB->join("assetCategories", "assetCategories.assetCategories_id=assetTypes.assetCategories_id", "LEFT");
-    $DBLIB->join("assetCategoriesGroups", "assetCategoriesGroups.assetCategoriesGroups_id=assetCategories.assetCategoriesGroups_id", "LEFT");
+    $DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
+    $DBLIB->join("assetCategories", SharedLists::on("assetCategories", "assetTypes.assetCategories_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
+    $DBLIB->join("assetCategoriesGroups", SharedLists::on("assetCategoriesGroups", "assetCategories.assetCategoriesGroups_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
     $asset = $DBLIB->getone("assets", ["assets.*", "assetTypes.assetTypes_name", "assetTypes.assetTypes_definableFields", "manufacturers.manufacturers_name", "assetCategories.assetCategories_name", "assetCategoriesGroups.assetCategoriesGroups_name"]);
     if (!$asset) return false;
 
@@ -60,7 +61,7 @@ function lookupAsset($assetsId) {
 
     // Where it is (latest scan) and where it lives (storage location)
     $result['storageLocation'] = $asset['assets_storageLocation'] ? lookupLocationPath($asset['assets_storageLocation']) : [];
-    $latestScan = assetLatestScan($asset['assets_id']);
+    $latestScan = AssetInfo::latestScans([$asset['assets_id']])[$asset['assets_id']] ?? null;
     if ($latestScan) {
         if ($latestScan['locations_id']) $where = implode(" › ", lookupLocationPath($latestScan['locations_id'])) ?: $latestScan['locations_name'];
         elseif ($latestScan['location_assets_id']) $where = "Inside " . $latestScan['assetTypes_name'] . " (" . $latestScan['assets_tag'] . ")";
@@ -75,7 +76,7 @@ function lookupAsset($assetsId) {
     } else $result['lastScan'] = null;
 
     // Flags and blocks are a warning anyone handling the asset needs to see
-    $flagsBlocks = assetFlagsAndBlocks($asset['assets_id']);
+    $flagsBlocks = AssetInfo::marks([(int) $asset['assets_id']])[$asset['assets_id']];
     $result['blocks'] = [];
     $result['flags'] = [];
     foreach (["BLOCK" => "blocks", "FLAG" => "flags"] as $type => $key) {
@@ -94,29 +95,36 @@ function lookupAsset($assetsId) {
         $result['maintenance'] = $DBLIB->get("maintenanceJobs", 20, ["maintenanceJobs.maintenanceJobs_id", "maintenanceJobs.maintenanceJobs_title", "maintenanceJobs.maintenanceJobs_timestamp_due", "maintenanceJobsStatuses.maintenanceJobsStatuses_name"]);
     }
 
-    // Current and upcoming projects, with the dispatch status the asset has on each - plus the most recent finished
-    // one, because an asset is often still out on (or just back from) a job that has ended
+    // Jobs this unit was chosen for: the ones running or coming up, and the latest one that has ended, because an
+    // asset is often still out on (or just back from) a job that has ended. Then the jobs that book its type
     if ($AUTH->instancePermissionCheck("PROJECTS:VIEW")) {
-        $projectFields = ["projects.projects_id", "projects.projects_name", "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_foregroundColour", "projectsStatuses.projectsStatuses_backgroundColour", "assetsAssignmentsStatus.assetsAssignmentsStatus_name"];
-        $projectQuery = function () use ($DBLIB, $asset) {
-            $DBLIB->where("assetsAssignments.assets_id", $asset['assets_id']);
-            $DBLIB->where("assetsAssignments.assetsAssignments_deleted", 0);
-            $DBLIB->where("projects.projects_deleted", 0);
-            $DBLIB->where("projects.projects_archived", 0);
-            $DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "LEFT");
-            $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
-            $DBLIB->join("assetsAssignmentsStatus", "assetsAssignments.assetsAssignmentsStatus_id=assetsAssignmentsStatus.assetsAssignmentsStatus_id", "LEFT");
-        };
-        $projectQuery();
-        $DBLIB->where("projects.projects_dates_deliver_end", date("Y-m-d H:i:s"), "<");
-        $DBLIB->orderBy("projects.projects_dates_deliver_end", "DESC");
-        $lastProject = $DBLIB->getone("assetsAssignments", $projectFields);
-        $projectQuery();
-        $DBLIB->where("projects.projects_dates_deliver_end", date("Y-m-d H:i:s"), ">=");
+        $now = date("Y-m-d H:i:s");
+        $DBLIB->where("assetsAssignments.assets_id", $asset['assets_id']);
+        $DBLIB->where("assetsAssignments.assetsAssignments_deleted", 0);
+        $DBLIB->where("projects.projects_deleted", 0);
+        $DBLIB->where("projects.projects_archived", 0);
+        $DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "INNER");
+        $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
+        $DBLIB->join("assetsAssignmentsStatus", "assetsAssignments.assetsAssignmentsStatus_id=assetsAssignmentsStatus.assetsAssignmentsStatus_id", "LEFT");
         $DBLIB->orderBy("projects.projects_dates_deliver_start", "ASC");
-        $result['projects'] = [];
-        if ($lastProject) $result['projects'][] = array_merge($lastProject, ["ended" => true]);
-        foreach ($DBLIB->get("assetsAssignments", 20, $projectFields) as $project) $result['projects'][] = array_merge($project, ["ended" => false]);
+        $chosen = $DBLIB->get("assetsAssignments", null, ["projects.projects_id", "projects.projects_name", "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_foregroundColour", "projectsStatuses.projectsStatuses_backgroundColour", "assetsAssignmentsStatus.assetsAssignmentsStatus_name"]);
+        $ended = array_filter($chosen, fn($project) => $project['projects_dates_deliver_end'] < $now);
+        $result['projects'] = array_map(fn($project) => $project + ["ended" => true], array_slice($ended, -1));
+        foreach (array_slice(array_diff_key($chosen, $ended), 0, 20) as $project) $result['projects'][] = $project + ["ended" => false];
+
+        $DBLIB->where("projectsLines.assetTypes_id", $asset['assetTypes_id']);
+        $DBLIB->where("projectsLines.projectsLines_deleted", 0);
+        $DBLIB->where("projectsLines.projects_id", array_column($chosen, 'projects_id') ?: [0], "NOT IN");
+        $DBLIB->where("projects.instances_id", $instanceId);
+        $DBLIB->where("projects.projects_deleted", 0);
+        $DBLIB->where("projects.projects_archived", 0);
+        $DBLIB->where("projects.projects_dates_deliver_end", $now, ">=");
+        $DBLIB->where("(projectsStatuses.projectsStatuses_stockEffect IS NULL OR projectsStatuses.projectsStatuses_stockEffect != 'release')");
+        $DBLIB->join("projects", "projectsLines.projects_id=projects.projects_id", "INNER");
+        $DBLIB->join("projectsStatuses", "projects.projectsStatuses_id=projectsStatuses.projectsStatuses_id", "LEFT");
+        $DBLIB->groupBy("projects.projects_id");
+        $DBLIB->orderBy("projects.projects_dates_deliver_start", "ASC");
+        $result['lines'] = $DBLIB->get("projectsLines", 10, ["projects.projects_id", "projects.projects_name", "projects.projects_dates_deliver_start", "projects.projects_dates_deliver_end", "SUM(projectsLines.projectsLines_quantity) AS quantity", "projectsStatuses.projectsStatuses_name", "projectsStatuses.projectsStatuses_foregroundColour", "projectsStatuses.projectsStatuses_backgroundColour"]);
     }
     return $result;
 }
@@ -144,29 +152,7 @@ function lookupAddWhereabouts(&$assets, $homeLocationId) {
         }
     }
 
-    $assetIds = array_map('intval', array_column($assets, 'assets_id'));
-    $placeholders = implode(",", array_fill(0, count($assetIds), "?"));
-    $scans = $DBLIB->rawQuery("SELECT assetsBarcodes.assets_id, assetsBarcodesScans.assetsBarcodes_customLocation, assetsBarcodesScans.location_assets_id,
-            locations.locations_id, locations.locations_name, containerAssets.assets_tag AS container_tag, containerTypes.assetTypes_name AS container_typeName
-        FROM assetsBarcodesScans
-        JOIN assetsBarcodes ON assetsBarcodes.assetsBarcodes_id = assetsBarcodesScans.assetsBarcodes_id
-        JOIN (
-            SELECT latestBarcodes.assets_id, MAX(latestScans.assetsBarcodesScans_timestamp) AS latestTimestamp
-            FROM assetsBarcodesScans AS latestScans
-            JOIN assetsBarcodes AS latestBarcodes ON latestBarcodes.assetsBarcodes_id = latestScans.assetsBarcodes_id
-            WHERE latestBarcodes.assetsBarcodes_deleted = 0 AND latestBarcodes.assets_id IN (" . $placeholders . ")
-            GROUP BY latestBarcodes.assets_id
-        ) AS latest ON latest.assets_id = assetsBarcodes.assets_id AND latest.latestTimestamp = assetsBarcodesScans.assetsBarcodesScans_timestamp
-        LEFT JOIN locationsBarcodes ON locationsBarcodes.locationsBarcodes_id = assetsBarcodesScans.locationsBarcodes_id
-        LEFT JOIN locations ON locations.locations_id = locationsBarcodes.locations_id
-        LEFT JOIN assets AS containerAssets ON containerAssets.assets_id = assetsBarcodesScans.location_assets_id
-        LEFT JOIN assetTypes AS containerTypes ON containerTypes.assetTypes_id = containerAssets.assetTypes_id
-        WHERE assetsBarcodes.assetsBarcodes_deleted = 0
-        ORDER BY assetsBarcodesScans.assetsBarcodesScans_id DESC", $assetIds);
-    $latestByAsset = [];
-    foreach ($scans as $scan) {
-        if (!isset($latestByAsset[$scan['assets_id']])) $latestByAsset[$scan['assets_id']] = $scan; // same timestamp twice: newest row wins
-    }
+    $latestByAsset = AssetInfo::latestScans(array_column($assets, 'assets_id'));
 
     foreach ($assets as &$asset) {
         $scan = $latestByAsset[$asset['assets_id']] ?? null;
@@ -178,7 +164,7 @@ function lookupAddWhereabouts(&$assets, $homeLocationId) {
         } elseif ($scan['locations_id']) {
             $asset['whereabouts'] = ["state" => "elsewhere", "location" => $scan['locations_name']];
         } elseif ($scan['location_assets_id']) {
-            $asset['whereabouts'] = ["state" => "elsewhere", "location" => "Inside " . $scan['container_typeName'] . " (" . $scan['container_tag'] . ")"];
+            $asset['whereabouts'] = ["state" => "elsewhere", "location" => "Inside " . $scan['assetTypes_name'] . " (" . $scan['assets_tag'] . ")"];
         } elseif ($scan['assetsBarcodes_customLocation']) {
             $asset['whereabouts'] = ["state" => "elsewhere", "location" => $scan['assetsBarcodes_customLocation']];
         } else {
@@ -251,6 +237,8 @@ if (isset($_POST['locations_id'])) {
 
 if (!isset($_POST['text']) or strlen(trim($_POST['text'])) < 1) finish(false, ["code" => "PARAM-ERROR", "message" => "No barcode given"]);
 $text = trim($_POST['text']);
+require_once __DIR__ . '/../../../common/libs/Booking/Warehouse.php';
+$sameCode = ["sameCode" => Warehouse::sameCode($text, (int) $instanceId)];
 
 // 1. An asset's barcode
 $DBLIB->where("assetsBarcodes.assetsBarcodes_value", $text);
@@ -263,7 +251,7 @@ $barcodes = $DBLIB->get("assetsBarcodes", null, ["assetsBarcodes.assets_id", "as
 if ($barcodes and count(array_unique(array_column($barcodes, 'assets_id'))) > 1) finish(false, ["code" => "ASSET-BARCODE-NOT-UNIQUE", "message" => "Several assets share this barcode"]);
 if ($barcodes) {
     $asset = lookupAsset($barcodes[0]['assets_id']);
-    if ($asset) finish(true, null, ["kind" => "asset", "asset" => $asset, "matchedBy" => "barcode", "barcode" => ["assetsBarcodes_id" => $barcodes[0]['assetsBarcodes_id']]]);
+    if ($asset) finish(true, null, ["kind" => "asset", "asset" => $asset, "matchedBy" => "barcode", "barcode" => ["assetsBarcodes_id" => $barcodes[0]['assetsBarcodes_id']]] + $sameCode);
 }
 
 // 2. A location's barcode
@@ -276,7 +264,7 @@ $DBLIB->join("locations", "locations.locations_id=locationsBarcodes.locations_id
 $locationBarcode = $DBLIB->getone("locationsBarcodes", ["locationsBarcodes.locations_id"]);
 if ($locationBarcode) {
     $location = lookupLocation($locationBarcode['locations_id']);
-    if ($location) finish(true, null, ["kind" => "location", "location" => $location]);
+    if ($location) finish(true, null, ["kind" => "location", "location" => $location] + $sameCode);
 }
 
 // 3. No barcode, but the text is an asset tag (e.g. typed by hand, or a printed tag that was never registered as a barcode)
@@ -286,10 +274,10 @@ $DBLIB->where("assets.assets_tag", $text);
 $taggedAsset = $DBLIB->getone("assets", ["assets_id"]);
 if ($taggedAsset) {
     $asset = lookupAsset($taggedAsset['assets_id']);
-    if ($asset) finish(true, null, ["kind" => "asset", "asset" => $asset, "matchedBy" => "tag", "barcode" => false]);
+    if ($asset) finish(true, null, ["kind" => "asset", "asset" => $asset, "matchedBy" => "tag", "barcode" => false] + $sameCode);
 }
 
-finish(true, null, ["kind" => "none"]);
+finish(true, null, ["kind" => "none"] + $sameCode);
 
 /** @OA\Post(
  *     path="/assets/barcodes/lookup.php",
@@ -307,7 +295,7 @@ Requires Instance Permission ASSETS:ASSET_BARCODES:VIEW
  *             @OA\Schema(
  *                 type="object",
  *                 @OA\Property(property="result", type="boolean", description="Whether the request was successful"),
- *                 @OA\Property(property="response", type="object", description="kind ('asset', 'location' or 'none'), plus asset or location. For an asset, matchedBy ('barcode', 'tag' or 'id')"),
+ *                 @OA\Property(property="response", type="object", description="kind ('asset', 'location' or 'none'), plus asset or location. For an asset, matchedBy ('barcode', 'tag' or 'id'). For a code, sameCode: the user's other businesses that have an asset with it"),
  *             ),
  *         ),
  *     ),

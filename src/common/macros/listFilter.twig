@@ -1,0 +1,13 @@
+{#
+    The filter of a list page (fork), the same everywhere: which part of the list is shown (one of several), then switches
+    that narrow it further, then what it is limited to at the moment, which can be taken off.
+    views: [{label, url, active, count (optional), alert (optional: the count is red unless 0)}]
+    switches: [{label, url, on, count (optional)}], limits: [{label, url (without it)}]
+#}
+{% macro bar(views, switches, limits) %}
+<div class="card-body border-bottom listFilter" role="group" aria-label="Show">
+    {% for view in views %}<a href="{{ view.url }}" class="btn btn-sm {{ view.active ? 'btn-primary' : 'btn-default' }}"{{ view.active ? ' aria-current="true"' }}>{{ view.label }}{% if view.count is defined %} <span class="listFilterCount{{ view.alert|default(false) and view.count > 0 ? ' is-alert' }}">{{ view.count }}</span>{% endif %}</a>{% endfor %}
+    {% for switch in switches|default([]) %}<a href="{{ switch.url }}" class="btn btn-sm btn-default listFilterSwitch{{ loop.first ? ' is-first' }}" role="switch" aria-checked="{{ switch.on ? 'true' : 'false' }}"><i class="{{ switch.on ? 'fas fa-check-square' : 'far fa-square' }} mr-1"></i>{{ switch.label }}{% if switch.count is defined %} <span class="listFilterCount">{{ switch.count }}</span>{% endif %}</a>{% endfor %}
+    {% for limit in limits|default([]) %}<a href="{{ limit.url }}" class="btn btn-sm btn-default listFilterLimit" title="Take off" aria-label="Take off {{ limit.label }}">{{ limit.label }}<i class="fas fa-times ml-2"></i></a>{% endfor %}
+</div>
+{% endmacro %}

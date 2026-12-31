@@ -11,7 +11,7 @@ if (isset($_POST['maintenanceJobs_id'])) {
 
 
 $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-$DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
+$DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
 $DBLIB->where("assets.assets_deleted", 0);
 $DBLIB->where("(assets.assets_endDate IS NULL OR assets.assets_endDate >= CURRENT_TIMESTAMP())");
 if ($job and $job['maintenanceJobs_assets'] != "") $DBLIB->where("(assets_id NOT IN (" . $job['maintenanceJobs_assets'] . "))");

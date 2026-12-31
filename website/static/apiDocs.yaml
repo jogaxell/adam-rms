@@ -4,17 +4,20 @@ info:
   description: 'AdamRMS is a free, open source advanced Rental Management System for Theatre, AV & Broadcast. This is the API listing for the v1 API, which is currently in Production and active development. You can find out more about AdamRMS at [https://open-source.adam-rms.com](https://open-source.adam-rms.com).'
   termsOfService: 'https://open-source.adam-rms.com/legal'
   contact:
-    name: 'AdamRMS Support'
-    url: 'https://github.com/adam-rms'
-    email: support@adam-rms.com
+    name: 'AdamRMS on GitHub'
+    url: 'https://github.com/adam-rms/adam-rms'
   license:
     name: 'GNU Affero General Public License v3.0'
     url: 'https://github.com/adam-rms/adam-rms/blob/main/LICENSE'
   version: v1
 servers:
   -
-    url: 'https://dash.adam-rms.com/api/'
-    description: Production
+    url: 'https://{host}/api/'
+    description: 'Your AdamRMS installation'
+    variables:
+      host:
+        default: your-installation.example
+        description: 'The address of your AdamRMS installation (its root URL, without https://)'
 paths:
   /account/acceptTOS.php:
     get:
@@ -26,6 +29,28 @@ paths:
       responses:
         '200':
           description: 'OK or Error'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleResponse'
+  /account/assetView.php:
+    post:
+      tags:
+        - account
+      summary: 'Asset list view'
+      description: "Set whether the current user's asset list shows cards or a table"
+      operationId: setAssetView
+      parameters:
+        -
+          name: view
+          in: query
+          description: 'grid or list'
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
           content:
             application/json:
               schema:
@@ -122,6 +147,28 @@ paths:
                 type: string
         '404':
           description: Error
+  /account/calendarStyle.php:
+    post:
+      tags:
+        - account
+      summary: 'Calendar style'
+      description: "Set how the current user's calendars look"
+      operationId: setCalendarStyle
+      parameters:
+        -
+          name: style
+          in: query
+          description: 'timeline or classic'
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleResponse'
   /account/changePass.php:
     post:
       tags:
@@ -147,6 +194,42 @@ paths:
       responses:
         '200':
           description: 'OK or Error'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleResponse'
+  /account/dateFormat.php:
+    post:
+      tags:
+        - account
+      summary: 'Date and time format'
+      description: 'Set how dates and times are shown to the current user'
+      operationId: setDateFormat
+      parameters:
+        -
+          name: date
+          in: query
+          description: 'DD.MM.YYYY, DD/MM/YYYY, MM/DD/YYYY or YYYY-MM-DD'
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: time
+          in: query
+          description: '24 or 12'
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: weekdays
+          in: query
+          description: 'Weekday names: en or de'
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
           content:
             application/json:
               schema:
@@ -556,6 +639,28 @@ paths:
                 type: string
         '308':
           description: Success
+  /account/verifyEmailCode.php:
+    post:
+      tags:
+        - account
+      summary: 'Verify Email with a code'
+      description: "Verify the signed in user's email address with the 6-digit code emailed to them"
+      operationId: verifyEmailCode
+      parameters:
+        -
+          name: code
+          in: query
+          description: 'The 6 digits'
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'OK or Error'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleResponse'
   /account/viewSiteAs.php:
     post:
       tags:
@@ -667,7 +772,7 @@ paths:
       tags:
         - barcodes
       summary: 'Assign Barcode'
-      description: "Assign a barcode to an asset  \nRequires Instance Permission ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS\n"
+      description: "Add a barcode to an asset. The value must not be used by another asset code, a location code or another asset's tag in the business. The first code of an asset becomes its main code.  \nRequires Instance Permission ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS\n"
       operationId: assignBarcode
       parameters:
         -
@@ -678,23 +783,23 @@ paths:
           schema:
             type: string
         -
-          name: barcodeid
-          in: query
-          description: 'An ID of an existing barcode or false'
-          required: 'true'
-          schema:
-            type: undefined
-        -
           name: text
           in: query
-          description: 'the value of a new barcode'
-          required: 'false'
+          description: 'The value of the barcode'
+          required: 'true'
           schema:
             type: string
         -
           name: type
           in: query
           description: 'The Barcode type'
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: notes
+          in: query
+          description: Notes
           required: 'false'
           schema:
             type: string
@@ -718,6 +823,56 @@ paths:
           in: query
           description: 'the ID to remove'
           required: 'true'
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleResponse'
+  /assets/barcodes/edit.php:
+    post:
+      tags:
+        - barcodes
+      summary: 'Edit Barcode'
+      description: "Change the value, type and notes of an asset's barcode (same uniqueness rules as assigning), and/or make it the main code of its asset with main=1  \nRequires Instance Permission ASSETS:ASSET_BARCODES:EDIT:ASSOCIATE_UNNASOCIATED_BARCODES_WITH_ASSETS\n"
+      operationId: editBarcode
+      parameters:
+        -
+          name: barcodes_id
+          in: query
+          description: 'The barcode to change'
+          required: 'true'
+          schema:
+            type: integer
+        -
+          name: text
+          in: query
+          description: 'The new value'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: type
+          in: query
+          description: 'The new type'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: notes
+          in: query
+          description: 'The new notes'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: main
+          in: query
+          description: '1 to make this the main code'
+          required: 'false'
           schema:
             type: integer
       responses:
@@ -770,6 +925,48 @@ paths:
             image/svg+xml:
               schema:
                 type: string
+  /assets/barcodes/lookup.php:
+    post:
+      tags:
+        - barcodes
+      summary: 'Barcode Lookup'
+      description: "Look up what a barcode belongs to without recording a scan. Returns an asset (with its locations, projects, flags/blocks, maintenance jobs, notes and fields), a location (with the assets currently there and stored there) or nothing.\nRequires Instance Permission ASSETS:ASSET_BARCODES:VIEW\n"
+      operationId: barcodeLookup
+      parameters:
+        -
+          name: text
+          in: query
+          description: 'The barcode value (or an asset tag)'
+          schema:
+            type: string
+        -
+          name: type
+          in: query
+          description: 'The barcode type (optional - if not provided or set to UNKNOWN, searches by value only)'
+          schema:
+            type: string
+        -
+          name: assets_id
+          in: query
+          description: 'Look up an asset directly instead of by barcode'
+          schema:
+            type: number
+        -
+          name: locations_id
+          in: query
+          description: 'Look up a location directly instead of by barcode'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                  response: { description: "kind ('asset', 'location' or 'none'), plus asset or location. For an asset, matchedBy ('barcode', 'tag' or 'id'). For a code, sameCode: the user's other businesses that have an asset with it", type: object }
+                type: object
   /assets/barcodes/search.php:
     post:
       tags:
@@ -819,6 +1016,51 @@ paths:
                   result: { description: 'Whether the request was successful', type: boolean }
                   error: { description: 'An Array containing an error code and a message', type: array }
                 type: object
+  /assets/caseType.php:
+    post:
+      tags:
+        - assets
+      summary: 'Case type and its contents'
+      description: 'Requires Instance Permission ASSETS:EDIT'
+      operationId: caseType
+      parameters:
+        -
+          name: assetTypes_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: isCase
+          in: query
+          description: '1 or 0; 0 only while no unit holds anything'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: fixed
+          in: query
+          description: '1: each unit holds particular assets; 0: the assets are chosen on each job, only while no unit holds anything. 0 for a new case'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: priceIncludes
+          in: query
+          description: '1: the case carries the price of its contents'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: contents
+          in: query
+          description: 'The whole list as JSON [{id, quantity}]'
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'isCase, fixed, priceIncludes and contents as saved'
   /assets/delete.php:
     post:
       tags:
@@ -850,6 +1092,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SimpleResponse'
+  /assets/deleteAssetType.php:
+    post:
+      tags:
+        - assets
+      summary: 'Delete Asset Type'
+      description: "Soft-deletes one of the business's own asset types, when no business has any (not deleted) assets of it\nRequires Instance Permission ASSETS:ASSET_TYPES:EDIT\n"
+      operationId: deleteAssetType
+      parameters:
+        -
+          name: assetTypes_id
+          in: query
+          description: 'Asset Type ID'
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: 'Success, or an error with code NOT-FOUND, IN-USE or UPDATE-FAIL'
   /assets/editAsset.php:
     post:
       tags:
@@ -950,7 +1210,7 @@ paths:
       tags:
         - assets
       summary: 'Edit an Asset Type'
-      description: "Edits an asset type's data  \nRequires Instance Permission ASSETS:ASSET_TYPES:EDIT\n"
+      description: "Edits an asset type's data  \nRequires Instance Permission ASSETS:ASSET_TYPES:EDIT\nformData may include assetTypes_bufferHours (whole number of hours, empty is 0) - how long a unit should rest after a return. Only a hint when booking.\n"
       operationId: editAssetType
       parameters:
         -
@@ -1187,87 +1447,147 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SimpleResponse'
-  /assets/list.php:
+  /assets/linkAlternative.php:
     post:
       tags:
         - assets
-      summary: 'List Assets'
-      description: 'Lists assets'
-      operationId: listAssets
+      summary: 'Alternative asset type'
+      description: 'Names a type that can be booked instead of another when that one is short. Requires Instance Permission ASSETS:EDIT'
+      operationId: linkAlternativeType
       parameters:
-        -
-          name: term
-          in: query
-          description: 'A search term to filter the list by'
-          required: 'false'
-          schema:
-            type: string
-        -
-          name: page
-          in: query
-          description: 'The page number to get'
-          required: 'false'
-          schema:
-            type: integer
-        -
-          name: pageLimit
-          in: query
-          description: 'The number of items to get per page'
-          required: 'false'
-          schema:
-            type: integer
-        -
-          name: category
-          in: query
-          description: 'The ID of the asset category to filter by'
-          required: 'false'
-          schema:
-            type: integer
-        -
-          name: manufacturer
-          in: query
-          description: 'The ID of the manufacturer to filter by'
-          required: 'false'
-          schema:
-            type: integer
         -
           name: assetTypes_id
           in: query
-          description: 'The ID of the asset type to filter by'
-          required: 'false'
+          description: 'The type that may be short'
+          required: 'true'
           schema:
-            type: integer
+            type: number
         -
-          name: all
+          name: alternativeAssetTypes_id
           in: query
-          description: 'Whether to get all linked assets'
-          required: 'false'
+          description: 'The type that can stand in for it'
+          required: 'true'
           schema:
-            type: any
+            type: number
         -
-          name: abridgedList
+          name: remove
           in: query
-          description: 'Whether to get file and flags & blocks'
+          description: '1 to take it off the list'
           required: 'false'
           schema:
-            type: boolean
+            type: number
       responses:
         '200':
           description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  assets: { description: 'An array of asset objects', type: array }
-                  pagination: { description: 'An object containing pagination data', type: number }
-                type: object
+  /assets/linkAsset.php:
+    post:
+      tags:
+        - assets
+      summary: 'Link an asset to another'
+      description: "Puts an asset in a case (another asset), or takes it out. Its type becomes a case type.\nRequires Instance Permission ASSETS:EDIT\n"
+      operationId: linkAsset
+      parameters:
+        -
+          name: assets_id
+          in: query
+          description: 'The asset that is added with the other'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: assets_linkedTo
+          in: query
+          description: 'The case it goes in (it becomes a case), or 0 to remove the link'
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+  /assets/linkType.php:
+    post:
+      tags:
+        - assets
+      summary: 'Link an asset type to an asset'
+      description: "Makes an asset come with a number of an asset type: whenever the asset is added to a project, that many of the type are added with it. A quantity of 0 removes the link.\nRequires Instance Permission ASSETS:EDIT\n"
+      operationId: linkTypeToAsset
+      parameters:
+        -
+          name: assets_id
+          in: query
+          description: 'The asset the type comes with'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: assetTypes_id
+          in: query
+          description: 'The asset type'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: quantity
+          in: query
+          description: 'How many (0-100, 0 removes the link)'
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: 'Success: assetsLinkedTypes_id (null once removed)'
+  /assets/linkTypeToType.php:
+    post:
+      tags:
+        - assets
+      summary: 'Link an asset type to another'
+      description: "Makes a type a reference item of another: when the other is booked on a project, that many per unit are booked with it. A quantity of 0 removes it.\nRequires Instance Permission ASSETS:EDIT\n"
+      operationId: linkTypeToType
+      parameters:
+        -
+          name: assetTypes_id
+          in: query
+          description: 'The type that comes with the other'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: linkedAssetTypes_id
+          in: query
+          description: 'The type added with it'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: quantity
+          in: query
+          description: 'How many (0-100, 0 removes the link)'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: preTicked
+          in: query
+          description: 'Whether it is ticked when booking: 1 (default for a new one) or 0. Left out, an existing one stays as it is'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: kind
+          in: query
+          description: 'Older form of preTicked: always and default are 1, optional is 0'
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Success: assetTypesLinkedTypes_id (null once removed)'
   /assets/newAssetFromType.php:
     post:
       tags:
         - assets
       summary: 'Create Asset From Type'
-      description: "Creates an asset from an asset type\nRequires Instance Permission 17 ASSETS:CREATE\n"
+      description: "Creates an asset from an asset type\nRequires Instance Permission 17 ASSETS:CREATE\nOptional assets_quantity (1-500) in formData creates that many assets with generated tags (a custom assets_tag only with 1), all or nothing. The response adds assets: [{assets_id, assets_tag}] for every asset created.\n"
       operationId: createAssetFromType
       parameters:
         -
@@ -1286,39 +1606,9 @@ paths:
               assets_notes:
                 description: undefined
                 type: string
-              assets_assetGroups:
-                description: undefined
-                type: string
-              asset_definableFields_1:
-                description: undefined
-                type: string
-              asset_definableFields_2:
-                description: undefined
-                type: string
-              asset_definableFields_3:
-                description: undefined
-                type: string
-              asset_definableFields_4:
-                description: undefined
-                type: string
-              asset_definableFields_5:
-                description: undefined
-                type: string
-              asset_definableFields_6:
-                description: undefined
-                type: string
-              asset_definableFields_7:
-                description: undefined
-                type: string
-              asset_definableFields_8:
-                description: undefined
-                type: string
-              asset_definableFields_9:
-                description: undefined
-                type: string
-              asset_definableFields_10:
-                description: undefined
-                type: string
+              assets_storageLocation:
+                description: 'The ID of the location the asset is stored at (optional)'
+                type: integer
             type: object
       responses:
         '200':
@@ -1347,7 +1637,7 @@ paths:
       tags:
         - assets
       summary: 'Create Asset Type'
-      description: "Creates an asset type  \nRequires Instance Permission ASSETS:ASSET_TYPES:CREATE\n"
+      description: "Creates an asset type  \nformData may include assetTypes_bufferHours (whole number of hours, empty is 0) - how long a unit should rest after a return. Only a hint when booking.\nRequires Instance Permission ASSETS:ASSET_TYPES:CREATE\n"
       operationId: createAssetType
       parameters:
         -
@@ -1479,16 +1769,6 @@ paths:
                   result: { description: 'Whether the request was successful', type: boolean }
                   error: { description: 'An Array containing an error code and a message', type: array }
                 type: object
-  /assets/searchAssetsBarcode.php:
-    get:
-      tags:
-        - assets
-      summary: 'Search Assets by Barcode'
-      description: 'Redirects to assets/barcodes/search.php'
-      operationId: searchAssetsBarcode
-      responses:
-        '308':
-          description: Redirect
   /assets/searchType.php:
     post:
       tags:
@@ -1530,40 +1810,30 @@ paths:
                   result: { description: 'Whether the request was successful', type: boolean }
                   error: { description: 'An Array containing an error code and a message', type: array }
                 type: object
-  /assets/substitutions.php:
+  /assets/setCase.php:
     post:
       tags:
         - assets
-      summary: 'Get Swappable Assets'
-      description: "Gets a list of assets that can be swapped with the given asset assignment\n"
-      operationId: getSwappableAssets
+      summary: 'Mark an asset as a case'
+      description: 'A case holds other units. Scanning it on a job takes them along. Requires Instance Permission ASSETS:EDIT'
+      operationId: setCase
       parameters:
         -
-          name: assetsAssignments_id
+          name: assets_id
           in: query
-          description: 'The ID of the asset assignment'
           required: 'true'
           schema:
-            type: integer
+            type: number
+        -
+          name: isCase
+          in: query
+          description: '1 or 0'
+          required: 'true'
+          schema:
+            type: number
       responses:
         '200':
           description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  response: { description: 'An array of assets', type: array }
-                type: object
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  error: { description: 'An Array containing an error code and a message', type: array }
-                type: object
   /barcodes/searchAsset.php:
     post:
       tags:
@@ -1907,6 +2177,42 @@ paths:
           required: 'true'
           schema:
             type: string
+        -
+          name: clients_address
+          in: query
+          description: Address
+          schema:
+            type: string
+        -
+          name: clients_website
+          in: query
+          description: Website
+          schema:
+            type: string
+        -
+          name: clients_email
+          in: query
+          description: 'Email address'
+          schema:
+            type: string
+        -
+          name: clients_phone
+          in: query
+          description: 'Phone number'
+          schema:
+            type: string
+        -
+          name: clients_notes
+          in: query
+          description: Notes
+          schema:
+            type: string
+        -
+          name: clients_supplier
+          in: query
+          description: '1 when jobs can sub-hire from them'
+          schema:
+            type: integer
       responses:
         '200':
           description: Success
@@ -2210,6 +2516,289 @@ paths:
                   result: { description: 'Whether the request was successful', type: boolean }
                   error: { description: 'A null array', type: array }
                 type: object
+  /crewExternal/delete.php:
+    post:
+      tags:
+        - resources
+      summary: 'Delete External Crew Member'
+      description: "Remove a person from the business's external crew. Bookings they fill keep them.\nRequires Instance Permission BUSINESS:EXTERNAL_CREW:EDIT\n"
+      operationId: deleteExternalCrew
+      parameters:
+        -
+          name: crewExternal_id
+          in: query
+          description: 'Person ID'
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /crewExternal/save.php:
+    post:
+      tags:
+        - resources
+      summary: 'Save External Crew Member'
+      description: "Add a person without an account to the business's external crew, or change one when crewExternal_id is given.\nRequires Instance Permission BUSINESS:EXTERNAL_CREW:EDIT\n"
+      operationId: saveExternalCrew
+      parameters:
+        -
+          name: crewExternal_id
+          in: query
+          description: 'Person to change'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: crewExternal_name1
+          in: query
+          description: 'First name'
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: crewExternal_name2
+          in: query
+          description: 'Last name'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: crewExternal_company
+          in: query
+          description: Company
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: crewExternal_email
+          in: query
+          description: Email
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: crewExternal_phone
+          in: query
+          description: Phone
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: crewExternal_notes
+          in: query
+          description: Notes
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /crewRoles/addDefaults.php:
+    post:
+      tags:
+        - resources
+      summary: 'Add the standard crew roles'
+      description: 'Requires Instance Permission BUSINESS:CREW_ROLES:EDIT'
+      operationId: addDefaultCrewRoles
+      responses:
+        '200':
+          description: 'added (names)'
+  /crewRoles/delete.php:
+    post:
+      tags:
+        - resources
+      summary: 'Delete Crew Role'
+      description: "Delete a crew role. Crew booked in it keeps it.\nRequires Instance Permission BUSINESS:CREW_ROLES:EDIT\n"
+      operationId: deleteCrewRole
+      parameters:
+        -
+          name: crewRoles_id
+          in: query
+          description: 'Crew role ID'
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /crewRoles/save.php:
+    post:
+      tags:
+        - resources
+      summary: 'Save Crew Role'
+      description: "Create a crew role with its day rate, or change one when crewRoles_id is given.\nRequires Instance Permission BUSINESS:CREW_ROLES:EDIT\n"
+      operationId: saveCrewRole
+      parameters:
+        -
+          name: crewRoles_id
+          in: query
+          description: 'Crew role to change'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: crewRoles_name
+          in: query
+          description: Name
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: crewRoles_dayRate
+          in: query
+          description: 'Price per person per day, e.g. 250.00'
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /crewRoles/sort.php:
+    post:
+      tags:
+        - resources
+      summary: 'Sort Crew Roles'
+      description: "Set the order of a business's crew roles.\nRequires Instance Permission BUSINESS:CREW_ROLES:EDIT\n"
+      operationId: sortCrewRoles
+      parameters:
+        -
+          name: order
+          in: query
+          description: 'Crew role IDs in order'
+          required: 'true'
+          schema:
+            type: array
+            items:
+              type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /dashboard/layout.php:
+    post:
+      tags:
+        - account
+      summary: 'Save the dashboard layout'
+      description: "Saves the user's own dashboard in the current business, or resets it to their role's default"
+      operationId: dashboardLayout
+      parameters:
+        -
+          name: cards
+          in: query
+          description: "JSON array of {key, id, size (s, m or l), hidden, settings} in order; the settings of 'glance' hold its tiles"
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: reset
+          in: query
+          description: '1 to go back to the default instead'
+          required: 'false'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleResponse'
+  /dashboard/timeline.php:
+    post:
+      tags:
+        - resources
+      summary: 'Dashboard Timeline'
+      description: "Live jobs, their periods and the people and vehicles booked, for days from start.\nRequires Instance Permission PROJECTS:VIEW (periods and bookings: PROJECTS:RESOURCES:VIEW)\n"
+      operationId: dashboardTimeline
+      parameters:
+        -
+          name: start
+          in: query
+          description: 'First day, Y-m-d (default today)'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: days
+          in: query
+          description: 'Number of days, 1-31 (default 10)'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: all
+          in: query
+          description: '1 to include jobs whose status has released their kit, as the business calendar does'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: mine
+          in: query
+          description: '1 for only the jobs the user manages or is booked on'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: statuses
+          in: query
+          description: 'Only jobs with these project status ids, comma separated'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: changes
+          in: query
+          description: "0 to leave out each job's statusChanges (at, name, colour, who)"
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: locations_id
+          in: query
+          description: 'Only jobs at this location (including archived ones)'
+          required: 'false'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
   /file/avatarGen.php:
     get:
       tags:
@@ -2482,247 +3071,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SimpleResponse'
-  /groups/addAsset.php:
-    post:
-      tags:
-        - groups
-      summary: 'Add Asset to Group'
-      description: "Add an asset to a group  \nRequires Instance Permission ASSETS:ASSET_GROUPS:EDIT:ASSETS_WITHIN_GROUP\n"
-      operationId: addAssetToGroup
-      parameters:
-        -
-          name: assetGroups_id
-          in: query
-          description: 'The group id'
-          required: 'true'
-          schema:
-            type: integer
-        -
-          name: assets_id
-          in: query
-          description: 'The asset id'
-          required: 'true'
-          schema:
-            type: integer
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  response: { description: 'A null Array', type: array }
-                type: object
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  error: { description: 'A null array', type: array }
-                type: object
-  /groups/edit.php:
-    post:
-      tags:
-        - groups
-      summary: 'Edit Group'
-      description: "Edit a group  \nRequires Instance Permission ASSETS:ASSET_GROUPS:EDIT\n"
-      operationId: editGroup
-      parameters:
-        -
-          name: formData
-          in: query
-          description: 'The group data'
-          required: 'true'
-          schema:
-            properties:
-              assetGroups_id:
-                description: 'The group id'
-                type: integer
-              personal:
-                description: 'Whether the group is personal'
-                type: boolean
-              assetGroups_name:
-                description: 'The group name'
-                type: string
-              assetGroups_description:
-                description: 'The group description'
-                type: string
-            type: object
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  response: { description: 'A null Array', type: array }
-                type: object
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  error: { description: 'A null array', type: array }
-                type: object
-  /groups/new.php:
-    post:
-      tags:
-        - groups
-      summary: 'Create Group'
-      description: "Create a group  \nRequires Instance Permission ASSETS:ASSET_GROUPS:CREATE\n"
-      operationId: createGroup
-      parameters:
-        -
-          name: formData
-          in: query
-          description: 'The group data'
-          required: 'true'
-          schema:
-            properties:
-              personal:
-                description: 'Whether the group is personal'
-                type: boolean
-              assetGroups_name:
-                description: 'The group name'
-                type: string
-              assetGroups_description:
-                description: 'The group description'
-                type: string
-            type: object
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  response: { description: 'A null Array', type: array }
-                type: object
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  error: { description: 'A null array', type: array }
-                type: object
-  /groups/removeAsset.php:
-    post:
-      tags:
-        - groups
-      summary: 'Remove Asset from Group'
-      description: "Remove an asset from a group  \nRequires Instance Permission ASSETS:ASSET_GROUPS:EDIT:ASSETS_WITHIN_GROUP\n"
-      operationId: removeAssetFromGroup
-      parameters:
-        -
-          name: assetGroups_id
-          in: query
-          description: 'The group id'
-          required: 'true'
-          schema:
-            type: integer
-        -
-          name: assets_id
-          in: query
-          description: 'The asset id'
-          required: 'true'
-          schema:
-            type: integer
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  response: { description: 'A null Array', type: array }
-                type: object
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  error: { description: 'A null array', type: array }
-                type: object
-  /groups/search.php:
-    post:
-      tags:
-        - groups
-      summary: 'Search Groups'
-      description: "Search for groups\n"
-      operationId: searchGroups
-      parameters:
-        -
-          name: term
-          in: query
-          description: 'The search term'
-          required: 'true'
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  response: { description: 'An array of groups', type: array }
-                type: object
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  error: { description: 'A null array', type: array }
-                type: object
-  /groups/watch.php:
-    post:
-      tags:
-        - groups
-      summary: 'Watch Group'
-      description: "Watch a group\n"
-      operationId: watchGroup
-      parameters:
-        -
-          name: assetGroups_id
-          in: query
-          description: 'The group id'
-          required: 'true'
-          schema:
-            type: integer
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  response: { description: 'A null Array', type: array }
-                type: object
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                  error: { description: 'A null array', type: array }
-                type: object
   /icons/getIcons.php:
     post:
       tags:
@@ -2745,6 +3093,89 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SimpleResponse'
+  /inspections/record.php:
+    post:
+      tags:
+        - inspections
+      summary: 'Record an inspection'
+      description: 'Checks the answers against the template. A failed inspection goes on a maintenance job; until a later one passes the unit is blocked, or only shows a warning, as the template says. Requires Instance Permission INSPECTIONS:INSPECT'
+      operationId: recordInspection
+      parameters:
+        -
+          name: assets_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: inspectionTemplates_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: answers
+          in: query
+          description: "JSON {check id: answer}: yes/no (na where allowed), a choice's or dropdown option's index, a text or a number"
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: job
+          in: query
+          description: 'For a failure: new, or an open maintenance job to add the unit to. For a pass: the job whose re-inspection this is'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: ask
+          in: query
+          description: 'With a failure and no job: hand back the open jobs to choose from instead of saving'
+          required: 'false'
+          schema:
+            type: boolean
+        -
+          name: comment
+          in: query
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: corrects
+          in: query
+          description: 'The record this one corrects'
+          required: 'false'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: 'inspectionRecords_id, passed, nextDue, maintenanceJobs_id, completedJob, sameType (other units of the type to inspect next), sameTypeTotal; or needsJob and jobs, with nothing saved'
+  /inspections/typeTemplates.php:
+    post:
+      tags:
+        - inspections
+      summary: 'Set the inspections an asset type needs'
+      description: "Replaces the business's templates for the type. Requires Instance Permission ASSETS:ASSET_TYPES:EDIT or INSPECTIONS:TEMPLATES:EDIT"
+      operationId: setTypeInspections
+      parameters:
+        -
+          name: assetTypes_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: 'templates[]'
+          in: query
+          description: 'Template ids; none to need no inspection'
+          required: 'false'
+          schema:
+            type: array
+            items:
+              type: number
+      responses:
+        '200':
+          description: Success
   /instances/addUser.php:
     post:
       tags:
@@ -2891,6 +3322,16 @@ paths:
                 properties:
                   result: { description: 'Whether the request was successful', type: boolean }
                 type: object
+  /instances/assetAssignmentStatus/addDefaults.php:
+    post:
+      tags:
+        - assetAssignmentStatus
+      summary: 'Add the standard asset statuses'
+      description: 'Requires Instance Permission BUSINESS:BUSINESS_SETTINGS:EDIT'
+      operationId: addDefaultAssetStatuses
+      responses:
+        '200':
+          description: 'added (names)'
   /instances/assetAssignmentStatus/delete.php:
     post:
       tags:
@@ -2940,10 +3381,15 @@ paths:
           schema:
             type: integer
         -
+          name: statusStep
+          in: query
+          description: 'Warehouse step: pick, prepared, out, back or empty for none'
+          schema:
+            type: string
+        -
           name: statusName
           in: query
           description: 'The status name'
-          required: 'true'
           schema:
             type: string
       responses:
@@ -2980,12 +3426,11 @@ paths:
           schema:
             type: string
         -
-          name: statusOrder
+          name: statusStep
           in: query
-          description: 'The status order'
-          required: 'true'
+          description: 'Warehouse step: pick, prepared, out, back or empty for none'
           schema:
-            type: integer
+            type: string
       responses:
         '200':
           description: Success
@@ -3066,6 +3511,38 @@ paths:
             text/calendar:
               schema:
                 type: string
+  /instances/crewmailSettings.php:
+    post:
+      tags:
+        - instances
+      summary: "Save the Crewmail's look"
+      description: 'Requires Instance Permission BUSINESS:BUSINESS_SETTINGS:EDIT'
+      operationId: saveCrewmailSettings
+      parameters:
+        -
+          name: texts
+          in: query
+          description: 'Array of key => text'
+          required: 'false'
+          schema:
+            type: array
+        -
+          name: accent
+          in: query
+          description: '#RRGGBB'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: logo
+          in: query
+          description: 'File id of an uploaded Crewmail logo (type 28), empty for the business logo'
+          required: 'false'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: settings
   /instances/delete.php:
     post:
       tags:
@@ -3088,6 +3565,100 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SimpleResponse'
+  /instances/documentPreview.php:
+    post:
+      tags:
+        - instances
+      summary: 'Preview a document with unsaved settings'
+      description: "Returns the pdfmake document definition (JavaScript). Takes the same fields as documentSettings.php.\nRequires Instance Permission BUSINESS:BUSINESS_SETTINGS:VIEW\n"
+      operationId: documentPreview
+      parameters:
+        -
+          name: type
+          in: query
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: job
+          in: query
+          description: "A job's ID; without it a sample job"
+          required: 'false'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: definition
+  /instances/documentSettings.php:
+    post:
+      tags:
+        - instances
+      summary: 'Save Document Settings'
+      description: "Company details on documents, look, footers, texts, what is printed by default and the Crewmail. Only what is sent changes.\nRequires Instance Permission BUSINESS:BUSINESS_SETTINGS:EDIT\n"
+      operationId: saveDocumentSettings
+      parameters:
+        -
+          name: details
+          in: query
+          description: 'vatId, taxNumber, managingDirector, register, bankHolder, bankName, iban, bic, taxNote, accent, paymentDays, quoteDays, invoiceNumber'
+          required: 'false'
+          schema:
+            type: object
+        -
+          name: terms
+          in: query
+          description: 'invoice, quote'
+          required: 'false'
+          schema:
+            type: object
+        -
+          name: texts
+          in: query
+          description: 'JSON {documentType: {field: text}}'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: defaults
+          in: query
+          description: 'JSON {documentType: {option: true|false}}'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: crewmail
+          in: query
+          description: 'texts, logo'
+          required: 'false'
+          schema:
+            type: object
+      responses:
+        '200':
+          description: Success
+  /instances/documentTexts.php:
+    post:
+      tags:
+        - instances
+      summary: 'Save Document Texts'
+      description: "Save the business's own texts for invoices, quotes and delivery notes. Empty means the default; a single - means nothing.\nRequires Instance Permission BUSINESS:BUSINESS_SETTINGS:EDIT\n"
+      operationId: saveDocumentTexts
+      parameters:
+        -
+          name: texts
+          in: query
+          description: 'JSON {documentType: {field: text}}'
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
   /instances/editCalendarSettings.php:
     post:
       tags:
@@ -3110,6 +3681,66 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SimpleResponse'
+  /instances/editDayRateMultipliers.php:
+    post:
+      tags:
+        - instances
+      summary: 'Edit Day Rate Multipliers'
+      description: "Set how many day rates to charge for a hire lasting a given number of days (e.g. 1.5 day rates for 2 days). Projects are repriced.\nRequires Instance Permission BUSINESS:BUSINESS_SETTINGS:EDIT\n"
+      operationId: editDayRateMultipliers
+      parameters:
+        -
+          name: multipliers
+          in: query
+          description: 'JSON list of {from: days, to: days, multiplier: day rates to charge}. An empty list removes them all.'
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /instances/editDefaultPeriods.php:
+    post:
+      tags:
+        - instances
+      summary: 'Set the periods new jobs start with'
+      description: 'Requires Instance Permission BUSINESS:BUSINESS_SETTINGS:EDIT'
+      operationId: editDefaultPeriods
+      parameters:
+        -
+          name: periods
+          in: query
+          description: 'One name per line; empty for none'
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'periods (names)'
+  /instances/editDefaultSections.php:
+    post:
+      tags:
+        - instances
+      summary: 'Edit Default Sections'
+      description: "The sections new jobs of the business start with.\nRequires Instance Permission BUSINESS:BUSINESS_SETTINGS:EDIT\n"
+      operationId: editDefaultSections
+      parameters:
+        -
+          name: sections
+          in: query
+          description: 'JSON list of names in order, [] for none'
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
   /instances/editInstance.php:
     post:
       tags:
@@ -3143,6 +3774,9 @@ paths:
               instances_weekStartDates:
                 description: "When the Instance's calendar start dates are"
                 type: string
+              instances_assetTagPattern:
+                description: 'The pattern for auto-generated asset tags, with one counter whose number is its minimum digits (1 to 18), such as E-{7}. Empty for the default, A-{4}'
+                type: string
               instances_logo:
                 description: 'The file id for the instance logo'
                 type: number
@@ -3157,6 +3791,12 @@ paths:
                 type: string
               instances_cableColours:
                 description: undefined
+                type: json
+              instances_projectsSidebarSort:
+                description: 'Order of projects in the sidebar, and the starting order on the Projects page - one of deliverStart, useStart, name, createdNewest, createdOldest'
+                type: string
+              instances_documentDefaults:
+                description: 'Default include options per project document: {invoice|quote|deliveryNote: {option: true|false}}. Unknown keys are dropped and missing ones keep their default'
                 type: json
               instances_publicConfig:
                 description: undefined
@@ -3221,7 +3861,7 @@ paths:
       tags:
         - instances
       summary: 'Edit Instance Server Config'
-      description: 'Edit an instance as a server administrator. This is typically used for the instance plan, but you can pass any valid parameter from the database of the instance.'
+      description: 'Edit an instance as a server administrator. Sets the name, the server notes, whether the instance is suspended (and why), its storage limit, whether it can store files, and its limits on users, assets and projects.'
       operationId: editInstanceServerAdmin
       parameters:
         -
@@ -3234,9 +3874,33 @@ paths:
               instances_id:
                 description: 'The ID of the instance'
                 type: integer
-              instances_planName:
-                description: 'The instance plan name'
+              instances_name:
+                description: 'The instance name'
                 type: string
+              instances_serverNotes:
+                description: 'Notes only server administrators can see'
+                type: string
+              instances_suspended:
+                description: '1 to suspend the instance, 0 to enable it'
+                type: integer
+              instances_suspendedReason:
+                description: "The reason shown to the instance's users whilst it is suspended"
+                type: string
+              instances_storageLimit:
+                description: 'The storage limit in bytes, 0 is unlimited'
+                type: integer
+              instances_storageEnabled:
+                description: '1 if the instance can store files, 0 if not'
+                type: integer
+              instances_userLimit:
+                description: 'The most users the instance can have, 0 is unlimited'
+                type: integer
+              instances_assetLimit:
+                description: 'The most assets the instance can have, 0 is unlimited'
+                type: integer
+              instances_projectLimit:
+                description: 'The most projects the instance can have, 0 is unlimited'
+                type: integer
             type: object
       responses:
         '200':
@@ -3290,6 +3954,45 @@ paths:
                 properties:
                   result: { description: 'Whether the request was successful', type: boolean }
                 type: object
+  /instances/editJobNumberFormat.php:
+    post:
+      tags:
+        - instances
+      summary: 'Edit Job Number Format'
+      description: "How new projects of the business are numbered.\nRequires Instance Permission BUSINESS:BUSINESS_SETTINGS:EDIT\n"
+      operationId: editJobNumberFormat
+      parameters:
+        -
+          name: format
+          in: query
+          description: 'e.g. DV-{YY}{NNN}; empty for the project ID'
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: reset
+          in: query
+          description: 'never (default), year or month'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: subJobs
+          in: query
+          description: 'own (default), letters or numbers'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: next
+          in: query
+          description: 'Sets the counter for the current period'
+          required: 'false'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
   /instances/editUser.php:
     post:
       tags:
@@ -3354,6 +4057,24 @@ paths:
                   result: { description: 'Whether the request was successful', type: boolean }
                   response: { description: 'An array of instances', type: array }
                 type: object
+  /instances/modules.php:
+    post:
+      tags:
+        - instances
+      summary: 'Switch modules on or off'
+      description: 'Requires Instance Permission BUSINESS:BUSINESS_SETTINGS:EDIT'
+      operationId: saveModules
+      parameters:
+        -
+          name: modules
+          in: query
+          description: 'key => 1 or 0'
+          required: 'true'
+          schema:
+            type: array
+      responses:
+        '200':
+          description: modules
   /instances/new.php:
     post:
       tags:
@@ -3439,12 +4160,61 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SimpleResponse'
+  /instances/previewJobNumberFormat.php:
+    post:
+      tags:
+        - instances
+      summary: 'Preview Job Number Format'
+      description: "The job number the next new project would get with these settings, and the counter now. Nothing is saved.\nRequires Instance Permission BUSINESS:BUSINESS_SETTINGS:VIEW\n"
+      operationId: previewJobNumberFormat
+      parameters:
+        -
+          name: format
+          in: query
+          description: 'e.g. DV-{YY}{NNN}; empty for the project ID'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: reset
+          in: query
+          description: 'never, year or month'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: subJobs
+          in: query
+          description: 'own, letters or numbers'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: next
+          in: query
+          description: 'Counter value to preview from'
+          required: 'false'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: 'Success: number, next, subJob'
+  /instances/projectStatus/addDefaults.php:
+    post:
+      tags:
+        - projectStatus
+      summary: 'Add the standard project statuses'
+      description: 'Requires Instance Permission PROJECTS:PROJECT_STATUSES:CREATE'
+      operationId: addDefaultProjectStatuses
+      responses:
+        '200':
+          description: 'added (names)'
   /instances/projectStatus/edit.php:
     post:
       tags:
         - projectStatus
       summary: 'Edit Project Status'
-      description: 'Edit Project Status details'
+      description: 'Edit Project Status details. If projectsStatuses_stockEffect (hold, book, release) changes and jobs with this status would get a different projects_booked, the response is {needsConfirm: number of jobs} until confirmed=1 is sent'
       operationId: editProjectStatus
       parameters:
         -
@@ -3454,6 +4224,12 @@ paths:
           required: 'true'
           schema:
             type: object
+        -
+          name: confirmed
+          in: query
+          description: '1 to accept the change to existing jobs'
+          schema:
+            type: integer
       responses:
         '200':
           description: Success
@@ -3488,7 +4264,7 @@ paths:
       tags:
         - projectStatus
       summary: 'Create Project Status'
-      description: 'Create new Project Status'
+      description: 'Create new Project Status. projectsStatuses_stockEffect is hold, book or release (default hold)'
       operationId: createProjectStatus
       parameters:
         -
@@ -3505,6 +4281,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SimpleResponse'
+  /instances/projectTypes/addDefaults.php:
+    post:
+      tags:
+        - projectTypes
+      summary: 'Add the standard project types'
+      description: 'Requires Instance Permission PROJECTS:PROJECT_TYPES:CREATE'
+      operationId: addDefaultProjectTypes
+      responses:
+        '200':
+          description: 'added (names)'
   /instances/projectTypes/edit.php:
     post:
       tags:
@@ -3885,6 +4671,83 @@ paths:
                   result: { description: 'Whether the request was successful', type: boolean }
                   response: { description: undefined, type: array }
                 type: object
+  /labels/data.php:
+    post:
+      tags:
+        - barcodes
+      summary: 'Label data'
+      description: "The fields and codes printed on the labels of these assets.\nRequires Instance Permission ASSETS:ASSET_BARCODES:VIEW\n"
+      operationId: labelData
+      parameters:
+        -
+          name: ids
+          in: query
+          description: 'Asset ids, separated by commas'
+          schema:
+            type: string
+        -
+          name: types
+          in: query
+          description: 'Code types on the label, separated by commas'
+          schema:
+            type: string
+        -
+          name: create
+          in: query
+          description: '1 to give assets without a code of a type one'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+  /labels/delete.php:
+    post:
+      tags:
+        - barcodes
+      summary: 'Delete label template'
+      description: "Delete a label template.\nRequires Instance Permission ASSETS:ASSET_BARCODES:LABEL_TEMPLATES:EDIT\n"
+      operationId: deleteLabelTemplate
+      parameters:
+        -
+          name: labelTemplates_id
+          in: query
+          description: 'The template'
+          required: true
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+  /labels/save.php:
+    post:
+      tags:
+        - barcodes
+      summary: 'Save label template'
+      description: "Create or change a label template.\nRequires Instance Permission ASSETS:ASSET_BARCODES:LABEL_TEMPLATES:EDIT\n"
+      operationId: saveLabelTemplate
+      parameters:
+        -
+          name: labelTemplates_id
+          in: query
+          description: 'The template, or none for a new one'
+          schema:
+            type: number
+        -
+          name: name
+          in: query
+          description: Name
+          required: true
+          schema:
+            type: string
+        -
+          name: design
+          in: query
+          description: 'The design as JSON'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
   /locations/archive.php:
     post:
       tags:
@@ -4267,7 +5130,7 @@ paths:
       tags:
         - maintenanceJobs
       summary: 'Change Due Date'
-      description: "Change the due date of a maintenance job  \nRequires Instance Permission MAINTENANCE_JOBS:EDIT:JOB_DUE_DATE\n"
+      description: "Change the due date of a maintenance job (an empty maintenanceJobs_timestamp_due removes it)  \nRequires Instance Permission MAINTENANCE_JOBS:EDIT:JOB_DUE_DATE\n"
       operationId: changeDueDate
       parameters:
         -
@@ -4401,6 +5264,27 @@ paths:
           required: 'true'
           schema:
             type: number
+        -
+          name: maintenanceJobs_outcome
+          in: query
+          description: 'When closing: how the job ended, e.g. Fixed or Beyond repair (optional)'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: closingNote
+          in: query
+          description: "When closing: a note, posted to the job's discussion (optional)"
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: resolveAssets
+          in: query
+          description: "When closing: ids of the job's assets to mark fixed (optional)"
+          required: 'false'
+          schema:
+            type: array
       responses:
         '200':
           description: Success
@@ -4528,6 +5412,49 @@ paths:
                 properties:
                   result: { description: 'Whether the request was successful', type: boolean }
                 type: object
+  /maintenance/job/deleteMessage.php:
+    post:
+      tags:
+        - maintenanceJobs
+      summary: 'Delete Message'
+      description: "Delete a maintenance job message: your own, or with MAINTENANCE_JOBS:EDIT anyone's.\nRequires Instance Permission MAINTENANCE_JOBS:VIEW"
+      operationId: deleteMessage
+      parameters:
+        -
+          name: message_id
+          in: query
+          description: 'The message'
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+  /maintenance/job/editMessage.php:
+    post:
+      tags:
+        - maintenanceJobs
+      summary: 'Edit Message'
+      description: "Change your own message on a maintenance job. The previous text is kept in the audit log.\nRequires Instance Permission MAINTENANCE_JOBS:EDIT:ADD_MESSAGE_TO_JOB"
+      operationId: editMessage
+      parameters:
+        -
+          name: message_id
+          in: query
+          description: 'The message'
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: text
+          in: query
+          description: 'New text'
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
   /maintenance/job/removeAsset.php:
     post:
       tags:
@@ -4566,6 +5493,45 @@ paths:
               schema:
                 properties:
                   result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /maintenance/job/resolveAsset.php:
+    post:
+      tags:
+        - maintenanceJobs
+      summary: 'Resolve Assets'
+      description: "Mark some of a maintenance job's assets as fixed, or not fixed again. The job no longer flags or blocks a fixed asset, and stays open for the others.\nRequires Instance Permission MAINTENANCE_JOBS:EDIT:STATUS\n"
+      operationId: resolveAsset
+      parameters:
+        -
+          name: maintenanceJobs_id
+          in: query
+          description: 'Maintenance Job ID'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: assets_id
+          in: query
+          description: 'Asset ID, or an array of them'
+          required: 'true'
+          schema:
+            type: array
+        -
+          name: resolved
+          in: query
+          description: '1 (default) marks them fixed, 0 marks them not fixed'
+          required: 'false'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                  response: { description: "resolved: ids of the job's fixed assets; remaining: how many aren't fixed; allResolved: whether every asset is fixed", type: object }
                 type: object
   /maintenance/job/sendMessage.php:
     post:
@@ -4820,12 +5786,30 @@ paths:
                 properties:
                   result: { description: 'Whether the request was successful', type: boolean }
                 type: object
+  /manufacturer/delete.php:
+    post:
+      tags:
+        - manufacturers
+      summary: 'Delete Manufacturer'
+      description: 'Delete a manufacturer no asset type uses. Requires Instance Permission ASSETS:MANUFACTURERS:EDIT; a shared manufacturer is only removed from your business, unless everyBusiness is set (needs the server permission ASSETS:EDIT:ANY_ASSET_TYPE)'
+      operationId: deleteManufacturer
+      parameters:
+        -
+          name: manufacturers_id
+          in: query
+          description: 'Manufacturer ID'
+          required: 'true'
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Success
   /manufacturer/edit.php:
     post:
       tags:
         - manufacturers
       summary: 'Edit Manufacturer'
-      description: "Edit a Manufacturer  \nRequires Instance Permission ASSETS:MANUFACTURERS:EDIT"
+      description: "Edit a Manufacturer  \nRequires Instance Permission ASSETS:MANUFACTURERS:EDIT. Changing a shared manufacturer makes your business's own copy of it, unless everyBusiness is set (needs the server permission ASSETS:EDIT:ANY_ASSET_TYPE)"
       operationId: editManufacturer
       requestBody:
         description: 'The manufacturer data, wrapped in a formData array of name/value pairs'
@@ -5186,12 +6170,86 @@ paths:
       summary: 'Notify function'
       description: "This function is called by the notify function in the client-side code.  \nIt returns a function to call rather than a response.\n"
       operationId: ''
+  /packages/save.php:
+    post:
+      tags:
+        - packages
+      summary: 'Save a package'
+      description: 'Creates a package, or changes one (packages_id), with its contents. Requires Instance Permission ASSETS:PACKAGES:EDIT'
+      operationId: savePackage
+      parameters:
+        -
+          name: packages_id
+          in: query
+          description: 'The package to change; left out a new one is made'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: name
+          in: query
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: description
+          in: query
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: dayRate
+          in: query
+          description: 'Own price per day. Without day and week rate its contents are charged'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: weekRate
+          in: query
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: barcode
+          in: query
+          description: 'A code that adds the package when scanned on a job, unique in the business'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: personal
+          in: query
+          description: '1: only you see it, 0: everyone in the business. Left out it stays as it is'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: items
+          in: query
+          description: 'JSON list of {assetTypes_id, quantity}; replaces the contents'
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: packages_id
+  /permissions/addDefaultRoles.php:
+    post:
+      tags:
+        - permissions
+      summary: 'Add the standard roles'
+      description: 'Requires Instance Permission BUSINESS:ROLES_AND_PERMISSIONS:CREATE'
+      operationId: addDefaultRoles
+      responses:
+        '200':
+          description: 'added (names)'
   /permissions/instancePermissionEditor.php:
     post:
       tags:
         - permissions
       summary: 'Instance Permission Editor'
-      description: "Edit the permissions of a position  \nRequires Instance Permission BUSINESS:ROLES_AND_PERMISSIONS:EDIT\n"
+      description: "Edit the permissions of a position  \nRequires Instance Permission BUSINESS:ROLES_AND_PERMISSIONS:EDIT. addpermission and removepermission take one key or an array of keys.\n"
       operationId: instancePermissionEditor
       parameters:
         -
@@ -5222,6 +6280,16 @@ paths:
             application/text:
               schema:
                 type: number
+  /permissions/instancePosition.php:
+    post:
+      tags:
+        - permissions
+      summary: 'Edit or delete a role of the business'
+      description: 'Requires Instance Permission BUSINESS:ROLES_AND_PERMISSIONS:EDIT. action = edit (position, name, order from 1) or delete (position; refused while users have the role)'
+      operationId: instancePosition
+      responses:
+        '200':
+          description: Success
   /permissions/newInstancePermission.php:
     post:
       tags:
@@ -5259,13 +6327,13 @@ paths:
       tags:
         - permissions
       summary: 'AdamRMS Permission Editor'
-      description: "Edit the permissions of an AdamRMS position  \nRequires server permission PERMISSIONS:EDIT\n"
+      description: "Edit the permissions of a server role  \nRequires server permission PERMISSIONS:EDIT. position is a server role id; addpermission and removepermission take one key or an array of keys.\n"
       operationId: permissionEditor
       parameters:
         -
           name: position
           in: query
-          description: 'Position id'
+          description: 'Server role id'
           required: 'true'
           schema:
             type: number
@@ -5316,99 +6384,104 @@ paths:
                 type: object
         '404':
           description: 'Permission Error'
-  /projects/assets/assign.php:
+  /projects/assets/pickList.php:
     post:
       tags:
         - project_assets
-      summary: 'Assign Asset to Project'
-      description: "Assign an asset to a project  \nRequires Instance Permission PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN\n"
-      operationId: assignAssetToProject
+      summary: 'Units a line can be picked from'
+      description: "Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS, and the same in the business that owns the line's stock"
+      operationId: pickList
       parameters:
         -
           name: projects_id
           in: query
-          description: 'Project ID'
           required: 'true'
           schema:
             type: number
         -
-          name: assetGroups_id
+          name: projectsLines_id
           in: query
-          description: 'Asset Group ID'
-          required: 'false'
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: "open (how many are still to choose) and units, each with assets_id, tag, location, reason (why it can't be ticked) and warning"
+  /projects/assets/pickUnits.php:
+    post:
+      tags:
+        - project_assets
+      summary: 'Pick units from a list'
+      description: 'Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS (also in the business that owns the stock), and PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN for units not on the job yet'
+      operationId: pickUnits
+      parameters:
+        -
+          name: projects_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: projectsLines_id
+          in: query
+          required: 'true'
           schema:
             type: number
         -
           name: assets_id
           in: query
-          description: 'Asset ID'
-          required: 'false'
-          schema:
-            type: number
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                type: object
-        '404':
-          description: 'Permission Error'
-  /projects/assets/setComment.php:
-    post:
-      tags:
-        - project_assets
-      summary: 'Set Asset Assignment Comment'
-      description: "Set the comment for an asset assignment  \nRequires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMNET_COMMENT\n"
-      operationId: setAssetAssignmentComment
-      parameters:
-        -
-          name: assetsAssignments
-          in: query
-          description: 'Asset Assignment IDs'
+          description: 'The assets to pick'
           required: 'true'
           schema:
             type: array
+            items:
+              type: number
+      responses:
+        '200':
+          description: 'assetsAssignments_id, tags, assetsAssignmentsStatus_name and warnings'
+  /projects/assets/setLocation.php:
+    post:
+      tags:
+        - project_assets
+      summary: 'Location Dispatch: assign location to project assets'
+      description: "Bulk-assigns a location to selected project asset assignments by creating barcode scan entries.\nRequires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS\nStrategies:\n- project: assigns the project's venue to all selected assets\n- storage: assigns each asset's own pre-defined storage location (assets without one are skipped)\n- other: assigns a caller-supplied locations_id to all selected assets\nAn asset without a barcode gets its tag as one. Partial success is returned in the 'skipped' array.\n"
+      operationId: setAssetAssignmentLocation
+      parameters:
         -
-          name: assetsAssignments_comment
+          name: projects_id
           in: query
-          description: Comment
-          required: 'true'
+          required: true
+          schema:
+            type: number
+        -
+          name: strategy
+          in: query
+          required: true
           schema:
             type: string
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                type: object
-        '404':
-          description: 'Permission Error'
-  /projects/assets/setDiscount.php:
-    post:
-      tags:
-        - project_assets
-      summary: 'Set Asset Assignment Discount'
-      description: "Set the discount for an asset assignment  \nRequires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:DISCOUNT\n"
-      operationId: setAssetAssignmentDiscount
-      parameters:
+            enum:
+              - project
+              - storage
+              - other
         -
-          name: assetsAssignments
+          name: 'assetsAssignments_id[]'
           in: query
-          description: 'Asset Assignment IDs'
-          required: 'true'
+          required: true
           schema:
             type: array
+            items:
+              type: number
         -
-          name: assetsAssignments_discount
+          name: withContents
           in: query
-          description: 'Discount amount'
-          required: 'true'
+          description: '1: what is in a case on the job too'
+          required: false
+          schema:
+            type: number
+        -
+          name: locations_id
+          in: query
+          required: false
           schema:
             type: number
       responses:
@@ -5418,43 +6491,9 @@ paths:
             application/json:
               schema:
                 properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
+                  result: { type: boolean }
+                  response: { properties: { succeeded: { type: array, items: { type: object } }, skipped: { type: array, items: { type: object } } }, type: object }
                 type: object
-        '404':
-          description: 'Permission Error'
-  /projects/assets/setPrice.php:
-    post:
-      tags:
-        - project_assets
-      summary: 'Set Asset Assignment Price'
-      description: "Set the price for an asset assignment  \nRequires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:CUSTOM_PRICE\n"
-      operationId: setAssetAssignmentPrice
-      parameters:
-        -
-          name: assetsAssignments
-          in: query
-          description: 'Asset Assignment IDs'
-          required: 'true'
-          schema:
-            type: array
-        -
-          name: assetsAssignments_customPrice
-          in: query
-          description: Price
-          required: 'true'
-          schema:
-            type: number
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                type: object
-        '404':
-          description: 'Permission Error'
   /projects/assets/setStatus.php:
     post:
       tags:
@@ -5505,7 +6544,7 @@ paths:
       tags:
         - project_assets
       summary: 'Set Asset Assignment Status using Barcode'
-      description: "Set the status for an asset assignment using a barcode  \nRequires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS\n"
+      description: "Set the status for an asset assignment using a barcode\nRequires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS\nIf the barcode belongs to a location rather than an asset, fails with code ISLOCATION and returns the location.\nAn asset that isn't on the job yet is chosen for an open line of its type first. Fails with CONFLICT if that can't be saved (booked elsewhere, blocked, ...), PACKAGEADDED if the code is a package's (the package is added to the job, nothing else changes), OTHERJOB (with project) if it is prepared for, out on or missing from another job, and NOTASSIGNED (with assetTypes_id and canAdd) if the job has no open line for it.\nassetsAssignments_status may be next: the first status of the step after the one the unit has (picked, out, back). The response field undo is what undoStatus.php takes. A status whose step is back clears a missing mark. A case passes its status on to what is in it (inside: how many; null if it isn't a case); a unit can be packed into a case on the job with case (its assets_id), answered as packedInto. FIXEDINCASE: the unit is fixed in a case that isn't on the job.\n"
       operationId: setAssetAssignmentStatusBarcode
       parameters:
         -
@@ -5524,10 +6563,27 @@ paths:
         -
           name: locationType
           in: query
-          description: 'location type'
-          required: 'true'
+          description: "location type - 'barcode', 'asset' or 'custom'. With recordScan=location: 'barcode' (a locationsBarcodes_id in location), 'project' (the project's venue) or 'storage' (each asset's storage location)"
           schema:
-            type: enum
+            type: string
+        -
+          name: location
+          in: query
+          description: 'a locationsBarcodes_id, assets_id or custom string, depending on locationType'
+          schema:
+            type: string
+        -
+          name: recordScan
+          in: query
+          description: "optional - 'location' to only record a scan when a location is given, after the status has been set, with the note 'Dispatched from Project {name}'. If omitted every scan is recorded, with or without a location."
+          schema:
+            type: string
+        -
+          name: scanned
+          in: query
+          description: "optional - 'true' if the barcode was physically scanned (used with recordScan=location)"
+          schema:
+            type: string
         -
           name: projects_id
           in: query
@@ -5550,13 +6606,14 @@ paths:
               schema:
                 properties:
                   result: { description: 'Whether the request was successful', type: boolean }
+                  response: { description: 'assets_id, assets_tag, assetTypes_name, assetsAssignmentsStatus_name, location_name (the location recorded, or null), locationSkipped (NOSTORAGELOCATION when locationType=storage and the asset has no storage location, otherwise null), bound (true when this scan chose the asset for a line of the job) and already (true when it had this status already)', type: object }
                 type: object
   /projects/assets/setStatusByTag.php:
     post:
       tags:
         - project_assets
       summary: 'Set Asset Status by Tag'
-      description: "Set asset status for a project by the asset's tag"
+      description: "Set asset status for a project by the asset's tag. An asset that isn't on the job yet is chosen for an open line of its type first, as in setStatusBarcode.php (error CONFLICT if that can't be saved, NOTASSIGNED if the job has no open line for it). The response has assets_id and bound (whether this scan chose it)"
       operationId: setStatusByTag
       parameters:
         -
@@ -5575,108 +6632,84 @@ paths:
             type: number
       responses:
         '200':
-          description: Success
+          description: 'As setStatusBarcode.php, and unregistered: the id of the scanned asset when the text is only its tag, so it could be registered as its barcode, or null. Errors about an asset have it too'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/SimpleResponse'
-  /projects/assets/statusList.php:
+  /projects/assets/undoStatus.php:
     post:
       tags:
         - project_assets
-      summary: 'Get Asset Assignment Status List'
-      description: "Get the list of statuses for an asset assignment  \nRequires Instance Permission PROJECTS:VIEW\n"
-      operationId: getAssetAssignmentStatusList
+      summary: 'Undo a scan on a job'
+      description: 'Puts back what setStatusBarcode.php or setStatusByTag.php changed, as long as nobody changed it since. Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS'
+      operationId: undoAssetAssignmentStatus
+      parameters:
+        -
+          name: undo
+          in: query
+          description: "The undo field of the scan's response, as JSON"
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+  /projects/cascade.php:
+    post:
+      tags:
+        - projects
+      summary: "Apply a main job's status or dates to its sub-jobs"
+      description: 'Requires Instance Permission PROJECTS:EDIT:STATUS or PROJECTS:EDIT:DATES'
+      operationId: cascadeToSubJobs
       parameters:
         -
           name: projects_id
           in: query
-          description: 'Project ID'
-          required: 'true'
-          schema:
-            type: number
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                type: object
-  /projects/assets/swap.php:
-    post:
-      tags:
-        - project_assets
-      summary: 'Swap Asset Assignment'
-      description: "Swap an asset in a project  \nRequires Instance Permission PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN\n"
-      operationId: swapAssetAssignment
-      parameters:
-        -
-          name: assetsAssignments_id
-          in: query
-          description: 'Asset Assignment ID'
+          description: 'The main job'
           required: 'true'
           schema:
             type: number
         -
-          name: assets_id
+          name: kind
           in: query
-          description: 'Project ID'
+          description: 'status, dates (assets in use) or useDates'
           required: 'true'
           schema:
-            type: number
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                type: object
-        '404':
-          description: 'Permission Error'
-  /projects/assets/unassign.php:
-    post:
-      tags:
-        - project_assets
-      summary: 'Unassign Asset'
-      description: "Unassign an asset from a project  \nRequires Instance Permission PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN\n"
-      operationId: unassignAsset
-      parameters:
+            type: string
         -
-          name: assetsAssignments
+          name: subJobs
           in: query
-          description: 'Asset Assignment IDs'
+          description: "The sub-jobs' ids"
           required: 'true'
           schema:
             type: array
+            items:
+              type: number
         -
-          name: assets_id
+          name: mode
           in: query
-          description: 'Asset ID'
-          required: 'true'
+          description: 'shift or same (dates)'
+          required: 'false'
           schema:
-            type: number
+            type: string
         -
-          name: projects_id
+          name: from_start
           in: query
-          description: 'Project ID'
+          description: "The main job's start before the change (mode shift)"
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: confirmed
+          in: query
+          description: '1: change also what is then short, if the business allows it'
           required: 'false'
           schema:
             type: number
       responses:
         '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                properties:
-                  result: { description: 'Whether the request was successful', type: boolean }
-                type: object
-        '404':
-          description: 'Permission Error'
+          description: 'results: for each sub-job changed, blocked and problems'
   /projects/changeClient.php:
     post:
       tags:
@@ -5809,6 +6842,38 @@ paths:
                 type: object
         '404':
           description: 'Permission Error'
+  /projects/changeJobNumber.php:
+    post:
+      tags:
+        - projects
+      summary: 'Change Job Number'
+      description: "Set the custom job number of a project, shown instead of its ID (letters, digits and - _ / ., at most 50, unique in the business). An empty number goes back to the ID.\nRequires Instance Permission PROJECTS:EDIT:JOB_NUMBER\n"
+      operationId: changeJobNumber
+      parameters:
+        -
+          name: projects_id
+          in: query
+          description: 'Project ID'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: projects_number
+          in: query
+          description: 'Job number, or empty for the project ID'
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                  response: { properties: { projects_number: { description: 'The saved job number, or null', type: string } }, type: object }
+                type: object
   /projects/changeName.php:
     post:
       tags:
@@ -6044,7 +7109,7 @@ paths:
           schema:
             type: number
         -
-          name: projects_status
+          name: projectsStatuses_id
           in: query
           description: 'Project Status'
           required: 'true'
@@ -6127,6 +7192,73 @@ paths:
                 type: object
         '404':
           description: 'Permission Error'
+  /projects/clone.php:
+    post:
+      tags:
+        - projects
+      summary: 'Duplicate Project'
+      description: "Creates a copy of a project with every date moved so it starts at newStart. Copies crew roles (and the people with copyCrewPeople=1) and sales items, hires and staff costs (copyPayments). Copies the material list (copyAssets). Answers with the new job and how much of it is short.\nRequires Instance Permission PROJECTS:CREATE\n"
+      operationId: cloneProject
+      parameters:
+        -
+          name: projects_id
+          in: query
+          description: 'The project to duplicate'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: projects_name
+          in: query
+          description: 'Name of the new project (default: Copy of ...)'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: newStart
+          in: query
+          description: 'New start (delivery start, or use start) - all dates move by the same amount'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: copyCrew
+          in: query
+          description: '1 (default) to copy crew roles'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: copyCrewPeople
+          in: query
+          description: '1 to also keep the people in those roles'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: copyPayments
+          in: query
+          description: '1 (default) to copy sales items, hires and staff costs'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: copyResources
+          in: query
+          description: '1 (default) to copy resources (needs PROJECTS:RESOURCES:EDIT), moved like the dates'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: copyAssets
+          in: query
+          description: '1 (default) to copy the material list'
+          required: 'false'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: 'Success: projects_id, crewCopied, paymentsCopied, resourcesCopied, linesCopied, short (units that are not free), materialError'
   /projects/crew/assign.php:
     post:
       tags:
@@ -6175,7 +7307,7 @@ paths:
       tags:
         - recruitment
       summary: 'Accept Vacant Role Application'
-      description: "Accept a vacant role application  \nRequires Instance Permission PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES\n"
+      description: "Accept a vacant role application  \nRequires Instance Permission PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT\n"
       operationId: acceptVacantRoleApplication
       parameters:
         -
@@ -6309,12 +7441,52 @@ paths:
                 type: object
         '404':
           description: 'Permission Error'
+  /projects/crew/crewRoles/public.php:
+    post:
+      tags:
+        - recruitment
+      summary: 'Show Open Crew Places On The Public Site'
+      description: "Shows a crew booking's open places or a vacancy on the public site, or hides them there  \nRequires Instance Permission PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT\n"
+      operationId: publicVacantRole
+      parameters:
+        -
+          name: projectsResources_id
+          in: query
+          description: 'Crew booking ID'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: projectsVacantRoles_id
+          in: query
+          description: 'Vacant Role ID, instead of a crew booking'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: public
+          in: query
+          description: '1 to show it, 0 to hide it'
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+        '404':
+          description: 'Permission Error'
   /projects/crew/crewRoles/reject.php:
     post:
       tags:
         - recruitment
       summary: 'Reject Vacant Role Application'
-      description: "Reject a vacant role application  \nRequires Instance Permission PROJECTS:PROJECT_CREW:VIEW:VIEW_AND_APPLY_FOR_CREW_ROLES\n"
+      description: "Reject a vacant role application  \nRequires Instance Permission PROJECTS:PROJECT_CREW:EDIT:CREW_RECRUITMENT\n"
       operationId: rejectVacantRoleApplication
       parameters:
         -
@@ -6459,6 +7631,164 @@ paths:
                 type: object
         '404':
           description: 'Permission Error'
+  /projects/crewmail/data.php:
+    post:
+      tags:
+        - crewmail
+      summary: 'Crewmail contents'
+      description: 'Requires Instance Permission PROJECTS:RESOURCES:VIEW'
+      operationId: crewmailData
+      parameters:
+        -
+          name: projects_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: showOpen
+          in: query
+          description: '1 (default) to list unfilled places as open'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: subJobs
+          in: query
+          description: "1 (default) to include the sub-jobs' schedules and crew; or a list of their ids (12,15); 0 none"
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'settings, job, fields, tables, periods, recipients, versions, changedSinceLast, logo'
+  /projects/crewmail/fields.php:
+    post:
+      tags:
+        - crewmail
+      summary: "Set a job's Crewmail text fields"
+      description: 'Requires Instance Permission PROJECTS:RESOURCES:EDIT'
+      operationId: crewmailFields
+      parameters:
+        -
+          name: projects_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: fields
+          in: query
+          description: 'Array of {id, title, body}, in order'
+          required: 'false'
+          schema:
+            type: array
+      responses:
+        '200':
+          description: fields
+  /projects/crewmail/periods.php:
+    post:
+      tags:
+        - crewmail
+      summary: "Set a job's periods"
+      description: 'Requires Instance Permission PROJECTS:RESOURCES:EDIT'
+      operationId: crewmailPeriods
+      parameters:
+        -
+          name: projects_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: periods
+          in: query
+          description: 'Array of {id, name, start, end} (Y-m-d H:i, both empty while unknown), in order'
+          required: 'false'
+          schema:
+            type: array
+      responses:
+        '200':
+          description: periods
+  /projects/crewmail/save.php:
+    post:
+      tags:
+        - crewmail
+      summary: 'Store a Crewmail version'
+      description: 'Requires Instance Permission PROJECTS:RESOURCES:EDIT and file uploads'
+      operationId: crewmailSave
+      parameters:
+        -
+          name: projects_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: file
+          in: files
+          required: 'true'
+      responses:
+        '200':
+          description: 'id, version, name'
+  /projects/crewmail/send.php:
+    post:
+      tags:
+        - crewmail
+      summary: 'Email a Crewmail to the crew'
+      description: 'One email to the sender with the recipients in blind copy. Requires Instance Permission PROJECTS:RESOURCES:EDIT'
+      operationId: crewmailSend
+      parameters:
+        -
+          name: projects_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: file
+          in: query
+          description: "The stored version's file id"
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: recipients
+          in: query
+          description: "Keys from data.php's recipients"
+          required: 'false'
+          schema:
+            type: array
+        -
+          name: extra
+          in: query
+          description: 'Further email addresses'
+          required: 'false'
+          schema:
+            type: array
+        -
+          name: subject
+          in: query
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: text
+          in: query
+          description: "The email's text"
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: subJobs
+          in: query
+          description: "1 (default): the sub-jobs' crew can be chosen too; or a list of their ids (12,15); 0 none"
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'sent (names or addresses), to (the sender)'
   /projects/data.php:
     post:
       tags:
@@ -6518,6 +7848,24 @@ paths:
                 type: object
         '404':
           description: 'Permission Error'
+  /projects/deleteComment.php:
+    post:
+      tags:
+        - projects
+      summary: 'Delete Comment'
+      description: "Delete a project comment: your own, or with PROJECTS:EDIT:DESCRIPTION_AND_SUB_PROJECTS anyone's.\nRequires Instance Permission PROJECTS:VIEW"
+      operationId: deleteComment
+      parameters:
+        -
+          name: comment_id
+          in: query
+          description: 'The comment (auditLog_id)'
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
   /projects/deletePayment.php:
     post:
       tags:
@@ -6544,6 +7892,31 @@ paths:
                 type: object
         '404':
           description: 'Permission Error'
+  /projects/editComment.php:
+    post:
+      tags:
+        - projects
+      summary: 'Edit Comment'
+      description: "Change your own project comment. The previous text is kept in the audit log.\nRequires Instance Permission PROJECTS:VIEW"
+      operationId: editComment
+      parameters:
+        -
+          name: comment_id
+          in: query
+          description: 'The comment (auditLog_id)'
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: text
+          in: query
+          description: 'New text (HTML)'
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
   /projects/editNote.php:
     post:
       tags:
@@ -6573,6 +7946,48 @@ paths:
           required: 'true'
           schema:
             type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+        '404':
+          description: 'Permission Error'
+  /projects/editPayment.php:
+    post:
+      tags:
+        - projects
+      summary: 'Edit Payment'
+      description: "Edit a project sales item, additional hire or staff cost\nRequires Instance Permission PROJECTS:PROJECT_PAYMENTS:CREATE\n"
+      operationId: editPayment
+      parameters:
+        -
+          name: formData
+          in: query
+          description: 'Form Data'
+          required: 'true'
+          schema:
+            properties:
+              payments_id:
+                description: 'Payment ID'
+                type: number
+              payments_quantity:
+                description: 'Payment Quantity'
+                type: number
+              payments_amount:
+                description: 'Payment Amount'
+                type: string
+              payments_supplier:
+                description: Supplier
+                type: string
+              payments_comment:
+                description: Description
+                type: string
+            type: object
       responses:
         '200':
           description: Success
@@ -6661,6 +8076,122 @@ paths:
                 type: object
         '404':
           description: 'Permission Error'
+  /projects/material/subHire.php:
+    post:
+      tags:
+        - projects
+      summary: 'Sub-hire for a line'
+      description: "Covers units of a line from a supplier. The client still pays the line's price. Requires Instance Permission PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN; the cost needs PROJECTS:PROJECT_COSTS:VIEW"
+      operationId: subHire
+      parameters:
+        -
+          name: projects_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: projectsLines_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: projectsSubHires_id
+          in: query
+          description: 'To change one'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: quantity
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: clients_id
+          in: query
+          description: 'The supplier'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: reference
+          in: query
+          description: "The supplier's reference. Kept as it is when not sent, as are pickup and return"
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: pickup
+          in: query
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: return
+          in: query
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: cost
+          in: query
+          description: 'For the whole sub-hire'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: comment
+          in: query
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'projectsSubHires_id, short, othersShort'
+  /projects/material/textSteps.php:
+    post:
+      tags:
+        - projects
+      summary: 'Set how many of a free text line are prepared, out and back'
+      description: 'Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS'
+      operationId: materialTextSteps
+      parameters:
+        -
+          name: projects_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: projectsLines_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: prepared
+          in: query
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: out
+          in: query
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: back
+          in: query
+          required: 'false'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: 'The line with its counts'
   /projects/new.php:
     post:
       tags:
@@ -6669,6 +8200,20 @@ paths:
       description: "Create a new project  \nRequires Instance Permission PROJECTS:CREATE\n"
       operationId: new
       parameters:
+        -
+          name: projects_number
+          in: query
+          description: "Custom job number (optional, needs PROJECTS:EDIT:JOB_NUMBER); empty takes the next one of the business's format, or the project ID without one"
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: projects_number_shown
+          in: query
+          description: "The automatic number the form showed: the answer's numberChanged says if another was used"
+          required: 'false'
+          schema:
+            type: string
         -
           name: projects_name
           in: query
@@ -6830,6 +8375,354 @@ paths:
                 type: object
         '404':
           description: 'Permission Error'
+  /projects/nextJobNumber.php:
+    post:
+      tags:
+        - projects
+      summary: 'Next Job Number'
+      description: "The job number a project created now would get, or null when the business has no format.\nRequires Instance Permission PROJECTS:CREATE\n"
+      operationId: nextJobNumber
+      parameters:
+        -
+          name: projects_parent_project_id
+          in: query
+          description: 'Parent project, for a sub-job'
+          required: 'false'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: 'Success: number'
+  /projects/resources/delete.php:
+    post:
+      tags:
+        - resources
+      summary: 'Delete Project Resource'
+      description: "Remove a resource from a project.\nRequires Instance Permission PROJECTS:RESOURCES:EDIT\n"
+      operationId: deleteProjectResource
+      parameters:
+        -
+          name: projectsResources_id
+          in: query
+          description: 'Resource ID'
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /projects/resources/people.php:
+    post:
+      tags:
+        - resources
+      summary: 'Set Crew Booking People'
+      description: "Set who fills a crew booking, up to its number of people.\nRequires Instance Permission PROJECTS:RESOURCES:EDIT\n"
+      operationId: setProjectResourcePeople
+      parameters:
+        -
+          name: projectsResources_id
+          in: query
+          description: 'Crew booking'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: people
+          in: query
+          description: "users_userid of the people, up to the booking's number; empty clears"
+          required: 'false'
+          schema:
+            type: array
+            items:
+              type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /projects/resources/save.php:
+    post:
+      tags:
+        - resources
+      summary: 'Save Project Resource'
+      description: "Book a resource on a project, or change one when projectsResources_id is given. Returns any other bookings of the same person or vehicle that overlap.\nRequires Instance Permission PROJECTS:RESOURCES:EDIT\n"
+      operationId: saveProjectResource
+      parameters:
+        -
+          name: projects_id
+          in: query
+          description: 'Project ID'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: projectsResources_id
+          in: query
+          description: 'Resource to change'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: resourceTypes_id
+          in: query
+          description: 'Resource type'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: periods
+          in: query
+          description: "The job's periods it is booked for, for crew and vehicles: ids, as a list or separated by commas"
+          required: 'false'
+          schema:
+            type: array
+            items:
+              type: number
+        -
+          name: projectsPeriods_id
+          in: query
+          description: 'One period (periods takes several)'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: projectsResources_start
+          in: query
+          description: "Start, Y-m-d H:i; the period's when empty"
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: projectsResources_end
+          in: query
+          description: 'End, Y-m-d H:i'
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: projectsResources_title
+          in: query
+          description: Title
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: users_userid
+          in: query
+          description: 'One person (crew types); people[] takes several'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: people
+          in: query
+          description: 'The people filling a crew booking, up to its number: user ids (12 or u12) or external crew (e5)'
+          required: 'false'
+          schema:
+            type: array
+            items:
+              type: number
+        -
+          name: crewRoles_id
+          in: query
+          description: 'Crew role (crew types; required once the business has crew roles)'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: bookDriver
+          in: query
+          description: '1: when booking a vehicle, also book a vacant driver in its driver role'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: projectsResources_quantity
+          in: query
+          description: 'Number of people (crew types)'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: projectsResources_dayRate
+          in: query
+          description: "Price per person per day (crew types); empty: the role's"
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: projectsResources_priceMethod
+          in: query
+          description: "Not for crew: none, flat, hour, day or km (vehicles); empty: as booked, else the type's"
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: projectsResources_cost
+          in: query
+          description: 'What the whole booking costs the business; needs PROJECTS:PROJECT_COSTS:VIEW, empty for none'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: projectsResources_rate
+          in: query
+          description: "Amount for the price method; empty: as booked, else the vehicle's per km price or the type's"
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: projectsResources_km
+          in: query
+          description: 'Distance, when priced per km'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: vehicles_id
+          in: query
+          description: 'Vehicle (vehicle types)'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: locations_id
+          in: query
+          description: Location
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: projectsResources_link
+          in: query
+          description: 'Not for crew: a meeting link or contact'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: projectsResources_notes
+          in: query
+          description: Notes
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: projectsResources_status
+          in: query
+          description: 'planned, confirmed or cancelled'
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /projects/resources/status.php:
+    post:
+      tags:
+        - resources
+      summary: 'Set Booking Status'
+      description: "Set the status of one or more bookings.\nRequires Instance Permission PROJECTS:RESOURCES:EDIT\n"
+      operationId: setProjectResourceStatus
+      parameters:
+        -
+          name: projectsResources_id
+          in: query
+          description: 'One booking, or several separated by commas'
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: status
+          in: query
+          description: 'planned, confirmed or cancelled'
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /projects/transport/save.php:
+    post:
+      tags:
+        - projects
+      summary: 'Save Transport Line'
+      description: "Add a transport cost to a project (a vehicle, km driven and price per km), or change one when payments_id is given. The total, price per km x km, is added to the project's finances. Delete it with projects/deletePayment.php.\nRequires Instance Permission PROJECTS:PROJECT_PAYMENTS:CREATE\n"
+      operationId: saveTransport
+      parameters:
+        -
+          name: projects_id
+          in: query
+          description: 'Project ID'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: payments_id
+          in: query
+          description: 'Transport line to change (empty to add one)'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: vehicles_id
+          in: query
+          description: Vehicle
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: distanceKm
+          in: query
+          description: 'Km driven, up to one decimal place'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: pricePerKm
+          in: query
+          description: "Price per km (decimal); empty for the vehicle's"
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: payments_comment
+          in: query
+          description: 'Note, e.g. the route'
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                  response: { properties: { payments_id: { type: number }, total: { description: 'Total in minor units', type: string } }, type: object }
+                type: object
   /projects/unArchive.php:
     post:
       tags:
@@ -6856,6 +8749,129 @@ paths:
                 type: object
         '404':
           description: 'Permission Error'
+  /resourceTypes/delete.php:
+    post:
+      tags:
+        - resources
+      summary: 'Delete Resource Type'
+      description: "Delete a resource type. Resources booked with it keep it.\nRequires Instance Permission BUSINESS:RESOURCE_TYPES:EDIT\n"
+      operationId: deleteResourceType
+      parameters:
+        -
+          name: resourceTypes_id
+          in: query
+          description: 'Resource type ID'
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /resourceTypes/save.php:
+    post:
+      tags:
+        - resources
+      summary: 'Save Resource Type'
+      description: "Create a resource type, or change one when resourceTypes_id is given.\nRequires Instance Permission BUSINESS:RESOURCE_TYPES:EDIT\n"
+      operationId: saveResourceType
+      parameters:
+        -
+          name: resourceTypes_id
+          in: query
+          description: 'Resource type to change'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: resourceTypes_name
+          in: query
+          description: Name
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: resourceTypes_kind
+          in: query
+          description: 'crew, vehicle, appointment, delivery or other'
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: resourceTypes_icon
+          in: query
+          description: 'Font Awesome icon class, e.g. fas fa-user'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: resourceTypes_colour
+          in: query
+          description: 'Colour, #rrggbb'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: resourceTypes_priceMethod
+          in: query
+          description: 'none, flat, hour, day or km (vehicles)'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: resourceTypes_rate
+          in: query
+          description: 'Amount for the price method; optional'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: resourceTypes_defaultMinutes
+          in: query
+          description: 'Default length in minutes'
+          required: 'false'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /resourceTypes/sort.php:
+    post:
+      tags:
+        - resources
+      summary: 'Sort Resource Types'
+      description: "Set the order of a business's resource types.\nRequires Instance Permission BUSINESS:RESOURCE_TYPES:EDIT\n"
+      operationId: sortResourceTypes
+      parameters:
+        -
+          name: order
+          in: query
+          description: 'Resource type IDs in order'
+          required: 'true'
+          schema:
+            type: array
+            items:
+              type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
   /s3files/appUploader.php:
     post:
       tags:
@@ -6958,7 +8974,7 @@ paths:
         -
           name: type
           in: query
-          description: 'What type of file is this - invoice, quote or delivery note?'
+          description: 'What type of file is this - invoice, quote, deliveryNote, pickingList or returnNote?'
           required: 'true'
           schema:
             type: string
@@ -7080,6 +9096,66 @@ paths:
                 properties:
                   result: { description: 'Whether the request was successful', type: boolean }
                 type: object
+  /server/backups.php:
+    post:
+      tags:
+        - server
+      summary: 'Database backups'
+      description: 'Requires Server Permission CONFIG:SET. action=list|create|delete (name); GET download=<name> downloads one'
+      operationId: serverBackups
+      parameters:
+        -
+          name: action
+          in: query
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: name
+          in: query
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'backups / backup'
+  /server/defaultRoles.php:
+    post:
+      tags:
+        - permissions
+      summary: 'Roles for new businesses'
+      description: 'Requires server permission PERMISSIONS:EDIT. action = add (name), rename (id, name), delete (id), move (id, direction up|down), all (id, all 1|0), or none to change permissions (position = id, addpermission / removepermission, one key or an array)'
+      operationId: serverDefaultRoles
+      responses:
+        '200':
+          description: Success
+  /server/positions.php:
+    post:
+      tags:
+        - permissions
+      summary: 'Server roles'
+      description: 'Requires server permission PERMISSIONS:EDIT. action = add (name), rename (id, name), move (id, direction up|down) or delete (id, refused while users have the role)'
+      operationId: serverRoles
+      responses:
+        '200':
+          description: Success
+  /server/updates.php:
+    post:
+      tags:
+        - server
+      summary: 'Check for and start updates'
+      description: 'Requires Server Permission CONFIG:SET. action=check|services|update'
+      operationId: serverUpdates
+      parameters:
+        -
+          name: action
+          in: query
+          required: 'true'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'current, latest, available, newMajor, newer, canUpdate, lastBackup / services / started'
   /server/users.php:
     post:
       tags:
@@ -7206,6 +9282,54 @@ paths:
                 properties:
                   result: { description: 'Whether the request was successful', type: boolean }
                 type: object
+  /training/remind.php:
+    post:
+      tags:
+        - training
+      summary: 'Remind Of Required Training'
+      description: "Emails people the required training modules they are missing  \nRequires Instance Permission TRAINING:VIEW:USER_PROGRESS_IN_MODULES\n"
+      operationId: remindTraining
+      parameters:
+        -
+          name: 'userids[]'
+          in: query
+          description: 'User IDs'
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /training/repeat.php:
+    post:
+      tags:
+        - training
+      summary: 'Repeat Module'
+      description: "Starts a training module over once it has expired or soon will  \nRequires Instance Permission TRAINING:VIEW\n"
+      operationId: repeatModule
+      parameters:
+        -
+          name: modules_id
+          in: query
+          description: 'Module ID'
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
   /training/revokeAll.php:
     post:
       tags:
@@ -7237,6 +9361,351 @@ paths:
                 properties:
                   result: { description: 'Whether the request was successful', type: boolean }
                 type: object
+  /vehicles/archive.php:
+    post:
+      tags:
+        - vehicles
+      summary: 'Archive, Restore or Delete Vehicle'
+      description: "Archive (archived=1), restore (archived=0) or delete (delete=1) a vehicle.\nRequires Instance Permission BUSINESS:VEHICLES:EDIT\n"
+      operationId: archiveVehicle
+      parameters:
+        -
+          name: vehicles_id
+          in: query
+          description: 'Vehicle ID'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: archived
+          in: query
+          description: '1 to archive, 0 to restore'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: delete
+          in: query
+          description: '1 to delete'
+          required: 'false'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                type: object
+  /vehicles/save.php:
+    post:
+      tags:
+        - vehicles
+      summary: 'Save Vehicle'
+      description: "Create a vehicle, or change one when vehicles_id is given.\nRequires Instance Permission BUSINESS:VEHICLES:EDIT\n"
+      operationId: saveVehicle
+      parameters:
+        -
+          name: vehicles_id
+          in: query
+          description: 'Vehicle to change (empty to create one)'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: vehicles_name
+          in: query
+          description: Name
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: crewRoles_id
+          in: query
+          description: 'The crew role its driver is booked in (empty for none; left as it is when not sent)'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: vehicles_licensePlate
+          in: query
+          description: 'Licence plate, unique in the business'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: vehicles_brand
+          in: query
+          description: Make
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: vehicles_model
+          in: query
+          description: Model
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: vehicles_payloadKg
+          in: query
+          description: 'Carrying capacity in kg'
+          required: 'false'
+          schema:
+            type: number
+        -
+          name: vehicles_pricePerKm
+          in: query
+          description: 'Price per km (decimal, business currency)'
+          required: 'false'
+          schema:
+            type: string
+        -
+          name: vehicles_notes
+          in: query
+          description: Notes
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                properties:
+                  result: { description: 'Whether the request was successful', type: boolean }
+                  response: { properties: { vehicles_id: { description: "The vehicle's ID", type: number } }, type: object }
+                type: object
+  /warehouse/casePack.php:
+    post:
+      tags:
+        - warehouse
+      summary: 'Pack units into a case for a job'
+      description: "Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS, and PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN for units that aren't chosen for the job yet. An asset fixed in another case fails with INCASE, as in pen.php"
+      operationId: warehouseCasePack
+      parameters:
+        -
+          name: projects_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: case
+          in: query
+          description: 'assets_id of the case'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: assets_id
+          in: query
+          description: 'The units, from caseUnits.php'
+          required: 'true'
+          schema:
+            type: array
+            items:
+              type: number
+      responses:
+        '200':
+          description: "As pen.php, and packedInto (the case's tag)"
+  /warehouse/caseUnits.php:
+    post:
+      tags:
+        - warehouse
+      summary: 'Units that can go into a case'
+      description: 'Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS'
+      operationId: warehouseCaseUnits
+      parameters:
+        -
+          name: projects_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: case
+          in: query
+          description: 'assets_id of the case'
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: 'case, and lines with id, name, limit (how many more go into it), open (how many can still be chosen for the line) and units as in penUnits.php'
+  /warehouse/checkIn.php:
+    post:
+      tags:
+        - warehouse
+      summary: 'Check in an asset'
+      description: "Sets the chosen 'back' status on the job the asset is out on, and clears a missing mark. Nothing changes if it is out on more than one job, or on none.\nRequires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN"
+      operationId: warehouseCheckIn
+      parameters:
+        -
+          name: text
+          in: query
+          description: 'Barcode or tag'
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: status
+          in: query
+          description: 'An asset status whose step is back'
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: "outcome (done, already, unknown or problem), message, asset (unregistered: its id when the code is only its tag), project, undo (post it to undo.php) and contents (units on the job that come with it and aren't back)"
+  /warehouse/job.php:
+    post:
+      tags:
+        - warehouse
+      summary: 'What a job needs from the warehouse'
+      description: 'Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS or PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN'
+      operationId: warehouseJob
+      parameters:
+        -
+          name: projects_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: 'job (id, number, name and counts) and sections, each with name and rows: id, kind, name, quantity, comment, depth, may, short, subHired, suppliers (name, quantity), owner (another business whose stock it is), problems, units (tag, rank: 0 to pick, 1 prepared, 2 out, 3 back, and missing), total, picked, out, back and missing'
+  /warehouse/jobs.php:
+    post:
+      tags:
+        - warehouse
+      summary: 'Jobs to pack or to check in'
+      description: 'Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS, or PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN with mode=checkin'
+      operationId: warehouseJobs
+      parameters:
+        -
+          name: mode
+          in: query
+          description: 'checkin for jobs with something out'
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'jobs, each with id, number, name, client, start, end, group (soon, later or gone; with mode=checkin due or out), short, overdue and how many units there are in total, picked, out, back and missing'
+  /warehouse/pen.php:
+    post:
+      tags:
+        - warehouse
+      summary: "Set some of a line's units to a status without scanning"
+      description: "Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS, or PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN for a status whose step is back, and PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN for units that aren't chosen for the job yet"
+      operationId: warehousePen
+      parameters:
+        -
+          name: projects_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: projectsLines_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: status
+          in: query
+          description: 'An asset status whose step is prepared, out or back'
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: assets_id
+          in: query
+          description: 'The units'
+          required: 'false'
+          schema:
+            type: array
+            items:
+              type: number
+        -
+          name: subHires
+          in: query
+          description: 'How many of each sub-hire, by projectsSubHires_id. Of a free text line: by its projectsLines_id with a minus'
+          required: 'false'
+          schema:
+            type: object
+      responses:
+        '200':
+          description: 'count, tags, subHired, inside, assetsAssignmentsStatus_name, warnings, caseContents (cases among them whose contents are still to be chosen) and undo (post it to penUndo.php)'
+  /warehouse/penUndo.php:
+    post:
+      tags:
+        - warehouse
+      summary: 'Undo setting units by hand'
+      description: 'Requires the same permission as pen.php'
+      operationId: warehousePenUndo
+      parameters:
+        -
+          name: undo
+          in: query
+          description: "The undo field of pen.php's response, as JSON"
+          required: 'true'
+          schema:
+            type: string
+        -
+          name: mode
+          in: query
+          description: 'checkin when the status set was a back one'
+          required: 'false'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'failed: how many were changed again since and stay as they are'
+  /warehouse/penUnits.php:
+    post:
+      tags:
+        - warehouse
+      summary: 'Units of a line to set without scanning'
+      description: 'Requires Instance Permission PROJECTS:PROJECT_ASSETS:EDIT:ASSIGNMENT_STATUS, or PROJECTS:PROJECT_ASSETS:EDIT:CHECK_IN for a status whose step is back'
+      operationId: warehousePenUnits
+      parameters:
+        -
+          name: projects_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: projectsLines_id
+          in: query
+          required: 'true'
+          schema:
+            type: number
+        -
+          name: status
+          in: query
+          required: 'true'
+          schema:
+            type: number
+      responses:
+        '200':
+          description: "open (how many more can be chosen for the line), units, each with assets_id, tag, location, chosen, reason (why it can't be set) and warning, and subHires (id, supplier, left, prepared, out, back)"
+  /warehouse/ping.php:
+    get:
+      tags:
+        - warehouse
+      summary: 'Whether the server answers'
+      operationId: warehousePing
+      responses:
+        '200':
+          description: 'Always result: true'
 components:
   schemas:
     SimpleResponse:

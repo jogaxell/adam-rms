@@ -35,8 +35,8 @@
 /* Clickable list items: Bootstrap gives them dark grey text and a near-white hover, which AdminLTE's dark mode doesn't undo */
 .dark-mode .list-group-item-action { color: #f8f9fa; }
 .dark-mode .list-group-item-action:hover,
-.dark-mode .list-group-item-action:focus { color: #fff; background-color: #3f474e; }
-.dark-mode .list-group-item-action:active { color: #fff; background-color: #4b545c; }
+.dark-mode .list-group-item-action:focus { color: #fff; background-color: var(--hb-surface-3); }
+.dark-mode .list-group-item-action:active { color: #fff; background-color: var(--hb-surface-3); }
 
 /* Tables: quiet small-caps headers, comfortable rows, a hover to follow the line */
 .table thead th {
@@ -44,7 +44,7 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: .04em;
-    opacity: .75;
+    color: var(--hb-text-muted);
     border-top: 0;
     border-bottom-width: 1px;
     white-space: nowrap;
@@ -96,6 +96,19 @@
 @media (max-width: 575.98px) {
     .card-header:has(.listTools) { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
     .card-tools.listTools { float: none; justify-content: flex-start; width: 100%; }
+}
+
+/* The filter of a list page (common/macros/listFilter.twig) */
+.listFilter { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .5rem 1.25rem; }
+.listFilter .btn { white-space: nowrap; }
+.listFilterCount { margin-left: .2rem; font-weight: 600; }
+.btn-default > .listFilterCount.is-alert { color: #c82333; }
+.dark-mode .btn-default > .listFilterCount.is-alert { color: #ff7b86; }
+.listFilterSwitch.is-first { margin-left: .75rem; }
+.listFilterLimit { border-style: dashed; }
+@media (max-width: 575.98px) {
+    .listFilter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: .5rem .75rem; }
+    .listFilter > * { flex: none; }
 }
 
 /* Empty lists explain themselves */

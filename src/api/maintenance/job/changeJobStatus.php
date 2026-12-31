@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../apiHeadSecure.php';
 require_once __DIR__ . '/../../../maintenance/maintenanceAssets.php'; // Job summaries for the notification emails
+require_once __DIR__ . '/../../../common/libs/Booking/Inspections.php';
 
 if (!$AUTH->instancePermissionCheck("MAINTENANCE_JOBS:EDIT:STATUS") or !isset($_POST['maintenanceJobs_id'])) die("404");
 
@@ -25,6 +26,12 @@ if ($status['maintenanceJobsStatuses_id'] == "2") {
 // Closing (a status that takes the job off the main list) can say how it ended, add a note, and mark which assets
 // are fixed - all optional. Moving it back to an open status clears the outcome.
 $closing = ($status['maintenanceJobsStatuses_showJobInMainList'] == 0);
+// Units that failed an inspection have to pass it again before the job can be finished
+if ($closing) {
+    $unfixed = array_diff(array_filter(array_map('intval', explode(",", (string)$job['maintenanceJobs_assets']))), array_map('intval', explode(",", (string)$job['maintenanceJobs_assetsResolved'])));
+    $needs = Inspections::jobNeeds((int) $job['maintenanceJobs_id'], $unfixed, (int) $AUTH->data['instance']['instances_id']);
+    if ($needs) finish(false, ["code" => "REINSPECT", "message" => $bCMS->sanitizeString("Re-inspection needed before this job can be closed: " . implode(", ", array_unique(array_merge(...array_map(fn($templates) => array_column($templates, 'name'), array_values($needs))))))]);
+}
 $outcome = $closing ? mb_substr(trim((string)($_POST['maintenanceJobs_outcome'] ?? '')), 0, 200) : '';
 $closingNote = $closing ? trim((string)($_POST['closingNote'] ?? '')) : '';
 $updateData['maintenanceJobs_outcome'] = ($outcome !== '' ? $outcome : null);

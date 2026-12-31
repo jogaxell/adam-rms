@@ -11,6 +11,7 @@ class Config
   public array $CONFIG_STRUCTURE;
   public array $CONFIG_MISSING_VALUES;
   protected array $DBCACHE;
+  protected array $GETCACHE = []; // Values get() has already worked out during this request that aren't in DBCACHE (those not in the database, which come from the environment or a default)
   public function __construct()
   {
     global $DBLIB, $configStructureArray;
@@ -25,6 +26,7 @@ class Config
      * Download all the config values that are not special requests, and cache them to improve performance by consolidating to one query
      */
     $this->DBCACHE = [];
+    $this->GETCACHE = [];
     $downloadNow = [];
     foreach ($this->CONFIG_STRUCTURE as $key => $value) {
       if ($value['specialRequest'] === false) {
@@ -56,7 +58,72 @@ class Config
         }
       }
     }
+    // An environment variable beats the database (v2), so a docker compose file can ship a set-up server
+    foreach ($downloadNow as $key) {
+      $fromEnvironment = $this->environmentValue($key);
+      if ($fromEnvironment !== null) {
+        $this->DBCACHE[$key] = $fromEnvironment;
+        $this->CONFIG_MISSING_VALUES = array_values(array_diff($this->CONFIG_MISSING_VALUES, [$key]));
+      }
+    }
     $this->DBCACHE['DEV'] = (getenv('DEV_MODE') == "true" ? true : false); //This is a bit of a special case, as it will always pull from ENV
+  }
+
+  /**
+   * The environment variables a setting can be set by (v2): CONFIG_<KEY> for every setting, and the older name some
+   * settings had before. The first one set wins.
+   */
+  public function environmentNames(string $key): array
+  {
+    $names = ["CONFIG_" . $key];
+    $legacy = $this->CONFIG_STRUCTURE[$key]['envFallback'] ?? false;
+    if (is_string($legacy) and $legacy !== '' and !in_array($legacy, $names, true)) $names[] = $legacy;
+    return $names;
+  }
+
+  /** The environment variable that sets this setting right now, or null when it comes from the database or a default */
+  public function lockedBy(string $key): ?string
+  {
+    foreach ($this->environmentNames($key) as $name) {
+      if ($this->usableEnvironmentValue($key, getenv($name)) !== null) return $name;
+    }
+    return null;
+  }
+
+  /** The setting's value from the environment, or null */
+  protected function environmentValue(string $key): ?string
+  {
+    foreach ($this->environmentNames($key) as $name) {
+      $value = $this->usableEnvironmentValue($key, getenv($name));
+      if ($value !== null) return $value;
+    }
+    return null;
+  }
+
+  /** An environment value checked like the settings form would check it; one that doesn't fit is ignored (and logged) */
+  protected function usableEnvironmentValue(string $key, $value): ?string
+  {
+    if ($value === false or $value === null or $value === '') return null;
+    $form = $this->CONFIG_STRUCTURE[$key]['form'];
+    // true/false, yes/no and 1/0 for the many Enabled/Disabled settings
+    if ($form['type'] === 'select' and isset($form['options']) and in_array("Enabled", $form['options'], true) and in_array("Disabled", $form['options'], true)) {
+      $lower = strtolower(trim($value));
+      if (in_array($lower, ["true", "yes", "1", "on", "enabled"], true)) $value = "Enabled";
+      elseif (in_array($lower, ["false", "no", "0", "off", "disabled"], true)) $value = "Disabled";
+    }
+    if (strlen($value) < $form['minlength'] or strlen($value) > $form['maxlength']) {
+      error_log("AdamRMS - the environment value for " . $key . " has the wrong length and is ignored");
+      return null;
+    }
+    if ($form['type'] === 'select' and isset($form['verifyMatch'])) {
+      $check = $form['verifyMatch']($value, $form['options'] ?? []);
+      if (!$check['valid']) {
+        error_log("AdamRMS - the environment value for " . $key . " isn't one of its options and is ignored");
+        return null;
+      }
+      $value = (string) $check['value'];
+    }
+    return $value;
   }
   public function getConfigArray()
   {
@@ -65,8 +132,11 @@ class Config
   public function get($key)
   {
     if (isset($this->DBCACHE[$key])) return $this->DBCACHE[$key];
+    if (array_key_exists($key, $this->GETCACHE)) return $this->GETCACHE[$key];
     if (!isset($this->CONFIG_STRUCTURE[$key])) throw new Exception("Unknown config key presented");
-    
+    $fromEnvironment = $this->environmentValue($key);
+    if ($fromEnvironment !== null) return $this->GETCACHE[$key] = $fromEnvironment;
+
     $this->DBLIB->where("config_key", $key);
     $value = $this->DBLIB->getValue("config", "config_value");
     if ($value === false or $value === null) {
@@ -75,6 +145,7 @@ class Config
       } catch (ConfigValueNotSet) {
         $value = false;
       }
+      $this->GETCACHE[$key] = $value;
       return $value;
     } else {
       $this->DBCACHE[$key] = $value;
@@ -84,14 +155,8 @@ class Config
 
   protected function _checkDefaults($key)
   {
-    if (
-      $this->CONFIG_STRUCTURE[$key]['envFallback'] !== false and
-      $this->CONFIG_STRUCTURE[$key]['envFallback'] !== null and
-      getenv($this->CONFIG_STRUCTURE[$key]['envFallback']) !== false and
-      strlen(getenv($this->CONFIG_STRUCTURE[$key]['envFallback'])) >= $this->CONFIG_STRUCTURE[$key]['form']['minlength'] and
-      strlen(getenv($this->CONFIG_STRUCTURE[$key]['envFallback'])) <= $this->CONFIG_STRUCTURE[$key]['form']['maxlength']
-    )
-      return getenv($this->CONFIG_STRUCTURE[$key]['envFallback']); // Use the environment variable if it's set and not empty
+    $fromEnvironment = $this->environmentValue($key);
+    if ($fromEnvironment !== null) return $fromEnvironment;
     else if ($this->CONFIG_STRUCTURE[$key]['default'] !== false) return $this->CONFIG_STRUCTURE[$key]['default'];
     else throw new ConfigValueNotSet("No value set for required config key $key");
   }
@@ -104,6 +169,9 @@ class Config
         "form" => $value['form'],
       ];
       $formArray[$key]['form']['default'] = $value['form']['default']();
+      // Set by an environment variable: shown, but can't be changed here (v2)
+      $formArray[$key]['locked'] = $this->lockedBy($key);
+      $formArray[$key]['environmentNames'] = $this->environmentNames($key);
       try {
         $formArray[$key]['value'] = $this->get($key);
       } catch (ConfigValueNotSet) {
@@ -112,11 +180,15 @@ class Config
     }
     return $formArray;
   }
-  public function formArrayProcess($formInput)
+  /** Checks and saves a submitted settings form. $only limits it to the settings on that page (v2) */
+  public function formArrayProcess($formInput, ?array $only = null)
   {
     $changesToMake = [];
     $errors = [];
     foreach ($this->CONFIG_STRUCTURE as $key => $value) {
+      if ($only !== null and !in_array($key, $only, true)) continue; // Not on this page
+      if ($this->lockedBy($key) !== null) continue; // The environment decides
+      if (!empty($value['form']['hidden'])) continue; // Not on any form, so can't be set from one
       if (isset($formInput[$key])) {
         try {
           $currentValue = $this->get($key);

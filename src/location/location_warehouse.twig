@@ -11,7 +11,6 @@
                 </h3>
                 <div class="card-tools">
                     <a href="{{ CONFIG.ROOTURL }}/assets.php?location={{ location.locations_id }}" class="btn btn-tool" title="Search these assets"><i class="fas fa-boxes mr-1"></i>Assets</a>
-                    <a href="{{ CONFIG.ROOTURL }}/location/" class="btn btn-tool"><i class="fas fa-map-marker-alt mr-1"></i>All locations</a>
                 </div>
             </div>
             <div class="card-body pb-2">
@@ -35,7 +34,7 @@
                         <tr>
                             <td style="width: 35%">
                                 <a href="{{ CONFIG.ROOTURL }}/project/?id={{ out.project.projects_id }}">{{ out.project.projects_name }}</a>
-                                <div class="small text-muted">back {{ out.project.projects_dates_deliver_end|date("D j M H:i") }}</div>
+                                <div class="small text-muted">back {{ out.project.projects_dates_deliver_end|userDayMonthTime(true) }}</div>
                             </td>
                             <td>
                                 {% for asset in out.assets %}<a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&asset={{ asset.assets_id }}" class="badge badge-light border mr-1 mb-1 font-weight-normal" title="{{ asset.assetTypes_name }}{{ asset.out.assetsAssignmentsStatus_name ? ' - ' ~ asset.out.assetsAssignmentsStatus_name }}">{{ asset.assets_tag|aTag }} {{ asset.assetTypes_name }}</a>{% endfor %}

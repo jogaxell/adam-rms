@@ -1,0 +1,14 @@
+{# What isn't a matter of one step on Asset Dispatch: the job holds no stock, and what is missing. See docs/job-page-warnings.md #}
+{% set released = project.projectsStatuses_stockEffect == 'release' %}
+{% if released or ATTENTION.missing|length > 0 %}
+<div class="dispatchAttention" id="dispatchAttention">
+    {% if released %}<div><i class="fas fa-fw fa-unlock text-danger mr-1"></i>This job doesn't hold any stock: its status is "{{ project.projectsStatuses_name }}".</div>{% endif %}
+    {% if ATTENTION.missing|length > 0 %}
+        {% set stillMissing = ATTENTION.missing|filter(unit => not unit.writtenOff)|length %}
+        <details class="dispatchMissing"{{ stillMissing ? ' open' }}>
+            <summary>{{ stillMissing ? stillMissing ~ ' missing' : ATTENTION.missing|length ~ ' written off' }}</summary>
+            {% include 'project/twigIncludes/missingUnits.twig' %}
+        </details>
+    {% endif %}
+</div>
+{% endif %}

@@ -1,8 +1,5 @@
 {% extends "assets/template.twig" %}
 {% block htmlIncludes %}
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.24.0/moment.min.js" integrity="sha256-4iQZ6BVL4qNKlQ27TExEhBN1HFPvAvAMbFavKKosSWQ=" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-daterangepicker/3.0.5/daterangepicker.min.css" integrity="sha256-VVbO1uqtov1mU6f9qu/q+MfDmrqTfoba0rAE07szS20=" crossorigin="anonymous" />
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-daterangepicker/3.0.5/daterangepicker.min.js" integrity="sha256-zI6VVO07NPmVW11q3RQE42YbRmJIkkunrcQ9LEYxJsQ=" crossorigin="anonymous"></script>
     <style>
         .color-palette {
             height: 35px;
@@ -46,6 +43,13 @@
             z-index: 7;
         }
 
+        .jobHeader { margin-bottom: .5rem; }
+        .jobHeader > .card-header { padding: .5rem .75rem; }
+        .jobNotice { padding: .4rem .75rem; margin-bottom: .5rem; }
+        .scheduleHeading { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; margin-bottom: .25rem; }
+        #jobSchedule .scheduleDates p { margin-bottom: 4px; }
+        .jobDatesIcon { flex: none; opacity: .7; }
+
         /* Remove bottom margin from comment cards */
         .timeline-body > p {
             margin-bottom: 0;
@@ -53,57 +57,46 @@
     </style>
 
     <!--Summernote-->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.12/summernote-bs4.css" integrity="sha256-CLMYHViXNCxDUd/ySLeJJjyLtteBZwjqZ4c5p6U7L78=" crossorigin="anonymous" />
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.12/summernote-bs4.min.js" integrity="sha256-jPK1ABk4CuFvSr31v4CLU7X7XCvixZSi8fTTCw/tsto=" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/static-assets/npm/summernote/0.10.1/dist/summernote-bs4.min.css">
+    <script src="{{ CONFIG.ROOTURL }}/static-assets/npm/summernote/0.10.1/dist/summernote-bs4.min.js"></script>
 
     <!--Sortable-->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jqueryui/1.12.1/jquery-ui.min.js" integrity="sha256-KM512VNnjElC30ehFwehXjx1YCHPiQkOPmqnrWtpccM=" crossorigin="anonymous"></script>
+    <script src="{{ CONFIG.ROOTURL }}/static-assets/npm/jquery-ui/1.14.2/dist/jquery-ui.min.js"></script>
     <!-- Resolve conflict in jQuery UI tooltip with Bootstrap tooltip -->
     <script>
         $.widget.bridge('uibutton', $.ui.button)
     </script>
     <!--Sweet Alert-->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/sweetalert2/8.19.1/sweetalert2.min.js" integrity="sha512-wKdazFGbrow0TxFpymoSlXoqpHt9SOXw94CYLZV+BTCbk6RH67FuaVTjMo2/rs0doYWEy8mdGbk0/mSSUOJG7A==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <link rel="stylesheet"  href="{{ CONFIG.ROOTURL }}/static-assets/libs/sweetalert2/sweetAlert2-bootstrap-4.min.css" />
 {% endblock %}
 {% block content %}
+{% import 'common/macros/comments.twig' as comments %}
+{{ comments.assets(CONFIG.ROOTURL) }}
     <div class="row">
         <div class="col-12 col-md-12 col-lg-12">
             <div class="row">
-                {% if project.projectsTypes_config_assets == 1 %}
-                    <div class="col-12">{% include 'project/twigIncludes/maintenanceIssues.twig' %}</div>
-                    {% set maintenanceIssuesShown = true %}{# The asset list embedded below doesn't repeat it #}
-                    {% if project.projectsStatuses_assetsReleased == 1 %}
-                    <div class="col-12">
-                        <div class="alert alert-danger">
-                            <h5><i class="fas fa-exclamation-triangle"></i> Assets not locked - assets are released</h5>
-                            Assets assigned to this project can be assigned to other projects that clash with this one, as the project is no longer active.
-                        </div>
-                    </div>
-                    {% endif %}
-                {% endif %}
-                {# Nav Bar for page views #}
+                {# Header and Nav Bar for page views #}
                 <div class="col-12">
-                    <div class="card">
+                    <div class="card jobHeader">
                         <div class="card-header">
                             <ul class="nav nav-pills" id="nav-bar">
-                                <li class="nav-item"><a class="nav-link active" href="#details-view" data-toggle="tab" style="font-weight:bold;">{{project.projects_name}}</a></li>
-                                {% if project.projectsTypes_config_assets == 1 and project.projects_dates_deliver_start and project.projects_archived != 1 and "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
-                                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/assets.php?project={{project.projects_id}}&project_referer={{project.projects_id}}"><i class="fas fa-plus"></i> Add Assets</a></li>
+                                <li class="nav-item"><a class="nav-link active" href="#details-view" data-toggle="tab" style="font-weight:bold;">{{ project.projects_name }}</a></li>
+                                {% set showAssetList = project.projectsTypes_config_assets == 1 %}
+                                {% if showAssetList %}
+                                    <li class="nav-item"><a class="nav-link" href="#assets-view" data-toggle="tab"><i class="fas fa-list"></i> Material</a></li>
                                 {% endif %}
-                                {% if (FINANCIALS['assetsAssigned'] or FINANCIALS['assetsAssignedSUB']) and project.projectsTypes_config_assets == 1 %}
-                                    <li class="nav-item"><a class="nav-link" href="#assets-view" data-toggle="tab"><i class="fas fa-list"></i> Assets List</a></li>
+                                {% if MATERIAL.totals.lines > 0 and project.projectsTypes_config_assets == 1 %}
                                     <li class="nav-item"><a class="nav-link" href="#assets-board" data-toggle="tab"><i class="fas fa-shipping-fast"></i> Asset Dispatch</a></li>
                                 {% endif %}
-                                <li class="nav-item"><a class="nav-link" href="#file-view" data-toggle="tab"><i class="fas fa-file-alt"></i> {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and project.projectsTypes_config_files == 1 %}Files, {% endif %}{% if project.projectsTypes_config_notes == 1 %}Notes, {% endif %} Invoices & Quotes</a></li>
+                                <li class="nav-item"><a class="nav-link" href="#file-view" data-toggle="tab"><i class="fas fa-file-alt"></i> {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and project.projectsTypes_config_files == 1 %}Files, {% endif %}{% if project.projectsTypes_config_notes == 1 %}Notes, {% endif %} {{ module('finance') ? 'Invoices & Quotes' : 'Documents' }}</a></li>
                                 {% if "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 %}
                                     <li class="nav-item"><a class="nav-link" href="#payments-view" data-toggle="tab"><i class="fas fa-coins"></i> Finance</a></li>
                                 {% endif %}
                                 {% if "PROJECTS:PROJECT_CREW:VIEW"|instancePermissions and project.projectsTypes_config_crew == 1 %}
                                     <li class="nav-item"><a class="nav-link" href="#crew-view" data-toggle="tab"><i class="fas fa-users"></i> Crew</a></li>
                                 {% endif %}
-                                {% if project.subProjects %}
-                                    <li class="nav-item"><a class="nav-link" href="#calendar-view" data-toggle="tab"><i class="fas fa-calendar-alt"></i> Sub Projects</a></li>
+                                {% if "PROJECTS:RESOURCES:VIEW"|instancePermissions %}
+                                    <li class="nav-item"><a class="nav-link" href="#resources-view" data-toggle="tab"><i class="fas fa-stream"></i> Resources{% if RESOURCES|length > 0 %} <span class="badge badge-light">{{ RESOURCES|length }}</span>{% endif %}</a></li>
                                 {% endif %}
                                 {% if project.auditLog|length > 0 %}
                                 <li class="nav-item"><a class="nav-link" href="#log-view" data-toggle="tab"><i class="fas fa-comments"></i> Comments & History</a></li>
@@ -119,9 +112,6 @@
                                         <div class="card-header">
                                             <h3 class="card-title">{{ project.projectsTypes_name }}</h3>
                                             <div class="card-tools">
-                                                {% if project.projectsTypes_config_assets == 1 and project.projects_dates_deliver_start and project.projects_archived != 1 and "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_ALL_BUSINESS_ASSETS"|instancePermissions %}
-                                                    <button type="button" class="btn btn-tool" title="Add all assets to Project" id="addAllAssetsToProject"><i class="fas fa-dolly"></i></button>
-                                                {% endif %}
                                                 {# Project actions (fork): moved up from an unlabelled caret at the bottom of this card #}
                                                 <div class="btn-group">
                                                     <button type="button" class="btn btn-tool dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" id="projectActionsButton"><i class="fas fa-ellipsis-h mr-1"></i>Actions</button>
@@ -184,6 +174,13 @@
                                                         </div>
                                                     {% endif %}
                                                     <h3 class="text-primary{{ "PROJECTS:EDIT:NAME"|instancePermissions ? ' projectNameEditable' }}" {% if "PROJECTS:EDIT:NAME"|instancePermissions %}title="Click to rename" role="button" tabindex="0"{% endif %}>{{project.projects_name}}</h3>
+                                                    {# Job number (fork): the custom number, or the ID until one is set #}
+                                                    {% set canJobNumber = "PROJECTS:EDIT:JOB_NUMBER"|instancePermissions %}
+                                                    <p class="mb-2 small text-muted projectJobNumber">
+                                                        Job <b class="text-reset" id="projectJobNumberValue">#{{ project|jobNumber }}</b>
+                                                        {% if not project.projects_number %}<span class="ml-1">(automatic)</span>{% endif %}
+                                                        {% if canJobNumber %}<a href="#" class="ml-2" id="editProjectJobNumber" title="Set a custom job number"><i class="fas fa-pen"></i><span class="sr-only">Change job number</span></a>{% endif %}
+                                                    </p>
                                                     {% if not project.projects_description and "PROJECTS:EDIT:DESCRIPTION_AND_SUB_PROJECTS"|instancePermissions %}
                                                         <p><a href="#" class="small text-muted projectAddDescription"><i class="fas fa-plus mr-1"></i>Add a description</a></p>
                                                     {% endif %}
@@ -198,18 +195,11 @@
                                                                     <p class="text-sm">Client</p>
                                                                     {% if "CLIENTS:CREATE"|instancePermissions and "PROJECTS:EDIT:CLIENT"|instancePermissions %}
                                                                     <button type="button" class="btn btn-link btn-sm ml-auto" id="newClientButton">Create Client</button>
+                                                                    {% import 'common/macros/clientForm.twig' as clientForm %}{{ clientForm.modal() }}
                                                                     {% endif %}
                                                                 </div>
-                                                                <select class="form-control select2bs4" multiple id="editProjectClient">
-                                                                    {% if project.clients_id == "" %}
-                                                                        <option value="" disabled selected>No Client Selected....</option>
-                                                                    {% endif %}
-                                                                    {% for client in clients %}
-                                                                        {% if client.clients_archived == 0 or ((client.clients_archived == 1) and (project.clients_id == client.clients_id) ) %}
-                                                                            <option value="{{ client.clients_id }}" {{ project.clients_id == client.clients_id ? 'selected' }} {{ client.clients_archived == 1 ? 'disabled' }}>{{ client.clients_archived == 1 ? '[Archived] ' }}{{ client.clients_name }}</option>
-                                                                        {% endif %}
-                                                                    {% endfor %}
-                                                                </select>
+                                                                {% import 'common/macros/pickers.twig' as picker %}
+                                                                {{ picker.client(clients|default([]), project.clients_id, {id: 'editProjectClient', empty: 'No Client Selected....', label: 'Client', required: true}) }}
                                                             {% elseif project.projectsTypes_config_client == 1  %}
                                                                 <p class="text-sm">Client
                                                                     <b class="d-block">
@@ -222,11 +212,8 @@
                                                         <div id="projectManagerContainer">
                                                             {% if "PROJECTS:EDIT:LEAD"|instancePermissions %}
                                                                 <p class="text-sm">Project Manager</p>
-                                                                <select class="form-control select2bs4" multiple id="editProjectManager">
-                                                                    {% for user in potentialProjectManagers %}
-                                                                        <option value="{{ user.users_userid }}" {{ project.users_userid == user.users_userid ? 'selected' }}>{{ (user.users_name1 ~ " " ~ user.users_name2) }}</option>
-                                                                    {% endfor %}
-                                                                </select>
+                                                                {% import 'common/macros/pickers.twig' as picker %}
+                                                                {{ picker.user(potentialProjectManagers, project.users_userid, {id: 'editProjectManager', empty: 'Choose a project manager', label: 'Project Manager', required: true}) }}
                                                             {% else %}
                                                                 <p class="text-sm">Project Manager
                                                                     <b class="d-block">
@@ -249,27 +236,60 @@
                                                                         <button type="button" class="btn btn-link btn-sm ml-auto" data-toggle="modal" data-target="#createLocationModal">Create Location</button>
                                                                     {% endif %}
                                                                 </div>
-                                                                <select class="form-control select2bs4" multiple id="editProjectAddress">
-                                                                    {% if project.locations_id == "" %}
-                                                                        <option value="" disabled selected>No Location Selected....</option>
-                                                                    {% endif %}
-                                                                    {% for location in locations %}
-                                                                        <option value="{{ location.locations_id }}" {{ project.locations_id == location.locations_id ? 'selected' }} {{ location.locations_archived == 1 ? 'disabled' }}>{{ location.locations_archived == 1 ? '[Archived] ' }}{{ location.locations_name }}</option>
-                                                                        {% for subLocation in location.linkedToThis %}
-                                                                            <option value="{{ subLocation.locations_id }}" {{ project.locations_id == subLocation.locations_id ? 'selected' }}  {{ subLocation.locations_archived == 1 ? 'disabled' }} title="{% for i in range(1, subLocation['tier']) %}{% if loop.last %}&#8627;{% else %}&nbsp;&nbsp;{% endif %}{% endfor %}">
-                                                                                {{ subLocation.locations_archived == 1 ? '[Archived] ' }}{{ subLocation.locations_name }}
-                                                                            </option>
-                                                                        {% endfor %}
-                                                                    {% endfor %}
-                                                                </select>
+                                                                {% import 'common/macros/pickers.twig' as picker %}
+                                                                {{ picker.location(locations|default([]), project.locations_id, {id: 'editProjectAddress', empty: 'No Location Selected....', label: 'Location'}) }}
                                                             {% elseif project.projectsTypes_config_venue == 1 %}
                                                                 <p class="text-sm">Venue
                                                                     <b class="d-block"><a  style="color: inherit; text-decoration: inherit;"  {% if "LOCATIONS:VIEW"|instancePermissions %}href="{{ CONFIG.ROOTURL }}/location/"{% endif %}>{{ project.locations_name }}</a></b>
                                                                 </p>
                                                             {% endif %}
                                                         </div>
+                                                    </div>
+                                                    <br/>
+                                                    {% if project.projects_parent_project_id and project.projects_status_follow_parent %}
+                                                    <div class="alert alert-info mb-1"><p>This sub-project is following the status of its parent project</p></div> 
+                                                    {% endif %}
+                                                    <div class="alert" style="background-color: {{ project.projectsStatuses_backgroundColour }}; color: {{ project.projectsStatuses_foregroundColour }};">
+                                                        <h5><b>Status: </b>{{ project.projectsStatuses_name }}</h5>
+                                                        {{ project.projectsStatuses_description }}
+                                                    </div>
+                                                    {% include 'project/twigIncludes/statusHistory.twig' %}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="card-footer">
+                                            <div class="btn-group float-right">
+                                                <button type="button" class="btn btn-default quickAddCommentButton">New Comment</button>
+                                                {% if "PROJECTS:EDIT:STATUS"|instancePermissions and not( project.projects_parent_project_id and project.projects_status_follow_parent) %}
+                                                    <button type="button" class="btn btn-secondary" id="editProjectStatus">Change Status</button>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-lg-8 hidden-md-down">
+                                    {% set glanceAssets = project.projectsTypes_config_assets == 1 and MATERIAL.totals.units > 0 %}
+                                    {% set glanceMoney = "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 %}
+                                    {% set glanceCrew = "PROJECTS:PROJECT_CREW:VIEW"|instancePermissions and project.projectsTypes_config_crew == 1 %}
+                                    {% set glanceStart = project.projects_dates_deliver_start ?: project.projects_dates_use_start %}
+                                    {% set glanceEnd = project.projects_dates_deliver_end ?: project.projects_dates_use_end %}
+                                    {# Schedule (v2): the job's dates, then its periods with what is booked for each #}
+                                    <div class="card" id="jobSchedule">
+                                        <div class="card-header"><h3 class="card-title">Schedule</h3></div>
+                                        <div class="card-body p-0">
+                                            {% if PARENTJOB %}
+                                                {% set start = PARENTJOB.projects_dates_use_start ?: PARENTJOB.projects_dates_deliver_start %}
+                                                {% set end = PARENTJOB.projects_dates_use_start ? PARENTJOB.projects_dates_use_end : PARENTJOB.projects_dates_deliver_end %}
+                                                <div class="px-3 py-2 border-bottom jobDatesParent">
+                                                    <i class="fas fa-sitemap fa-fw jobDatesIcon mr-1" aria-hidden="true"></i>Main job: <a href="{{ CONFIG.ROOTURL }}/project/?id={{ PARENTJOB.projects_id }}">{{ PARENTJOB.projects_name }}</a>
+                                                    {% if PARENTJOB.projectsStatuses_name %}<span class="badge" style="background-color: {{ PARENTJOB.projectsStatuses_backgroundColour }}; color: {{ PARENTJOB.projectsStatuses_foregroundColour }};">{{ PARENTJOB.projectsStatuses_name }}</span>{% endif %}
+                                                    {% if start %}<span class="text-muted small ml-2 text-nowrap">{{ start|userDayMonthTime }}{% if end %} – {{ end|date('Y-m-d') == start|date('Y-m-d') ? end|userTime : end|userDayMonthTime }}{% endif %}</span>{% endif %}
+                                                </div>
+                                            {% endif %}
+                                            <div class="row px-3 pt-3 scheduleDates">
+                                                <div class="col-xl-6 mb-3">
                                                         <div id="projectDatesContainer">
-                                                            <p class="text-sm">Dates</p>
+                                                            <p class="text-sm">Event dates</p>
                                                             {% if "PROJECTS:EDIT:DATES"|instancePermissions %}
                                                             <div class="input-group">
                                                                 <div class="input-group-prepend">
@@ -278,10 +298,12 @@
                                                                 <input type="text" class="form-control float-right" id="datePickerInput">
                                                             </div>
                                                             {% else %}
-                                                            <b class="d-block">{{project.projects_dates_use_start ? project.projects_dates_use_start|date("Y-m-d h:i:sa")  ~ ' - ' ~  project.projects_dates_use_end|date("Y-m-d h:i:sa") }}</b>
+                                                            <b class="d-block">{{project.projects_dates_use_start ? project.projects_dates_use_start|userDateTime ~ ' - ' ~ project.projects_dates_use_end|userDateTime }}</b>
                                                             {% endif %}
                                                         </div>
-                                                        {% if project.projectsTypes_config_assets == 1 %}
+                                                </div>
+                                                {% if project.projectsTypes_config_assets == 1 %}
+                                                <div class="col-xl-6 mb-3">
                                                         <div id="projectAssetDatesContainer">
                                                             <div class="d-flex flex-row">
                                                                 <p class="text-sm">Dates assets in use</p>
@@ -297,11 +319,14 @@
                                                                     <input type="text" class="form-control float-right" id="datePickerInputDeliver">
                                                                 </div>
                                                             {% else %}
-                                                                <b class="d-block">{{project.projects_dates_deliver_start ? project.projects_dates_deliver_start|date("Y-m-d h:i:sa") ~ ' - ' ~ project.projects_dates_deliver_end|date("Y-m-d h:i:sa") }}</b>
+                                                                <b class="d-block">{{project.projects_dates_deliver_start ? project.projects_dates_deliver_start|userDateTime ~ ' - ' ~ project.projects_dates_deliver_end|userDateTime }}</b>
                                                             {% endif %}
                                                         </div>
+                                                </div>
+                                                <div class="col-12">
+{% if module('finance') %}
                                                         <div id="projectDurationContainer">
-                                                            <p class="text-sm">Project duration for asset pricing purposes{% if USERDATA.instance.instances_dayRateMultipliers %} - the days the equipment is used for, which are charged using your <a href="{{ CONFIG.ROOTURL }}/instances/configuration/pricing.php">day rate multipliers</a>{% endif %}</p>
+                                                            <p class="text-sm">Project duration for pricing{% if USERDATA.instance.instances_dayRateMultipliers %} · <a href="{{ CONFIG.ROOTURL }}/instances/configuration/pricing.php">Day rate multipliers</a>{% endif %}</p>
                                                             {% if "PROJECTS:EDIT:DATES"|instancePermissions %}
                                                                 <div class="input-group">
                                                                     <div class="input-group-prepend{{ USERDATA.instance.instances_hideWeekRates and FINANCIALS['priceMaths']["weeks"] == 0 ? ' d-none' }}">
@@ -329,35 +354,16 @@
                                                                 <b class="d-block">{% if not USERDATA.instance.instances_hideWeekRates or FINANCIALS['priceMaths']["weeks"] > 0 %}{{ FINANCIALS['priceMaths']["weeks"] }} week{{ FINANCIALS['priceMaths']["weeks"] != 1 ? 's' : '' }} and {% endif %}{% if FINANCIALS['priceMaths']["dayRateMultiplier"] is defined %}{{ FINANCIALS['priceMaths']["durationDays"] }} day{{ FINANCIALS['priceMaths']["durationDays"] != 1 ? 's' }} (charged as {{ FINANCIALS['priceMaths']["dayRateMultiplier"] }} day rate{{ FINANCIALS['priceMaths']["dayRateMultiplier"] != 1 ? 's' }}){% else %}{{ FINANCIALS['priceMaths']["days"] }} day{{ FINANCIALS['priceMaths']["days"] != 1 ? 's' : ''}}{% endif %}</b>
                                                             {% endif %}
                                                         </div>
-                                                        {% endif %}
-                                                    </div>
-                                                    <br/>
-                                                    {% if project.projects_parent_project_id and project.projects_status_follow_parent %}
-                                                    <div class="alert alert-info mb-1"><p>This sub-project is following the status of its parent project</p></div> 
-                                                    {% endif %}
-                                                    <div class="alert" style="background-color: {{ project.projectsStatuses_backgroundColour }}; color: {{ project.projectsStatuses_foregroundColour }};">
-                                                        <h5><b>Status: </b>{{ project.projectsStatuses_name }}</h5>
-                                                        {{ project.projectsStatuses_description }}
-                                                    </div>
+{% endif %}
                                                 </div>
-                                            </div>
-                                        </div>
-                                        <div class="card-footer">
-                                            <div class="btn-group float-right">
-                                                <button type="button" class="btn btn-default quickAddCommentButton">New Comment</button>
-                                                {% if "PROJECTS:EDIT:STATUS"|instancePermissions and not( project.projects_parent_project_id and project.projects_status_follow_parent) %}
-                                                    <button type="button" class="btn btn-secondary" id="editProjectStatus">Change Status</button>
                                                 {% endif %}
                                             </div>
+                                            {% if "PROJECTS:RESOURCES:VIEW"|instancePermissions %}
+                                                {% include 'project/twigIncludes/periods.twig' %}
+                                            {% endif %}
                                         </div>
                                     </div>
-                                </div>
-                                <div class="col-lg-8 hidden-md-down">
-                                    {% set glanceAssets = project.projectsTypes_config_assets == 1 and ASSETLISTSUMMARY.total.count > 0 %}
-                                    {% set glanceMoney = "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 %}
-                                    {% set glanceCrew = "PROJECTS:PROJECT_CREW:VIEW"|instancePermissions and project.projectsTypes_config_crew == 1 %}
-                                    {% set glanceStart = project.projects_dates_deliver_start ?: project.projects_dates_use_start %}
-                                    {% set glanceEnd = project.projects_dates_deliver_end ?: project.projects_dates_use_end %}
+                                    {% include 'project/twigIncludes/subJobs.twig' %}
                                     <div class="card projectGlance">
                                         <div class="card-header"><h3 class="card-title">At a glance</h3></div>
                                         <div class="card-body">
@@ -367,7 +373,6 @@
                                                     {% if glanceStart %}
                                                         {% set daysToStart = ((glanceStart|date('U') - "now"|date('U')) / 86400)|round(0, 'ceil') %}
                                                         <div class="projectGlanceValue">{% if glanceEnd and glanceEnd|date('U') < "now"|date('U') %}Finished{% elseif daysToStart <= 0 %}Out now{% elseif daysToStart == 1 %}Tomorrow{% else %}In {{ daysToStart }} days{% endif %}</div>
-                                                        <div class="small text-muted">{{ glanceStart|date('D j M') }}{{ glanceEnd ? ' – ' ~ glanceEnd|date('D j M Y') }}</div>
                                                     {% else %}
                                                         <div class="projectGlanceValue text-muted">No dates yet</div>
                                                     {% endif %}
@@ -376,15 +381,15 @@
                                                 <div class="col-sm-6 col-xl-3 mb-2">
                                                     <div class="projectGlanceLabel"><i class="fas fa-boxes mr-1"></i>Kit</div>
                                                     {% if glanceAssets %}
-                                                        <div class="projectGlanceValue"><a href="#assets-view" class="projectGlanceTab text-reset">{{ ASSETLISTSUMMARY.total.count }} asset{{ ASSETLISTSUMMARY.total.count != 1 ? 's' }}</a></div>
-                                                        <div class="small text-muted">{{ ASSETLISTSUMMARY.total.mass|mass }}</div>
-                                                        <div class="progress mt-1" style="height: .35rem;" title="{% for status in ASSETLISTSUMMARY.total.statuses %}{{ status.name }}: {{ status.count }}{{ not loop.last ? ', ' }}{% endfor %}">
+                                                        <div class="projectGlanceValue"><a href="#assets-view" class="projectGlanceTab text-reset">{{ MATERIAL.totals.units }} asset{{ MATERIAL.totals.units != 1 ? 's' }}</a></div>
+                                                        <div class="small text-muted">{{ MATERIAL.totals.mass|mass }}</div>
+                                                        <div class="progress mt-1" style="height: .35rem;" title="{% for status in MATERIAL.statuses %}{{ status.name }}: {{ status.count }}{{ not loop.last ? ', ' }}{% endfor %}">
                                                             {% set glanceColours = ['bg-secondary', 'bg-info', 'bg-primary', 'bg-warning', 'bg-success', 'bg-teal', 'bg-indigo', 'bg-orange', 'bg-pink', 'bg-olive'] %}
-                                                            {% for status in ASSETLISTSUMMARY.total.statuses %}<div class="progress-bar {{ glanceColours[loop.index0 % glanceColours|length] }}" style="width: {{ (status.count / ASSETLISTSUMMARY.total.count * 100)|round(2) }}%"></div>{% endfor %}
+                                                            {% for status in MATERIAL.statuses %}<div class="progress-bar {{ glanceColours[loop.index0 % glanceColours|length] }}" style="width: {{ (status.count / MATERIAL.totals.units * 100)|round(2) }}%"></div>{% endfor %}
                                                         </div>
                                                     {% else %}
                                                         <div class="projectGlanceValue text-muted">None yet</div>
-                                                        {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}<a class="small" href="{{ CONFIG.ROOTURL }}/assets.php?project={{ project.projects_id }}&project_referer={{ project.projects_id }}">Add assets</a>{% endif %}
+                                                        {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}<a class="small projectGlanceTab" href="#assets-view">Add material</a>{% endif %}
                                                     {% endif %}
                                                 </div>
                                                 {% endif %}
@@ -392,15 +397,19 @@
                                                 <div class="col-sm-6 col-xl-3 mb-2">
                                                     <div class="projectGlanceLabel"><i class="fas fa-coins mr-1"></i>Outstanding</div>
                                                     <div class="projectGlanceValue"><a href="#payments-view" class="projectGlanceTab text-reset">{{ FINANCIALS.payments.total|money }}</a></div>
-                                                    {% if not FINANCIALS.payments.received.total.isZero %}<div class="small text-muted">{{ FINANCIALS.payments.received.total|money }} received</div>{% endif %}
+                                                    {% set glancePaid = FINANCIALS.payments.received.total.add(FINANCIALS.payments.viaParent.total) %}
+                                                    {% if not glancePaid.isZero %}<div class="small text-muted">{{ glancePaid|money }} received</div>{% endif %}
                                                 </div>
                                                 {% endif %}
                                                 {% if glanceCrew %}
-                                                {% set crewOpen = project.crewAssignments|filter(c => not c.users_userid and not c.crewAssignments_personName)|length %}
+                                                {# Crew (fork): the people booked crew roles need, and the earlier crew list's roles #}
+                                                {% set liveCrew = (CREWBOOKINGS ?? [])|filter(b => b.projectsResources_status != 'cancelled') %}
+                                                {% set crewNeeded = liveCrew|reduce((sum, b) => sum + b.projectsResources_quantity, 0) + project.crewAssignments|length %}
+                                                {% set crewOpen = liveCrew|reduce((sum, b) => sum + max(0, b.projectsResources_quantity - b.people|length), 0) + project.crewAssignments|filter(c => not c.users_userid and not c.crewAssignments_personName)|length %}
                                                 <div class="col-sm-6 col-xl-3 mb-2">
                                                     <div class="projectGlanceLabel"><i class="fas fa-users mr-1"></i>Crew</div>
-                                                    <div class="projectGlanceValue"><a href="#crew-view" class="projectGlanceTab text-reset">{{ project.crewAssignments|length }} role{{ project.crewAssignments|length != 1 ? 's' }}</a></div>
-                                                    {% if crewOpen > 0 %}<div class="small text-warning">{{ crewOpen }} still to fill</div>{% elseif project.crewAssignments|length > 0 %}<div class="small text-success">All filled</div>{% endif %}
+                                                    <div class="projectGlanceValue"><a href="#crew-view" class="projectGlanceTab text-reset">{{ crewNeeded }} {{ crewNeeded == 1 ? 'person' : 'people' }}</a></div>
+                                                    {% if crewOpen > 0 %}<div class="small text-warning">{{ crewOpen }} still to fill</div>{% elseif crewNeeded > 0 %}<div class="small text-success">All filled</div>{% endif %}
                                                 </div>
                                                 {% endif %}
                                             </div>
@@ -449,17 +458,20 @@
                                                         {% for event in commentEvents %}
                                                             {% if event.auditLog_timestamp|date("Y-m-d") != currentDate %}
                                                                 <div class="time-label">
-                                                                    <span class="bg-red">{{ event.auditLog_timestamp|date("D jS M Y") }}</span>
+                                                                    <span class="bg-red">{{ event.auditLog_timestamp|userDate(true) }}</span>
                                                                 </div>
                                                                 {% set currentDate = event.auditLog_timestamp|date("Y-m-d") %}
                                                             {% endif %}
-                                                            <div>
+                                                            {% set own = event.users_userid == USERDATA.users_userid %}
+                                                            <div data-comment-id="{{ event.auditLog_id }}" data-comment-kind="project" data-comment-rich>
                                                                 <i class="far fa-comment bg-blue"></i>
                                                                 <div class="timeline-item">
-                                                                    <span class="time"><i class="fas fa-clock"></i> {{ event.auditLog_timestamp|date("h:i:sa") }}</span>
+                                                                    <span class="time"><i class="fas fa-clock"></i> {{ event.auditLog_timestamp|userTime(true) }}</span>
+                                                                    <span class="time px-0">{{ comments.actions(own, own or canDeleteComments) }}</span>
                                                                     <h3 class="timeline-header"><a href="mailto:{{ event.users_email }}">{{ event.users_name1 ~ " " ~ event.users_name2}} </a> commented
+                                                                        {{ comments.edited(commentsEdited[event.auditLog_id] ?? null) }}
                                                                     </h3>
-                                                                    <div class="timeline-body">{{ event.auditLog_actionData|raw }}</div>
+                                                                    <div class="timeline-body commentBody">{{ event.auditLog_actionData|raw }}</div>
                                                                 </div>
                                                             </div>
                                                         {% endfor %}
@@ -475,20 +487,23 @@
                             </div>
                         </div>
                         <div class="tab-pane" id="assets-view">
-                            {% if (FINANCIALS['assetsAssigned'] or FINANCIALS['assetsAssignedSUB']) and project.projectsTypes_config_assets == 1 %}
-                                {% embed 'project/project_assets.twig' %}{% endembed %}
+                            {% if showAssetList %}
+                                {% include 'project/material/assets.twig' %}
+                                {% include 'project/material/material.twig' %}
                             {% endif %}
                         </div>
                         <div class="tab-pane" id="assets-board">
-                            {% if (FINANCIALS['assetsAssigned'] or FINANCIALS['assetsAssignedSUB']) and project.projectsTypes_config_assets == 1 %}
-                                {% embed 'project/project_assetsBoard.twig' %}{% endembed %}
+                            {% if MATERIAL.totals.lines > 0 and project.projectsTypes_config_assets == 1 %}
+                                {% include 'project/dispatch/dispatch.twig' %}
                             {% endif %}
                         </div>
                         <div class="tab-pane" id="file-view">
+                            {% include 'project/twigIncludes/quoteOutOfDate.twig' %}
                             {% embed 'project/project_files.twig' %}{% endembed %}
                         </div>
                         <div class="tab-pane" id="payments-view">
                             {% if "PROJECTS:PROJECT_PAYMENTS:VIEW"|instancePermissions and project.projectsTypes_config_finance == 1 %}
+                                {% include 'project/twigIncludes/quoteOutOfDate.twig' %}
                                 {% embed 'project/project_finance.twig' %}{% endembed %}
                             {% endif %}
                         </div>
@@ -497,14 +512,9 @@
                                 {% embed 'project/project_crew.twig' %}{% endembed %}
                             {% endif %}
                         </div>
-                        <div class="tab-pane" id="calendar-view">
-                            {% if project.subProjects %}
-                                    <div class="card">
-                                        <div class="card-body p-0">
-                                            {% embed 'assets/widgets/calendar.twig' with {"projects": project.subProjects, "useStartDate": true } %}
-                                            {% endembed %}
-                                        </div>
-                                    </div>
+                        <div class="tab-pane" id="resources-view">
+                            {% if "PROJECTS:RESOURCES:VIEW"|instancePermissions %}
+                                {% include 'project/project_resources.twig' %}
                             {% endif %}
                         </div>
                         <div class="tab-pane" id="log-view">
@@ -535,7 +545,7 @@
                     <div class="form-group">
                         <label for="duplicateProjectStart">New start</label>
                         <input type="datetime-local" class="form-control" id="duplicateProjectStart" value="{{ duplicateFrom|date('Y-m-d\\TH:i') }}">
-                        <small class="form-text text-muted">Every date (delivery and event) moves by the same amount. Starts on {{ duplicateFrom|date('D j M Y H:i') }} now.</small>
+                        <small class="form-text text-muted">Now {{ duplicateFrom|userDateTime(true) }}. All dates move with it</small>
                     </div>
                     {% endif %}
                     <label class="mb-1">Copy</label>
@@ -557,7 +567,12 @@
                         <label class="custom-control-label" for="duplicateProjectPayments">Sales items, hires and staff costs <span class="text-muted">&ndash; not payments received</span></label>
                     </div>
                     {% endif %}
-                    <p class="text-muted small mt-2 mb-0">Client, venue, description, notes and discounts are always copied. The copy starts with the first project status.</p>
+                    {% if "PROJECTS:RESOURCES:EDIT"|instancePermissions %}
+                    <div class="custom-control custom-checkbox">
+                        <input type="checkbox" class="custom-control-input" id="duplicateProjectResources" checked>
+                        <label class="custom-control-label" for="duplicateProjectResources">Resources <span class="text-muted">&ndash; moved with the dates; people only if kept above</span></label>
+                    </div>
+                    {% endif %}
                     <p class="mt-2 mb-0" id="duplicateProjectStatus" role="status"></p>
                 </div>
                 <div class="modal-footer justify-content-between">
@@ -677,7 +692,8 @@
                         <form id="addCrewModal-form">
                             <input type="hidden" name="projects_id" value="{{ project.projects_id }}"/>
                             <div class="input-group mb-3">
-                                <select class="form-control" multiple="multiple" id="addCrewModal-users" placeholder="Enter names here"></select>
+                                {% import 'common/macros/pickers.twig' as picker %}
+                                {{ picker.search('crew', [], {id: 'addCrewModal-users', multiple: true, manual: true, placeholder: 'Search for existing ' ~ CONFIG.PROJECT_NAME ~ ' users to add to crew', label: 'People to add'}) }}
                             </div>
                             <div class="input-group mb-3">
                                 <div class="input-group-prepend">
@@ -843,6 +859,22 @@
                         <input type="hidden" name="pdf" value="true">
                         <input type="hidden" name="type" value="">
                         <input type="hidden" name="id" value="{{ project.projects_id }}">
+                        {% if project.subProjects %}
+                        <div class="form-group border-bottom pb-2" id="pdfSubJobs">
+                            <div class="custom-control custom-checkbox">
+                                <input type="checkbox" class="custom-control-input" id="pdfWithSections" name="withSections" value="1" checked>
+                                <label class="custom-control-label" for="pdfWithSections">Include sub-jobs <span class="text-muted font-weight-normal">(a section each)</span></label>
+                            </div>
+                            <div class="ml-4" id="pdfSections">
+                                {% for job in project.subProjects|sort((a, b) => a.projects_dates_deliver_start <=> b.projects_dates_deliver_start) %}
+                                    <div class="custom-control custom-checkbox">
+                                        <input type="checkbox" class="custom-control-input pdfSection" id="pdfSection{{ job.projects_id }}" name="sections[]" value="{{ job.projects_id }}" checked>
+                                        <label class="custom-control-label font-weight-normal" for="pdfSection{{ job.projects_id }}">#{{ job|jobNumber }} {{ job.projects_name }}</label>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
                         <div class="form-group">
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" name="instancelogo" {% if USERDATA.instance.instances_logo %}checked{% else %}disabled{% endif %}>
@@ -861,10 +893,12 @@
                                     <input class="form-check-input" type="checkbox" name="totalmass" checked>
                                     <label class="form-check-label">Total Mass</label>
                                 </div>
+{% if module('finance') %}
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" name="totalvalue" checked>
                                     <label class="form-check-label">Total Value</label>
                                 </div>
+{% endif %}
                             {% endif %}
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" name="venue" checked>
@@ -884,9 +918,15 @@
                                     <label class="form-check-label">Individual Items in Equipment List</label>
                                 </div>
                                 <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="contents" checked>
+                                    <label class="form-check-label">Contents of packages and cases</label>
+                                </div>
+{% if module('maintenance') %}
+                                <div class="form-check">
                                     <input class="form-check-input" type="checkbox" name="flagsBlocks" checked>
                                     <label class="form-check-label">Flags &amp; Blocks in Equipment List</label>
                                 </div>
+{% endif %}
 
 
                                 <div class="form-check">
@@ -931,6 +971,14 @@
                                     <label class="form-check-label">Staff</label>
                                 </div>
                                 <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="transport" checked>
+                                    <label class="form-check-label">Transport</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="subJobs" checked>
+                                    <label class="form-check-label">Jobs (sub-jobs)</label>
+                                </div>
+                                <div class="form-check">
                                     <input class="form-check-input" type="checkbox" name="paymentTerms" checked>
                                     <label class="form-check-label">Invoice/Quotation Footer</label>
                                 </div>
@@ -945,33 +993,47 @@
             </form>
         </div>
     </div>
+    {% if project.subProjects %}{% include 'project/twigIncludes/cascade.twig' %}{% endif %}
     <script>
+        // Changes dates or status. The answer is {changed, blocked, problems}: what doesn't fit is asked about, and sent again with confirmed=1 on a yes
+        // done: what follows a change, instead of reloading
+        function changeJob(url, data, done) {
+            ajaxcall(url, data, function (answer) {
+                var result = answer.response;
+                if (result.changed) return done ? done() : location.reload();
+                var list = "<ul>" + result.problems.map(function (problem) { return "<li>" + $("<div>").text(problem).html() + "</li>"; }).join("") + "</ul>";
+                if (result.blocked) return bootbox.alert("This business doesn't allow overbooking:" + list);
+                bootbox.confirm({
+                    message: "This doesn't fit:" + list,
+                    buttons: {confirm: {label: "Change anyway", className: "btn-danger"}, cancel: {label: "Cancel", className: "btn-success"}},
+                    callback: function (ok) {
+                        if (ok) changeJob(url, $.extend({}, data, {"confirmed": 1}), done);
+                    }
+                });
+            });
+        }
         $(document).ready(function () {
             // The business's default ticks per document (Business Settings > Invoices > Document Defaults)
             var documentDefaults = {{ DOCUMENTDEFAULTS|json_encode|raw }};
             // Fetch the PDF library (about 2 MB) in the background as soon as the dialog opens, so the preview doesn't wait for it
             $('#pdfGenerateModal').one('show.bs.modal', function () {
-                ["https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/pdfmake.min.js", "https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.6/vfs_fonts.min.js"].forEach(function (href) {
+                ["pdfmake.min.js", "vfs_fonts.js"].forEach(function (file) {
                     var link = document.createElement("link");
                     link.rel = "prefetch";
                     link.as = "script";
-                    link.crossOrigin = "anonymous";
-                    link.href = href;
+                    link.href = "{{ CONFIG.ROOTURL }}/static-assets/npm/pdfmake/0.2.6/build/" + file;
                     document.head.appendChild(link);
                 });
             });
             $('#pdfGenerateModal').on('show.bs.modal', function (e) {
-                var type = "invoice";
-                if ($(e.relatedTarget).data('delivery-note')) {
-                    type = "deliveryNote";
-                    $("#pdfGenerateModal .modal-title").text("Create Delivery Note");
-                } else if ($(e.relatedTarget).data('quote')) {
-                    type = "quote";
-                    $("#pdfGenerateModal .modal-title").text("Create Quote");
-                } else {
-                    $("#pdfGenerateModal .modal-title").text("Create Invoice");
-                }
+                var titles = {invoice: "Create Invoice", quote: "Create Quote", deliveryNote: "Create Delivery Note", pickingList: "Create Picking List", returnNote: "Create Return Note"};
+                var type = $(e.relatedTarget).data('document') || ($(e.relatedTarget).data('delivery-note') ? "deliveryNote" : $(e.relatedTarget).data('quote') ? "quote" : "invoice");
+                $("#pdfGenerateModal .modal-title").text(titles[type]);
                 $('#pdfGenerateModal input[name="type"]').val(type);
+                // Sections for sub-jobs: quotes, invoices and picking lists
+                var sectioned = ["invoice", "quote", "pickingList"].indexOf(type) !== -1;
+                $("#pdfSubJobs").toggle(sectioned).find("input").prop("disabled", !sectioned);
+                if (sectioned) $("#pdfWithSections").trigger("change");
                 $('#pdfGenerateModal input.form-check-input').each(function () {
                     var known = Object.keys(documentDefaults).some(function (documentType) { return this.name in documentDefaults[documentType]; }, this);
                     if (!known) return; // not a document option - leave it as it is
@@ -984,9 +1046,17 @@
                     }
                 });
             });
+            $("#pdfWithSections").on("change", function () {
+                $("#pdfSections input").prop("disabled", !this.checked);
+            });
             $("#assetAssignmentCheckboxAll").click(function () {
                 $(".assetAssignmentCheckbox").prop('checked', $(this).prop('checked'));
             });
+            // Set by the New Project form when the number it showed was taken meanwhile
+            if (sessionStorage.getItem('jobNumberNotice')) {
+                Swal.fire({toast: true, position: 'top-end', showConfirmButton: false, timer: 8000, type: 'info', title: $("<div>").text(sessionStorage.getItem('jobNumberNotice')).html()});
+                sessionStorage.removeItem('jobNumberNotice');
+            }
             $(".quickAddCommentButton").click(function () {
                 bootbox.dialog({
                     title: "Enter comment",
@@ -1041,31 +1111,14 @@
             });
             {% if "CLIENTS:CREATE"|instancePermissions and "PROJECTS:EDIT:CLIENT"|instancePermissions %}
             $("#newClientButton").click(function () {
-                bootbox.prompt("Enter Client Name", function (result) {
-                    if (result) {
-                        ajaxcall("clients/new.php", {"clients_name": result}, function (data) {
-                            if (data.result && data.response.clients_id) {
-                                ajaxcall("projects/changeClient.php", {
-                                    "clients_id": data.response.clients_id,
-                                    "projects_id": "{{ project.projects_id }}"
-                                }, function (data) {
-                                    location.reload();
-                                }); 
-                            }
-                        });
-                    }
-                });
+                ClientForm.open({done: function (id) {
+                    ajaxcall("projects/changeClient.php", {"clients_id": id, "projects_id": "{{ project.projects_id }}"}, function () {
+                        location.reload();
+                    });
+                }});
             });
             {% endif %}
             {% if "PROJECTS:EDIT:CLIENT"|instancePermissions %}
-            $('#editProjectClient').select2({
-                tags: false,
-                multiple: false,
-                theme: "bootstrap4",
-                minimumInputLength: 0,
-                width: '100%',
-                minimumResultsForSearch: 1
-            });
             $('#editProjectClient').on("change", function (e) {
                 ajaxcall("projects/changeClient.php", {
                     "clients_id": $(this).val(),
@@ -1103,14 +1156,6 @@
             });
             {% endif %}
             {% if "PROJECTS:EDIT:LEAD"|instancePermissions %}
-            $('#editProjectManager').select2({
-                tags: false,
-                multiple: false,
-                theme: "bootstrap4",
-                minimumInputLength: 0,
-                width: '100%',
-                minimumResultsForSearch: 1
-            });
             $('#editProjectManager').on("change", function (e) {
                 ajaxcall("projects/changeProjectManager.php", {
                     "users_userid": $(this).val(),
@@ -1248,86 +1293,42 @@
                 });
             });
             {% endif %}
+            Dates.around = {{ (project.projects_dates_deliver_start ?: project.projects_dates_use_start ?: (PERIODS|default([])|filter(p => p.projectsPeriods_start)|first).projectsPeriods_start|default(PARENTJOB.projects_dates_deliver_start ?? null))|json_encode|raw }}; // Calendars of empty date boxes open here
             {% if "PROJECTS:EDIT:DATES"|instancePermissions %}
-            $('#datePickerInput').daterangepicker({
-                timePicker: true,
-                timePickerIncrement: 15,
-                locale: {
-                    format: 'DD MMM YYYY hh:mm A'
-                },
+            Pickers.dateTime('#datePickerInput', {
+                around: Dates.around,
+                fill: false, // The page reloads with the new dates
                 {% if project.projects_dates_use_start %}
-                startDate: "{{ project.projects_dates_use_start|date("j M Y h:i:sa") }}",
-                endDate: "{{ project.projects_dates_use_end|date("j M Y h:i:sa") }}"
-                {% else %}
-                autoUpdateInput: false,
+                autoUpdateInput: true,
+                startDate: moment("{{ project.projects_dates_use_start|date("Y-m-d\\TH:i:s") }}"),
+                endDate: moment("{{ project.projects_dates_use_end|date("Y-m-d\\TH:i:s") }}")
                 {% endif %}
             });
             $('#datePickerInput').on('apply.daterangepicker', function(ev, picker) {
-                ajaxcall("projects/changeProjectDates.php", {"projects_id": "{{ project.projects_id }}","projects_dates_use_start":picker.startDate.format('DD MMM YYYY hh:mm A'),"projects_dates_use_end":picker.endDate.format('DD MMM YYYY hh:mm A')}, function (data) {
-                    location.reload();
+                var start = picker.startDate.format(Dates.SERVER), end = picker.endDate.format(Dates.SERVER);
+                ajaxcall("projects/changeProjectDates.php", {"projects_id": "{{ project.projects_id }}","projects_dates_use_start":start,"projects_dates_use_end":end}, function (data) {
+                    {% if project.subProjects %}SubJobCascade.dates("useDates", {{ (project.projects_dates_use_start ?? '')|json_encode|raw }}, start, end, {{ (project.projects_dates_use_end ?? '')|json_encode|raw }});{% else %}location.reload();{% endif %}
                 });
             });
-            $('#datePickerInputDeliver').daterangepicker({
-                timePicker: true,
-                timePickerIncrement: 15,
-                locale: {
-                    format: 'DD MMM YYYY hh:mm A'
-                },
-            {% if project.projects_dates_deliver_start %}
-                startDate: "{{ project.projects_dates_deliver_start|date("j M Y h:i:sa") }}",
-                endDate: "{{ project.projects_dates_deliver_end|date("j M Y h:i:sa") }}"
-            {% else %}
-                autoUpdateInput: false,
-            {% endif %}
+            Pickers.dateTime('#datePickerInputDeliver', {
+                around: Dates.around,
+                fill: false, // The page reloads with the new dates
+                {% if project.projects_dates_deliver_start %}
+                autoUpdateInput: true,
+                startDate: moment("{{ project.projects_dates_deliver_start|date("Y-m-d\\TH:i:s") }}"),
+                endDate: moment("{{ project.projects_dates_deliver_end|date("Y-m-d\\TH:i:s") }}")
+                {% endif %}
             });
             function changeProjectDeliverDates(start, end) {
-                ajaxcall("projects/changeProjectDeliverDates.php", {"projects_id": "{{ project.projects_id }}","projects_dates_deliver_start":start,"projects_dates_deliver_end":end}, function (data) {
-                    if (data.response.changed) {
-                        location.reload();
-                    } else {
-                        var message = "The dates of this project can't be changed because assets assigned to it have been assigned to other projects that clash. <br/><br/> Would you like to automatically remove the following assets from this project? This will have billing implications<br/><br/><br/><table class='table table-bordered'><tr><th>Tag</th><th>Name</th><th>Project Clashing</th></tr>";
-                        $.each(data.response.assets, function( index, value ) {
-                            message += "<tr><td>" + value['assets_tag'] + "</td><td>" + value['assetTypes_name'] + "</td><td>" + value['projects_name'] + "</td></tr>";
-                        });
-                        bootbox.confirm({
-                            message: message + "</table>",
-                            buttons: {
-                                cancel: {
-                                    label: 'No - cancel date change',
-                                    className: 'btn-success'
-                                },
-                                confirm: {
-                                    label: 'Yes',
-                                    className: 'btn-danger'
-                                }
-                            },
-                            callback: function (result) {
-                                if (result) {
-                                    {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
-                                    var toRemove = [];
-                                    console.log(data.response.assets);
-                                    $.each(data.response.assets, function( index, value ) {
-                                        toRemove.push(value['old_assetsAssignments_id']);
-                                    });
-                                    ajaxcall("projects/assets/unassign.php", {
-                                        "assetsAssignments": toRemove
-                                    }, function (data) {
-                                        changeProjectDeliverDates(start, end);
-                                    });
-                                    {% else %}
-                                    bootbox.alert("Sorry - you don't have permission to remove these assets");
-                                    {% endif %}
-                                }
-                            }
-                        });
-                    }
-                });
+                changeJob("projects/changeProjectDeliverDates.php", {"projects_id": "{{ project.projects_id }}", "projects_dates_deliver_start": start, "projects_dates_deliver_end": end}{% if project.subProjects %}, function () {
+                    SubJobCascade.dates("dates", {{ (project.projects_dates_deliver_start ?? '')|json_encode|raw }}, start, end, {{ (project.projects_dates_deliver_end ?? '')|json_encode|raw }});
+                }{% endif %});
             }
             $('#datePickerInputDeliver').on('apply.daterangepicker', function(ev, picker) {
-                changeProjectDeliverDates(picker.startDate.format('DD MMM YYYY hh:mm A'),picker.endDate.format('DD MMM YYYY hh:mm A'));
+                changeProjectDeliverDates(picker.startDate.format(Dates.SERVER),picker.endDate.format(Dates.SERVER));
             });
             $("#copyProjectDatesToDeliverDates").click(function () {
-                changeProjectDeliverDates($("#datePickerInput").data('daterangepicker').startDate.format('DD MMM YYYY hh:mm A'),$("#datePickerInput").data('daterangepicker').endDate.format('DD MMM YYYY hh:mm A'));
+                changeProjectDeliverDates($("#datePickerInput").data('daterangepicker').startDate.format(Dates.SERVER),$("#datePickerInput").data('daterangepicker').endDate.format(Dates.SERVER));
             });
 
             function setFinanceDurationMathsWeeks(weeks, days) {
@@ -1344,6 +1345,26 @@
                 setFinanceDurationMathsWeeks("-1", "-1");
             });
 
+            {% endif %}
+            {% if "PROJECTS:EDIT:JOB_NUMBER"|instancePermissions %}
+            $("#editProjectJobNumber").click(function (event) {
+                event.preventDefault();
+                bootbox.prompt({
+                    title: "Job number",
+                    message: "Shown instead of the project ID on invoices, quotes, delivery notes and project lists, and used to sort the sidebar. Letters, digits and - _ / . only. Leave empty to use the automatic number (#{{ project.projects_id }}).",
+                    inputType: 'text',
+                    value: `{{ (project.projects_number ?? '')|escape("js") }}`,
+                    callback: function (result) {
+                        if (result === null) return;
+                        ajaxcall("projects/changeJobNumber.php", {
+                            "projects_number": result,
+                            "projects_id": "{{ project.projects_id }}"
+                        }, function () {
+                            location.reload();
+                        }, false);
+                    }
+                });
+            });
             {% endif %}
             {% if "PROJECTS:EDIT:NAME"|instancePermissions %}
             $("#editProjectName").click(function () {
@@ -1366,50 +1387,7 @@
             {% endif %}
             {% if "PROJECTS:EDIT:STATUS"|instancePermissions %}
             function changeStatus(newStatus) {
-                ajaxcall("projects/changeStatus.php", {
-                    "projectsStatuses_id": newStatus,
-                    "projects_id": "{{ project.projects_id }}"
-                }, function (data) {
-                    if (data.response.changed) {
-                        location.reload();
-                    } else {
-                        var message = "The status of this project can't be changed because assets assigned to it have been assigned to other projects that clash. <br/><br/> Would you like to automatically remove the following assets from this project? This will have billing implications<br/><br/><br/><table class='table table-bordered'><tr><th>Tag</th><th>Name</th><th>Project Clashing</th></tr>";
-                        $.each(data.response.assets, function( index, value ) {
-                            message += "<tr><td>" + value['assets_tag'] + "</td><td>" + value['assetTypes_name'] + "</td><td>" + value['projects_name'] + "</td></tr>";
-                        });
-                        bootbox.confirm({
-                            message: message + "</table>",
-                            buttons: {
-                                cancel: {
-                                    label: 'No',
-                                    className: 'btn-success'
-                                },
-                                confirm: {
-                                    label: 'Yes',
-                                    className: 'btn-danger'
-                                }
-                            },
-                            callback: function (result) {
-                                if (result) {
-                                    {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
-                                    var toRemove = [];
-                                    console.log(data.response.assets);
-                                    $.each(data.response.assets, function( index, value ) {
-                                        toRemove.push(value['old_assetsAssignments_id']);
-                                    });
-                                    ajaxcall("projects/assets/unassign.php", {
-                                        "assetsAssignments": toRemove
-                                        }, function (data) {
-                                            changeStatus(newStatus);
-                                        });
-                                    {% else %}
-                                    bootbox.alert("Sorry - you don't have permission to remove these assets");
-                                    {% endif %}
-                                }
-                            }
-                        });
-                    }
-                });
+                changeJob("projects/changeStatus.php", {"projectsStatuses_id": newStatus, "projects_id": "{{ project.projects_id }}"}{% if project.subProjects %}, function () { SubJobCascade.status(newStatus); }{% endif %});
             }
             $("#editProjectStatus").click(function () {
                 bootbox.prompt({
@@ -1423,7 +1401,7 @@
                                 text: "{{ (STATUS.projectsStatuses_name ~ " (" ~ STATUS.projectsStatuses_description ~ ')')|escape('js') }}",
                                 value: '{{ STATUS.projectsStatuses_id }}',
                             },
-                            {% if STATUS.projectsStatuses_assetsReleased == 1 %}
+                            {% if STATUS.projectsStatuses_stockEffect == 'release' %}
                                 {% set STATUSESAVAILABLE = STATUSESAVAILABLE|merge([STATUS.projectsStatuses_id]) %}
                             {% endif %}
                         {% endfor %}
@@ -1459,23 +1437,6 @@
             });
             {% endif %}
             {% if "PROJECTS:EDIT:ADDRESS"|instancePermissions %}
-            $('#editProjectAddress').select2({
-                tags: false,
-                multiple: false,
-                theme: "bootstrap4",
-                minimumInputLength: 0,
-                width: '100%',
-                minimumResultsForSearch: 1,
-                templateResult: function (input) {
-                    if (!input.id || !input.title) {
-                        return input.text;
-                    }
-                    var $result = $(
-                        '<span><b>' + input.title + ' </b>' + input.text + '</span>'
-                    );
-                    return $result;
-                }
-            });
             $('#editProjectAddress').on("change", function (e) {
                 ajaxcall("projects/changeVenue.php", {
                     "locations_id": $(this).val(),
@@ -1485,40 +1446,18 @@
                 });
             });
             {% endif %}
-            {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_ALL_BUSINESS_ASSETS"|instancePermissions %}
-            $("#addAllAssetsToProject").click(function () {
-                bootbox.confirm({
-                    message: "Are you sure you wish to add all assets in the business that are available to the project?",
-                    buttons: {
-                        confirm: {
-                            label: 'Yes',
-                            className: 'btn-success'
-                        },
-                        cancel: {
-                            label: 'Cancel',
-                            className: 'btn-default'
-                        }
-                    },
-                    callback: function (result) {
-                        if (result) {
-                            ajaxcall("projects/assets/assign.php", {"projects_id": "{{ project.projects_id }}"}, function (data) {
-                                location.reload();
-                            });
-                        }
-                    }
-                });
-            });
-            {% endif %}
             {% if "PROJECTS:PROJECT_PAYMENTS:CREATE"|instancePermissions %}
             $('#newPaymentModal-form-date').daterangepicker({
                 timePicker: true,
                 timePickerIncrement: 1,
+                timePicker24Hour: !Dates.hour12,
                 singleDatePicker: true,
                 locale: {
-                    format: 'DD MMM YYYY hh:mm A'
+                    format: Dates.dateTimeFormat,
+                    firstDay: 1
                 },
-                startDate: "{{ "now"|date("j M Y h:i:sa") }}",
-                maxDate:"{{ "now"|date("j M Y h:i:sa") }}",
+                startDate: moment("{{ "now"|date("Y-m-d\\TH:i:s") }}"),
+                maxDate: moment("{{ "now"|date("Y-m-d\\TH:i:s") }}"),
             });
             $(".newPayment").click(function () {
                 var type = $(this).data("type");
@@ -1590,6 +1529,7 @@
             });
             $("#newPaymentModal-button").click(function () {
                 var formData = $("#newPaymentModal-form").serializeArray();
+                formData.forEach(function (field) { if (field.name === "payments_date") field.value = Dates.toServer(field.value); });
                 var endpoint = "projects/editPayment.php";
                 if ($("#newPaymentModal-form-id").val() === "") {
                     //newPayment.php inserts every field it is sent, so leave the empty id out
@@ -1741,54 +1681,24 @@
             });
             {% endif %}
             {% if "PROJECTS:PROJECT_CREW:CREATE"|instancePermissions %}
-            $("#addCrewModal-users").select2({
-                tags: true,
-                tokenSeparators: [','],
-                templateSelection: function(selection) {
-                    if (selection.email) {
-                        return $.parseHTML(selection.text + (selection.clashes.length > 0 ? ' [CLASHES]' : '') + '</span>');
-                    } else {
-                        return $.parseHTML('<span style="color:#ff9100;">Name: ' + selection.text + '</span>');
-                    }
-                },
-                templateResult: function(selection) {
-                    if (selection.email) {
-                        return $.parseHTML(selection.text + ' (' + selection.email + ') ' + (selection.clashes.length > 0 ? '<span class="badge badge-danger">Clash with ' + selection.clashes + '</span>' : ''));
-                    } else {
-                        return "Add name: " + selection.text;
-                    }
-                },
-                multiple: true,
-                theme: "bootstrap4",
-                minimumInputLength: 0,
-                width: '100%',
-                placeholder: "Search for existing {{ CONFIG.PROJECT_NAME }} users to add to crew",
-                ajax: {
-                    url: "{{ CONFIG.ROOTURL }}/api/projects/crew/searchUser.php",
-                    dataType: "json",
-                    type: "POST",
-                    data: function (params) {
-                        var queryParameters = {
-                            term: params.term,
-                            projects_id: "{{ project.projects_id }}"
-                        }
-                        return queryParameters;
+            function crewClashes(selection) { return selection.clashes ? selection.clashes.join(", ") : ""; }
+            function crewName(selection) { return selection.text + (selection.email ? " (" + selection.email + ")" : ""); }
+            Pickers.init($("#addCrewModal-users"), {
+                params: function () { return {projects_id: "{{ project.projects_id }}"}; },
+                item: function (row) { return {id: row.users_userid, text: row.users_name1 + " " + row.users_name2, email: row.users_email, clashes: row.clashes}; },
+                select2: {
+                    tags: true, // A typed name adds someone without an account
+                    tokenSeparators: [','],
+                    templateSelection: function (selection) {
+                        if (selection.email) return $("<span>").text(selection.text + (crewClashes(selection) ? " [CLASHES]" : ""));
+                        return $("<span style='color:#ff9100;'>").text("Name: " + selection.text);
                     },
-                    processResults: function (data) {
-                        if (data && data.result && data.response) {
-                            return {
-                                results: $.map(data.response, function (item) {
-                                    return {
-                                        text: item.users_name1 + " " + item.users_name2,
-                                        email: item.users_email,
-                                        id: item.users_userid,
-                                        clashes: item.clashes.join(",")
-                                    }
-                                })
-                            };
-                        } else return {
-                            results: []
-                        };
+                    templateResult: function (selection) {
+                        if (selection.loading) return selection.text;
+                        if (!selection.email) return $("<span>").text("Add name: " + selection.text);
+                        var $result = $("<span>").text(crewName(selection) + " ");
+                        if (crewClashes(selection)) $result.append($("<span class='badge badge-danger'>").text("Clash with " + crewClashes(selection)));
+                        return $result;
                     }
                 }
             });
@@ -1823,13 +1733,11 @@
             });
             {% endif %}
             {% if "PROJECTS:CREATE"|instancePermissions %}
-            // Duplicate project (#949): the server copies details, crew and sales lines; the kit is then booked here
-            // through the normal booking endpoint, so whatever isn't free on the new dates is reported, not double-booked
+            // Duplicate project (#949): the server copies details, crew, sales lines and the material list
             $("#duplicateProjectGo").click(function () {
                 var $button = $(this);
-                var $status = $("#duplicateProjectStatus");
                 $button.prop("disabled", true);
-                $status.removeClass("text-danger").text("Creating the copy…");
+                $("#duplicateProjectStatus").removeClass("text-danger").text("Creating the copy…");
                 ajaxcall("projects/clone.php", {
                     "projects_id": {{ project.projects_id }},
                     "projects_name": $("#duplicateProjectName").val(),
@@ -1837,37 +1745,20 @@
                     "copyAssets": $("#duplicateProjectAssets").is(":checked") ? 1 : 0,
                     "copyCrew": $("#duplicateProjectCrew").is(":checked") ? 1 : 0,
                     "copyCrewPeople": $("#duplicateProjectCrewPeople").is(":checked") ? 1 : 0,
-                    "copyPayments": $("#duplicateProjectPayments").is(":checked") ? 1 : 0
+                    "copyPayments": $("#duplicateProjectPayments").is(":checked") ? 1 : 0,
+                    "copyResources": $("#duplicateProjectResources").is(":checked") ? 1 : 0
                 }, function (data) {
-                    var newId = data.response.projects_id;
-                    var kit = data.response.assets;
-                    var quantities = data.response.quantities;
-                    var notBooked = [];
-                    var newUrl = "{{ CONFIG.ROOTURL }}/project/?id=" + newId;
-                    function finish() {
-                        if (notBooked.length === 0) {
-                            window.location.href = newUrl;
-                            return;
-                        }
-                        $status.addClass("text-danger").html("The copy was created, but some kit is not free on the new dates and was not booked:<br>" + notBooked.map(function (line) { return $("<div>").text(line).html(); }).join("<br>"));
-                        $button.text("Open the new project").prop("disabled", false).off("click").on("click", function () { window.location.href = newUrl; });
+                    var copy = data.response;
+                    var newUrl = "{{ CONFIG.ROOTURL }}/project/?id=" + copy.projects_id;
+                    var notes = [];
+                    if (copy.materialError) notes.push("The material list was not copied: " + copy.materialError);
+                    else if (copy.linesCopied > 0) notes.push(copy.linesCopied + " material line" + (copy.linesCopied == 1 ? "" : "s") + " copied" + (Object.keys(copy.short || {}).length ? ", some are not free on the new dates" : ""));
+                    if (!notes.length) {
+                        window.location.href = newUrl;
+                        return;
                     }
-                    function bookQuantities(index) {
-                        if (index >= quantities.length) return finish();
-                        $status.text("Booking kit… (" + (index + 1) + "/" + quantities.length + " quantity types)");
-                        $.post("{{ CONFIG.ROOTURL }}/api/projects/assets/assign.php", {"projects_id": newId, "assetTypes_id": quantities[index].assetTypes_id, "quantity": quantities[index].quantity}, function (result) {
-                            if (!result.result) notBooked.push(quantities[index].quantity + "× type " + quantities[index].assetTypes_id + ": " + (result.error && result.error.message ? result.error.message : "could not be booked"));
-                            else if (result.response.assigned < quantities[index].quantity) notBooked.push((quantities[index].quantity - result.response.assigned) + " of " + quantities[index].quantity + " booked-by-quantity items (type " + quantities[index].assetTypes_id + ")");
-                        }, "json").always(function () { bookQuantities(index + 1); });
-                    }
-                    if (kit.length === 0) return bookQuantities(0);
-                    $status.text("Booking " + kit.length + " asset" + (kit.length === 1 ? "" : "s") + "…");
-                    $.post("{{ CONFIG.ROOTURL }}/api/projects/assets/assign.php", {"projects_id": newId, "assets_id": kit}, function (result) {
-                        if (!result.result) notBooked.push(result.error && result.error.message ? result.error.message : "The kit list could not be booked");
-                        else (result.response.failed || []).forEach(function (failed) {
-                            notBooked.push((failed.assets_tag || ("Asset " + failed.assets_id)) + (failed.assetTypes_name ? " (" + failed.assetTypes_name + ")" : "") + (failed.reason ? ": " + failed.reason : ""));
-                        });
-                    }, "json").always(function () { bookQuantities(0); });
+                    $("#duplicateProjectStatus").addClass(copy.materialError || Object.keys(copy.short || {}).length ? "text-danger" : "text-success").html(notes.map(function (line) { return $("<div>").text(line).html(); }).join("<br>"));
+                    $button.text("Open the new project").prop("disabled", false).off("click").on("click", function () { window.location.href = newUrl; });
                 });
             });
             $("#newSubProject").click(function () {
@@ -1894,7 +1785,7 @@
                                         "projects_parent_project_id": "{{ project.projects_id }}",
                                     }, function (data) {
                                         window.location.href = "{{ CONFIG.ROOTURL }}/project/?id=" + data.response['projects_id'];
-                                    });
+                                    }, false);
                                 }
                             });
                         }
@@ -1935,12 +1826,7 @@
             });
 
             $("#followParent").click(function () {
-                ajaxcall("projects/followParentStatus.php", {
-                    "projects_id": "{{ project.projects_id }}",
-                    "follow": "true",
-                }, function (data) {
-                    window.location.reload();
-                });
+                changeJob("projects/followParentStatus.php", {"projects_id": "{{ project.projects_id }}", "follow": "true"});
             });
             $("#stopFollowParent").click(function () {
                 ajaxcall("projects/followParentStatus.php", {
@@ -1952,6 +1838,11 @@
             });
             {% endif %}
 
+            // Resources tab: its line on the crew leads to the Crew tab
+            $(document).on("click", ".resourcesCrewLink", function (event) {
+                event.preventDefault();
+                $('#nav-bar a[href="#crew-view"]').tab("show");
+            });
             // Show initial Tab
             var hash = location.hash.replace(/^#/, '');
             if (hash) {

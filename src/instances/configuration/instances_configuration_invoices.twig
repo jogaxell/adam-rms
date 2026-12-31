@@ -1,125 +1,406 @@
 {% extends "assets/template.twig" %}
 {% block content %}
-<div class="row">
-    <div class="col-12">
-        <div class="card">
-			<div class="card-header">
-				<ul class="nav nav-pills">
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/navigation.php"><i class="fas fa-arrow-left"></i> Back to Settings</span></a></li>
-					{% if "PROJECTS:PROJECT_TYPES:VIEW"|instancePermissions %}
-                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectTypes.php">Project Types</a></li>
-                    {% endif %}
-					{% if "PROJECTS:PROJECT_STATUSES:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectStatuses.php">Project Statuses</a></li>
-                    {% endif %}
-					{% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/asset-status.php">Asset Statuses</a></li>
-					<li class="nav-item"><a class="nav-link active" href="{{CONFIG.ROOTURL}}/instances/configuration/invoices.php">Invoices</a></li>
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/pricing.php">Pricing</a></li>
-                    {% endif %}
-				</ul>
-			</div>
-		</div>
+{% import 'common/macros/dateChoices.twig' as dateChoices %}
+{% set canEdit = "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
+{% set off = not canEdit ? ' disabled' : '' %}
+{% set finance = module('finance') %}
+{% set crew = module('crew') %}
+{% set d = DOCUMENTS.details %}
+{% set instance = USERDATA.instance %}
+<style>
+    #documentTabs .nav-link { padding: .35rem .7rem; }
+    #documentSettings .form-group { margin-bottom: .75rem; }
+    #documentSettings label:not(.form-check-label) { margin-bottom: .15rem; }
+    #documentSettings h6 { font-weight: 700; margin: 1rem 0 .5rem; }
+    #documentSettings h6:first-child { margin-top: 0; }
+    #documentSettings summary { cursor: pointer; font-weight: 700; margin: .75rem 0 .5rem; }
+    #documentPreviewFrame { width: 100%; height: 70vh; min-height: 420px; background: #fff; }
+    #documentSaveBar { position: sticky; bottom: 0; z-index: 5; }
+    @media (min-width: 992px) { #documentPreviewColumn .card { position: sticky; top: .5rem; } }
+</style>
+
+<div class="card mb-3">
+    <div class="card-body p-2">
+        <ul class="nav nav-pills" id="documentTabs" role="tablist">
+            <li class="nav-item"><a class="nav-link active" data-toggle="pill" href="#business" role="tab">Your business</a></li>
+            <li class="nav-item"><a class="nav-link" data-toggle="pill" href="#look" role="tab">Look</a></li>
+            {% for type, label in DOCUMENTS.types %}
+                <li class="nav-item"><a class="nav-link" data-toggle="pill" href="#{{ type }}" data-preview="{{ type }}" role="tab">{{ label }}</a></li>
+            {% endfor %}
+            {% if crew %}<li class="nav-item"><a class="nav-link" data-toggle="pill" href="#crewmail" data-preview="crewmail" role="tab">Crewmail</a></li>{% endif %}
+        </ul>
     </div>
 </div>
+
 <div class="row">
-    <div class="col-12 col-md-8 offset-md-2">
-        <div class="card ">
-                <div class="card-header">
-                    <h3 class="card-title">Project Invoice Footer</h3>
-                </div>
-                <div class="card-body">
-                    <div class="form-group">
-                        <label for="instances_quoteTerms">Quotation Footer</label>
-                        <textarea class="form-control" id="instances_quoteTerms" placeholder="Place some text here" style="width: 100%; height: 200px; font-size: 14px; line-height: 18px; border: 1px solid #dddddd; padding: 10px;">{{ USERDATA.instance.instances_quoteTerms }}</textarea>
+    <div class="col-lg-6" id="documentSettings">
+        <div class="tab-content">
+
+            <div class="tab-pane active" id="business" role="tabpanel">
+                <div class="card">
+                    <div class="card-body">
+                        <h6>Address and contact</h6>
+                        <dl class="row small mb-2" id="businessBasics">
+                            {% for label, value in {"Business name": instance.instances_name, "Address": instance.instances_address, "Phone": instance.instances_phone, "Email": instance.instances_email, "Website": instance.instances_website} %}
+                                <dt class="col-sm-4">{{ label }}</dt>
+                                <dd class="col-sm-8 mb-1" style="white-space: pre-line;">{{ value ?: '–' }}</dd>
+                            {% endfor %}
+                        </dl>
+                        <p><a href="{{ CONFIG.ROOTURL }}/instances/settings.php">Edit in General settings</a></p>
+                        <p class="text-muted small mb-0">Printed at the foot of {{ finance ? 'quotes, invoices and ' }}delivery notes.</p>
+                        <h6>Tax and register</h6>
+                        <div class="form-row">
+                            {% for key, label in {vatId: "VAT ID", taxNumber: "Tax number", managingDirector: "Managing director", register: "Company registration"} %}
+                            <div class="form-group col-sm-6">
+                                <label for="details-{{ key }}">{{ label }}</label>
+                                <input type="text" class="form-control" id="details-{{ key }}" data-detail="{{ key }}" maxlength="{{ {vatId: 40, taxNumber: 40, managingDirector: 200, register: 100}[key] }}" value="{{ attribute(d, key) }}"{{ off }}>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% if finance %}
+                        <div class="form-group">
+                            <label for="details-taxNote">Tax note on quotes and invoices</label>
+                            <textarea class="form-control" rows="2" id="details-taxNote" data-detail="taxNote" maxlength="1000"{{ off }}>{{ d.taxNote }}</textarea>
+                            <small class="form-text text-muted">Documents don't add or show VAT; prices are printed as entered.</small>
+                        </div>
+                        <h6>Bank details</h6>
+                        <div class="form-row">
+                            {% for key, label in {iban: "IBAN or account number", bic: "BIC or bank code", bankName: "Bank", bankHolder: "Account holder"} %}
+                            <div class="form-group col-sm-6">
+                                <label for="details-{{ key }}">{{ label }}</label>
+                                <input type="text" class="form-control" id="details-{{ key }}" data-detail="{{ key }}" maxlength="{{ {iban: 42, bic: 11, bankName: 100, bankHolder: 100}[key] }}" value="{{ attribute(d, key) }}"{{ off }}>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
                     </div>
-                    <div class="form-group">
-                        <label for="instances_termsAndPayment">Invoice Footer</label>
-                        <textarea class="form-control" id="instances_termsAndPayment" placeholder="Place some text here" style="width: 100%; height: 200px; font-size: 14px; line-height: 18px; border: 1px solid #dddddd; padding: 10px;">{{ USERDATA.instance.instances_termsAndPayment }}</textarea>
+                </div>
+            </div>
+
+            <div class="tab-pane" id="look" role="tabpanel">
+                <div class="card">
+                    <div class="card-body">
+                        <h6>Logo</h6>
+                        {% set logo = CONFIG.FILES_ENABLED == "Enabled" and instance.instances_storageEnabled == 1 and instance.instances_logo ? instance.instances_logo|s3URL("medium") : null %}
+                        <div class="mb-2">
+                            {% if logo %}<img src="{{ logo }}" alt="Business logo" class="p-1 rounded border" style="max-height: 70px; max-width: 100%; background: #fff;">{% else %}<span class="text-muted">No logo set.</span>{% endif %}
+                        </div>
+                        {% if CONFIG.FILES_ENABLED == "Enabled" and instance.instances_storageEnabled == 1 %}
+                            <p><a href="{{ CONFIG.ROOTURL }}/instances/configuration/logo.php">Change on the Logo &amp; email header page</a></p>
+                        {% endif %}
+                        <div class="mt-2">
+                            <span class="mr-2">Print the logo on</span>
+                            {% for type, label in DOCUMENTS.types %}
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" id="logoOn-{{ type }}" data-document="{{ type }}" data-option="instancelogo"{{ DOCUMENTS.ticked[type].instancelogo ? ' checked' }}{{ off }}>
+                                <label class="form-check-label" for="logoOn-{{ type }}">{{ label }}</label>
+                            </div>
+                            {% endfor %}
+                            {% if crew %}
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" id="logoOn-crewmail"{{ CREWMAIL.showLogo ? ' checked' }}{{ off }}>
+                                <label class="form-check-label" for="logoOn-crewmail">Crewmail</label>
+                            </div>
+                            {% endif %}
+                        </div>
+
+                        <h6 class="mt-4">Accent colour</h6>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="accentOn"{{ d.accent ? ' checked' }}{{ off }}>
+                            <label class="form-check-label" for="accentOn">Colour titles and headings</label>
+                        </div>
+                        <input type="color" class="form-control" style="max-width: 8rem;" id="accent" aria-label="Accent colour" value="{{ d.accent ?: '#1F6FB2' }}"{{ off }}>
+
+                        <h6 class="mt-4">Dates and times</h6>
+                        <div class="form-row">
+                            {% for key, label in {dateFormat: "Date format", timeFormat: "Time format", weekdays: "Weekday names"} %}
+                            <div class="form-group col-sm-6">
+                                <label for="details-{{ key }}">{{ label }}</label>
+                                <select class="custom-select" id="details-{{ key }}" data-detail="{{ key }}"{{ off }}>{{ dateChoices.options(key, attribute(d, key)) }}</select>
+                            </div>
+                            {% endfor %}
+                        </div>
                     </div>
                 </div>
-                <div class="card-footer">
-                    {% if "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
-                    <button id="saveTermsAndPayment" class="btn btn-default">Save</button>
-                    {% endif %}
+            </div>
+
+            {% for type, label in DOCUMENTS.types %}
+            {% set money = type in ['invoice', 'quote'] %}
+            <div class="tab-pane documentPane" id="{{ type }}" role="tabpanel" data-document="{{ type }}">
+                <div class="card">
+                    <div class="card-body">
+                        <h6>Texts</h6>
+                        <p class="small text-muted mb-2">Placeholders:
+                            {% for placeholder, meaning in DOCUMENTS.placeholders %}<code title="{{ meaning }}">{{ placeholder }}</code>{{ not loop.last ? ' ' }}{% endfor %}{% if type == 'invoice' %} <code title="Due date (footer only)">{due_date}</code>{% endif %}
+                        </p>
+                        {# "Text at the end" of a quote or invoice is its footer; one left over from before stays editable #}
+                        {% for field in ['title', 'intro', 'closing', 'pageFooter'] %}
+                            {% if field == 'closing' and money %}
+                                <div class="form-group">
+                                    <label for="terms-{{ type }}">{{ type == 'invoice' ? 'Footer: terms and payment details' : 'Footer: terms of the quote' }}</label>
+                                    <textarea class="form-control" rows="5" id="terms-{{ type }}" data-terms="{{ type }}" maxlength="10000"{{ off }}>{{ DOCUMENTS.terms[type] }}</textarea>
+                                </div>
+                            {% endif %}
+                            {% if field != 'closing' or not money or DOCUMENTS.stored[type].closing is defined %}
+                                {{ _self.textField(type, field, DOCUMENTS, off) }}
+                            {% endif %}
+                        {% endfor %}
+
+                        {% if money %}
+                        <h6>Numbers and dates</h6>
+                        {% if type == 'invoice' %}
+                        <div class="form-group">
+                            <label for="details-paymentDays">Days to pay</label>
+                            <input type="number" min="0" max="365" step="1" class="form-control" style="max-width: 10rem;" id="details-paymentDays" data-detail="paymentDays" value="{{ d.paymentDays }}" placeholder="None"{{ off }}>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="details-invoiceNumber" data-detail="invoiceNumber"{{ d.invoiceNumber ? ' checked' }}{{ off }}>
+                            <label class="form-check-label" for="details-invoiceNumber">Print an invoice number: job number and version (2026-042-1)</label>
+                        </div>
+                        {% else %}
+                        <div class="form-group">
+                            <label for="details-quoteDays">Quote valid for (days)</label>
+                            <input type="number" min="0" max="365" step="1" class="form-control" style="max-width: 10rem;" id="details-quoteDays" data-detail="quoteDays" value="{{ d.quoteDays }}" placeholder="None"{{ off }}>
+                        </div>
+                        {% endif %}
+                        {% endif %}
+
+                        <h6>Printed by default</h6>
+                        <div class="row">
+                            {% for key, option in DOCUMENTS.options %}
+                                {% if key != 'instancelogo' and DOCUMENTS.ticked[type][key] is defined %}
+                                <div class="col-sm-6">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="tick-{{ type }}-{{ key }}" data-document="{{ type }}" data-option="{{ key }}"{{ DOCUMENTS.ticked[type][key] ? ' checked' }}{{ off }}>
+                                        <label class="form-check-label" for="tick-{{ type }}-{{ key }}">{{ option.label }}</label>
+                                    </div>
+                                </div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+
+                        <details class="documentLabels">
+                            <summary>Headings and labels</summary>
+                            {% set group = "" %}
+                            <div class="form-row">
+                                {% for field, definition in DOCUMENTS.fields %}
+                                    {% if field not in ['title', 'intro', 'closing', 'pageFooter'] and (DOCUMENTS.fieldTypes[field] is not defined or type in DOCUMENTS.fieldTypes[field]) %}
+                                        {% if definition[0] != group %}
+                                            {% set group = definition[0] %}
+                                            <div class="col-12"><div class="small text-muted text-uppercase mt-2 mb-1">{{ group }}</div></div>
+                                        {% endif %}
+                                        <div class="col-sm-6">{{ _self.textField(type, field, DOCUMENTS, off) }}</div>
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                        </details>
+                    </div>
                 </div>
-            <script>
-                $(document).ready(function() {
-                    {% if "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
-                    $('#saveTermsAndPayment').on('click', function() {
-                        ajaxcall("instances/editInstance.php", {
-                            'formData': [
-                                { 'name': 'instances_termsAndPayment','value':$('#instances_termsAndPayment').val() },
-                                { 'name': 'instances_quoteTerms','value':$('#instances_quoteTerms').val() }
-                            ]
-                        }, function (data) {
-                            location.reload();
-                        }, false);
-                    });
-                    {% endif %}
-                });
-            </script>
+            </div>
+            {% endfor %}
+
+            {% if crew %}
+            {% set crewmailLabels = {title: "Title", confidential: "Confidentiality line", general: "General information", details: "Details", schedule: "Schedule", projectLead: "Project lead", production: "Production", period: "Period", client: "Client", venue: "Venue", dates: "Dates", open: "Open place", clock: "After times", vehicle: "Vehicle", firstField: "First text field", emailSubject: "Email subject", emailText: "Email text"} %}
+            <div class="tab-pane" id="crewmail" role="tabpanel">
+                <div class="card">
+                    <div class="card-body">
+                        <h6>Texts</h6>
+                        {% for key in ['title', 'confidential', 'firstField', 'emailSubject'] %}
+                            <div class="form-group">
+                                <label for="crewmailText-{{ key }}">{{ crewmailLabels[key] }}</label>
+                                <input type="text" class="form-control crewmailText" id="crewmailText-{{ key }}" data-key="{{ key }}" maxlength="300" placeholder="{{ CREWMAIL.defaults[key] }}" value="{{ CREWMAIL.texts[key] ?? '' }}"{{ off }}>
+                            </div>
+                        {% endfor %}
+                        <div class="form-group">
+                            <label for="crewmailText-emailText">Email text</label>
+                            <textarea class="form-control crewmailText" id="crewmailText-emailText" data-key="emailText" maxlength="5000" rows="7" placeholder="{{ CREWMAIL.defaults.emailText }}"{{ off }}>{{ CREWMAIL.texts.emailText ?? '' }}</textarea>
+                            <small class="form-text text-muted"><code>{job}</code> number and name · <code>{date}</code> dates · <code>{manager}</code> project manager</small>
+                        </div>
+                        <details>
+                            <summary>Headings and labels</summary>
+                            <div class="form-row">
+                                {% for key, default in CREWMAIL.defaults %}
+                                    {% if key not in ['title', 'confidential', 'firstField', 'emailSubject', 'emailText'] %}
+                                    <div class="form-group col-sm-6">
+                                        <label for="crewmailText-{{ key }}">{{ crewmailLabels[key] ?? key }}</label>
+                                        <input type="text" class="form-control crewmailText" id="crewmailText-{{ key }}" data-key="{{ key }}" maxlength="300" placeholder="{{ default ?: 'None' }}" value="{{ CREWMAIL.texts[key] ?? '' }}"{{ off }}>
+                                    </div>
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                        </details>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
         </div>
+        {% if canEdit %}
+        <div class="card mb-3" id="documentSaveBar">
+            <div class="card-body py-2 d-flex align-items-center">
+                <button type="button" class="btn btn-primary" id="documentSave">Save</button>
+                <span class="text-muted small ml-2" id="documentStatus" role="status"></span>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-lg-6" id="documentPreviewColumn">
         <div class="card">
             <div class="card-header">
-                <h3 class="card-title">Document Defaults</h3>
+                <div class="form-row align-items-end">
+                    <div class="col-sm-5">
+                        <label class="small mb-0" for="previewType">Preview</label>
+                        <select class="form-control form-control-sm" id="previewType">
+                            {% for type, label in DOCUMENTS.types %}<option value="{{ type }}">{{ label }}</option>{% endfor %}
+                            {% if crew %}<option value="crewmail">Crewmail</option>{% endif %}
+                        </select>
+                    </div>
+                    <div class="col-sm-7">
+                        <label class="small mb-0" for="previewJob">With</label>
+                        <select class="form-control form-control-sm" id="previewJob">
+                            <option value="">A sample job</option>
+                            {% if DOCUMENTS.latestJob %}<option value="{{ DOCUMENTS.latestJob.projects_id }}">{{ DOCUMENTS.latestJob.projects_name }} (latest job)</option>{% endif %}
+                        </select>
+                    </div>
+                </div>
             </div>
-            <div class="card-body p-0">
-                <p class="text-muted px-3 pt-3 mb-2">Choose what is ticked by default when you print an invoice, quote or delivery note from a project. You can still change the ticks before printing. Options only show in the print dialog when they apply to the project, for example equipment options for projects that have equipment.</p>
-                <table class="table table-sm table-striped mb-0" id="documentDefaults">
-                    <thead>
-                        <tr>
-                            <th class="pl-3">Include</th>
-                            {% for type, label in DOCUMENTDEFAULTS.types %}
-                            <th class="text-center" style="width: 8rem;">{{ label }}</th>
-                            {% endfor %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for key, option in DOCUMENTDEFAULTS.options %}
-                        <tr>
-                            <td class="pl-3">{{ option.label }}</td>
-                            {% for type, label in DOCUMENTDEFAULTS.types %}
-                            <td class="text-center">
-                                {% if DOCUMENTDEFAULTS.current[type][key] is defined %}
-                                <input type="checkbox" data-document="{{ type }}" data-option="{{ key }}" aria-label="{{ option.label }} on {{ label }}"{% if DOCUMENTDEFAULTS.current[type][key] %} checked{% endif %}{% if not "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %} disabled{% endif %}>
-                                {% else %}
-                                <span class="text-muted" title="Not available on a {{ label|lower }}">–</span>
-                                {% endif %}
-                            </td>
-                            {% endfor %}
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+            <div class="card-body p-2">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="small text-muted" id="previewState" role="status">Preparing the preview…</span>
+                    <button type="button" class="btn btn-sm btn-default" id="previewOpen" disabled>Open PDF</button>
+                </div>
+                <iframe id="documentPreviewFrame" title="Document preview" class="border rounded"></iframe>
             </div>
-            <div class="card-footer">
-                {% if "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
-                <button id="saveDocumentDefaults" class="btn btn-default">Save</button>
-                {% endif %}
-            </div>
-            <script>
-                $(document).ready(function() {
-                    {% if "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
-                    $('#saveDocumentDefaults').on('click', function() {
-                        var defaults = {};
-                        $('#documentDefaults input[data-document]').each(function () {
-                            var type = $(this).data('document');
-                            defaults[type] = defaults[type] || {};
-                            defaults[type][$(this).data('option')] = $(this).prop('checked');
-                        });
-                        ajaxcall("instances/editInstance.php", {
-                            'formData': [
-                                { 'name': 'instances_documentDefaults', 'value': JSON.stringify(defaults) }
-                            ]
-                        }, function (data) {
-                            location.reload();
-                        }, false);
-                    });
-                    {% endif %}
-                });
-            </script>
         </div>
-   </div>
+    </div>
 </div>
+
+<script src="{{ CONFIG.ROOTURL }}/static-assets/npm/pdfmake/0.2.6/build/pdfmake.min.js"></script>
+<script src="{{ CONFIG.ROOTURL }}/static-assets/npm/pdfmake/0.2.6/build/vfs_fonts.js"></script>
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/pdfImages.js'|withFileVersion }}"></script>
+{% if crew %}<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/crewmail.js'|withFileVersion }}"></script>{% endif %}
+<script>
+    $(function () {
+        var dirty = false, timer = null, request = 0, pdf = null;
+
+        // Everything in the form, as instances/documentSettings.php and documentPreview.php take it
+        function form() {
+            var data = {details: {}, terms: {}};
+            var texts = {}, ticks = {};
+            $("[data-detail]").each(function () { data.details[$(this).data("detail")] = this.type === "checkbox" ? (this.checked ? "1" : "0") : $(this).val(); });
+            data.details.accent = $("#accentOn").prop("checked") ? $("#accent").val() : "";
+            $("[data-terms]").each(function () { data.terms[$(this).data("terms")] = $(this).val(); });
+            $(".documentText").each(function () {
+                var type = $(this).data("document");
+                (texts[type] = texts[type] || {})[$(this).data("field")] = $(this).val();
+            });
+            $("input[data-option]").each(function () {
+                var type = $(this).data("document");
+                (ticks[type] = ticks[type] || {})[$(this).data("option")] = this.checked;
+            });
+            data.texts = JSON.stringify(texts);
+            data.defaults = JSON.stringify(ticks);
+            if ($("#crewmail").length) {
+                data.crewmail = {texts: {}, showLogo: $("#logoOn-crewmail").prop("checked") ? 1 : 0};
+                $(".crewmailText").each(function () { data.crewmail.texts[$(this).data("key")] = $(this).val(); });
+            }
+            return data;
+        }
+
+        function save(done) {
+            ajaxcall("instances/documentSettings.php", form(), function () { dirty = false; done(); }, false);
+        }
+        $("#documentSave").on("click", function () { save(function () { location.reload(); }); });
+
+        /* ---- The live preview ---- */
+        function fail(mine, message) {
+            if (mine !== request) return;
+            $("#previewState").text(message || "The preview could not be made").addClass("text-danger");
+        }
+        window.addEventListener("error", function (event) { if (request && /image|font|pdf/i.test(event.message)) fail(request, event.message); });
+        function show(mine, definition) {
+            PdfImages.ready(definition).then(function () { render(mine, definition); });
+        }
+        function render(mine, definition) {
+            if (mine !== request) return;
+            try {
+                var made = pdfMake.createPdf(definition);
+                made.getDataUrl(function (url) {
+                    if (mine !== request) return;
+                    pdf = made;
+                    window.documentPreviewDefinition = definition; // for the tests
+                    $("#documentPreviewFrame").attr("src", url).attr("data-type", $("#previewType").val()).attr("data-rendered", mine);
+                    $("#previewState").text(dirty ? "Not saved until you press Save" : "").removeClass("text-danger");
+                    $("#previewOpen").prop("disabled", false);
+                });
+            } catch (error) {
+                fail(mine, error.message);
+            }
+        }
+        function preview() {
+            clearTimeout(timer);
+            var mine = ++request, type = $("#previewType").val(), job = $("#previewJob").val();
+            if (!window.pdfMake) return fail(mine, "The PDF library could not be loaded");
+            $("#previewState").text("Updating the preview…").removeClass("text-danger");
+            $.post("{{ CONFIG.ROOTURL }}/api/instances/documentPreview.php", $.extend(form(), {type: type, job: type === "crewmail" ? "" : job}), null, "json").done(function (result) {
+                if (!result.result) return fail(mine, result.error && result.error.message);
+                if (type !== "crewmail") return show(mine, new Function("return (" + result.response.definition + ");")());
+                var settings = result.response.settings, logo = result.response.logo;
+                function layout(data) {
+                    data.settings = settings;
+                    data.logo = logo;
+                    show(mine, CrewmailPdf.docDefinition(data));
+                }
+                if (!job) return layout(CrewmailPdf.sample(settings));
+                $.post("{{ CONFIG.ROOTURL }}/api/projects/crewmail/data.php", {projects_id: job}, null, "json").done(function (data) {
+                    if (!data.result) return fail(mine, data.error && data.error.message);
+                    layout(data.response);
+                }).fail(function () { fail(mine); });
+            }).fail(function () { fail(mine); });
+        }
+        function changed() {
+            dirty = true;
+            $("#documentStatus").text("Unsaved changes");
+            clearTimeout(timer);
+            timer = setTimeout(preview, 600);
+        }
+        $("#documentSettings").on("input change", "input, select, textarea", function () {
+            if (this.id === "accent") $("#accentOn").prop("checked", true);
+            changed();
+        });
+        $("#previewType, #previewJob").on("change", preview);
+        $("#previewOpen").on("click", function () { if (pdf) pdf.open(); });
+        // The chosen tab stays chosen over the reload after saving, and a document's tab previews that document
+        $("#documentTabs a").on("shown.bs.tab", function () {
+            history.replaceState(null, "", $(this).attr("href"));
+            var type = $(this).data("preview");
+            if (type && type !== $("#previewType").val()) { $("#previewType").val(type); preview(); }
+        });
+        if ($('#previewType option[value="invoice"]').length) $("#previewType").val("invoice");
+        var tab = location.hash && $("#documentTabs a").filter('[href="' + location.hash + '"]');
+        if (tab && tab.length) {
+            if (tab.data("preview")) $("#previewType").val(tab.data("preview"));
+            tab.tab("show");
+        }
+        // Most phone browsers can't show a PDF inside a page; there the button is the preview
+        if (navigator.pdfViewerEnabled === false) {
+            $("#documentPreviewFrame").addClass("d-none").after('<p class="small text-muted mb-0">This browser can\'t show a PDF inside the page: use <b>Open PDF</b>.</p>');
+        }
+        preview();
+    });
+</script>
 {% endblock %}
+
+{% macro textField(type, field, DOCUMENTS, off) %}
+    {% set definition = DOCUMENTS.fields[field] %}
+    {% set id = 'documentText-' ~ type ~ '-' ~ field %}
+    {% set names = {title: "Title", intro: "Text before the details", closing: "Text at the end", pageFooter: "Page footer (from page 2)"} %}
+    <div class="form-group">
+        <label for="{{ id }}">{{ names[field] ?? definition[1] }}</label>
+        {% if definition[3] %}
+            <textarea class="form-control documentText" id="{{ id }}" data-document="{{ type }}" data-field="{{ field }}" rows="3" maxlength="{{ definition[4] }}" placeholder="{{ DOCUMENTS.defaults[type][field] ?: 'None' }}"{{ off }}>{{ DOCUMENTS.stored[type][field] ?? '' }}</textarea>
+        {% else %}
+            <input type="text" class="form-control documentText" id="{{ id }}" data-document="{{ type }}" data-field="{{ field }}" maxlength="{{ definition[4] }}" placeholder="{{ DOCUMENTS.defaults[type][field] ?: 'None' }}" value="{{ DOCUMENTS.stored[type][field] ?? '' }}"{{ off }}>
+        {% endif %}
+    </div>
+{% endmacro %}

@@ -42,9 +42,12 @@ if (getenv('DEV_MODE') == "true") {
     ini_set('display_startup_errors', 1);
     error_reporting(E_ERROR | E_PARSE);
 } else {
+    // Never show errors to visitors, but do log them (to the web server's error log, which Docker shows in the
+    // container's log) and let Sentry see them. Warnings and notices are left out as they'd drown out real errors.
     ini_set('display_errors', 0);
     ini_set('display_startup_errors', 0);
-    error_reporting(0);
+    ini_set('log_errors', 1);
+    error_reporting(E_ALL & ~E_WARNING & ~E_NOTICE & ~E_DEPRECATED & ~E_USER_DEPRECATED);
 }
 
 /* DATBASE CONNECTION */
@@ -89,6 +92,7 @@ date_default_timezone_set($CONFIG['TIMEZONE']);
 
 // Include the bCMS class, which contains useful functions 
 require_once __DIR__ . '/libs/bCMS/bCMS.php';
+require_once __DIR__ . '/libs/SharedLists.php';
 $GLOBALS['bCMS'] = new bCMS;
 require_once __DIR__ . '/libs/FileStorage/FileStorage.php';
 $CONFIG['FILES_STORAGE_DRIVER'] = FileStorage::configured()->name(); //So every check of it (in Twig and the upload endpoints) agrees with the driver actually used
@@ -102,168 +106,47 @@ if (getenv('DEV_MODE') != "true" and $CONFIG['ERRORS_PROVIDERS_SENTRY'] and strl
 }
 
 // TODO move these functions to a class
-function generateNewTag()
-{
-    global $DBLIB;
-    //Get highest current tag - sort numerically so A-10000 ranks above A-9999
-    $DBLIB->orderBy("CAST(SUBSTRING(assets_tag, 3) AS UNSIGNED)", "DESC");
-    $DBLIB->where("assets_tag", 'A-%', 'like');
-    $tag = $DBLIB->getone("assets", ["assets_tag"]);
-    if ($tag) {
-        if (is_numeric(str_replace("A-", "", $tag["assets_tag"]))) {
-            $value = intval(str_replace("A-", "", $tag["assets_tag"])) + 1;
-            if ($value <= 9999)
-                $value = sprintf('%04d', $value);
-            return "A-" . $value;
-        } else
-            return "A-0001";
-    } else
-        return "A-0001";
-}
-function assetFlagsAndBlocks($assetid)
-{
-    global $DBLIB;
-    $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
-    $DBLIB->where("(maintenanceJobs.maintenanceJobs_blockAssets = 1 OR maintenanceJobs.maintenanceJobs_flagAssets = 1)");
-    $DBLIB->where("(FIND_IN_SET(?, maintenanceJobs.maintenanceJobs_assets) > 0)", [$assetid]);
-    $DBLIB->where("(FIND_IN_SET(?, IFNULL(maintenanceJobs.maintenanceJobs_assetsResolved, '')) = 0)", [$assetid]); // Fixed on this asset, though the job is still open for others
-    $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
-    //$DBLIB->join("users AS userCreator", "userCreator.users_userid=maintenanceJobs.maintenanceJobs_user_creator", "LEFT");
-    //$DBLIB->join("users AS userAssigned", "userAssigned.users_userid=maintenanceJobs.maintenanceJobs_user_assignedTo", "LEFT");
-    $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_priority", "DESC");
-    $jobs = $DBLIB->get('maintenanceJobs', null, ["maintenanceJobs.maintenanceJobs_id", "maintenanceJobs.maintenanceJobs_faultDescription", "maintenanceJobs.maintenanceJobs_title", "maintenanceJobs.maintenanceJobs_faultDescription", "maintenanceJobs.maintenanceJobs_flagAssets", "maintenanceJobs.maintenanceJobs_blockAssets", "maintenanceJobsStatuses.maintenanceJobsStatuses_name"]);
-    $return = ["BLOCK" => [], "FLAG" => [], "COUNT" => ["BLOCK" => 0, "FLAG" => 0]];
-    if (!$jobs)
-        return $return;
-    foreach ($jobs as $job) {
-        if ($job["maintenanceJobs_blockAssets"] == 1) {
-            $return['BLOCK'][] = $job;
-            $return['COUNT']['BLOCK'] += 1;
-        }
-        if ($job["maintenanceJobs_flagAssets"] == 1) {
-            $return['FLAG'][] = $job;
-            $return['COUNT']['FLAG'] += 1;
-        }
-    }
-    return $return;
-}
-function assetLatestScan($assetid)
-{
-    if ($assetid == null)
-        return false;
-    global $DBLIB;
-    $DBLIB->orderBy("assetsBarcodesScans.assetsBarcodesScans_timestamp", "DESC");
-    $DBLIB->where("assetsBarcodes.assets_id", $assetid);
-    $DBLIB->where("assetsBarcodes.assetsBarcodes_deleted", 0);
-    $DBLIB->join("assetsBarcodes", "assetsBarcodes.assetsBarcodes_id=assetsBarcodesScans.assetsBarcodes_id");
-    $DBLIB->join("locationsBarcodes", "locationsBarcodes.locationsBarcodes_id=assetsBarcodesScans.locationsBarcodes_id", "LEFT");
-    $DBLIB->join("assets", "assets.assets_id=assetsBarcodesScans.location_assets_id", "LEFT");
-    $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-    $DBLIB->join("locations", "locations.locations_id=locationsBarcodes.locations_id", "LEFT");
-    $DBLIB->join("users", "users.users_userid=assetsBarcodesScans.users_userid");
-    return $DBLIB->getone("assetsBarcodesScans", ["assetsBarcodesScans.*", "users.users_name1", "users.users_name2", "locations.locations_name", "locations.locations_id", "assets.assetTypes_id", "assetTypes.assetTypes_name", "assets.assets_tag"]);
-}
+const ASSET_TAG_COUNTER_MAX_LENGTH = 18; //The most digits that always fit in a 64-bit integer
+const ASSET_TAG_PATTERN_REGEX = '/^([^{}]*)\{([1-9]|1[0-8])\}([^{}]*)$/Du'; //One counter, such as A-{4}, with anything before and after it
+const ASSET_TAG_GENERATION_FAILED_MESSAGE = "Could not generate a new asset tag, as the counter in the asset tag pattern has reached its highest number or other assets are still being added. Please enter a tag, or try again.";
+
+// TODO move these functions to a class
 /**
- * Build the asset dispatch board columns for an instance.
- * Asset assignment statuses are soft-deleted, so a status that's been deleted can still be referenced
- * by assets that were assigned to it before deletion (matched here by ID, so a later reorder of the
- * active statuses can never collide with a deleted one). An asset with no status at all (NULL) is
- * always shown in whichever status currently has order 0 - if that status has been deleted, it's
- * included here too, so those assets aren't lost from the board.
- * Columns are keyed by assetsAssignmentsStatus_id.
- * @param int $instancesId The instance that owns the statuses
- * @param array $assetsList The assigned assets to place onto the board, grouped by assetType (as built in projects/data.php)
- * @return array Board columns keyed by assetsAssignmentsStatus_id, each including an "assets" key
+ * The next asset tag in a business's pattern, or false if there isn't one. Other requests generating a tag for the
+ * business wait until this one ends (or calls releaseNewTagLock), so insert the asset before then.
  */
-function buildAssetsAssignmentsBoard($instancesId, $assetsList)
+function generateNewTag($instancesId)
 {
     global $DBLIB;
+    $lock = $DBLIB->rawQueryOne("SELECT GET_LOCK(CONCAT('assetTag-', MD5(DATABASE()), '-', ?), 10) AS locked", [intval($instancesId)]);
+    if (!$lock or $lock["locked"] != 1) return false;
 
     $DBLIB->where("instances_id", $instancesId);
-    $DBLIB->where("assetsAssignmentsStatus_deleted", 0);
-    $DBLIB->orderBy("assetsAssignmentsStatus_order", "ASC");
-    $statuses = $DBLIB->get("assetsAssignmentsStatus");
-    $statusIds = array_column($statuses, 'assetsAssignmentsStatus_id');
-    $defaultStatusId = null; //the single column NULL-status assets are placed into
-    foreach ($statuses as $status) {
-        if ((int)$status['assetsAssignmentsStatus_order'] === 0) {
-            $defaultStatusId = $status['assetsAssignmentsStatus_id'];
-            break;
-        }
-    }
+    $pattern = $DBLIB->getValue("instances", "instances_assetTagPattern");
+    if (!$pattern or !preg_match(ASSET_TAG_PATTERN_REGEX, $pattern, $matches)) preg_match(ASSET_TAG_PATTERN_REGEX, "A-{4}", $matches);
 
-    $missingIds = [];
-    $needsDefaultColumn = false;
-    foreach ($assetsList as $assetType) {
-        foreach ($assetType['assets'] as $asset) {
-            $statusId = $asset['assetsAssignmentsStatus_id'];
-            if ($statusId !== null) {
-                if (!in_array($statusId, $statusIds)) $missingIds[$statusId] = true;
-            } elseif ($defaultStatusId === null) {
-                $needsDefaultColumn = true;
-            }
-        }
-    }
+    $prefix = $matches[1];
+    $digits = intval($matches[2]);
+    $suffix = $matches[3];
+    //Get highest current tag, comparing as numbers so A-10000 ranks above A-9999. Numbers too long to be a counter are ignored
+    $databaseTagPattern = '^' . preg_quote($prefix) . '[0-9]{1,' . ASSET_TAG_COUNTER_MAX_LENGTH . '}' . preg_quote($suffix) . '$';
+    $row = $DBLIB->rawQueryOne(
+        "SELECT MAX(CAST(SUBSTRING(assets_tag, ?, CHAR_LENGTH(assets_tag) - ?) AS UNSIGNED)) AS highest FROM assets WHERE instances_id = ? AND (assets_tag REGEXP ?)",
+        [mb_strlen($prefix, 'UTF-8') + 1, mb_strlen($prefix, 'UTF-8') + mb_strlen($suffix, 'UTF-8'), $instancesId, $databaseTagPattern]
+    );
+    $next = intval($row["highest"] ?? 0) + 1;
+    if (strlen((string) $next) > ASSET_TAG_COUNTER_MAX_LENGTH) return false;
 
-    if (!empty($missingIds)) {
-        $DBLIB->where("instances_id", $instancesId);
-        $DBLIB->where("assetsAssignmentsStatus_id", array_keys($missingIds), "IN");
-        foreach ($DBLIB->get("assetsAssignmentsStatus") as $deletedStatus) {
-            $statuses[] = $deletedStatus;
-            $statusIds[] = $deletedStatus['assetsAssignmentsStatus_id'];
-        }
-    }
-    if ($needsDefaultColumn) {
-        $DBLIB->where("instances_id", $instancesId);
-        $DBLIB->where("assetsAssignmentsStatus_order", 0);
-        $DBLIB->orderBy("assetsAssignmentsStatus_id", "ASC");
-        $defaultStatus = $DBLIB->getOne("assetsAssignmentsStatus");
-        if ($defaultStatus) {
-            $defaultStatusId = $defaultStatus['assetsAssignmentsStatus_id'];
-            if (!in_array($defaultStatusId, $statusIds)) $statuses[] = $defaultStatus;
-        }
-    }
-    usort($statuses, function ($a, $b) {
-        return $a['assetsAssignmentsStatus_order'] <=> $b['assetsAssignmentsStatus_order'];
-    });
-
-    $board = [];
-    foreach ($statuses as $status) {
-        $tempAssets = [];
-        foreach ($assetsList as $assetType) {
-            foreach ($assetType['assets'] as $asset) {
-                if ($asset['assetsAssignmentsStatus_id'] !== null) {
-                    if ($asset['assetsAssignmentsStatus_id'] == $status['assetsAssignmentsStatus_id']) $tempAssets[] = $asset;
-                } elseif ($status['assetsAssignmentsStatus_id'] == $defaultStatusId) { //assets with no status at all go in the one default column
-                    $tempAssets[] = $asset;
-                }
-            }
-        }
-        $status['assets'] = $tempAssets;
-        $board[$status['assetsAssignmentsStatus_id']] = $status;
-    }
-    return $board;
+    return $prefix . str_pad((string) $next, $digits, '0', STR_PAD_LEFT) . $suffix;
 }
-/**
- * Strip the "assets" key from each column of a board built by buildAssetsAssignmentsBoard().
- * Used for the copy of the board that's JSON-encoded into the page for JavaScript, which only
- * needs the status metadata - the assets themselves are already rendered from the full board and
- * would otherwise be duplicated in full in the page's HTML and in client memory for no purpose.
- * @param array $board A board as returned by buildAssetsAssignmentsBoard()
- * @return array The same board with each column's "assets" key removed
- */
-function stripBoardAssets($board)
+function releaseNewTagLock($instancesId)
 {
-    $slim = [];
-    foreach ($board as $key => $status) {
-        unset($status['assets']);
-        $slim[$key] = $status;
-    }
-    return $slim;
+    global $DBLIB;
+    $DBLIB->rawQueryOne("SELECT RELEASE_LOCK(CONCAT('assetTag-', MD5(DATABASE()), '-', ?)) AS released", [intval($instancesId)]);
 }
-
 // Setup the "PAGEDATA" array which is used by Twig
 $PAGEDATA = array('CONFIG' => $CONFIG, 'VERSION' => $bCMS->getVersionNumber());
+$PAGEDATA['BRANDING'] = bCMS::branding($CONFIG); // Server-wide branding (fork)
 
 // Setup the "MAINTENANCEJOBPRIORITIES" array which is used by Twig
 $GLOBALS['MAINTENANCEJOBPRIORITIES'] = [
@@ -339,53 +222,34 @@ $CSP = [
         ["value" => "'self'", "comment" => ""],
         ["value" => "'unsafe-inline'", "comment" => "We have loads of inline JS"],
         ["value" => "'unsafe-eval'", "comment" => ""],
-        ["value" => "https://*.adam-rms.com", "comment" => ""],
-        ["value" => "https://cdnjs.cloudflare.com", "comment" => ""],
-        ["value" => "https://static.cloudflareinsights.com", "comment" => ""],
         ["value" => "https://www.youtube.com", "comment" => "Training modules allow youtube embed"],
-        ["value" => "https://*.ytimg.com", "comment" => "Training modules allow youtube embed"],
-        ["value" => "https://js.stripe.com", "comment" => "Stripe payment pricing table"]
+        ["value" => "https://*.ytimg.com", "comment" => "Training modules allow youtube embed"]
     ],
     "style-src" => [
         ["value" => "'unsafe-inline'", "comment" => "We have loads of inline CSS"],
         ["value" => "'self'", "comment" => ""],
-        ["value" => "https://*.adam-rms.com", "comment" => ""],
-        ["value" => "https://cdnjs.cloudflare.com", "comment" => ""],
-        ["value" => "https://fonts.googleapis.com", "comment" => "Google fonts is used extensivley"]
     ],
     "font-src" => [
         ["value" => "'self'", "comment" => ""],
         ["value" => "data:", "comment" => ""],
-        ["value" => "https://*.adam-rms.com", "comment" => ""],
-        ["value" => "https://fonts.googleapis.com", "comment" => "Google fonts is used extensivley"],
-        ["value" => "https://fonts.gstatic.com", "comment" => "Google fonts is used extensivley"],
-        ["value" => "https://cdnjs.cloudflare.com", "comment" => "Libraries referenced in HTML"]
     ],
     "manifest-src" => [
-        ["value" => "'self'", "comment" => ""],
-        ["value" => "https://*.adam-rms.com", "comment" => "Show images on mobile devices like favicons"]
+        ["value" => "'self'", "comment" => ""]
     ],
     "img-src" => [
         ["value" => "'self'", "comment" => ""],
         ["value" => "data:", "comment" => ""],
         ["value" => "blob:", "comment" => ""],
-        ["value" => "https://*.adam-rms.com", "comment" => ""],
-        ["value" => "https://cdnjs.cloudflare.com", "comment" => "Libraries referenced in HTML"],
-        ["value" => "https://cloudflareinsights.com", "comment" => ""],
         ["value" => "https://*.ytimg.com", "comment" => "Training modules allow youtube embed"]
     ],
     "connect-src" => [
         ["value" => "'self'", "comment" => ""],
-        ["value" => "https://*.adam-rms.com", "comment" => ""],
-        ["value" => "https://sentry.io", "comment" => ""],
-        ["value" => "https://cloudflareinsights.com", "comment" => ""],
-        ["value" => "https://*.amazonaws.com", "comment" => "To allow S3 uploads"],
-        ["value" => "https://*.r2.cloudflarestorage.com", "comment" => "Cloudflare R2 bucket uploads"],
-        ["value" => "https://cdnjs.cloudflare.com", "comment" => "Browser fetches source maps from CDN scripts"],
     ],
     "frame-src" => [
-        ["value" => "https://www.youtube.com", "comment" => "Training modules allow youtube embed"],
-        ["value" => "https://js.stripe.com", "comment" => "Stripe payment pricing table"]
+        ["value" => "'self'", "comment" => ""],
+        ["value" => "blob:", "comment" => "Previews of PDFs made in the browser"],
+        ["value" => "data:", "comment" => "The preview in the document settings"],
+        ["value" => "https://www.youtube.com", "comment" => "Training modules allow youtube embed"]
     ],
     "object-src" => [
         ["value" => "'self'", "comment" => ""],
@@ -399,15 +263,52 @@ $CSP = [
         ["value" => "'self'", "comment" => ""]
     ]
 ];
-if (!empty($CONFIG['ANALYTICS_CLARITY_PROJECT_ID'])) {
-    // https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-csp
-    $CSP['script-src'][] = ["value" => "https://*.clarity.ms", "comment" => "Microsoft Clarity analytics"];
-    $CSP['connect-src'][] = ["value" => "https://*.clarity.ms", "comment" => "Microsoft Clarity analytics"];
-    $CSP['connect-src'][] = ["value" => "https://c.bing.com", "comment" => "Microsoft Clarity telemetry"];
-    $CSP['img-src'][] = ["value" => "https://*.clarity.ms", "comment" => "Microsoft Clarity"];
+
+// A branding logo on another host (fork) may be shown
+$brandingLogo = bCMS::branding($CONFIG)['logo'];
+if ($brandingLogo and preg_match('#^https://([a-z0-9.-]+(?::\d{1,5})?)(?:[/?\#]|$)#i', $brandingLogo, $brandingLogoHost)) {
+    $CSP['img-src'][] = ["value" => "https://" . $brandingLogoHost[1], "comment" => "Branding logo"];
 }
 
 if ($CONFIG['CSP_ENABLED'] === "Enabled") {
+    // The only values allowed into the header from config: a host, optionally with a scheme, a leading "*." and a port
+    $CSPSourcePattern = '/^((https?|wss?):\/\/)?(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:\d{1,5})?$/';
+
+    // Browsers upload to and show files from the file storage, wherever this installation keeps it (AWS S3, MinIO, Backblaze B2, Cloudflare R2 etc.)
+    $CSPStorageSources = [];
+    $CSPStorageBucket = $CONFIGCLASS->get('AWS_S3_BUCKET');
+    if ($CSPStorageBucket) { //Whichever driver new uploads use, older files may still be in the bucket
+        $CSPStorageURLs = [$CONFIGCLASS->get('AWS_S3_BROWSER_ENDPOINT')];
+        if ($CONFIGCLASS->get('AWS_CLOUDFRONT_ENABLED') === 'Enabled') $CSPStorageURLs[] = $CONFIGCLASS->get('AWS_CLOUDFRONT_ENDPOINT');
+        foreach ($CSPStorageURLs as $index => $CSPStorageURL) {
+            $CSPStorageURL = parse_url((string) $CSPStorageURL);
+            if (!is_array($CSPStorageURL) or !isset($CSPStorageURL['scheme'], $CSPStorageURL['host'])) continue;
+            $CSPStoragePort = isset($CSPStorageURL['port']) ? ":" . $CSPStorageURL['port'] : "";
+            $CSPStorageSources[] = $CSPStorageURL['scheme'] . "://" . $CSPStorageURL['host'] . $CSPStoragePort;
+            // Unless path-style requests are on, the bucket is reached at a subdomain of the endpoint
+            if ($index === 0) $CSPStorageSources[] = $CSPStorageURL['scheme'] . "://" . $CSPStorageBucket . "." . $CSPStorageURL['host'] . $CSPStoragePort;
+        }
+    }
+    // Images can be resized through an image transform domain whichever storage driver holds them, Local included
+    $CSPTransformURL = parse_url((string) $CONFIGCLASS->get('CLOUDFLARE_IMAGE_TRANSFORM_DOMAIN'));
+    if (is_array($CSPTransformURL) and isset($CSPTransformURL['scheme'], $CSPTransformURL['host'])) {
+        $CSPStorageSources[] = $CSPTransformURL['scheme'] . "://" . $CSPTransformURL['host'] . (isset($CSPTransformURL['port']) ? ":" . $CSPTransformURL['port'] : "");
+    }
+    foreach (array_unique($CSPStorageSources) as $CSPSource) {
+        if (!preg_match($CSPSourcePattern, $CSPSource)) continue;
+        foreach (["img-src", "connect-src"] as $CSPDirective) {
+            $CSP[$CSPDirective][] = ["value" => $CSPSource, "comment" => "File storage"];
+        }
+    }
+
+    // Extra sources the administrator has allowed, such as an analytics host
+    foreach (array_unique(preg_split('/[\s,]+/', (string) $CONFIG['CSP_EXTRA_SOURCES'], -1, PREG_SPLIT_NO_EMPTY)) as $CSPSource) {
+        if (!preg_match($CSPSourcePattern, $CSPSource)) continue;
+        foreach (["script-src", "style-src", "font-src", "img-src", "connect-src", "frame-src"] as $CSPDirective) {
+            $CSP[$CSPDirective][] = ["value" => $CSPSource, "comment" => "Set in config"];
+        }
+    }
+
     $CSPString = "Content-Security-Policy: ";
     foreach ($CSP as $key => $value) {
         $CSPString .= $key;

@@ -1,0 +1,49 @@
+{# An ordered list of names that is added to, renamed, reordered and removed from: default material sections and default
+   periods (Job settings). rows() is the list, script() makes its buttons work, names(list) in JS reads it back #}
+{% macro row(value, itemName, canEdit) %}
+<li class="input-group input-group-sm mb-1">
+    <input type="text" class="form-control nameListInput" maxlength="100" value="{{ value }}" aria-label="{{ itemName }} name"{{ canEdit ? '' : ' readonly' }}>
+    {% if canEdit %}<div class="input-group-append">
+        <button type="button" class="btn btn-default nameListUp" title="Move up" aria-label="Move up"><i class="fas fa-arrow-up"></i></button>
+        <button type="button" class="btn btn-default nameListDown" title="Move down" aria-label="Move down"><i class="fas fa-arrow-down"></i></button>
+        <button type="button" class="btn btn-default nameListRemove" title="Remove" aria-label="Remove"><i class="fas fa-trash text-danger"></i></button>
+    </div>{% endif %}
+</li>
+{% endmacro %}
+
+{% macro editor(id, values, itemName, canEdit) %}
+{% import _self as list %}
+<div class="nameList" id="{{ id }}">
+    <ol class="list-unstyled mb-2">
+        {% for value in values %}{{ list.row(value, itemName, canEdit) }}{% endfor %}
+    </ol>
+    {% if canEdit %}
+        <button type="button" class="btn btn-sm btn-default nameListAdd"><i class="fas fa-plus mr-1"></i>Add a {{ itemName|lower }}</button>
+        <template>{{ list.row('', itemName, true) }}</template>
+    {% elseif not values %}<p class="mb-0">None.</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro script() %}
+<script>
+    function nameListValues(selector) {
+        return $(selector).find("ol .nameListInput").map(function () { return this.value.trim(); }).get().filter(Boolean);
+    }
+    $(function () {
+        $(".nameList").on("click", ".nameListAdd", function () {
+            var $list = $(this).closest(".nameList");
+            $list.children("ol").append($list.children("template").html());
+            $list.find("ol .nameListInput").last().trigger("focus");
+        });
+        $(".nameList").on("click", ".nameListUp", function () { var $row = $(this).closest("li"); $row.prev().before($row); });
+        $(".nameList").on("click", ".nameListDown", function () { var $row = $(this).closest("li"); $row.next().after($row); });
+        $(".nameList").on("click", ".nameListRemove", function () { $(this).closest("li").remove(); });
+        // Enter adds the next one rather than saving a half finished list
+        $(".nameList").on("keydown", ".nameListInput:not([readonly])", function (event) {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            $(this).closest(".nameList").find(".nameListAdd").trigger("click");
+        });
+    });
+</script>
+{% endmacro %}

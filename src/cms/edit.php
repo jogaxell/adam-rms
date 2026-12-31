@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../common/headSecure.php';
+require_once __DIR__ . '/../common/libs/bCMS/dashboard.php';
 
 if (!$AUTH->instancePermissionCheck("CMS:CMS_PAGES:EDIT")) die($TWIG->render('404.twig', $PAGEDATA));
 
@@ -20,7 +21,7 @@ if ($PAGEDATA['PAGE']['DRAFTS']) {
     $PAGEDATA['PAGE']['DRAFTS'][0]['cmsPagesDrafts_dataARRAY'] = json_decode($PAGEDATA['PAGE']['DRAFTS'][0]['cmsPagesDrafts_data'],true);
 }
 
-if ($AUTH->instancePermissionCheck("BUSINESS:BUSINESS_STATS:VIEW")) $PAGEDATA['WIDGETS'] = new statsWidgets(explode(",",$AUTH->data['users_widgets']),true);
+if ($AUTH->instancePermissionCheck("BUSINESS:BUSINESS_STATS:VIEW")) $PAGEDATA['WIDGETS'] = new statsWidgets((new Dashboard($AUTH))->removedWidgets(),true);
 
 echo $TWIG->render('cms/cms_edit.twig', $PAGEDATA);
 ?>

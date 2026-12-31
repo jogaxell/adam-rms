@@ -1,37 +1,13 @@
 {% extends "assets/template.twig" %}
 {% block content %}
 <div class="row">
-    <div class="col-12">
-        <div class="card">
-			<div class="card-header">
-				<ul class="nav nav-pills">
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/navigation.php"><i class="fas fa-arrow-left"></i> Back to Settings</a></li>
-					{% if "PROJECTS:PROJECT_TYPES:VIEW"|instancePermissions %}
-                    <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectTypes.php">Project Types</a></li>
-                    {% endif %}
-					{% if "PROJECTS:PROJECT_STATUSES:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/projectStatuses.php">Project Statuses</a></li>
-                    {% endif %}
-					{% if "BUSINESS:BUSINESS_SETTINGS:VIEW"|instancePermissions %}
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/asset-status.php">Asset Statuses</a></li>
-					<li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/instances/configuration/invoices.php">Invoices</a></li>
-					<li class="nav-item"><a class="nav-link active" href="{{CONFIG.ROOTURL}}/instances/configuration/pricing.php">Pricing</a></li>
-                    {% endif %}
-				</ul>
-			</div>
-		</div>
-    </div>
-</div>
-<div class="row">
     <div class="col-12 col-md-8 offset-md-2">
         <div class="card">
             <div class="card-header">
                 <h3 class="card-title">Day Rate Multipliers</h3>
             </div>
             <div class="card-body">
-                <p>By default an asset is charged its day rate for every day of a project. Here you can instead charge a number of day rates for a project lasting a number of days - for example 1.5 day rates for a 2 day hire, or 2 day rates for a hire of 3 to 4 days.</p>
-                <p>Projects lasting a number of days not covered below are charged one day rate per day. A project with a custom duration set for asset pricing uses its number of days, plus a weekly rate for each week. Assets with a custom price aren't affected.</p>
-                <p class="text-warning"><i class="fas fa-exclamation-triangle"></i> Saving changes here reprices every project, including past projects.</p>
+                <p class="text-warning"><i class="fas fa-exclamation-triangle"></i> Saving reprices every job, past ones too</p>
                 <table class="table table-sm" id="dayRateMultipliersTable">
                     <thead>
                         <tr>
@@ -102,7 +78,6 @@
                     <input type="checkbox" class="custom-control-input" id="instances_hideWeekRates"{{ USERDATA.instance.instances_hideWeekRates ? ' checked' }}{% if not "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %} disabled{% endif %}>
                     <label class="custom-control-label" for="instances_hideWeekRates">Hide weekly rates</label>
                 </div>
-                <p class="text-muted text-sm mt-2">If you price longer hires with the multipliers above rather than with weekly rates, this hides weekly rates on assets and projects. Weekly rates already set aren't removed, and projects with a custom duration in weeks still show it.</p>
             </div>
             {% if "BUSINESS:BUSINESS_SETTINGS:EDIT"|instancePermissions %}
             <script>

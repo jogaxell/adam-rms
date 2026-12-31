@@ -64,9 +64,8 @@ $credentials = [
 ];
 
 // With DEV_MODE=true every page and API call needs the USE-DEV server permission, so give the
-// tenant users a server position with only that (the super admin's position has everything)
-$devGroup = upsert("positionsGroups", "positionsGroups_id", ["positionsGroups_name" => "E2E dev site access"], ["positionsGroups_actions" => "USE-DEV"]);
-$devPosition = upsert("positions", "positions_id", ["positions_displayName" => "E2E tenant user"], ["positions_positionsGroups" => (string) $devGroup, "positions_rank" => 99]);
+// tenant users a server role with only that (the super admin's role has everything)
+$devPosition = upsert("positions", "positions_id", ["positions_displayName" => "E2E tenant user"], ["positions_actions" => "USE-DEV", "positions_rank" => 99]);
 
 // $rememberedId is the user's ID from the last call, so a user whose email a test changed (the SQL injection sweep
 // sends every field, including users_email, as A's full user) gets it back, rather than a new user being made
@@ -75,10 +74,11 @@ function user(string $email, string $name1, string $name2, ?int $rememberedId = 
     $id = upsert("users", "users_userid", ["users_email" => $email], [
         "users_username" => strstr($email, "@", true), "users_name1" => $name1, "users_name2" => $name2,
         "users_created" => "2024-01-01 00:00:00", "users_selectedInstanceIDLast" => null, "users_assetGroupsWatching" => null,
-        "users_thumbnail" => null, "users_notificationSettings" => null, "users_oauth_googleid" => null, "users_oauth_microsoftid" => null, "users_dark_mode" => 0, "users_widgets" => null, "users_calendarHash" => null, "users_termsAccepted" => null,
+        "users_thumbnail" => null, "users_notificationSettings" => null, "users_oauth_googleid" => null, "users_oauth_microsoftid" => null, "users_dark_mode" => 0, "users_widgets" => null, "users_calendarStyle" => "timeline", "users_calendarHash" => null, "users_termsAccepted" => null,
     ] + $credentials, $rememberedId);
     // Too many recent failed logins (e.g. from a manual attempt) would block the tests from logging in
     $db->prepare("DELETE FROM loginAttempts WHERE loginAttempts_textEntered = ?")->execute([$email]);
+    $db->prepare("DELETE FROM usersDashboards WHERE users_userid = ?")->execute([$id]); // Back to the dashboard their role gets
     // Auth adds up every server position a user has, so remove any others
     $db->prepare("DELETE FROM userPositions WHERE users_userid = ? AND (positions_id IS NULL OR positions_id != ?)")->execute([$id, $devPosition]);
     upsert("userPositions", "userPositions_id", ["users_userid" => $id, "positions_id" => $devPosition], [
@@ -98,13 +98,15 @@ function tenant(string $letter): array {
     $remembered = $previous[$lower] ?? [];
 
     $t['instanceId'] = $instance = upsert("instances", "instances_id", ["instances_name" => "$marker Ltd"], [
-        "instances_deleted" => 0, "instances_suspended" => 0, "instances_suspendedReason" => null, "instances_suspendedReasonType" => null,
+        "instances_deleted" => 0, "instances_suspended" => 0, "instances_suspendedReason" => null,
         "instances_address" => "$marker address", "instances_email" => "e2e-tenant-$lower@example.com",
         "instances_config_currency" => "GBP", "instances_storageLimit" => 0, "instances_storageEnabled" => 1,
-        "instances_assetLimit" => 0, "instances_userLimit" => 0, "instances_projectLimit" => 0, "instances_planName" => "",
+        "instances_assetLimit" => 0, "instances_userLimit" => 0, "instances_projectLimit" => 0,
         "instances_calendarConfig" => '{"showProjectStatus":true,"showSubProjects":true,"useCustomWeekNumbers":true,"defaultView":"dayGridMonth"}',
         "instances_calendarHash" => "e2e-calendar-hash-$lower", "instances_publicConfig" => null, "instances_trustedDomains" => null,
+        "instances_jobNumberFormat" => null, "instances_jobNumberReset" => "never", "instances_jobNumberSubJobs" => "own",
     ]);
+    $db->prepare("DELETE FROM jobNumberCounters WHERE instances_id = ?")->execute([$instance]);
 
     $fullPosition = upsert("instancePositions", "instancePositions_id", ["instances_id" => $instance, "instancePositions_displayName" => "$marker full access"], [
         "instancePositions_rank" => 1, "instancePositions_deleted" => 0, "instancePositions_actions" => implode(",", array_keys($instanceActions)), "cmsPages_id" => null,
@@ -160,13 +162,13 @@ function tenant(string $letter): array {
         "assetCategories_id" => $t['categoryId'], "manufacturers_id" => $t['manufacturerId'], "assetTypes_definableFields" => ",,,,,,,,,",
         "assetTypes_mass" => 1, "assetTypes_value" => 10000, "assetTypes_dayRate" => 1000, "assetTypes_weekRate" => 3000, "assetTypes_inserted" => "2024-01-01 00:00:00",
     ], $remembered['assetTypeId'] ?? null);
-    $t['assetGroupId'] = upsert("assetGroups", "assetGroups_id", ["instances_id" => $instance, "assetGroups_description" => "e2e-$lower"], [
-        "assetGroups_name" => "$marker asset group", "assetGroups_deleted" => 0, "users_userid" => null,
-    ], $remembered['assetGroupId'] ?? null);
+    $t['packageId'] = upsert("packages", "packages_id", ["instances_id" => $instance, "packages_barcode" => "E2E{$letter}PACKAGE"], [
+        "packages_name" => "$marker package", "packages_deleted" => 0, "users_userid" => null, "packages_dayRate" => null, "packages_weekRate" => null,
+    ], $remembered['packageId'] ?? null);
     $t['assetTag'] = "E2E-$letter-0001";
     $t['assetId'] = upsert("assets", "assets_id", ["instances_id" => $instance, "assets_tag" => $t['assetTag']], [
         "assetTypes_id" => $t['assetTypeId'], "assets_notes" => "$marker asset notes", "assets_deleted" => 0, "assets_archived" => null,
-        "assets_endDate" => null, "assets_linkedTo" => null, "assets_assetGroups" => (string) $t['assetGroupId'], "assets_storageLocation" => null,
+        "assets_endDate" => null, "assets_linkedTo" => null, "assets_storageLocation" => null,
         "assets_value" => null, "assets_dayRate" => null, "assets_weekRate" => null, "assets_mass" => null, "assets_showPublic" => 0,
         "asset_definableFields_1" => null, "assets_inserted" => "2024-01-01 00:00:00",
     ], $remembered['assetId'] ?? null);
@@ -174,7 +176,7 @@ function tenant(string $letter): array {
     $t['spareAssetTag'] = "E2E-$letter-0002";
     $t['spareAssetId'] = upsert("assets", "assets_id", ["instances_id" => $instance, "assets_tag" => $t['spareAssetTag']], [
         "assetTypes_id" => $t['assetTypeId'], "assets_notes" => "$marker spare asset notes", "assets_deleted" => 0, "assets_archived" => null,
-        "assets_endDate" => null, "assets_linkedTo" => null, "assets_assetGroups" => null, "assets_storageLocation" => null,
+        "assets_endDate" => null, "assets_linkedTo" => null, "assets_storageLocation" => null,
         "assets_value" => null, "assets_dayRate" => null, "assets_weekRate" => null, "assets_mass" => null, "assets_showPublic" => 0,
         "asset_definableFields_1" => null, "assets_inserted" => "2024-01-01 00:00:00",
     ], $remembered['spareAssetId'] ?? null);
@@ -197,6 +199,12 @@ function tenant(string $letter): array {
             "projectsStatuses_rank" => $rank, "projectsStatuses_assetsReleased" => 0, "projectsStatuses_deleted" => 0,
         ], $remembered['projectStatusIds'][$name] ?? null);
     }
+    // The default resource types (fork), as a business gets them (bCMS::RESOURCE_TYPE_DEFAULTS), not deleted
+    foreach ([["Crew", "crew"], ["Vehicle", "vehicle"], ["Appointment", "appointment"], ["Material delivery", "delivery"], ["Pick-up", "delivery"]] as $rank => [$name, $kind]) {
+        upsert("resourceTypes", "resourceTypes_id", ["instances_id" => $instance, "resourceTypes_name" => $name], ["resourceTypes_kind" => $kind, "resourceTypes_rank" => $rank, "resourceTypes_deleted" => 0]);
+    }
+    // No crew roles to start with (fork): crew can then be booked without one, as the older resource tests do
+    $db->prepare("UPDATE crewRoles SET crewRoles_deleted = 1 WHERE instances_id = ?")->execute([$instance]);
     $t['assignmentStatusId'] = upsert("assetsAssignmentsStatus", "assetsAssignmentsStatus_id", ["instances_id" => $instance, "assetsAssignmentsStatus_name" => "$marker picked"], [
         "assetsAssignmentsStatus_order" => 0, "assetsAssignmentsStatus_deleted" => 0,
     ], $remembered['assignmentStatusId'] ?? null);
@@ -207,6 +215,7 @@ function tenant(string $letter): array {
         "projects_dates_use_start" => "2030-01-02 09:00:00", "projects_dates_use_end" => "2030-01-04 18:00:00",
         "projects_dates_deliver_start" => "2030-01-01 09:00:00", "projects_dates_deliver_end" => "2030-01-05 18:00:00",
         "projects_dates_finances_days" => null, "projects_dates_finances_weeks" => null, "projects_defaultDiscount" => 0,
+        "projects_number" => null, // A job number a test set (fork) would otherwise stay for the next run
     ];
     $t['projectId'] = upsert("projects", "projects_id", ["instances_id" => $instance, "projects_description" => "$marker project description"],
         ["projects_name" => "$marker project", "projects_created" => "2024-01-01 00:00:00", "projects_parent_project_id" => null] + $project, $remembered['projectId'] ?? null);
@@ -222,16 +231,20 @@ function tenant(string $letter): array {
             "projectsFinanceCache_paymentsReceived" => 0, "projectsFinanceCache_grandTotal" => 0, "projectsFinanceCache_value" => 0, "projectsFinanceCache_mass" => 0,
         ]);
     }
+    $t['lineId'] = upsert("projectsLines", "projectsLines_id", ["projects_id" => $t['projectId'], "assetTypes_id" => $t['assetTypeId']], [
+        "projectsLines_comment" => "$marker assignment comment", "projectsLines_stockInstance" => $instance, "projectsLines_kind" => "type", "projectsLines_quantity" => 1, "projectsLines_dayRate" => 1000, "projectsLines_weekRate" => 3000,
+        "projectsLines_customPrice" => null, "projectsLines_discount" => 0, "projectsLines_deleted" => 0,
+    ]);
     $t['assignmentId'] = upsert("assetsAssignments", "assetsAssignments_id", ["assets_id" => $t['assetId'], "projects_id" => $t['projectId']], [
         "assetsAssignments_comment" => "$marker assignment comment", "assetsAssignments_customPrice" => 0, "assetsAssignments_discount" => 0,
-        "assetsAssignments_deleted" => 0, "assetsAssignmentsStatus_id" => null, "assetsAssignments_linkedTo" => null,
+        "assetsAssignments_deleted" => 0, "assetsAssignmentsStatus_id" => null, "assetsAssignments_linkedTo" => null, "projectsLines_id" => $t['lineId'],
     ], $remembered['assignmentId'] ?? null);
-    // Tests assign the spare asset (assign.php); it starts off free
+    // Tests assign the spare asset (material/add.php); it starts off free
     $db->prepare("UPDATE assetsAssignments SET assetsAssignments_deleted = 1 WHERE assets_id = ? AND assetsAssignments_id != ?")->execute([$t['spareAssetId'], $t['assignmentId']]);
     // Quick comments are stored in the audit log
-    upsert("auditLog", "auditLog_id", ["projects_id" => $t['projectId'], "auditLog_actionType" => "QUICKCOMMENT", "auditLog_actionData" => "$marker quick comment"], [
+    $t['commentId'] = upsert("auditLog", "auditLog_id", ["projects_id" => $t['projectId'], "auditLog_actionType" => "QUICKCOMMENT", "auditLog_actionData" => "$marker quick comment"], [
         "auditLog_actionTable" => "projects", "users_userid" => $manager, "auditLog_deleted" => 0, "auditLog_timestamp" => "2024-01-01 00:00:00",
-    ]);
+    ], $remembered['commentId'] ?? null);
     $t['noteId'] = upsert("projectsNotes", "projectsNotes_id", ["projects_id" => $t['projectId'], "projectsNotes_title" => "$marker note"], [
         "projectsNotes_text" => "$marker note text", "projectsNotes_userid" => $manager, "projectsNotes_deleted" => 0,
     ], $remembered['noteId'] ?? null);
@@ -299,6 +312,21 @@ function tenant(string $letter): array {
 }
 
 $tenants = ["password" => "password!", "a" => tenant("A"), "b" => tenant("B")];
+
+// Undo what tests made their own of shared manufacturers and categories, so both see the shared rows again
+foreach ([$tenants['a']['instanceId'], $tenants['b']['instanceId']] as $instance) {
+    $statement = $db->prepare("SELECT * FROM sharedOverrides WHERE instances_id = ? ORDER BY sharedOverrides_table");
+    $statement->execute([$instance]);
+    foreach ($statement->fetchAll() as $override) {
+        [$table, $own] = [$override['sharedOverrides_table'], $override['sharedOverrides_ownId']];
+        if ($own === null) continue;
+        $references = $table === "assetCategoriesGroups" ? "assetCategories" : "assetTypes";
+        // Back to the shared row first: deleting a manufacturer would take its asset types with it
+        $db->prepare("UPDATE `$references` SET `{$table}_id` = ? WHERE `{$table}_id` = ?")->execute([$override['sharedOverrides_sharedId'], $own]);
+        $db->prepare("DELETE FROM `$table` WHERE `{$table}_id` = ? AND instances_id = ?")->execute([$own, $instance]);
+    }
+    $db->prepare("DELETE FROM sharedOverrides WHERE instances_id = ?")->execute([$instance]);
+}
 
 // A user with full access to both businesses, for what happens between them, e.g. that an asset can't be
 // booked in A and B at once. Its name and labels have no marker, so it doesn't look like a leak when A sees it.

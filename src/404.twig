@@ -1,29 +1,77 @@
 {% extends "assets/template.twig" %}
 
 {% block content %}
-    <div class="error-page">
-        <h2 class="headline text-warning"> 404</h2>
-
-        <div class="error-content">
-            <h3><i class="fas fa-exclamation-triangle text-warning"></i> Oops! Page not found.</h3>
-            <p>
-                We could not find the page you were looking for.
-                <br/>Meanwhile, you might want to <a href="{{ CONFIG.ROOTURL }}">return to dashboard</a>{% if USERDATA.instances|length > 1 %}, or try changing to a different business:{% endif %}
-            </p>
-            {% if USERDATA.instances|length > 1 %}
-            <ul>
+    {# Fork: the lamps can be switched. template.twig's switchedBusiness() knows this page by its id #}
+    <style>
+        #notFound { max-width: 860px; margin: 0 auto; text-align: center; }
+        .lamps { display: flex; justify-content: center; align-items: flex-start; gap: .25rem; height: 290px; overflow: hidden; border-radius: .5rem; background: #15181d; border-top: 10px solid #2b3038; }
+        .lamp { position: relative; flex: 0 1 84px; min-width: 0; padding: var(--cord) 0 0; border: 0; background: none; cursor: pointer; transform-origin: 50% 0; animation: lampSwing 5s ease-in-out var(--swing) infinite alternate; }
+        .lamp.is-digit { flex-basis: 124px; }
+        .lamp::before { content: ""; position: absolute; top: 0; left: calc(50% - 1px); width: 2px; height: var(--cord); background: #59616d; }
+        .lamp::after { content: ""; position: absolute; left: -60%; right: -60%; top: calc(var(--cord) - 20px); height: 220px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 196, 92, .38), transparent); opacity: 0; transition: opacity .15s; pointer-events: none; }
+        .lamp svg { position: relative; z-index: 1; display: block; width: 100%; height: auto; }
+        .lamp:focus { outline: 0; }
+        .lamp:focus-visible svg { outline: 2px solid #8ab8ff; border-radius: .5rem; }
+        .lamp .glass { fill: #262b33; stroke: #6d7683; stroke-width: 1.5; transition: fill .15s; }
+        .lamp .wire { fill: none; stroke: #7c8592; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+        .lamp .wire.is-digit { stroke-width: 4; }
+        .lamp .shine { fill: none; stroke: rgba(255, 255, 255, .35); stroke-width: 2; stroke-linecap: round; }
+        .lamp .socket { fill: #3b424d; }
+        .lamp .thread { stroke: #20242a; stroke-width: 1.5; }
+        .lamp.is-on::after { opacity: 1; }
+        .lamp.is-on .glass { fill: #ffd98a; stroke: #ffe9bd; }
+        .lamp.is-on .wire { stroke: #b85c00; }
+        .lamp.is-on.is-loose::after { animation: lampLoose 3.4s steps(1) infinite; }
+        .lamp.is-on.is-loose .glass { animation: lampLooseGlass 3.4s steps(1) infinite; }
+        @keyframes lampSwing { from { transform: rotate(-1.6deg); } to { transform: rotate(1.6deg); } }
+        @keyframes lampLoose { 0%, 58%, 66%, 74% { opacity: 1; } 55%, 62%, 70% { opacity: .1; } }
+        @keyframes lampLooseGlass { 0%, 58%, 66%, 74% { fill: #ffd98a; } 55%, 62%, 70% { fill: #57503f; } }
+        @media (max-width: 575.98px) { .lamp.is-extra:nth-child(-n+1), .lamp.is-extra:nth-child(6) { display: none; } .lamps { height: 240px; } }
+        @media (prefers-reduced-motion: reduce) { .lamp, .lamp.is-on.is-loose::after, .lamp.is-on.is-loose .glass { animation: none; } }
+    </style>
+    <div class="pt-2 pb-4" id="notFound">
+        <div class="lamps" role="group" aria-label="404">
+            <button type="button" class="lamp is-on is-extra" style="--cord: 70px; --swing: 0s" aria-pressed="true" aria-label="Lamp 1">
+                <svg viewBox="0 0 80 114" aria-hidden="true"><path class="glass" d="M29 26 C29 44 8 50 8 78 A32 32 0 0 0 72 78 C72 50 51 44 51 26 Z"/><path class="wire" d="M34 52 L31 74 L35 68 L38 76 L42 68 L45 76 L49 68 L46 52"/><path class="shine" d="M18 70 C19 62 23 57 28 53"/><path class="socket" d="M27 4 H53 V26 H27 Z M33 0 H47 V4 H33 Z"/><path class="thread" d="M27 11 H53 M27 18 H53"/></svg>
+            </button>
+            <button type="button" class="lamp is-extra" style="--cord: 30px; --swing: -1.3s" aria-pressed="false" aria-label="Lamp 2">
+                <svg viewBox="0 0 80 114" aria-hidden="true"><path class="glass" d="M29 26 C29 44 8 50 8 78 A32 32 0 0 0 72 78 C72 50 51 44 51 26 Z"/><path class="wire" d="M34 52 L31 74 L35 68 L38 76 L42 68 L45 76 L49 68 L46 52"/><path class="shine" d="M18 70 C19 62 23 57 28 53"/><path class="socket" d="M27 4 H53 V26 H27 Z M33 0 H47 V4 H33 Z"/><path class="thread" d="M27 11 H53 M27 18 H53"/></svg>
+            </button>
+            <button type="button" class="lamp is-on is-digit" style="--cord: 96px; --swing: -0.4s" aria-pressed="true" aria-label="Lamp 3">
+                <svg viewBox="0 0 80 114" aria-hidden="true"><path class="glass" d="M29 26 C29 44 8 50 8 78 A32 32 0 0 0 72 78 C72 50 51 44 51 26 Z"/><path class="wire is-digit" d="M45 62 L33 82 H50 M45 72 V94"/><path class="shine" d="M18 70 C19 62 23 57 28 53"/><path class="socket" d="M27 4 H53 V26 H27 Z M33 0 H47 V4 H33 Z"/><path class="thread" d="M27 11 H53 M27 18 H53"/></svg>
+            </button>
+            <button type="button" class="lamp is-on is-loose is-digit" style="--cord: 60px; --swing: -2.1s" aria-pressed="true" aria-label="Lamp 4">
+                <svg viewBox="0 0 80 114" aria-hidden="true"><path class="glass" d="M29 26 C29 44 8 50 8 78 A32 32 0 0 0 72 78 C72 50 51 44 51 26 Z"/><path class="wire is-digit" d="M40 63 C31 63 31 94 40 94 S49 63 40 63 Z"/><path class="shine" d="M18 70 C19 62 23 57 28 53"/><path class="socket" d="M27 4 H53 V26 H27 Z M33 0 H47 V4 H33 Z"/><path class="thread" d="M27 11 H53 M27 18 H53"/></svg>
+            </button>
+            <button type="button" class="lamp is-digit" style="--cord: 98px; --swing: -1.7s" aria-pressed="false" aria-label="Lamp 5">
+                <svg viewBox="0 0 80 114" aria-hidden="true"><path class="glass" d="M29 26 C29 44 8 50 8 78 A32 32 0 0 0 72 78 C72 50 51 44 51 26 Z"/><path class="wire is-digit" d="M45 62 L33 82 H50 M45 72 V94"/><path class="shine" d="M18 70 C19 62 23 57 28 53"/><path class="socket" d="M27 4 H53 V26 H27 Z M33 0 H47 V4 H33 Z"/><path class="thread" d="M27 11 H53 M27 18 H53"/></svg>
+            </button>
+            <button type="button" class="lamp is-on is-extra" style="--cord: 44px; --swing: -0.9s" aria-pressed="true" aria-label="Lamp 6">
+                <svg viewBox="0 0 80 114" aria-hidden="true"><path class="glass" d="M29 26 C29 44 8 50 8 78 A32 32 0 0 0 72 78 C72 50 51 44 51 26 Z"/><path class="wire" d="M34 52 L31 74 L35 68 L38 76 L42 68 L45 76 L49 68 L46 52"/><path class="shine" d="M18 70 C19 62 23 57 28 53"/><path class="socket" d="M27 4 H53 V26 H27 Z M33 0 H47 V4 H33 Z"/><path class="thread" d="M27 11 H53 M27 18 H53"/></svg>
+            </button>
+            <button type="button" class="lamp is-on is-extra" style="--cord: 84px; --swing: -2.6s" aria-pressed="true" aria-label="Lamp 7">
+                <svg viewBox="0 0 80 114" aria-hidden="true"><path class="glass" d="M29 26 C29 44 8 50 8 78 A32 32 0 0 0 72 78 C72 50 51 44 51 26 Z"/><path class="wire" d="M34 52 L31 74 L35 68 L38 76 L42 68 L45 76 L49 68 L46 52"/><path class="shine" d="M18 70 C19 62 23 57 28 53"/><path class="socket" d="M27 4 H53 V26 H27 Z M33 0 H47 V4 H33 Z"/><path class="thread" d="M27 11 H53 M27 18 H53"/></svg>
+            </button>
+        </div>
+        <h3 class="mt-4">Oops! Page not found.</h3>
+        <p class="text-muted" id="lampsSay" role="status">We've looked under every lamp.</p>
+        <a class="btn btn-primary" href="{{ CONFIG.ROOTURL }}/">Dashboard</a>
+        {% if USERDATA.instances|length > 1 %}
+            <div class="mt-3">
+                <span class="text-muted">Other businesses:</span>
                 {% for instance in USERDATA.instances %}
                     {% if USERDATA.instance.instances_id != instance.instances_id %}
-                        <li>
-                            <a href="{{ CONFIG.ROOTURL }}?i={{instance.instances_id}}"  class="changeInstanceActionButton" data-newinstance="{{instance.instances_id}}">
-                                {{instance.instances_name}}
-                            </a>
-                        </li>
+                        <a href="{{ CONFIG.ROOTURL }}?i={{instance.instances_id}}" class="changeInstanceActionButton btn btn-sm btn-default m-1" data-newinstance="{{instance.instances_id}}">{{instance.instances_name}}</a>
                     {% endif %}
                 {% endfor %}
-            </ul>
-            {% endif  %}
-        </div>
+            </div>
+        {% endif  %}
     </div>
-    
+    <script>
+        $(".lamp").on("click", function () {
+            $(this).toggleClass("is-on").attr("aria-pressed", $(this).hasClass("is-on") ? "true" : "false");
+            var $lamps = $(".lamp:visible"), on = $lamps.filter(".is-on").length;
+            $("#lampsSay").text(on === $lamps.length ? "All lamps on. Still no page." : on === 0 ? "Blackout. Now nobody will find it." : "We've looked under every lamp.");
+        });
+    </script>
 {% endblock %}

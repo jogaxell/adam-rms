@@ -1,12 +1,14 @@
-<script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.24.0/moment.min.js" integrity="sha256-4iQZ6BVL4qNKlQ27TExEhBN1HFPvAvAMbFavKKosSWQ=" crossorigin="anonymous"></script>
+<script src="{{ CONFIG.ROOTURL }}/static-assets/npm/moment/2.31.0/min/moment.min.js"></script>
 
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/fullcalendar/5.11.5/main.min.css" integrity="sha512-1P/SRFqI1do4eNtBsGIAqIZIlnmOQkaY7ESI2vkl+q+hl9HSXmdPqotN0McmeZVyR4AWV+NvkP6pKOiVdY/V5A==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-<script src="https://cdnjs.cloudflare.com/ajax/libs/fullcalendar/5.11.5/main.min.js" integrity="sha512-VyGX7HXwa9yMgIfDPYcj7+XFjtSEzqY7LTf2Tvn2FAf4O6MkD5UzNkrlkMHyLQMbdYfor8SNYKyyeBhTazNgPw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/static-assets/npm/fullcalendar/5.11.5/main.min.css">
+<script src="{{ CONFIG.ROOTURL }}/static-assets/npm/fullcalendar/5.11.5/main.min.js"></script>
 
 <div>
     {% set calendarId = random() %}
+    {# Each user chooses the look: the timeline's (the default) or FullCalendar's own, as before (rest in hb-theme.css) #}
+    {% set calendarStyle = USERDATA.users_calendarStyle == "classic" ? "classic" : "timeline" %}
     <div class="card-body p-0">
-        <div id="calendar{{ calendarId }}"></div>
+        <div id="calendar{{ calendarId }}" class="fc-style-{{ calendarStyle }}"></div>
     </div>
     <script>
         $(function () {
@@ -14,13 +16,26 @@
              -----------------------------------------------------------------*/
             const Calendar = FullCalendar.Calendar;
             
-            const calendar{{ calendarId }} = new Calendar(document.getElementById('calendar{{ calendarId }}'), {
+            const calendar{{ calendarId }} = new Calendar(document.getElementById('calendar{{ calendarId }}'), Dates.calendar({
                 editable  : false,
                 droppable : false,
                 themeSystem: 'bootstrap',
-                initialView: '{{USERDATA['instance']['calendarSettings'].defaultView ?: "dayGridMonth"}}',
+                {% if calendarStyle == "timeline" %}
+                // Look like the dashboard timeline (the rest is in hb-theme.css)
+                eventDisplay: 'block',
+                nowIndicator: true,
+                eventDataTransform: function (event) {
+                    // No status colour, or white: the accent colour, as on the timeline
+                    if (!event.backgroundColor || event.backgroundColor.toLowerCase() === '#ffffff') {
+                        delete event.backgroundColor;
+                        delete event.textColor;
+                    }
+                    return event;
+                },
+                {% endif %}
+                initialView: '{{ calendarView|default(USERDATA['instance']['calendarSettings'].defaultView ?: "dayGridMonth") }}',
                 nextDayThreshold: '05:00:00',
-                height: 800,
+                height: {{ calendarHeight|default(800) }},
                 firstDay: 1,
                 buttonText:  {
                     today:    'Today',
@@ -83,12 +98,14 @@
                 weekNumbers: true,
                 {% if USERDATA['instance']['calendarSettings'].useCustomWeekNumbers and USERDATA.instance['instances_weekStartDates'] %}
                 weekNumberContent : function(week) {
-                    var weekStartDates =  {{USERDATA.instance['instances_weekStartDates']|raw}};
+                    // The labels are text a business admin typed, so they are parsed as data and never run as script
+                    var weekStartDates = {};
+                    try { weekStartDates = JSON.parse("{{ USERDATA.instance['instances_weekStartDates']|escape('js') }}") || {}; } catch (error) { weekStartDates = {}; }
                     for (const [date, label] of Object.entries(weekStartDates)) {
                         if (moment(week.date).isSame(date, 'isoWeek')) {
                             //This date is in this week so return the label
                             if (label === " ") return null;
-                            else return label;
+                            else return String(label);
                         }
                     }
                     //default to week number if it doesn't have a label
@@ -98,9 +115,12 @@
                 {% else %}
                 weekNumberCalculation: "ISO",
                 {% endif %}
-            });
+            }));
 
             calendar{{ calendarId }}.render();
+            // It only measures itself when the window changes, not when the sidebar folds or its tab opens
+            const box{{ calendarId }} = document.getElementById('calendar{{ calendarId }}');
+            new ResizeObserver(function () { if (box{{ calendarId }}.clientWidth) calendar{{ calendarId }}.updateSize(); }).observe(box{{ calendarId }});
         })
     </script>
 </div>

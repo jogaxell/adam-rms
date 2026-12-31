@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/Modules.php';
 require_once __DIR__ . '/instanceActions.php';
 require_once __DIR__ . '/serverActions.php';
 require_once __DIR__ . '/../Telemetry/Telemetry.php';
@@ -99,7 +100,7 @@ class bID
 
         // Tying a token to one IP address logs out anyone whose address changes (mobile data, VPN, ISP reconnect),
         // so whether we do it is a server wide choice
-        if (($CONFIG['AUTH_SESSION_BIND_IP'] ?? "Enabled") == "Enabled") $this->checkTokenIpAddress($tokenCheck);
+        if (($CONFIG['AUTH_SESSION_BIND_IP'] ?? "Disabled") == "Enabled") $this->checkTokenIpAddress($tokenCheck);
 
         $this->refreshTokenLastUsed($tokenCheck);
 
@@ -138,21 +139,20 @@ class bID
 
 
         // Get the users server permissions
-        $DBLIB->orderBy("positions_rank", "ASC");
-        $DBLIB->orderBy("positions_displayName", "ASC");
-        $DBLIB->join("positions", "userPositions.positions_id=positions.positions_id", "LEFT");
-        $DBLIB->where("users_userid", $this->data['users_userid']);
-        $positions = $DBLIB->get("userPositions");
+        $positions = [];
+        if ($this->login) { // Nobody is logged in, so there are no positions to look up
+            $DBLIB->orderBy("positions_rank", "ASC");
+            $DBLIB->orderBy("positions_displayName", "ASC");
+            $DBLIB->join("positions", "userPositions.positions_id=positions.positions_id", "LEFT");
+            $DBLIB->where("users_userid", $this->data['users_userid']);
+            $positions = $DBLIB->get("userPositions");
+        }
         $this->data['positions'] = [];
         $permissionCodes = [];
         foreach ($positions as $position) {
             $this->data['positions'][] = $position;
-            $position['groups'] = explode(",", $position['positions_positionsGroups']);
-            foreach ($position['groups'] as $positiongroup) {
-                $DBLIB->where("positionsGroups_id", $positiongroup);
-                $positiongroup = $DBLIB->getone("positionsGroups", ["positionsGroups_actions"]);
-                $permissionCodes = array_merge($permissionCodes, explode(",", $positiongroup['positionsGroups_actions']), explode(",", $position['userPositions_extraPermissions']));
-            }
+            // What the server role allows, plus what this user was given on top
+            $permissionCodes = array_merge($permissionCodes, explode(",", (string) $position['positions_actions']), explode(",", (string) $position['userPositions_extraPermissions']));
         }
 
         $this->serverPermissions = [];
@@ -164,14 +164,17 @@ class bID
         $this->serverPermissions = array_unique($this->serverPermissions);
 
         // Get the users instance permissions
-        $DBLIB->orderBy("instances.instances_id", "ASC");
-        $DBLIB->join("instancePositions", "userInstances.instancePositions_id=instancePositions.instancePositions_id", "LEFT");
-        $DBLIB->join("instances", "instancePositions.instances_id=instances.instances_id", "LEFT");
-        $DBLIB->where("users_userid", $this->data['users_userid']);
-        $DBLIB->where("userInstances_deleted", 0);
-        $DBLIB->where("(userInstances.userInstances_archived IS NULL OR userInstances.userInstances_archived >= '" . date('Y-m-d H:i:s') . "')");
-        $DBLIB->where("instances.instances_deleted", 0);
-        $instances = $DBLIB->get("userInstances", null, ["instancePositions.*", "instances.*", "userInstances.*"]);
+        $instances = [];
+        if ($this->login) { // Nobody is logged in, so there are no businesses to look up
+            $DBLIB->orderBy("instances.instances_id", "ASC");
+            $DBLIB->join("instancePositions", "userInstances.instancePositions_id=instancePositions.instancePositions_id", "LEFT");
+            $DBLIB->join("instances", "instancePositions.instances_id=instances.instances_id", "LEFT");
+            $DBLIB->where("users_userid", $this->data['users_userid']);
+            $DBLIB->where("userInstances_deleted", 0);
+            $DBLIB->where("(userInstances.userInstances_archived IS NULL OR userInstances.userInstances_archived >= '" . date('Y-m-d H:i:s') . "')");
+            $DBLIB->where("instances.instances_deleted", 0);
+            $instances = $DBLIB->get("userInstances", null, ["instancePositions.*", "instances.*", "userInstances.*"]);
+        }
         $this->data['instances'] = [];
         $this->data['instance_ids'] = [];
         foreach ($instances as $instance) {
@@ -191,7 +194,9 @@ class bID
             }
             $permissionsArray = array_unique($permissionsArray);
             $instance['permissions'] = [];
+            $instance['modules'] = Modules::enabled($instance);
             foreach ($permissionsArray as $permission) {
+                if (!Modules::permits($permission, $instance['modules'])) continue; // Its module is switched off (v2)
                 if (in_array($permission, array_keys($instanceActions)) and in_array($this->token['authTokens_type'], $instanceActions[$permission]['Supported Token Types'])) {
                     array_push($instance['permissions'], $permission);
                 }
@@ -216,7 +221,8 @@ class bID
                 if (!$instance) $this->data['instance'] = false;
                 else {
                     $instance['userInstances_label'] = 'Server Admin Login';
-                    $instance['permissions'] = array_keys($instanceActions);
+                    $instance['modules'] = Modules::enabled($instance);
+                    $instance['permissions'] = array_values(array_filter(array_keys($instanceActions), fn($permission) => Modules::permits($permission, $instance['modules'])));
                     array_push($this->data['instance_ids'], $_SESSION['instanceID']);
                     $this->data['instance'] = $instance;
                     $this->data['instances'][] = $instance;
@@ -246,14 +252,9 @@ class bID
         // The same positions the constructor counts
         $DBLIB->join("positions", "userPositions.positions_id=positions.positions_id", "LEFT");
         $DBLIB->where("users_userid", $userid);
-        $positions = $DBLIB->get("userPositions", null, ["positions.positions_positionsGroups", "userPositions.userPositions_extraPermissions"]);
+        $positions = $DBLIB->get("userPositions", null, ["positions.positions_actions", "userPositions.userPositions_extraPermissions"]);
         foreach ($positions as $position) {
-            $permissionCodes = explode(",", (string) $position['userPositions_extraPermissions']);
-            foreach (explode(",", (string) $position['positions_positionsGroups']) as $positiongroup) {
-                $DBLIB->where("positionsGroups_id", $positiongroup);
-                $positiongroup = $DBLIB->getone("positionsGroups", ["positionsGroups_actions"]);
-                if ($positiongroup) $permissionCodes = array_merge($permissionCodes, explode(",", (string) $positiongroup['positionsGroups_actions']));
-            }
+            $permissionCodes = array_merge(explode(",", (string) $position['positions_actions']), explode(",", (string) $position['userPositions_extraPermissions']));
             foreach ($permissionCodes as $permission) {
                 if (in_array($permission, array_keys($serverActions)) and !in_array($permission, $this->serverPermissions)) return false;
             }
@@ -266,6 +267,14 @@ class bID
         if (!$this->data['instance'] or $this->data['instance']['permissions'] == null) return false;
         if (in_array($permissionKey, $this->data['instance']['permissions'])) return true;
         else return false;
+    }
+    /** A permission in one of the user's businesses, without switching to it (fork: material from another business on a job) */
+    public function instancePermissionCheckIn(int $instanceId, string $permissionKey): bool {
+        if (!$this->login) return false;
+        foreach ($this->data['instances'] as $instance) {
+            if ((int) $instance['instances_id'] === $instanceId and in_array($permissionKey, $instance['permissions'] ?? [])) return true;
+        }
+        return false;
     }
     public function setInstance($instanceId) {
         global $DBLIB;
@@ -396,30 +405,6 @@ class bID
         return $username;
     }
 
-    function verifyEmail($userid = null)
-    { //Verify a user's E-Mail address
-        global $DBLIB, $CONFIG;
-
-        if ($userid == null) $userid = $this->data['users_userid'];
-        else $userid = $GLOBALS['bCMS']->sanitizeString($userid);
-
-        $DBLIB->where("users_userid", $userid);
-        $DBLIB->where("users_emailVerified", 0);
-        $DBLIB->where("users_email IS NOT NULL");
-        if ($DBLIB->getValue("users", "count(*)") != 1) return false;
-
-        $DBLIB->where('users_userid', $userid);
-        $DBLIB->update('emailVerificationCodes', ["emailVerificationCodes_valid" => "0"]); //Set all the previous codes to invalid
-        $code = md5($GLOBALS['bCMS']->randomString(100) . $userid . time()) . time();
-        $data = Array("users_userid" => $userid,
-            "emailVerificationCodes_timestamp" => date('Y-m-d G:i:s'),
-            "emailVerificationCodes_code" => $code
-        );
-        if (!$DBLIB->insert('emailVerificationCodes', $data)) throw new Exception('Fatal Error verifiying E-Mail');
-        require_once __DIR__ . '/../../../api/notifications/main.php';
-        if (notify(3, $userid,  false,"Verify your E-Mail", '<h1 style="margin: 0 0 10px 0; font-family: sans-serif; font-size: 25px; line-height: 30px; color: #333333; font-weight: normal;">Verify your E-Mail address!</h1><p style="margin: 0;">Please <a href="' . $CONFIG['ROOTURL'] . '/api/account/verifyEmail.php?code=' . $code . '">verify your E-Mail address for ' . $CONFIG['PROJECT_NAME'] . '</a></p><br/><i><b>N.B.</b>The link in this E-Mail will only last for 48 hours!</i>')) return true;
-        else return false;
-    }
 
     function forgotPassword($userid = null)
     { //Sent out a password reset email

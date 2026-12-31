@@ -12,7 +12,7 @@ if ($due === false) finish(false, ["code" => "PARAM-ERROR", "message" => "That d
 $update = $DBLIB->update("maintenanceJobs", ["maintenanceJobs_timestamp_due" => ($due === null ? null : date("Y-m-d H:i:s", $due))]);
 if (!$update) finish(false);
 
-$bCMS->auditLog("CHANGE-DUE-DATE", "maintenanceJobs", ($due === null ? "Removed the due date" : "Set the due date to " . date("D jS M Y H:i", $due)), $AUTH->data['users_userid'],null, null, $_POST['maintenanceJobs_id']);
+$bCMS->auditLog("CHANGE-DUE-DATE", "maintenanceJobs", ($due === null ? "Removed the due date" : "Set the due date to " . DateFormat::dateTime($due, true, false, true)), $AUTH->data['users_userid'],null, null, $_POST['maintenanceJobs_id']);
 finish(true);
 
 /** @OA\Post(

@@ -1,0 +1,31 @@
+{# A case type's page: what each case holds, and how full each unit is #}
+<div class="card" id="caseTypeCard">
+    <div class="card-header d-flex flex-wrap align-items-center" style="gap: .35rem;">
+        <h3 class="card-title mr-auto">Contents</h3>
+        <span class="badge badge-light border">{{ caseType.fixed ? 'Fixed assets' : 'Chosen on the job' }}</span>
+        {% if caseType.priceIncludes and module('finance') %}<span class="badge badge-info">Price includes contents</span>{% endif %}
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+            <tbody>
+            {% for content in caseType.contents %}
+                <tr><td><b>{{ content.quantity }}×</b> <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ content.id }}">{{ content.name }}</a></td></tr>
+            {% else %}
+                <tr><td class="text-muted">Empty</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% if caseType.units %}
+            <table class="table table-sm mb-0 border-top caseUnits">
+                <tbody>
+                {% for id, filling in caseType.units %}
+                    <tr data-unit="{{ id }}">
+                        <td class="text-nowrap align-middle"><a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}&amp;asset={{ id }}&amp;instance={{ ASSET_INSTANCE.instances_id }}">{{ filling.assets_tag|aTag }}</a></td>
+                        <td class="text-right">{% include 'assets/templates/caseStatus.twig' with {filling: filling} %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        {% endif %}
+    </div>
+</div>

@@ -1,0 +1,28 @@
+{# Server-wide accent colour (fork): only when one is set, so without it everything keeps the AdamRMS colours.
+   BRANDING.accent comes from bCMS::branding(), which only lets a #rrggbb colour through. #}
+{% if BRANDING.accent %}
+    {% set a = BRANDING.accent.colour %}
+    {% set c = BRANDING.accent.contrast %}
+    <style id="brandingStyle">
+        :root { --hb-accent: {{ a }}; --hb-accent-contrast: {{ c }}; --primary: {{ a }}; --blue: {{ a }}; }
+        .btn-primary, .btn-primary:not(:disabled):not(.disabled):active, .btn-primary:not(:disabled):not(.disabled).active, .show > .btn-primary.dropdown-toggle,
+        .bg-primary, .badge-primary, .nav-pills .nav-link.active, .nav-pills .show > .nav-link, .page-item.active .page-link,
+        .custom-control-input:checked ~ .custom-control-label::before, .progress-bar, .dropdown-item.active, .dropdown-item:active,
+        .list-group-item.active, .small-box.bg-primary, .card-primary:not(.card-outline) > .card-header {
+            background-color: {{ a }} !important; border-color: {{ a }} !important; color: {{ c }} !important;
+        }
+        .btn-primary:hover, .btn-primary:focus { background-color: {{ a }} !important; border-color: {{ a }} !important; color: {{ c }} !important; filter: brightness(1.1); }
+        .btn-outline-primary { color: {{ a }}; border-color: {{ a }}; }
+        .btn-outline-primary:hover { background-color: {{ a }}; border-color: {{ a }}; color: {{ c }}; }
+        .card-primary.card-outline { border-top-color: {{ a }}; }
+        .form-control:focus, .custom-select:focus { border-color: {{ a }}; box-shadow: 0 0 0 .2rem {{ a }}40; }
+        .border-primary { border-color: {{ a }} !important; }
+        {% if BRANDING.accent.linkOnLight %}
+        body:not(.dark-mode) .text-primary, body:not(.dark-mode) .content-wrapper a:not(.btn):not(.nav-link):not(.dropdown-item):not(.list-group-item):not(.page-link):not(.badge):not(.tl-bar):not(.tl-beside) { color: {{ a }} !important; }
+        body.login-page .text-primary { color: {{ a }} !important; }
+        {% endif %}
+        {% if BRANDING.accent.linkOnDark %}
+        body.dark-mode .text-primary, body.dark-mode .content-wrapper a:not(.btn):not(.nav-link):not(.dropdown-item):not(.list-group-item):not(.page-link):not(.badge):not(.tl-bar):not(.tl-beside) { color: {{ a }} !important; }
+        {% endif %}
+    </style>
+{% endif %}

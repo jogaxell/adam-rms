@@ -34,7 +34,7 @@ $addShelf = function ($id, $label, $depth) use (&$addShelf, &$shelves, $children
 $addShelf($locationId, $allLocations[$locationId]['locations_name'], 0);
 
 $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-$DBLIB->join("assetCategories", "assetTypes.assetCategories_id=assetCategories.assetCategories_id", "LEFT");
+$DBLIB->join("assetCategories", SharedLists::on("assetCategories", "assetTypes.assetCategories_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
 $DBLIB->where("assets.instances_id", $instanceId);
 $DBLIB->where("assets.assets_deleted", 0);
 $DBLIB->where("(assets.assets_endDate IS NULL OR assets.assets_endDate >= ?)", [$now]);
@@ -43,7 +43,7 @@ $DBLIB->orderBy("assetTypes.assetTypes_name", "ASC");
 $DBLIB->orderBy("assets.assets_tag", "ASC");
 $assets = $DBLIB->get("assets", null, ["assets.assets_id", "assets.assets_tag", "assets.assets_storageLocation", "assets.assetTypes_id", "assetTypes.assetTypes_name", "assetCategories.assetCategories_fontAwesome"]);
 
-// Which of them are on a project right now (between its delivery dates, assets not released)
+// Which of them are on a project right now (chosen for a line of a job between its delivery dates, stock not released)
 $outNow = [];
 if ($assets) {
     $DBLIB->join("projects", "assetsAssignments.projects_id=projects.projects_id", "INNER");
@@ -51,9 +51,10 @@ if ($assets) {
     $DBLIB->join("assetsAssignmentsStatus", "assetsAssignments.assetsAssignmentsStatus_id=assetsAssignmentsStatus.assetsAssignmentsStatus_id", "LEFT");
     $DBLIB->where("assetsAssignments.assets_id", array_column($assets, 'assets_id'), "IN");
     $DBLIB->where("assetsAssignments.assetsAssignments_deleted", 0);
+    $DBLIB->where("assetsAssignments.projectsLines_id IS NOT NULL");
     $DBLIB->where("projects.projects_deleted", 0);
     $DBLIB->where("projects.instances_id", $instanceId);
-    $DBLIB->where("projectsStatuses.projectsStatuses_assetsReleased", 0);
+    $DBLIB->where("projectsStatuses.projectsStatuses_stockEffect", "release", "<>");
     $DBLIB->where("projects.projects_dates_deliver_start", $now, "<=");
     $DBLIB->where("projects.projects_dates_deliver_end", $now, ">=");
     foreach ($DBLIB->get("assetsAssignments", null, ["assetsAssignments.assets_id", "projects.projects_id", "projects.projects_name", "projects.projects_dates_deliver_end", "assetsAssignmentsStatus.assetsAssignmentsStatus_name"]) as $row) $outNow[$row['assets_id']] = $row;

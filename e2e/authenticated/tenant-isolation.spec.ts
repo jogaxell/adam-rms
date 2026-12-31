@@ -1,3 +1,4 @@
+import { labelTemplate } from "../pages";
 import { test, expect, formData, mentions, newSession, seedTenants, snapshot, dbQuery, succeeded, Session, type Params, type Tenant } from "../tenants";
 import { createHash } from "crypto";
 import { BASE_URL, TEST_USER } from "../env";
@@ -26,6 +27,7 @@ type ReadCase = {
 };
 
 type WriteCase = {
+  label?: string;
   endpoint: string;
   /** `target` owns the record being changed; `self` is the caller's own business (always A) */
   params: (target: Tenant, self: Tenant) => Params;
@@ -52,24 +54,26 @@ type PageCase = { file: string; label?: string; url: (t: Tenant) => string; show
 const readCases: ReadCase[] = [
   { endpoint: "/api/projects/list.php", params: () => ({}) },
   { endpoint: "/api/projects/data.php", params: (t) => ({ id: t.projectId }), shows: (t) => `${t.marker} project description` },
-  { endpoint: "/api/projects/assets/statusList.php", params: (t) => ({ projects_id: t.projectId }), shows: (t) => `${t.marker} assignment comment` },
   { endpoint: "/api/projects/crew/crewRoles/list.php", params: (t) => ({ projects_id: t.projectId }), shows: (t) => `${t.marker} vacancy` },
   { endpoint: "/api/projects/crew/crewRoles/applicationList.php", params: (t) => ({ projectsVacantRoles_id: t.vacantRoleId }), shows: (t) => `${t.marker} application` },
   { endpoint: "/api/projects/crew/searchUser.php", params: (t) => ({ projects_id: t.projectId, term: "E2E_TENANT" }) },
-  { endpoint: "/api/assets/list.php", params: (t) => ({ assetTypes_id: t.assetTypeId }), shows: (t) => `${t.marker} asset type` },
+  { endpoint: "/api/projects/material/search.php", params: (t) => ({ projects_id: t.projectId, term: t.assetTag }), shows: (t) => `${t.marker} asset type` },
+  { endpoint: "/api/projects/material/searchJobs.php", params: () => ({ term: "E2E_TENANT" }), shows: (t) => `${t.marker} project` },
+  { endpoint: "/api/projects/material/jobSections.php", params: (t) => ({ from: t.projectId, projects_id: t.projectId }), shows: (t) => `${t.marker}` },
+  { endpoint: "/api/projects/material/export.php", method: "GET", params: (t) => ({ projects_id: t.projectId }), shows: (t) => `${t.marker}` },
   { endpoint: "/api/assets/searchType.php", params: () => ({ term: "E2E_TENANT" }), shows: (t) => `${t.marker} asset type` },
   { endpoint: "/api/assets/barcodes/search.php", params: (t) => ({ text: t.barcodeValue, type: "CODE_128" }), shows: (t) => t.assetTag },
+  { endpoint: "/api/labels/data.php", params: (t) => ({ ids: t.assetId, types: "QR_CODE" }), shows: (t) => t.assetTag },
   { endpoint: "/api/barcodes/searchAsset.php", params: (t) => ({ term: t.assetTag }), shows: (t) => t.assetTag },
   { endpoint: "/api/maintenance/searchAsset.php", params: (t) => ({ term: t.assetTag }), shows: (t) => t.assetTag },
   { endpoint: "/api/maintenance/searchUser.php", params: () => ({ term: "E2E_TENANT" }) },
-  { endpoint: "/api/groups/search.php", params: () => ({ term: "E2E_TENANT" }) },
   { endpoint: "/api/categories/search.php", params: () => ({ term: "E2E_TENANT" }) },
   { endpoint: "/api/manufacturer/search.php", params: () => ({ term: "E2E_TENANT" }) },
   { endpoint: "/api/search/search.php", params: () => ({ term: "E2E_TENANT" }), method: "GET" },
   { endpoint: "/api/assets/searchAssets.php", params: () => ({ term: "E2E_TENANT" }) },
   { endpoint: "/api/assets/export.php", params: () => ({ csv: 1 }) },
   { endpoint: "/api/assets/getAssetTypeData.php", params: (t) => ({ term: t.assetTypeId }), shows: (t) => `"assetTypes_id":${t.assetTypeId}`, hides: (t) => `"assetTypes_id":${t.assetTypeId}` },
-  { endpoint: "/api/assets/substitutions.php", params: (t) => ({ assetsAssignments_id: t.assignmentId }), shows: (t) => t.spareAssetTag, hides: (t) => t.spareAssetTag },
+  { endpoint: "/api/projects/material/units.php", params: (t) => ({ projects_id: t.projectId, projectsLines_id: t.lineId }), shows: (t) => t.spareAssetTag, hides: (t) => t.spareAssetTag },
   { endpoint: "/api/cms/get.php", params: (t) => ({ p: t.cmsPageId }), shows: (t) => `${t.marker} page content` },
   { endpoint: "/api/cms/list.php", params: () => ({}), shows: (t) => `${t.marker} page` },
   { endpoint: "/api/instances/users.php", params: () => ({}), method: "GET", shows: (t) => t.users.limited.email },
@@ -86,7 +90,7 @@ const pageCases: PageCase[] = [
   { file: "project/crew/applications.php", url: (t) => `/project/crew/applications.php?id=${t.vacantRoleId}`, shows: (t) => `${t.marker} application` },
   { file: "project/list.php", url: () => `/project/list.php`, shows: (t) => `${t.marker} project` },
   { file: "asset.php", url: (t) => `/asset.php?id=${t.assetTypeId}`, shows: (t) => `${t.marker} asset type` },
-  { file: "assets.php", url: () => `/assets.php`, shows: (t) => `${t.marker} asset type` },
+  { file: "assets.php", url: () => `/assets.php?resultsperpage=100`, shows: (t) => `${t.marker} asset type` },
   { file: "assets.php", label: "location", url: (t) => `/assets.php?location=${t.locationId}`, shows: (t) => `${t.marker} location` },
   { file: "clients.php", url: () => `/clients.php`, shows: (t) => `${t.marker} client` },
   { file: "location/index.php", url: () => `/location/`, shows: (t) => `${t.marker} location` },
@@ -102,7 +106,7 @@ const pageCases: PageCase[] = [
   { file: "location/barcode.php", url: (t) => `/location/barcode.php?location=${t.locationId}`, shows: (t) => t.locationBarcodeValue, hides: (t) => t.locationBarcodeValue },
   { file: "maintenance/barcodeGenerator.php", url: (t) => `/maintenance/barcodeGenerator.php?type=${t.assetTypeId}&category=${t.categoryId}&manufacturer=${t.manufacturerId}`, shows: (t) => t.assetTag, hides: (t) => t.assetTag },
   { file: "maintenance/barcodeGenerator.php", label: "all", url: () => `/maintenance/barcodeGenerator.php?all`, shows: (t) => t.assetTag, hides: (t) => t.assetTag },
-  { file: "maintenance/barcodePrint.php", url: (t) => `/maintenance/barcodePrint.php?ids=${t.assetId}&groups=${t.assetGroupId}`, shows: (t) => t.assetTag, hides: (t) => t.assetTag },
+  { file: "maintenance/barcodePrint.php", url: (t) => `/maintenance/barcodePrint.php?ids=${t.assetId}`, shows: (t) => t.assetTag, hides: (t) => t.assetTag },
   { file: "cms/list.php", url: () => `/cms/list.php`, shows: (t) => `${t.marker} page` },
   { file: "cms/customDashboards.php", url: () => `/cms/customDashboards.php`, shows: (t) => `${t.marker} page` },
   { file: "cms/edit.php", url: (t) => `/cms/edit.php?p=${t.cmsPageId}`, shows: (t) => `${t.marker} page` },
@@ -112,13 +116,13 @@ const pageCases: PageCase[] = [
   { file: "index.php", url: () => `/`, shows: (t) => `${t.marker} Ltd` },
   // Business settings: the sidebar lists the business's projects, so every page shows its marker
   ...[
-    "instances/billing.php", "instances/calendar.php", "instances/calendarSettings.php", "instances/configuration/barcodes.php",
+    "instances/calendar.php", "instances/calendarSettings.php",
     "instances/configuration/invoices.php", "instances/configuration/logo.php", "instances/join.php", "instances/navigation.php",
     "instances/new.php", "instances/public.php", "instances/stats.php", "instances/trustedDomains.php",
   ].map((file) => ({ file, url: () => `/${file}`, shows: (t: Tenant) => `${t.marker} Ltd` })),
   { file: "instances/configuration/asset-status.php", url: () => `/instances/configuration/asset-status.php`, shows: (t) => `${t.marker} picked` },
   { file: "instances/customCategories.php", url: () => `/instances/customCategories.php`, shows: (t) => `${t.marker} category` },
-  { file: "instances/groups.php", url: () => `/instances/groups.php`, shows: (t) => `${t.marker} asset group` },
+  { file: "packages.php", url: () => `/packages.php`, shows: (t) => `${t.marker} package` },
   { file: "instances/projectStatuses.php", url: () => `/instances/projectStatuses.php`, shows: (t) => `${t.marker} status second` },
   { file: "instances/projectTypes.php", url: () => `/instances/projectTypes.php`, shows: (t) => `${t.marker} project type` },
   { file: "instances/signupCodes.php", url: () => `/instances/signupCodes.php`, shows: (t) => `${t.marker} signup code` },
@@ -148,8 +152,10 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/projects/archive.php", params: (t) => ({ projects_id: t.projectId }) },
   { endpoint: "/api/projects/unArchive.php", params: (t) => ({ projects_id: t.projectId }), control: false },
   { endpoint: "/api/projects/delete.php", params: (t) => ({ projects_id: t.projectId }) },
+  { endpoint: "/api/projects/changeJobNumber.php", params: (t) => ({ projects_id: t.projectId, projects_number: "TAKEN-BY-E2E" }) },
   { endpoint: "/api/projects/changeStatus.php", params: (t) => ({ projects_id: t.projectId, projectsStatuses_id: t.projectStatusIds.second }) },
   { endpoint: "/api/projects/changeSubProject.php", params: (t) => ({ projects_id: t.subProjectId, projects_parent_project_id: -1 }) },
+  { endpoint: "/api/projects/cascade.php", params: (t) => ({ projects_id: t.projectId, kind: "status", subJobs: [t.subProjectId] }) },
   // Valid references from the caller's own business, applied to the target's project
   { endpoint: "/api/projects/changeProjectManager.php", params: (t, self) => ({ projects_id: t.projectId, users_userid: self.users.full.id }) },
   { endpoint: "/api/projects/changeClient.php", params: (t, self) => ({ projects_id: t.projectId, clients_id: self.clientId }) },
@@ -161,11 +167,24 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/projects/newPayment.php", params: (t) => ({ formData: formData({ projects_id: t.projectId, payments_amount: "1.00", payments_type: 1, payments_date: "2024-02-01" }) }) },
   { endpoint: "/api/projects/deletePayment.php", params: (t) => ({ payments_id: t.paymentId }) },
   { endpoint: "/api/projects/newQuickComment.php", params: (t) => ({ projects_id: t.projectId, text: "Comment by e2e" }) },
-  { endpoint: "/api/projects/assets/setComment.php", params: (t) => ({ assetsAssignments: [t.assignmentId], assetsAssignments_comment: "Changed by e2e" }) },
-  { endpoint: "/api/projects/assets/setDiscount.php", params: (t) => ({ assetsAssignments: [t.assignmentId], assetsAssignments_discount: 10 }) },
-  { endpoint: "/api/projects/assets/setPrice.php", params: (t) => ({ assetsAssignments: [t.assignmentId], assetsAssignments_customPrice: "5.00" }) },
+  { endpoint: "/api/projects/editComment.php", params: (t) => ({ comment_id: t.commentId, text: "Changed by e2e" }) },
+  { endpoint: "/api/projects/deleteComment.php", params: (t) => ({ comment_id: t.commentId }) },
+  { endpoint: "/api/projects/material/edit.php", label: "comment", params: (t) => ({ projects_id: t.projectId, changes: JSON.stringify([{ id: t.lineId, comment: "Changed by e2e" }]) }) },
+  { endpoint: "/api/projects/material/edit.php", label: "customPrice", params: (t) => ({ projects_id: t.projectId, changes: JSON.stringify([{ id: t.lineId, customPrice: "5.00" }]) }) },
+  { endpoint: "/api/projects/material/edit.php", label: "discount", params: (t) => ({ projects_id: t.projectId, changes: JSON.stringify([{ id: t.lineId, discount: "10" }]) }) },
+  { endpoint: "/api/projects/material/edit.php", label: "quantity", params: (t) => ({ projects_id: t.projectId, changes: JSON.stringify([{ id: t.lineId, quantity: "2" }]) }) },
+  { endpoint: "/api/projects/material/add.php", label: "type", params: (t) => ({ projects_id: t.projectId, assetTypes_id: t.assetTypeId, quantity: 1 }) },
+  { endpoint: "/api/projects/material/add.php", label: "asset", params: (t) => ({ projects_id: t.projectId, assets_id: [t.spareAssetId] }) },
+  { endpoint: "/api/projects/material/remove.php", params: (t) => ({ projects_id: t.projectId, projectsLines_id: [t.lineId] }) },
+  { endpoint: "/api/projects/material/removeUnits.php", params: (t) => ({ projects_id: t.projectId, assets_id: [t.assetId] }) },
+  { endpoint: "/api/projects/material/setUnits.php", params: (t) => ({ projects_id: t.projectId, projectsLines_id: t.lineId, release: [t.assignmentId] }) },
+  { endpoint: "/api/projects/material/releaseUnits.php", params: (t) => ({ projects_id: t.projectId, assetsAssignments_id: [t.assignmentId] }) },
+  { endpoint: "/api/projects/material/swapUnit.php", params: (t) => ({ projects_id: t.projectId, assetsAssignments_id: t.assignmentId, assets_id: t.spareAssetId }) },
+  { endpoint: "/api/projects/material/addText.php", params: (t) => ({ projects_id: t.projectId, name: "Text by e2e" }) },
+  { endpoint: "/api/projects/material/saveSection.php", params: (t) => ({ projects_id: t.projectId, name: "Section by e2e" }) },
+  { endpoint: "/api/projects/material/copySections.php", params: (t) => ({ projects_id: t.projectId, from: t.projectId, sections: [0] }) },
+  { endpoint: "/api/projects/material/import.php", params: (t) => ({ projects_id: t.projectId, csv: `Type ID,Quantity\n${t.assetTypeId},1` }) },
   { endpoint: "/api/projects/assets/setStatus.php", params: (t) => ({ assetsAssignments_id: t.assignmentId, assetsAssignments_status: t.assignmentStatusId }) },
-  { endpoint: "/api/projects/assets/unassign.php", params: (t) => ({ assetsAssignments: [t.assignmentId] }) },
   { endpoint: "/api/projects/crew/edit.php", params: (t) => ({ crewAssignments_id: t.crewAssignmentId, crewAssignments_comment: "Changed by e2e" }) },
   { endpoint: "/api/projects/crew/unassign.php", params: (t) => ({ crewAssignments_id: t.crewAssignmentId }) },
   {
@@ -175,14 +194,13 @@ const writeCases: WriteCase[] = [
   },
   { endpoint: "/api/projects/crew/crewRoles/accept.php", params: (t) => ({ projectsVacantRolesApplications_id: t.vacancyApplicationId }) },
   { endpoint: "/api/projects/crew/crewRoles/reject.php", params: (t) => ({ projectsVacantRolesApplications_id: t.vacancyApplicationId }) },
+  { endpoint: "/api/projects/crew/crewRoles/public.php", params: (t) => ({ projectsVacantRoles_id: t.vacantRoleId, public: 0 }) },
   { endpoint: "/api/projects/crew/crewRoles/apply.php", params: (t) => ({ formData: formData({ projectsVacantRoles_id: t.vacantRoleId, projectsVacantRolesApplications_applicantComment: "Applied by e2e" }) }) },
   { endpoint: "/api/projects/crew/sortRank.php", params: (t) => ({ projects_id: t.projectId, order: [t.crewAssignmentId] }) },
   { endpoint: "/api/projects/changeProjectDeliverDates.php", params: (t) => ({ projects_id: t.projectId, projects_dates_deliver_start: "2031-01-01 09:00", projects_dates_deliver_end: "2031-01-05 09:00" }) },
   { endpoint: "/api/projects/changeProjectFinanceDurationMaths.php", params: (t) => ({ projects_id: t.projectId, projects_dates_finances_days: 3, projects_dates_finances_weeks: 1 }) },
   { endpoint: "/api/projects/assets/setStatusByTag.php", params: (t) => ({ projects_id: t.projectId, text: t.assetTag, assetsAssignments_status: t.assignmentStatusId }) },
   { endpoint: "/api/projects/assets/setStatusBarcode.php", params: (t) => ({ projects_id: t.projectId, text: t.barcodeValue, type: "CODE_128", assetsAssignments_status: t.assignmentStatusId }) },
-  { endpoint: "/api/projects/assets/assign.php", params: (t, self) => ({ projects_id: t.projectId, assets_id: self.spareAssetId }) },
-  { endpoint: "/api/projects/assets/swap.php", params: (t) => ({ assetsAssignments_id: t.assignmentId, assets_id: t.spareAssetId }) },
   // Assets
   { endpoint: "/api/assets/editAsset.php", params: (t) => ({ assets_id: t.assetId, assets_notes: "Changed by e2e", assets_value: "9999.00" }) },
   { endpoint: "/api/assets/archive.php", params: (t) => ({ assets_id: t.assetId, reason: "e2e", date: "2024-02-01" }) },
@@ -191,10 +209,12 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/assets/editAssetTypeDefinableFields.php", params: (t) => ({ formData: formData({ assetTypes_id: t.assetTypeId, asset_definableFields_1: "e2e field" }) }) },
   { endpoint: "/api/assets/barcodes/assign.php", params: (t) => ({ id: t.assetId, text: `E2E${Date.now()}`, type: "CODE_128" }) },
   { endpoint: "/api/assets/barcodes/delete.php", params: (t) => ({ barcodes_id: t.barcodeId }) },
-  { endpoint: "/api/groups/edit.php", params: (t) => ({ formData: formData({ assetGroups_id: t.assetGroupId, assetGroups_name: "Renamed by e2e" }) }) },
-  // The target's asset, the caller's own group
-  { endpoint: "/api/groups/addAsset.php", params: (t, self) => ({ assets_id: t.spareAssetId, assetGroups_id: self.assetGroupId }) },
-  { endpoint: "/api/groups/removeAsset.php", params: (t) => ({ assetGroups_id: t.assetGroupId, assets_id: t.assetId }) },
+  { endpoint: "/api/assets/barcodes/edit.php", params: (t) => ({ barcodes_id: t.barcodeId, text: `E2E-EDIT-${Date.now()}`, type: "CODE_128" }) },
+  { endpoint: "/api/assets/barcodes/edit.php", label: "main", params: (t) => ({ barcodes_id: t.barcodeId, main: 1 }) },
+  { endpoint: "/api/labels/save.php", params: (t) => ({ labelTemplates_id: labelTemplate(t), name: "Renamed by e2e", design: JSON.stringify({ page: { w: 50, h: 25 }, cell: { w: 50, h: 25 }, grid: { cols: 1, rows: 1 }, dpi: 203, elements: [] }) }) },
+  { endpoint: "/api/labels/delete.php", params: (t) => ({ labelTemplates_id: labelTemplate(t) }) },
+  { endpoint: "/api/packages/save.php", params: (t) => ({ packages_id: t.packageId, name: "Renamed by e2e", items: "[]" }) },
+  { endpoint: "/api/packages/delete.php", params: (t) => ({ packages_id: t.packageId }) },
   { endpoint: "/api/categories/edit.php", params: (t) => ({ formData: formData({ assetCategories_id: t.categoryId, assetCategories_name: "Renamed by e2e" }) }) },
   { endpoint: "/api/categories/groups/edit.php", params: (t) => ({ formData: formData({ assetCategoriesGroups_id: t.categoryGroupId, assetCategoriesGroups_name: "Renamed by e2e" }) }) },
   { endpoint: "/api/manufacturer/edit.php", params: (t) => ({ formData: formData({ manufacturers_id: t.manufacturerId, manufacturers_name: "Renamed by e2e" }) }) },
@@ -213,7 +233,14 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/modules/steps/sortRank.php", params: (t) => ({ order: [t.moduleStepId] }) },
   { endpoint: "/api/training/certify.php", params: (t) => ({ userid: t.users.limited.id, modules_id: t.moduleId, comment: "Certified by e2e" }) },
   { endpoint: "/api/training/revokeAll.php", params: (t) => ({ userid: t.users.limited.id, modules_id: t.moduleId }) },
-  { endpoint: "/api/training/completeStep.php", params: (t) => ({ id: t.moduleStepId }) },
+  {
+    endpoint: "/api/training/completeStep.php",
+    params: (t) => {
+      dbQuery("DELETE FROM userModules WHERE modules_id = ?", [t.moduleId]); // A step that is done already keeps its date
+      return { id: t.moduleStepId };
+    },
+  },
+  { endpoint: "/api/training/repeat.php", params: (t) => ({ modules_id: t.moduleId }), control: false }, // Only once it has expired, see feedback-round15
   // Files
   { endpoint: "/api/file/rename.php", params: (t) => ({ s3files_id: t.fileId, s3files_name: "Renamed by e2e" }) },
   { endpoint: "/api/file/delete.php", params: (t) => ({ s3files_id: t.fileId }) },
@@ -223,9 +250,9 @@ const writeCases: WriteCase[] = [
   // Business settings
   { endpoint: "/api/instances/assetAssignmentStatus/edit.php", params: (t) => ({ statusId: t.assignmentStatusId, statusName: "Renamed by e2e" }) },
   { endpoint: "/api/instances/assetAssignmentStatus/delete.php", params: (t) => ({ statusId: t.assignmentStatusId }) },
-  { endpoint: "/api/instances/assetAssignmentStatus/reorder.php", params: (t) => ({ order: ["", t.assignmentStatusId] }) },
+  { endpoint: "/api/instances/assetAssignmentStatus/reorder.php", params: (t) => ({ order: [999999, t.assignmentStatusId] }) },
   { endpoint: "/api/instances/projectStatus/edit.php", params: (t) => ({ formData: formData({ projectsStatuses_id: t.projectStatusIds.first, projectsStatuses_name: "Renamed by e2e" }) }) },
-  { endpoint: "/api/instances/projectStatus/editPageRank.php", params: (t) => ({ order: ["", "", t.projectStatusIds.first] }) },
+  { endpoint: "/api/instances/projectStatus/editPageRank.php", params: (t) => ({ order: [t.projectStatusIds.second, t.projectStatusIds.first] }) },
   { endpoint: "/api/instances/projectTypes/edit.php", params: (t) => ({ formData: formData({ projectsTypes_id: t.projectTypeId, projectsTypes_name: "Renamed by e2e" }) }) },
   { endpoint: "/api/instances/archiveUser.php", params: (t) => ({ userid: t.users.limited.id }) },
   { endpoint: "/api/instances/removeUser.php", params: (t) => ({ userid: t.users.limited.id }) },
@@ -233,9 +260,12 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/instances/addUser.php", params: (t, self) => ({ rolegroup: t.positions.limited, rolename: "e2e", users: [self.users.deleted.id] }) },
   // These only ever change the caller's own business, whatever is sent
   { endpoint: "/api/instances/editInstance.php", params: () => ({ formData: formData({ instances_phone: "01234 567890" }) }) },
+  { endpoint: "/api/instances/editJobNumberFormat.php", params: (t) => ({ format: `E2E${t.instanceId}-{N}`, next: 7, instances_id: t.instanceId }) }, // The format names the target, so the control differs
   { endpoint: "/api/instances/editCalendarSettings.php", params: () => ({ formData: formData({ defaultView: "timeGridWeek" }) }) },
   { endpoint: "/api/instances/editInstancePublicSite.php", params: () => ({ formData: formData({ enabled: "on" }) }) },
   { endpoint: "/api/permissions/newInstancePosition.php", params: () => ({ name: "Role by e2e" }) },
+  // The name stays, so the tenants are found again when they're reset
+  { endpoint: "/api/permissions/instancePosition.php", params: (t) => ({ action: "edit", position: t.positions.limited, name: `${t.marker} limited`, order: 1 }) },
   // Maintenance jobs read fields from the top level of the request too, as the app sends them
   { endpoint: "/api/maintenance/newJob.php", params: (t, self) => ({ formData: formData({ maintenanceJobs_title: "Job by e2e", maintenanceJobs_assets: String(self.assetId) }), instances_id: t.instanceId }) },
   // Clients
@@ -254,12 +284,15 @@ const writeCases: WriteCase[] = [
   { endpoint: "/api/maintenance/job/changeBlock.php", params: (t) => ({ maintenanceJobs_id: t.maintenanceJobId, maintenanceJobs_blockAssets: 1 }) },
   { endpoint: "/api/maintenance/job/changeJobStatus.php", params: (t) => ({ maintenanceJobs_id: t.maintenanceJobId, maintenanceJobsStatuses_id: 2 }) },
   { endpoint: "/api/maintenance/job/removeAsset.php", params: (t) => ({ maintenanceJobs_id: t.maintenanceJobId, assets_id: t.assetId }) },
+  { endpoint: "/api/maintenance/job/editMessage.php", params: (t) => ({ message_id: t.maintenanceMessageId, text: "Changed by e2e" }) },
+  { endpoint: "/api/maintenance/job/deleteMessage.php", params: (t) => ({ message_id: t.maintenanceMessageId }) },
   { endpoint: "/api/maintenance/job/sendMessage.php", params: (t) => ({ maintenanceJobs_id: t.maintenanceJobId, maintenanceJobsMessages_text: "Message by e2e" }) },
   { endpoint: "/api/maintenance/job/changeJobAssigned.php", params: (t, self) => ({ maintenanceJobs_id: t.maintenanceJobId, users_userid: self.users.full.id }) },
   { endpoint: "/api/maintenance/job/tagUser.php", params: (t, self) => ({ maintenanceJobs_id: t.maintenanceJobId, users_userid: self.users.limited.id }) },
   // The seeded job has nobody tagged, so there's nothing for the control to untag
   { endpoint: "/api/maintenance/job/unTagUser.php", params: (t, self) => ({ maintenanceJobs_id: t.maintenanceJobId, users_userid: self.users.limited.id }), control: false },
-  { endpoint: "/api/maintenance/job/addAsset.php", params: (t, self) => ({ maintenanceJobs_id: t.maintenanceJobId, maintenanceJobs_assets: [self.assetId] }) },
+  // The seeded job is already about this asset, and adding it again changes nothing, so there's nothing for the control to see
+  { endpoint: "/api/maintenance/job/addAsset.php", params: (t, self) => ({ maintenanceJobs_id: t.maintenanceJobId, maintenanceJobs_assets: [self.assetId] }), control: false },
   { endpoint: "/api/maintenance/job/deleteJob.php", params: (t) => ({ maintenanceJobs_id: t.maintenanceJobId }) },
 ];
 
@@ -268,7 +301,6 @@ const moveCases: WriteCase[] = (
   [
     ["/api/clients/edit.php", "clients", "clients_id", "clientId"],
     ["/api/locations/edit.php", "locations", "locations_id", "locationId"],
-    ["/api/groups/edit.php", "assetGroups", "assetGroups_id", "assetGroupId"],
     ["/api/categories/edit.php", "assetCategories", "assetCategories_id", "categoryId"],
     ["/api/categories/groups/edit.php", "assetCategoriesGroups", "assetCategoriesGroups_id", "categoryGroupId"],
     ["/api/cms/editPageConfig.php", "cmsPages", "cmsPages_id", "cmsPageId"],
@@ -299,11 +331,15 @@ const linkCases: LinkCase[] = [
   { endpoint: "/api/projects/new.php", params: (t, a) => ({ projects_name: "New by e2e", projects_manager: a.users.full.id, projectsType_id: t.projectTypeId }), linked: (b, a) => ["SELECT COUNT(*) n FROM projects WHERE instances_id = ? AND projectsTypes_id = ?", [a.instanceId, b.projectTypeId]] },
   { endpoint: "/api/projects/crew/assign.php", params: (t, a) => ({ formData: formData({ projects_id: a.projectId, crewAssignments_role: "e2e role" }), users: [t.users.limited.id] }), linked: (b, a) => ["SELECT COUNT(*) n FROM crewAssignments WHERE projects_id = ? AND users_userid = ? AND crewAssignments_deleted = 0", [a.projectId, b.users.limited.id]] },
   // Assets are shared only between businesses the user belongs to, and A's user isn't in B
-  { endpoint: "/api/projects/assets/assign.php", params: (t, a) => ({ projects_id: a.projectId, assets_id: t === a ? a.spareAssetId : t.assetId }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0", [a.projectId, b.assetId]] },
+  { endpoint: "/api/projects/material/edit.php", label: "a line of B's", params: (t, a) => ({ projects_id: a.projectId, changes: JSON.stringify([{ id: t.lineId, comment: "Linked by e2e" }]) }), linked: (b) => ["SELECT COUNT(*) n FROM projectsLines WHERE projectsLines_id = ? AND projectsLines_comment = 'Linked by e2e'", [b.lineId]] },
+  { endpoint: "/api/projects/material/remove.php", label: "a line of B's", params: (t, a) => ({ projects_id: a.projectId, projectsLines_id: [t.lineId] }), linked: (b) => ["SELECT COUNT(*) n FROM projectsLines WHERE projectsLines_id = ? AND projectsLines_deleted = 1", [b.lineId]] },
+  { endpoint: "/api/projects/material/releaseUnits.php", label: "an asset of B's job", params: (t, a) => ({ projects_id: a.projectId, assetsAssignments_id: [t.assignmentId] }), linked: (b) => ["SELECT COUNT(*) n FROM assetsAssignments WHERE assetsAssignments_id = ? AND assetsAssignments_deleted = 1", [b.assignmentId]] },
+  { endpoint: "/api/projects/material/add.php", label: "a type of B's", params: (t, a) => ({ projects_id: a.projectId, assetTypes_id: t.assetTypeId, quantity: 1 }), linked: (b, a) => ["SELECT COUNT(*) n FROM projectsLines WHERE projects_id = ? AND assetTypes_id = ?", [a.projectId, b.assetTypeId]] },
+  { endpoint: "/api/projects/material/copySections.php", label: "from B's job", params: (t, a) => ({ projects_id: a.projectId, from: t.projectId, sections: [0] }), linked: (b, a) => ["SELECT COUNT(*) n FROM projectsLines WHERE projects_id = ? AND assetTypes_id = ?", [a.projectId, b.assetTypeId]] },
+  { endpoint: "/api/projects/material/add.php", params: (t, a) => ({ projects_id: a.projectId, assets_id: t === a ? a.spareAssetId : t.assetId }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetsAssignments WHERE projects_id = ? AND assets_id = ? AND assetsAssignments_deleted = 0", [a.projectId, b.assetId]] },
   { endpoint: "/api/assets/editAsset.php", params: (t, a) => ({ assets_id: a.assetId, assetTypes_id: t.assetTypeId }), linked: (b, a) => ["SELECT COUNT(*) n FROM assets WHERE assets_id = ? AND assetTypes_id = ?", [a.assetId, b.assetTypeId]] },
   { endpoint: "/api/assets/editAssetType.php", params: (t, a) => ({ formData: formData({ assetTypes_id: a.assetTypeId, assetTypes_name: `${a.marker} asset type`, manufacturers_id: t.manufacturerId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetTypes WHERE assetTypes_id = ? AND manufacturers_id = ?", [a.assetTypeId, b.manufacturerId]] },
   { endpoint: "/api/categories/edit.php", params: (t, a) => ({ formData: formData({ assetCategories_id: a.categoryId, assetCategoriesGroups_id: t.categoryGroupId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetCategories WHERE assetCategories_id = ? AND assetCategoriesGroups_id = ?", [a.categoryId, b.categoryGroupId]] },
-  { endpoint: "/api/groups/addAsset.php", params: (t, a) => ({ assets_id: a.assetId, assetGroups_id: t.assetGroupId }), linked: (b, a) => ["SELECT COUNT(*) n FROM assets WHERE assets_id = ? AND FIND_IN_SET(?, assets_assetGroups)", [a.assetId, b.assetGroupId]] },
   { endpoint: "/api/locations/edit.php", params: (t, a) => ({ formData: formData({ locations_id: a.locationId, clients_id: t.clientId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM locations WHERE locations_id = ? AND clients_id = ?", [a.locationId, b.clientId]] },
   { endpoint: "/api/locations/new.php", label: "client", params: (t) => ({ formData: formData({ locations_name: "Location by e2e", clients_id: t.clientId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM locations WHERE instances_id = ? AND clients_id = ?", [a.instanceId, b.clientId]] },
   { endpoint: "/api/locations/new.php", label: "parent location", params: (t) => ({ formData: formData({ locations_name: "Location by e2e", locations_subOf: t.locationId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM locations WHERE instances_id = ? AND locations_subOf = ?", [a.instanceId, b.locationId]] },
@@ -317,8 +353,6 @@ const linkCases: LinkCase[] = [
   { endpoint: "/api/assets/newAssetType.php", label: "category", params: (t, a) => ({ formData: formData({ assetTypes_name: "Type by e2e", manufacturers_id: a.manufacturerId, assetCategories_id: t.categoryId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetTypes WHERE instances_id = ? AND assetCategories_id = ?", [a.instanceId, b.categoryId]] },
   { endpoint: "/api/categories/new.php", params: (t) => ({ formData: formData({ assetCategories_name: "Category by e2e", assetCategoriesGroups_id: t.categoryGroupId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM assetCategories WHERE instances_id = ? AND assetCategoriesGroups_id = ?", [a.instanceId, b.categoryGroupId]] },
   { endpoint: "/api/modules/steps/edit.php", params: (t, a) => ({ formData: formData({ modulesSteps_id: a.moduleStepId, modules_id: t.moduleId }) }), linked: (b, a) => ["SELECT COUNT(*) n FROM modulesSteps WHERE modulesSteps_id = ? AND modules_id = ?", [a.moduleStepId, b.moduleId]] },
-  // Watchers are notified when assets are added to or removed from the group
-  { endpoint: "/api/groups/watch.php", params: (t) => ({ assetGroups_id: t.assetGroupId }), linked: (b, a) => ["SELECT COUNT(*) n FROM users WHERE users_userid = ? AND FIND_IN_SET(?, users_assetGroupsWatching)", [a.users.full.id, b.assetGroupId]] },
 ];
 
 const maybeFixme = (fixme: string | undefined) => (fixme ? test.fixme : test);
@@ -344,17 +378,19 @@ test.describe("reading another business's records", () => {
 
 test.describe("changing another business's records", () => {
   for (const c of [...writeCases, ...moveCases.map((m) => ({ ...m, move: true }))]) {
-    const name = "move" in c ? `${c.endpoint} can't move A's record into B` : `${c.endpoint} leaves B's records alone`;
+    const name = "move" in c ? `${c.endpoint} can't move A's record into B` : `${c.endpoint}${"label" in c && c.label ? ` (${c.label})` : ""} leaves B's records alone`;
     maybeFixme(c.fixme)(name, async ({ asA, tenants: { a, b } }) => {
+      const theirs = c.params(b, a); // May add the record it needs, so before the snapshot
       const before = snapshot(b.instanceId);
-      await asA.api(c.endpoint, c.params(b, a));
+      await asA.api(c.endpoint, theirs);
       const after = snapshot(b.instanceId);
       if (c.restore) dbQuery(...c.restore(a));
       expect(after.data).toEqual(before.data);
 
       if (c.control !== false) {
+        const own = c.params(a, a);
         const ownBefore = snapshot(a.instanceId);
-        await asA.api(c.endpoint, c.params(a, a));
+        await asA.api(c.endpoint, own);
         expect(snapshot(a.instanceId), "control: the same request changes A's own records").not.toEqual(ownBefore);
       }
       seedTenants();
@@ -431,28 +467,19 @@ test.describe("a user with full access to A and a limited role in B", () => {
     dbQuery("INSERT INTO userInstances (users_userid, instancePositions_id, userInstances_deleted, userInstances_label) VALUES (?, ?, 0, ?)", [a.users.full.id, b.positions.limited, "e2e limited in B"]);
     const self = { instances_id: a.instanceId };
     const before = snapshot(b.instanceId);
-    await asA.api("/api/projects/assets/setPrice.php", { ...self, assetsAssignments: [b.assignmentId], assetsAssignments_customPrice: "0.01" });
-    await asA.api("/api/projects/assets/setDiscount.php", { ...self, assetsAssignments: [b.assignmentId], assetsAssignments_discount: 99 });
-    await asA.api("/api/projects/assets/assign.php", { ...self, projects_id: b.projectId, assets_id: b.spareAssetId });
-    await asA.api("/api/projects/assets/unassign.php", { ...self, assetsAssignments: [b.assignmentId] });
+    const inB = { ...self, projects_id: b.projectId };
+    await asA.api("/api/projects/material/edit.php", { ...inB, changes: JSON.stringify([{ id: b.lineId, customPrice: "0.01", discount: "99", quantity: "5" }]) });
+    await asA.api("/api/projects/material/add.php", { ...inB, assets_id: b.spareAssetId });
+    await asA.api("/api/projects/material/add.php", { ...inB, assetTypes_id: b.assetTypeId, quantity: 1 });
+    await asA.api("/api/projects/material/releaseUnits.php", { ...inB, assetsAssignments_id: [b.assignmentId] });
+    await asA.api("/api/projects/material/remove.php", { ...inB, projectsLines_id: [b.lineId] });
     const after = snapshot(b.instanceId);
 
     // Control: assigning B's asset to A's own project, which members of both businesses can do (cross-business sub-hire)
-    const control = await asA.api("/api/projects/assets/assign.php", { ...self, projects_id: a.projectId, assets_id: b.spareAssetId });
+    const control = await asA.api("/api/projects/material/add.php", { ...self, projects_id: a.projectId, assets_id: b.spareAssetId });
     seedTenants();
     expect(after.data).toEqual(before.data);
     expect(succeeded(control), `control: B's asset can still go on A's project\n${control.body.slice(0, 500)}`).toBe(true);
-  });
-});
-
-test.describe("watching asset groups", () => {
-  test("drops groups outside the user's businesses the next time they change what they watch", async ({ asA, tenants: { a, b } }) => {
-    // As it could be left by the time before watch.php checked the group
-    dbQuery("UPDATE users SET users_assetGroupsWatching = ? WHERE users_userid = ?", [String(b.assetGroupId), a.users.full.id]);
-    expect(succeeded(await asA.api("/api/groups/watch.php", { assetGroups_id: a.assetGroupId }))).toBe(true);
-    const [row] = dbQuery<{ users_assetGroupsWatching: string }>("SELECT users_assetGroupsWatching FROM users WHERE users_userid = ?", [a.users.full.id]);
-    seedTenants();
-    expect(row.users_assetGroupsWatching.split(",")).toEqual([String(a.assetGroupId)]);
   });
 });
 

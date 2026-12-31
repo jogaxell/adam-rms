@@ -8,20 +8,22 @@
                 <h3 class="card-title">Cannot create projects</h3>
             </div>
             <div class="card-body">
-                <p>Your current plan does not enable you to create any more projects as you have used your capacity.</p>
-                <a href="{{ CONFIG.ROOTURL }}/instances/billing.php" class="btn btn-default">Billing Settings</a>
+                <p>{{ NOCAPACITY }}</p>
             </div>
         </div>
     </div>
 </div>
 {% else %}
+{% if clients is defined and "CLIENTS:CREATE"|instancePermissions %}
+    {% import 'common/macros/clientForm.twig' as clientForm %}{{ clientForm.modal() }}
+{% endif %}
 <div class="row">
     <div class="col-md-12 col-lg-6 offset-lg-3"> 
         <div class="card box-solid">
             <div class="card-header">
                 <h3 class="card-title">Add new Project</h3>
                 <div class="card-tools pull-right">
-                    <a href="{{ CONFIG.LINKS_USERGUIDEURL }}projects/" target="_blank" type="button" class="btn btn-info btn-sm">Help</a>
+                    <a href="{{ guide('jobs/jobs.md#creating-a-job') }}" target="_blank" type="button" class="btn btn-info btn-sm">Help</a>
                 </div>
             </div>
             <div class="card-body">
@@ -31,48 +33,42 @@
                         <input type="text" class="form-control" id="projects_name" required />
                         <p class="invalid-feedback">Project Name is required</p>
                     </div>
+                    {% set numberFormat = USERDATA.instance.instances_jobNumberFormat %}
+                    {% set canNumber = "PROJECTS:EDIT:JOB_NUMBER"|instancePermissions %}
+                    {% if canNumber or numberFormat %}
+                    <div class="form-group">
+                        <label for="projects_number">Job Number</label>
+                        <input type="text" class="form-control" id="projects_number" maxlength="50" placeholder="Automatic" autocomplete="off" aria-describedby="numberHelp"{{ canNumber ? '' : ' readonly' }} />
+                        <small id="numberHelp" class="form-text text-muted">{% if not canNumber %}Given when saved{% elseif numberFormat %}Next free number · letters, digits and - _ / .{% else %}Letters, digits and - _ / . · empty: automatic{% endif %}</small>
+                    </div>
+                    {% endif %}
                     <div class="form-group">
                         <label>Project Description</label>
                         <textarea type="text" class="form-control" id="projects_description"></textarea>
                     </div>
                     <div class="form-group">
                         <label>Project Manager *</label>
-                        <select class="form-control  select2bs4" id="manager" required>
-                            {% for user in potentialProjectManagers %}
-                                <option {{ user.users_userid == USERDATA.users_userid ? "selected" : "" }} value="{{ user.users_userid }}">{{ (user.users_name1 ~ " " ~ user.users_name2) }}</option>
-                            {% endfor %}
-                        </select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {{ picker.user(potentialProjectManagers, USERDATA.users_userid, {id: 'manager', required: true}) }}
                     </div>
                     <div class="form-group">
                         <label>Project Type *</label>
-                        <select class="form-control  select2bs4" id="type" required>
-                            {% for type in potentialProjectTypes %}
-                                <option value="{{ type.projectsTypes_id }}">{{ type.projectsTypes_name }}</option>
-                            {% endfor %}
-                        </select>
+                        {{ picker.list('projectType', potentialProjectTypes|map(t => {id: t.projectsTypes_id, text: t.projectsTypes_name}), null, {id: 'type', required: true}) }}
                     </div>
                     {% if clients is defined %}
                     <div class="form-group">
                         <label for="client">Client</label>
-                        <select class="form-control" id="client" aria-describedby="clientHelp">
-                            <option value="">No client yet</option>
-                            {% for client in clients %}
-                                <option value="{{ client.clients_id }}">{{ client.clients_name }}</option>
-                            {% endfor %}
-                        </select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {{ picker.client(clients, null, {id: 'client', empty: 'No client yet', manual: true, attrs: {'aria-describedby': 'clientHelp'}}) }}
                         {% if "CLIENTS:CREATE"|instancePermissions %}<small id="clientHelp" class="form-text text-muted">Not in the list? Type the name to add a new client.</small>{% endif %}
                     </div>
                     {% endif %}
                     {% if locations is defined %}
                     <div class="form-group">
                         <label for="venue">Venue</label>
-                        <select class="form-control" id="venue" aria-describedby="venueHelp">
-                            <option value="">No venue yet</option>
-                            {% for location in locations %}
-                                <option value="{{ location.locations_id }}">{{ location.parentLocation_name ? location.parentLocation_name ~ ' › ' }}{{ location.locations_name }}</option>
-                            {% endfor %}
-                        </select>
-                        {% if "LOCATIONS:CREATE"|instancePermissions %}<small id="venueHelp" class="form-text text-muted">Not in the list? Type the name to add a new venue - its address can be filled in later under Locations.</small>{% endif %}
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {{ picker.location(locations, null, {id: 'venue', empty: 'No venue yet', manual: true, attrs: {'aria-describedby': 'venueHelp'}}) }}
+                        {% if "LOCATIONS:CREATE"|instancePermissions %}<small id="venueHelp" class="form-text text-muted">Type a new name to add a venue</small>{% endif %}
                     </div>
                     {% endif %}
                     <div class="form-group">
@@ -86,12 +82,8 @@
                     </div>
                     <div class="form-group">
                         <label>Parent Project</label>
-                        <select class="form-control  select2bs4" id="parent" required aria-describedby="subprojectHelp">
-                            <option value="-1">No Parent</option>
-                            {% for project in projects %}
-                                <option value="{{ project.projects_id }}">{{ project.projects_name }}</option>
-                            {% endfor %}
-                        </select>
+                        {% import 'common/macros/pickers.twig' as picker %}
+                        {{ picker.list('project', [{id: -1, text: 'No Parent'}]|merge(projects|map(j => {id: j.projects_id, text: j.projects_name, secondary: j.clients_name})), null, {id: 'parent', required: true, attrs: {'aria-describedby': 'subprojectHelp'}}) }}
                         <small id="subprojectHelp" class="form-text text-muted">Make this a sub-project of the given parent project</small>
                     </div>
                 </form>
@@ -113,56 +105,22 @@
     <script>
         let startDate = null;
         let endDate = null;
+        let suggestedNumber = '';
 
         $(document).ready(function () {
             $(".overlay").hide();
-            $("#manager").select2({
-                theme: "bootstrap4",
-                width: '100%'
-            });
-            $("#type").select2({
-                theme: "bootstrap4",
-                width: '100%'
-            });
-            $("#parent").select2({
-                theme: "bootstrap4",
-                width: '100%'
-            });
             // Client and venue: pick one, or type a new name to create it right here (#715)
-            function inlineCreateSelect($select, canCreate, label, create) {
-                $select.select2({
-                    theme: "bootstrap4",
-                    width: '100%',
-                    tags: canCreate,
-                    createTag: function (params) {
-                        var term = $.trim(params.term);
-                        if (term === '') return null;
-                        return {id: 'new:' + term, text: '＋ Create ' + label + ' "' + term + '"', newName: term};
-                    }
-                });
-                $select.on('select2:select', function (e) {
-                    if (!e.params.data.newName) return;
-                    var name = e.params.data.newName;
-                    $select.prop('disabled', true);
-                    create(name, function (id) {
-                        $select.find('option[value="' + $.escapeSelector('new:' + name) + '"]').remove();
-                        $select.append(new Option(name, id, true, true)).prop('disabled', false).trigger('change');
-                    }, function () {
-                        $select.find('option[value="' + $.escapeSelector('new:' + name) + '"]').remove();
-                        $select.val('').prop('disabled', false).trigger('change');
-                    });
-                });
+            function inlineCreate($select, canCreate, label, save) {
+                Pickers.init($select, canCreate ? {create: {label: label, save: save}} : {});
             }
             {% if clients is defined %}
-            inlineCreateSelect($('#client'), {{ "CLIENTS:CREATE"|instancePermissions ? 'true' : 'false' }}, 'client', function (name, done, failed) {
-                $.post("{{ CONFIG.ROOTURL }}/api/clients/new.php", {"clients_name": name}, function (result) {
-                    if (result.result) done(result.response.clients_id);
-                    else { failed(); bootbox.alert(result.error && result.error.message ? result.error.message : "Could not add the client"); }
-                }, "json").fail(function () { failed(); bootbox.alert("Could not add the client"); });
+            inlineCreate($('#client'), {{ "CLIENTS:CREATE"|instancePermissions ? 'true' : 'false' }}, 'client', function (name, done, failed) {
+                // The whole client form, with the typed name filled in
+                ClientForm.open({name: name, done: done, cancel: failed});
             });
             {% endif %}
             {% if locations is defined %}
-            inlineCreateSelect($('#venue'), {{ "LOCATIONS:CREATE"|instancePermissions ? 'true' : 'false' }}, 'venue', function (name, done, failed) {
+            inlineCreate($('#venue'), {{ "LOCATIONS:CREATE"|instancePermissions ? 'true' : 'false' }}, 'venue', function (name, done, failed) {
                 var formData = [{"name": "locations_name", "value": name}];
                 if ($('#client').val() && !String($('#client').val()).startsWith('new:')) formData.push({"name": "clients_id", "value": $('#client').val()});
                 $.post("{{ CONFIG.ROOTURL }}/api/locations/new.php", {"formData": formData}, function (result) {
@@ -171,21 +129,24 @@
                 }, "json").fail(function () { failed(); bootbox.alert("Could not add the venue"); });
             });
             {% endif %}
-             $('#datePickerInput').daterangepicker({
-                timePicker: true,
-                timePickerIncrement: 15,
-                locale: {
-                    format: 'DD MMM YYYY hh:mm A'
-                },
-                autoUpdateInput: false,
-            });
+            Pickers.dateTime('#datePickerInput', {onApply: function (picker) {
+                startDate = picker.startDate.format(Dates.SERVER);
+                endDate = picker.endDate.format(Dates.SERVER);
+            }});
 
-            $('#datePickerInput').on('apply.daterangepicker', function(ev, picker) {
-                startDate = picker.startDate.format('DD MMM YYYY hh:mm A');
-                endDate = picker.endDate.format('DD MMM YYYY hh:mm A');
-
-                $(this).val(startDate + ' - ' + endDate);
-            });
+            {% if USERDATA.instance.instances_jobNumberFormat %}
+            // Depends on the parent: a sub-job may be numbered after it. A number typed by hand is left alone
+            function suggestNumber() {
+                $.post("{{ CONFIG.ROOTURL }}/api/projects/nextJobNumber.php", {projects_parent_project_id: $('#parent').val()}, function (result) {
+                    if (!result.result || !result.response.number) return;
+                    const $number = $('#projects_number');
+                    if ($number.val() === suggestedNumber) $number.val(result.response.number);
+                    suggestedNumber = result.response.number;
+                }, "json");
+            }
+            $('#parent').on('change', suggestNumber);
+            suggestNumber();
+            {% endif %}
 
             $('#saveButton').on('click', function(event) {
 
@@ -202,6 +163,10 @@
                     "projects_manager": $('#manager').val(),
                 }
 
+                const number = ($('#projects_number').val() || '').trim();
+                // Unchanged (or emptied): the server takes the number when saving
+                if (number && number !== suggestedNumber && !$('#projects_number').prop('readonly')) data['projects_number'] = number;
+                else if (suggestedNumber) data['projects_number_shown'] = suggestedNumber;
                 if ($('#client').length && $('#client').val()) data['clients_id'] = $('#client').val();
                 if ($('#venue').length && $('#venue').val()) data['locations_id'] = $('#venue').val();
                 if (startDate) data['projects_dates_use_start'] = startDate
@@ -210,8 +175,10 @@
                     data['projects_parent_project_id'] = $('#parent').val();
 
                 ajaxcall("projects/new.php", data , function (data) {
+                    // Said on the project's page, which opens now
+                    if (data.response.numberChanged) sessionStorage.setItem('jobNumberNotice', 'The number ' + suggestedNumber + ' had been taken: this is job ' + data.response.projects_number);
                     window.location.href = "{{ CONFIG.ROOTURL }}/project/?id=" + data.response['projects_id'];
-                });
+                }, false); // An error leaves the form as it is
             });
         });
     </script>

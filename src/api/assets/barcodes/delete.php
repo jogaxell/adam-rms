@@ -1,17 +1,22 @@
 <?php
 require_once __DIR__ . '/../../apiHeadSecure.php';
+require_once __DIR__ . '/../../../common/libs/Booking/AssetBarcodes.php';
 
 if (!$AUTH->instancePermissionCheck("ASSETS:ASSET_BARCODES:DELETE")) die("Sorry - you can't access this page");
 
 if (!isset($_POST['barcodes_id'])) finish(false, ["code" => "PARAM-ERROR", "message"=> "No data for action"]);
 
+$DBLIB->join("assets", "assetsBarcodes.assets_id=assets.assets_id");
 $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
-$DBLIB->join("assets","assetsBarcodes.assets_id=assets.assets_id","LEFT");
 $DBLIB->where("assetsBarcodes.assetsBarcodes_id", $_POST['barcodes_id']);
 $DBLIB->where("assetsBarcodes.assetsBarcodes_deleted", 0);
-$result = $DBLIB->update("assetsBarcodes", ["assetsBarcodes_deleted" => 1]);
-if (!$result) finish(false, ["code" => "DELETE-FAIL", "message"=> "Could not delete barcode"]);
-else finish(true);
+$barcode = $DBLIB->getone("assetsBarcodes", ["assetsBarcodes.assetsBarcodes_id", "assetsBarcodes.assets_id", "assetsBarcodes.assetsBarcodes_main"]);
+if (!$barcode) finish(false, ["code" => "DELETE-FAIL", "message" => "Could not delete barcode"]);
+
+$DBLIB->where("assetsBarcodes_id", $barcode['assetsBarcodes_id']);
+$DBLIB->update("assetsBarcodes", ["assetsBarcodes_deleted" => 1, "assetsBarcodes_main" => 0]);
+if ($barcode['assetsBarcodes_main']) AssetBarcodes::fixMain($barcode['assets_id']);
+finish(true);
 
 /** @OA\Post(
  *     path="/assets/barcodes/delete.php", 

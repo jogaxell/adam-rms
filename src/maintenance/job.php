@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__ . '/../common/headSecure.php';
 require_once __DIR__ . '/maintenanceAssets.php';
+require_once __DIR__ . '/../common/libs/Booking/Inspections.php';
+require_once __DIR__ . '/../common/libs/bCMS/comments.php';
 
 if (!$AUTH->instancePermissionCheck("MAINTENANCE_JOBS:VIEW")) die($TWIG->render('404.twig', $PAGEDATA));
 
@@ -17,7 +19,7 @@ function maintenanceJobPotentialAssignees()
     $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
     $DBLIB->where("userInstances.userInstances_deleted", 0);
     $DBLIB->where("(userInstances.userInstances_archived IS NULL OR userInstances.userInstances_archived >= ?)", [date('Y-m-d H:i:s')]);
-    return $DBLIB->get('users', null, ["users.users_name1", "users.users_name2", "users.users_userid", "users.users_thumbnail"]);
+    return $DBLIB->get('users', null, ["users.users_name1", "users.users_name2", "users.users_userid", "users.users_thumbnail", "userInstances.userInstances_label", "instancePositions.instancePositions_displayName"]);
 }
 
 if (!isset($_GET['id'])) {
@@ -30,7 +32,7 @@ if (!isset($_GET['id'])) {
         $DBLIB->where("assets.instances_id", $AUTH->data['instance']['instances_id']);
         $DBLIB->where("assets.assets_deleted", 0);
         $DBLIB->join("assetTypes", "assets.assetTypes_id=assetTypes.assetTypes_id", "LEFT");
-        $DBLIB->join("manufacturers", "manufacturers.manufacturers_id=assetTypes.manufacturers_id", "LEFT");
+        $DBLIB->join("manufacturers", SharedLists::on("manufacturers", "assetTypes.manufacturers_id", (int) $AUTH->data['instance']['instances_id']), "LEFT");
         $PAGEDATA['presetAssets'] = $DBLIB->get("assets", null, ["assets.assets_id", "assets.assets_tag", "assetTypes.assetTypes_name", "manufacturers.manufacturers_name"]);
     }
     if ($AUTH->instancePermissionCheck("MAINTENANCE_JOBS:EDIT:USER_ASSIGNED_TO_JOB")) $PAGEDATA['potentialManagers'] = maintenanceJobPotentialAssignees();
@@ -102,6 +104,15 @@ foreach ($PAGEDATA['job']['assets'] as &$asset) {
     $asset['resolved'] = in_array(intval($asset['assets_id']), $resolvedIds);
     $asset['nextBooking'] = $bookings[$asset['assets_id']] ?? null;
     if (!$asset['resolved']) $unresolvedIds[] = $asset['assets_id'];
+}
+unset($asset);
+// Inspections these units failed on this job: whether each has been passed again since
+$reinspections = Inspections::jobReinspections((int) $PAGEDATA['job']['maintenanceJobs_id'], array_column($PAGEDATA['job']['assets'], 'assets_id'), (int) $AUTH->data['instance']['instances_id']);
+$PAGEDATA['job']['needs'] = []; // Units still to re-inspect, which keep the job from being closed
+foreach ($PAGEDATA['job']['assets'] as &$asset) {
+    $asset['inspections'] = array_values($reinspections[(int) $asset['assets_id']] ?? []);
+    $asset['needs'] = $asset['resolved'] ? [] : array_values(array_filter($asset['inspections'], fn($template) => $template['required']));
+    if ($asset['needs']) $PAGEDATA['job']['needs'][] = $asset;
 }
 unset($asset);
 usort($PAGEDATA['job']['assets'], fn($a, $b) => $a['resolved'] <=> $b['resolved']); // Still to fix first, keeping their order
@@ -176,7 +187,9 @@ $DBLIB->join("users", "maintenanceJobsMessages.users_userid=users.users_userid",
 $DBLIB->join("s3files", "s3files.s3files_id=maintenanceJobsMessages.maintenanceJobsMessages_file AND s3files.instances_id=" . intval($AUTH->data['instance']['instances_id']), "LEFT");
 $DBLIB->orderBy("maintenanceJobsMessages.maintenanceJobsMessages_timestamp", "ASC");
 $DBLIB->orderBy("maintenanceJobsMessages.maintenanceJobsMessages_id", "ASC");
-$PAGEDATA['job']['messages'] = $DBLIB->get("maintenanceJobsMessages",null, ["s3files.s3files_extension", "s3files.s3files_name", "maintenanceJobsMessages.maintenanceJobsMessages_text", "maintenanceJobsMessages.maintenanceJobsMessages_file", "maintenanceJobsMessages.maintenanceJobsMessages_timestamp","users.users_name1", "users.users_name2", "users.users_email", "users.users_userid","users.users_thumbnail"]);
+$PAGEDATA['job']['messages'] = $DBLIB->get("maintenanceJobsMessages",null, ["maintenanceJobsMessages.maintenanceJobsMessages_id", "s3files.s3files_extension", "s3files.s3files_name", "maintenanceJobsMessages.maintenanceJobsMessages_text", "maintenanceJobsMessages.maintenanceJobsMessages_file", "maintenanceJobsMessages.maintenanceJobsMessages_timestamp","users.users_name1", "users.users_name2", "users.users_email", "users.users_userid","users.users_thumbnail"]);
+$PAGEDATA['commentsEdited'] = Comments::edited(Comments::JOB_HISTORY, array_column($PAGEDATA['job']['messages'], 'maintenanceJobsMessages_id'));
+$PAGEDATA['canDeleteComments'] = $AUTH->instancePermissionCheck(Comments::MANAGE_JOB);
 
 
 $PAGEDATA['pageConfig'] = ["TITLE" => $PAGEDATA['job']['maintenanceJobs_title'], "BREADCRUMB" => false];

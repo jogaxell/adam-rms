@@ -3,21 +3,7 @@
 {% block content %}
 <div class="row">
     <div class="col-12">
-        {% if searchResults.SEARCH.PROJECT_ID and searchResults.SEARCH.PROJECT_REFERER and searchResults.SEARCH.PROJECT_ID == searchResults.SEARCH.PROJECT_REFERER %}
-            {% for project in searchOptions.projects %}
-                {% if searchResults.SEARCH.PROJECT_ID == project.projects_id %}
-                    <div class="card">
-                        <div class="card-header">
-                            <ul class="nav nav-pills">
-                                <li class="nav-item"><a class="nav-link" href="{{CONFIG.ROOTURL}}/project/?id={{project.projects_id}}#details-view"><i class="fas fa-arrow-left"></i> Back to <span style="font-weight:bold;">{{project.projects_name}}</span></a></li>
-                            </ul>
-                        </div>
-                    </div>
-                {% endif %}
-            {% endfor %}
-        {% endif %}
         <form method="get" action="{{CONFIG.ROOTURL}}/assets.php" id="assetSearchForm">
-            <input type="hidden" name="simple" value="1">
             {% if searchResults.SEARCH.LOCATION_ID %}
                 <input type="hidden" name="location" value="{{ searchResults.SEARCH.LOCATION_ID }}">
             {% endif %}
@@ -30,7 +16,7 @@
                         {% if searchResults.SEARCH.LOCATION_ID %}
                             <a href="{{ CONFIG.ROOTURL }}/assets.php" class="btn btn-tool" title="Clear location filter"><i class="fas fa-times"></i> Clear location</a>
                         {% endif %}
-<a href="{{ CONFIG.LINKS_USERGUIDEURL }}assets/finding-assets/" target="_blank" class="btn btn-tool">Help</a>
+<a href="{{ guide('assets/finding-assets.md') }}" target="_blank" class="btn btn-tool">Help</a>
 
                         {% if "ASSETS:ASSET_TYPES:EDIT"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/assetTypes.php" class="btn btn-tool" title="List and tidy up asset types">Asset types</a>{% endif %}
                         <a href="{{ CONFIG.ROOTURL }}/api/assets/export.php?xlsx" class="btn btn-tool" title="Excel Export"><i class="fas fa-file-excel"></i></a>
@@ -44,14 +30,13 @@
                         <div class="col-12 col-lg-7">
                             <div class="form-group mb-2">
                                 <label for="assetSearchSimpleKeyword" class="mb-1">Keyword</label>
-                                <input type="text" id="assetSearchSimpleKeyword" name="simple_keyword" class="form-control" value="{{ searchResults.SEARCH.SIMPLE_KEYWORD }}" placeholder="Search assets by name, tag, category, manufacturer, group…" autocomplete="off">
-                                <small class="form-text text-muted">Searches asset name, description, tag, category, manufacturer and group.</small>
+                                <input type="text" id="assetSearchSimpleKeyword" name="simple_keyword" class="form-control" value="{{ searchResults.SEARCH.KEYWORD }}" placeholder="Search assets by name, tag, category, manufacturer…" autocomplete="off">
                             </div>
                         </div>
                         <div class="col-12 col-lg-5" id="assetSearchScopeBar">
                             <div class="form-group mb-2">
                                 <label for="assetSearchInstance" class="mb-0"><small class="text-muted">Business</small></label>
-                                <select class="form-control select2 select2bs4" name="instance_id" id="assetSearchInstance">
+                                <select class="form-control" name="instance_id" id="assetSearchInstance" data-picker="business">
                                     {% for instance in USERDATA.instances %}
                                         <option {{ searchResults.SEARCH.INSTANCE_ID == instance.instances_id ? 'selected' : '' }}  value="{{instance.instances_id}}">{{instance.instances_name}}</option>
                                     {% endfor %}
@@ -60,12 +45,9 @@
                             {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
                                 <div class="form-group mb-2">
                                     <label for="assetSearchProject" class="mb-0"><small class="text-muted">Project to assign assets to</small></label>
-                                    <select class="form-control select2 select2bs4" name="project" id="assetSearchProject">
-                                        <option value="">No project selected</option>
-                                        {% for project in searchOptions.projects %}
-                                            <option {{ searchResults.SEARCH.PROJECT_ID == project.projects_id ? 'selected' : '' }}  value="{{ project.projects_id }}">{{ project.projects_name }}{{ project.clients_name ? " | " ~ project.clients_name : "" }}</option>
-                                        {% endfor %}
-                                    </select>
+                                    {% import 'common/macros/pickers.twig' as picker %}
+                                    {% set jobItems = [{id: '', text: 'No project selected'}]|merge(searchOptions.projects|map(j => {id: j.projects_id, text: j.projects_name, secondary: j.clients_name})) %}
+                                    {{ picker.list('project', jobItems, searchResults.SEARCH.PROJECT_ID, {name: 'project', id: 'assetSearchProject'}) }}
                                 </div>
                                 {% if searchResults.SEARCH.PROJECT_ID == searchResults.SEARCH.PROJECT_REFERER %}
                                     <input type="hidden" name="project_referer" value="{{ searchResults.SEARCH.PROJECT_REFERER }}">
@@ -73,28 +55,30 @@
                             {% else %}
                                 <div class="form-group mb-2">
                                     <label for="assetSearchDates" class="mb-0"><small class="text-muted">Show availability between</small></label>
-                                    <input type="text" class="form-control" name="dates" id="assetSearchDates" value="{{ searchResults.SEARCH.TERMS['DATE-START'] ? searchResults.SEARCH.TERMS['DATE-START'] ~ " - " ~ searchResults.SEARCH.TERMS['DATE-END'] }}" />
+                                    <input type="text" class="form-control" name="dates" id="assetSearchDates" value="{{ searchResults.DATES ? searchResults.DATES.START ~ " - " ~ searchResults.DATES.END }}" />
                                 </div>
                             {% endif %}
                             <div class="form-row">
                                 <div class="form-group col-auto mb-2" style="min-width:14rem;">
                                     <label for="assetSearchSort" class="mb-0"><small class="text-muted">Sort by</small></label>
-                                    <select class="form-control select2 select2bs4" name="sort" id="assetSearchSort">
-                                        <option {{ searchResults.SEARCH.TERMS.SORT == "price-a" ? 'selected' : '' }}  value="price-a">Weekly Price (low-high)</option>
-                                        <option {{ searchResults.SEARCH.TERMS.SORT == "price-d" ? 'selected' : '' }}  value="price-d">Weekly Price (high-low)</option>
-                                        <option {{ searchResults.SEARCH.TERMS.SORT == "value-a" ? 'selected' : '' }}  value="value-a">Value (low-high)</option>
-                                        <option {{ searchResults.SEARCH.TERMS.SORT == "value-d" ? 'selected' : '' }}  value="value-d">Value (high-low)</option>
-                                        <option {{ searchResults.SEARCH.TERMS.SORT == "alphabet-a" ? 'selected' : '' }}  value="alphabet-a">Alphabetical (A-Z)</option>
-                                        <option {{ searchResults.SEARCH.TERMS.SORT == "alphabet-d" ? 'selected' : '' }}  value="alphabet-d">Alphabetical (Z-A)</option>
-                                        <option {{ searchResults.SEARCH.TERMS.SORT == "mass-a" ? 'selected' : '' }}  value="mass-a">Mass (low-high)</option>
-                                        <option {{ searchResults.SEARCH.TERMS.SORT == "mass-d" ? 'selected' : '' }}  value="mass-d">Mass (high-low)</option>
-                                        <option {{ searchResults.SEARCH.TERMS.SORT == "date-d" ? 'selected' : '' }}  value="date-d">Date Added (most recent first)</option>
-                                        <option {{ searchResults.SEARCH.TERMS.SORT == "date-a" ? 'selected' : '' }}  value="date-a">Date Added (oldest first)</option>
+                                    <select class="form-control" name="sort" id="assetSearchSort" data-picker="choice">
+{% if module('finance') %}
+                                        <option {{ searchResults.SEARCH.SORT == "price-a" ? 'selected' : '' }}  value="price-a">Weekly Price (low-high)</option>
+                                        <option {{ searchResults.SEARCH.SORT == "price-d" ? 'selected' : '' }}  value="price-d">Weekly Price (high-low)</option>
+{% endif %}
+                                        <option {{ searchResults.SEARCH.SORT == "value-a" ? 'selected' : '' }}  value="value-a">Value (low-high)</option>
+                                        <option {{ searchResults.SEARCH.SORT == "value-d" ? 'selected' : '' }}  value="value-d">Value (high-low)</option>
+                                        <option {{ searchResults.SEARCH.SORT == "alphabet-a" ? 'selected' : '' }}  value="alphabet-a">Alphabetical (A-Z)</option>
+                                        <option {{ searchResults.SEARCH.SORT == "alphabet-d" ? 'selected' : '' }}  value="alphabet-d">Alphabetical (Z-A)</option>
+                                        <option {{ searchResults.SEARCH.SORT == "mass-a" ? 'selected' : '' }}  value="mass-a">Mass (low-high)</option>
+                                        <option {{ searchResults.SEARCH.SORT == "mass-d" ? 'selected' : '' }}  value="mass-d">Mass (high-low)</option>
+                                        <option {{ searchResults.SEARCH.SORT == "date-d" ? 'selected' : '' }}  value="date-d">Date Added (most recent first)</option>
+                                        <option {{ searchResults.SEARCH.SORT == "date-a" ? 'selected' : '' }}  value="date-a">Date Added (oldest first)</option>
                                     </select>
                                 </div>
                                 <div class="form-group col-auto mb-2" style="min-width:8rem;">
                                     <label for="assetSearchPerPage" class="mb-0"><small class="text-muted">Per page</small></label>
-                                    <select class="form-control select2 select2bs4" name="resultsperpage" id="assetSearchPerPage">
+                                    <select class="form-control" name="resultsperpage" id="assetSearchPerPage" data-picker="choice">
                                         <option {{ searchResults.SEARCH.PAGE_LIMIT == 10 ? 'selected' : '' }}>10</option>
                                         <option {{ searchResults.SEARCH.PAGE_LIMIT == 20 ? 'selected' : '' }}>20</option>
                                         <option {{ searchResults.SEARCH.PAGE_LIMIT == 50 ? 'selected' : '' }}>50</option>
@@ -103,18 +87,14 @@
                                 </div>
                             </div>
                             <div class="mb-1">
-                                {# Hidden companion so an unchecked box still posts showgroups=0; the box defaults on. #}
-                                <label class="d-block mb-1" style="font-weight:normal;"><input type="hidden" name="showgroups" value="0"><input type="checkbox" name="showgroups" value="1" class="mr-1" {{ searchResults.SEARCH.SETTINGS.SHOWGROUPS ? "checked" : "" }}> Show asset groups</label>
-                                <label class="d-block mb-1" style="font-weight:normal;"><input type="checkbox" name="hideimages" value="1" class="mr-1" {{ searchResults.SEARCH.SETTINGS.HIDEIMAGES ? "checked" : "" }}> Hide asset images</label>
+                                <label class="d-block mb-1" id="assetSearchImages" style="font-weight:normal;"><input type="checkbox" name="hideimages" value="1" class="mr-1" {{ searchResults.SEARCH.HIDEIMAGES ? "checked" : "" }}> Hide asset images</label>
                             </div>
                         </div>
                     </div>
-                    {% set advancedActive = searchResults.SEARCH.TERMS.TAGS|length > 0
-                        or searchResults.SEARCH.TERMS.MANUFACTURER|length > 0
-                        or searchResults.SEARCH.TERMS.GROUPS|length > 0
-                        or searchResults.SEARCH.TERMS.CATEGORY|length > 0
-                        or searchResults.SEARCH.SETTINGS.SHOWLINKED
-                        or searchResults.SEARCH.SETTINGS.SHOWARCHIVED %}
+                    {% set advancedActive = searchResults.SEARCH.TAGS|length > 0
+                        or searchResults.SEARCH.SELECTED.MANUFACTURER|length > 0
+                        or searchResults.SEARCH.SELECTED.CATEGORY|length > 0
+                        or searchResults.SEARCH.SHOWARCHIVED %}
                     <div class="mb-2">
                         <a href="#" id="assetSearchAdvancedToggle" role="button" aria-expanded="false" aria-controls="assetSearchAdvanced">
                             <i class="fas fa-caret-right" id="assetSearchAdvancedToggleIcon"></i>
@@ -127,16 +107,16 @@
                             <div class="col-12 col-md-6 col-lg-4">
                                 <div class="form-group">
                                     <label>Tag</label>
-                                    <select class="form-control select2bs4" multiple="multiple" name="tags[]">
-                                        {% for tag in searchResults.SEARCH.TERMS.TAGS %}
+                                    <select class="form-control" multiple="multiple" name="tags[]" data-picker="tags" data-picker-manual aria-label="Tag">
+                                        {% for tag in searchResults.SEARCH.TAGS %}
                                             <option value="{{ tag }}" selected>{{ tag }}</option>
                                         {% endfor %}
                                     </select>
                                 </div>
                                 <div class="form-group">
                                     <label>Manufacturer</label>
-                                    <select class="form-control select2bs4" multiple name="manufacturer[]">
-                                        {% for manufacturer in searchResults.SEARCH['SELECTED_TERMS']['MANUFACTURER'] %}
+                                    <select class="form-control" multiple name="manufacturer[]" data-picker="search" data-source="manufacturer" data-placeholder="Enter some manufacturer names to search" aria-label="Manufacturer">
+                                        {% for manufacturer in searchResults.SEARCH.SELECTED['MANUFACTURER'] %}
                                             <option value="{{ manufacturer.manufacturers_id }}" selected>{{ manufacturer.manufacturers_name }}</option>
                                         {% endfor %}
                                     </select>
@@ -144,17 +124,9 @@
                             </div>
                             <div class="col-12 col-md-6 col-lg-4">
                                 <div class="form-group">
-                                    <label>Group</label>
-                                    <select class="form-control select2bs4" name="group[]" multiple>
-                                        {% for group in searchResults.SEARCH['SELECTED_TERMS']['GROUPS'] %}
-                                            <option value="{{ group.assetGroups_id }}" selected>{{ group.assetGroups_name }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-                                <div class="form-group">
                                     <label>Category</label>
-                                    <select class="form-control select2bs4" multiple name="category[]">
-                                        {% for category in searchResults.SEARCH['SELECTED_TERMS']['CATEGORY'] %}
+                                    <select class="form-control" multiple name="category[]" data-picker="search" data-source="category" data-placeholder="Enter some category names to search" aria-label="Category">
+                                        {% for category in searchResults.SEARCH.SELECTED['CATEGORY'] %}
                                             <option value="{{ category.assetCategories_id }}" selected>{{ category.assetCategoriesGroups_name }} - {{ category.assetCategories_name }}</option>
                                         {% endfor %}
                                     </select>
@@ -162,8 +134,7 @@
                             </div>
                             <div class="col-12 col-md-6 col-lg-4">
                                 <div class="form-group">
-                                    <label class="d-block mb-1" style="font-weight:normal;"><input type="checkbox" name="showlinked" value="1" class="mr-1" {{ searchResults.SEARCH.SETTINGS.SHOWLINKED ? "checked" : "" }}> Show assets linked to others</label>
-                                    <label class="d-block mb-1" style="font-weight:normal;"><input type="checkbox" name="showarchived" value="1" class="mr-1" {{ searchResults.SEARCH.SETTINGS.SHOWARCHIVED ? "checked" : "" }}> Show archived assets</label>
+                                    <label class="d-block mb-1" style="font-weight:normal;"><input type="checkbox" name="showarchived" value="1" class="mr-1" {{ searchResults.SEARCH.SHOWARCHIVED ? "checked" : "" }}> Show archived assets</label>
                                 </div>
                             </div>
                         </div>
@@ -173,431 +144,171 @@
                     <button type="submit" class="btn btn-primary btn-lg ">Search</button>
                 </div>
             </div>
-        </form>
     </div>
     <div class="col-12" style="position:relative;">
-        <div id="assetSearchLoading" style="display:none;position:absolute;inset:0;z-index:10;background:rgba(255,255,255,0.55);text-align:center;padding-top:60px;">
+        <div id="assetSearchLoading" style="display:none;position:absolute;inset:0;z-index:10;background:var(--hb-surface-1, #fff);opacity:.6;text-align:center;padding-top:60px;">
             <i class="fas fa-spinner fa-spin fa-2x text-primary"></i>
         </div>
         <div id="assetSearchResults">
-        {# The project these results were rendered for; the add/remove buttons act on it #}
-        <span id="assetSearchResultsProject" hidden data-project-id="{{ searchResults.PROJECT.ID }}" data-project-name="{{ searchResults.PROJECT.NAME }}"></span>
-        {% if searchResults.ASSETS %}
+        {% set sr = searchResults %}
+        {# What the buttons act on: the job these results were drawn for, and whose stock they show #}
+        <span id="assetSearchResultsProject" hidden data-project-id="{{ sr.PROJECT.ID }}" data-project-name="{{ sr.PROJECT.NAME }}" data-stock="{{ sr.STOCK_INSTANCE != USERDATA.instance.instances_id ? sr.STOCK_INSTANCE }}"></span>
+        {% if sr.PROJECT and not sr.PROJECT.HAS_DATES %}
+            <div class="alert alert-warning">{{ sr.PROJECT.NAME }} has no dates yet. Set its dates before adding assets.</div>
+        {% endif %}
+        {% set pager %}
+            {% if sr.PAGINATION['TOTAL-PAGES'] > 1 %}
+                <ul class="pagination pagination-sm m-0">
+                    {% if sr.PAGINATION.PAGE > 1 %}<li class="page-item"><a class="page-link" href="#" data-page="{{ sr.PAGINATION.PAGE - 1 }}">&laquo;</a></li>{% endif %}
+                    {% for i in range(max(1, sr.PAGINATION.PAGE - 2), min(sr.PAGINATION['TOTAL-PAGES'], sr.PAGINATION.PAGE + 2)) %}
+                        <li class="page-item"><a class="page-link" href="#" data-page="{{ i }}">{% if sr.PAGINATION.PAGE == i %}<b>{{ i }}</b>{% else %}{{ i }}{% endif %}</a></li>
+                    {% endfor %}
+                    {% if sr.PAGINATION.PAGE < sr.PAGINATION['TOTAL-PAGES'] %}<li class="page-item"><a class="page-link" href="#" data-page="{{ sr.PAGINATION.PAGE + 1 }}">&raquo;</a></li>{% endif %}
+                </ul>
+            {% endif %}
+        {% endset %}
+        <select id="assetSearchSections" hidden aria-hidden="true">
+            {% if sr.SECTIONS %}
+                <option value="0">No section</option>
+                {% for section in sr.SECTIONS %}<option value="{{ section.projectsSections_id }}"{% if USERDATA.instance.instances_defaultSections and loop.first %} selected{% endif %}>{{ section.projectsSections_name }}</option>{% endfor %}
+            {% endif %}
+        </select>
+        {% set anything = sr.ASSETS or sr.PACKAGES %}
         <div class="card card-solid">
             <div class="card-header">
                 <h3 class="card-title" style="margin-top: 0.4rem;">
-                    Showing {{ searchResults.PAGINATION.OFFSET>0 ? 'results ' ~ searchResults.PAGINATION.OFFSET ~ '-' ~ (searchResults.PAGINATION.OFFSET+(searchResults.ASSETS|length - searchResults.GROUP_COUNT)) : (searchResults.ASSETS|length - searchResults.GROUP_COUNT) }} of {{ searchResults.PAGINATION.COUNT }} result{{ searchResults.PAGINATION.COUNT == 1 ? '' : 's' }}{% if searchResults.GROUP_COUNT > 0 %} and {{ searchResults.GROUP_COUNT }} group{{ searchResults.GROUP_COUNT == 1 ? '' : 's' }}{% endif %} found in {{ searchResults.SPEED|round(1) }} second{{ searchResults.SPEED|round(1) != 1 ? 's':'' }}
+                    {% set shown = sr.ASSETS|length %}
+                    {% if not anything %}No results found
+                    {% else %}{% if sr.PAGINATION.OFFSET > 0 %}{{ sr.PAGINATION.OFFSET + 1 }}-{{ sr.PAGINATION.OFFSET + shown }} of {% endif %}{{ sr.PAGINATION.COUNT }} asset type{{ sr.PAGINATION.COUNT == 1 ? '' : 's' }}{% if sr.PACKAGES %}, {{ sr.PACKAGES|length }} package{{ sr.PACKAGES|length == 1 ? '' : 's' }}{% endif %}{% endif %}
                 </h3>
-                <div class="card-tools pull-right">
-                {% if searchResults.PAGINATION['TOTAL-PAGES'] > 1 %}
-                    <ul class="pagination pagination-sm m-0">
-                        {% if searchResults.PAGINATION.PAGE > 1 %}
-                            <li class="page-item"><a class="page-link" href="#" data-page="{{ (searchResults.PAGINATION.PAGE -1) }}">&laquo;</a></li>
-                        {% endif %}
-
-                        {% for i in range((searchResults.PAGINATION.PAGE > 3 ? searchResults.PAGINATION.PAGE-2 : 1), (searchResults.PAGINATION['TOTAL-PAGES'] > 5 and searchResults.PAGINATION.PAGE+2 < searchResults.PAGINATION['TOTAL-PAGES'] ? searchResults.PAGINATION.PAGE+2 : searchResults.PAGINATION['TOTAL-PAGES'])) %}
-                            <li class="page-item"><a class="page-link" href="#" data-page="{{ i }}">
-                                    {% if searchResults.PAGINATION.PAGE == i %}
-                                        <b>{{ i }}</b>
-                                    {% else %}
-                                        {{ i }}
-                                    {% endif %}
-                                </a></li>
+                <div class="card-tools d-flex align-items-center">
+                    {{ pager }}
+                    <div class="btn-group btn-group-sm ml-2" role="group" aria-label="View">
+                        {% for view, icon in {grid: 'fa-th-large', list: 'fa-list'} %}
+                            <button type="button" class="btn btn-default assetView{{ sr.VIEW == view ? ' active' }}" data-view="{{ view }}" aria-pressed="{{ sr.VIEW == view ? 'true' : 'false' }}" title="{{ view|capitalize }} view" aria-label="{{ view|capitalize }} view"><i class="fas {{ icon }}"></i></button>
                         {% endfor %}
-                        {% if searchResults.PAGINATION.PAGE < searchResults.PAGINATION['TOTAL-PAGES'] %}
-                            <li class="page-item"><a class="page-link" href="#" data-page="{{searchResults.PAGINATION.PAGE+1}}">&raquo;</a></li>
-                        {% endif %}
-                    </ul>
-                {% endif %}
+                    </div>
                 </div>
             </div>
+        {% if anything and sr.VIEW == 'list' %}
+            <div class="card-body p-0">{% include 'assets/list.twig' %}</div>
+            <div class="card-footer"><div class="card-tools float-right">{{ pager }}</div></div>
+        {% elseif anything %}
             <div class="card-body">
                 <div class="row d-flex align-items-stretch">
-                    {% for asset in searchResults.ASSETS %}
-                        {% if asset.isGroup %}
-                            {# Asset Group pseudo-result. The booking controls (the whole-group dolly and per-member baskets) only render when a project is selected; with no project the card is informational. #}
-                            <div class="col-auto d-flex align-items-stretch" style="padding: 10px;">
-                                <div class="card">
-                                    <div class="card-body" style="max-width: 250px;">
-                                        <h2 class="lead"><span class="badge badge-info">Group</span> <b>{{ asset.assetGroups_name }}</b></h2>
-                                        <p class="text-muted text-sm">{{ asset.assetGroups_description|length > 60 ? (asset.assetGroups_description|slice(0, 60) ~ '...')|nl2br : asset.assetGroups_description|nl2br }}</p>
-                                        <ul class="ml-4 mb-0 fa-ul text-muted">
-                                            <li class="small"><span class="fa-li"><i class="fas fa-object-group"></i></span> Asset Group{{ asset.personal ? ' (visible only to me)' : '' }}</li>
-                                            <li class="small" title="Assets in this group"><span class="fa-li"><i class="fas fa-boxes"></i></span> {{ asset.count }} asset{{ asset.count == 1 ? '' : 's' }}{% if not asset.truncated %} &middot; {{ asset.countAvailable }} available{% endif %}</li>
-                                        </ul>
-                                    </div>
-                                    <div class="card-footer">
-                                        <div class="text-right">
-                                            <div class="btn-group">
-                                                <div class="modal fade" id="assetGroupDetailsModal{{ asset.assetGroups_id }}">
-                                                    <div class="modal-dialog modal-xl">
-                                                        <div class="modal-content">
-                                                            <div class="modal-header">
-                                                                <h4 class="modal-title">Group: {{ asset.assetGroups_name }}</h4>
-                                                                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                                                                    <span aria-hidden="true">&times;</span>
-                                                                </button>
-                                                            </div>
-                                                            <div class="modal-body" style="padding:0;text-align:left;overflow-x: auto;">
-                                                                <table class="table table-striped">
-                                                                    <tr>
-                                                                        <th>ID</th>
-                                                                        <th>Asset Type</th>
-                                                                        <th>Storage Location</th>
-                                                                        <th>Cost/day</th>
-                                                                        <th>Cost/week</th>
-                                                                        <th style="width:1%" title="Maintenance: blocked or flagged"><i class="fas fa-tools"></i></th>
-                                                                        {% if searchResults.PROJECT.ID %}
-                                                                        <th style="width:30px;">
-                                                                            <button class="btn btn-success addToBasketGroupButton" {% if asset.countAvailable < 1 %}disabled{% endif %} title="Add every asset in this group to the project" data-assetGroupId="{{ asset.assetGroups_id }}"><i class="fas fa-dolly"></i></button>
-                                                                        </th>
-                                                                        {% endif %}
-                                                                    </tr>
-                                                                    {% if asset.truncated %}
-                                                                        <tr>
-                                                                            <td colspan="{{ searchResults.PROJECT.ID ? 7 : 6 }}" class="text-muted">This group holds too many assets to list here &mdash; open it from the Groups page{% if searchResults.PROJECT.ID %}, or use the <i class="fas fa-dolly"></i> button to add them all{% endif %}.</td>
-                                                                        </tr>
-                                                                    {% endif %}
-                                                                    {% for thisasset in asset.tags %}
-                                                                        <tr>
-                                                                            <td>{{ thisasset.assets_tag|aTag }}</td>
-                                                                            <td>{{ thisasset.assetTypes_name }}</td>
-                                                                            <td>{% if thisasset.storage_location is defined and thisasset.storage_location|length > 0 %}{{ thisasset.storage_location[0].locations_name }}{% else %}-{% endif %}</td>
-                                                                            <td>
-                                                                                {{ (thisasset.assets_dayRate ?: thisasset.assetTypes_dayRate)|money(searchResults.SEARCH.INSTANCE['instances_config_currency']) }}
-                                                                            </td>
-                                                                            <td>
-                                                                                {{ (thisasset.assets_weekRate ?: thisasset.assetTypes_weekRate)|money(searchResults.SEARCH.INSTANCE['instances_config_currency']) }}
-                                                                            </td>
-                                                                            <td>
-                                                                                {% include 'maintenance/flagIcons.twig' with {flagsblocks: thisasset.flagsblocks} %}
-                                                                            </td>
-                                                                            {% if searchResults.PROJECT.ID %}
-                                                                            <td>
-                                                                                {# data-assetTypeId and data-assetGroupId are both carried so the "add all of this type" and "add whole group" handlers keep every copy of an asset on the page in sync #}
-                                                                                <div class="btn-group">
-                                                                                    {% if thisasset.assets_endDate != null and thisasset.assets_endDate < searchResults.PROJECT['DATEEND'] %}
-                                                                                        <button title="Asset to be removed" class="btn btn-sm btn-success" disabled><i class="fa fa-shopping-basket"></i></button>
-                                                                                    {% elseif thisasset.flagsblocks.COUNT.BLOCK < 1 %}
-                                                                                        <button title="Remove from project" {% if (not thisasset.assignment) or searchResults.PROJECT.ID != thisasset.assignment[0].projects_id %}style="display:none;"{% endif %} class="btn btn-sm btn-warning removeFromBasketAssetButton" data-assetid="{{ thisasset['assets_id'] }}" data-assetTypeId="{{ thisasset.assetTypes_id }}" data-assetGroupId="{{ asset.assetGroups_id }}"><i class="fa fa-shopping-basket"></i></button>
-                                                                                        {% if thisasset.assignment and searchResults.PROJECT.ID != thisasset.assignment[0].projects_id %}
-                                                                                            <button title="Assigned to {{ thisasset.assignment[0]['projects_name'] }}" class="btn btn-sm btn-success" disabled><i class="fa fa-shopping-basket"></i></button>
-                                                                                        {% endif %}
-                                                                                        <button title="Add to project" {% if thisasset.assignment %} style="display:none;"{% endif %} class="btn btn-sm btn-success addToBasketAssetButton" data-assetid="{{ thisasset['assets_id'] }}" data-assetTypeId="{{ thisasset.assetTypes_id }}" data-assetGroupId="{{ asset.assetGroups_id }}"><i class="fa fa-shopping-basket"></i></button>
-                                                                                    {% else %}
-                                                                                        <button class="btn btn-sm btn-danger" title="Asset is blocked from being assigned by a maintenance job" disabled><i class="fas fa-ban"></i></button>
-                                                                                    {% endif %}
-                                                                                </div>
-                                                                            </td>
-                                                                            {% endif %}
-                                                                        </tr>
-                                                                    {% endfor %}
-                                                                </table>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <button type="button" class="btn btn-sm {{ searchResults.PROJECT.ID ? (asset.countAvailable > 0 ? 'btn-success' : 'btn-warning') : 'btn-default' }}" title="{{ searchResults.PROJECT.ID ? 'Book from this group' : 'View group contents' }}" data-toggle="modal" data-target="#assetGroupDetailsModal{{ asset.assetGroups_id }}"><i class="fa {{ searchResults.PROJECT.ID ? 'fa-shopping-basket' : 'fa-list' }}"></i></button>
-                                                <a href="{{ CONFIG.ROOTURL }}/instances/groups.php" class="btn btn-sm btn-default" target="_blank">
-                                                    <i class="fas fa-info-circle"></i>
-                                                </a>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        {% else %}
+                    {% for package in sr.PACKAGES %}
                         <div class="col-auto d-flex align-items-stretch" style="padding: 10px;">
-                            <div class="card">
-                                <div class="card-body" style="max-width: 250px;">
-                                    <h2 class="lead"><b>{{ asset.assetTypes_name }}</b></h2>
-                                    {% if CONFIG.FILES_ENABLED == "Enabled" and USERDATA.instance.instances_storageEnabled == 1 and asset.thumbnail|length > 0 and searchResults.SEARCH.SETTINGS.HIDEIMAGES != true %}
-                                        <div class="{% if asset.thumbnail|length > 1 %}slick{% endif %}" style="text-align:center;height:200px;">
-                                            {% for thumb in asset.thumbnail %}
-                                                <div>
-                                                    <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}{{ asset.count == 1 ? '&asset=' ~ asset.tags[0]['assets_id'] : '' }}{{ SEARCH["SETTINGS"]["SHOWARCHIVED"] ? '&showArchived' : ''}}&instance={{ searchResults.SEARCH.INSTANCE_ID }}" target="_blank">
-                                                    <img class="img-fluid" loading="lazy" style="max-height: 200px;"
-                                                        src="{{ thumb.s3files_id|s3URL("medium") }}"
-                                                        fetchpriority="low" alt="{{asset.assetTypes_name}}"></a>
-                                                </div>
-                                            {% endfor %}
-                                        </div>
-                                    {% endif %}
-                                    <p class="text-muted text-sm">{{ asset.assetTypes_description|length > 60 ? (asset.assetTypes_description|slice(0, 60) ~ '...')|nl2br : asset.assetTypes_description|nl2br  }}</p>
-                                    <ul class="ml-4 mb-0 fa-ul text-muted">
-                                        <li class="small"><span class="fa-li"><i class="{{ asset.assetCategories_fontAwesome }}"></i></span> {{ asset.assetCategoriesGroups_name }} - {{ asset.assetCategories_name }}</li>
-                                        {% if asset.manufacturers_id != 1 %}<li class="small"><span class="fa-li"><i class="fas fa-industry"></i></span> {{ asset.manufacturers_name }}</li>{% endif %}
-                                        {% if asset.count == 1 %}
-                                            {# Because there's just one asset it might have a load of specific overrides so we had better show those #}
-                                            {% if asset.tags[0]['assets_mass'] != 0 or asset.assetTypes_mass != 0 %}
-                                            <li class="small">
-                                                <span class="fa-li"><i class="fas fa-weight"></i></span> {{ (asset.tags[0]['assets_mass'] ? asset.tags[0]['assets_mass']|number_format(2) : (asset.assetTypes_mass != "" and asset.assetTypes_mass != 0 ? asset.assetTypes_mass|mass : '?')) }}
-                                            </li>
-                                                {% endif %}
-                                            <li class="small">
-                                                <span class="fa-li"><i class="fas fa-money-bill-wave"></i></span> {{ (asset.tags[0]['assets_value'] ?: asset.assetTypes_value)|money(SEARCH.INSTANCE['instances_config_currency']) }}<br/>
-                                                {{ (asset.tags[0]['assets_dayRate'] ?: asset.assetTypes_dayRate)|money(SEARCH.INSTANCE['instances_config_currency']) }}/day{% if not searchResults.SEARCH.INSTANCE.instances_hideWeekRates %}<br/>{{ (asset.tags[0]['assets_weekRate'] ?: asset.assetTypes_weekRate)|money(SEARCH.INSTANCE['instances_config_currency']) }}/week{% endif %}
-                                            </li>
-                                        {% else %}
-                                            {% if asset.assetTypes_mass != "" and asset.assetTypes_mass != 0  %}
-                                                <li class="small">
-                                                    <span class="fa-li"><i class="fas fa-weight"></i></span> {{ asset.assetTypes_mass|mass }}
-                                                </li>
-                                            {% endif %}
-                                            <li class="small">
-                                                <span class="fa-li"><i class="fas fa-money-bill-wave"></i></span> {{ asset.assetTypes_value|money(SEARCH.INSTANCE['instances_config_currency']) }}<br/>
-                                                {{ asset.assetTypes_dayRate|money(SEARCH.INSTANCE['instances_config_currency']) }}/day{% if not searchResults.SEARCH.INSTANCE.instances_hideWeekRates %}<br/>{{ asset.assetTypes_weekRate|money(SEARCH.INSTANCE['instances_config_currency']) }}/week{% endif %}
-                                            </li>
-                                            {# Free for the project's (or the chosen) dates out of the number owned, not just the number owned (#817) #}
-                                            {% if searchResults.PROJECT.DATESTART and searchResults.PROJECT.DATEEND and not asset.assetTypes_quantityBooking %}
-                                                {% set freeClass = asset.countAvailable == 0 ? 'text-danger' : (asset.countAvailable < asset.count ? 'text-warning' : 'text-success') %}
-                                                <li class="small" title="Free for {{ searchResults.PROJECT.ID ? 'the project' : 'these' }} dates, out of the number owned{{ searchResults.PROJECT.ID ? ' - assets already on this project count as taken' }}">
-                                                    <span class="fa-li"><i class="fas fa-boxes"></i></span>
-                                                    <b class="{{ freeClass }}">{{ asset.countAvailable }}</b> of {{ asset.count }} free{% if searchResults.PROJECT.ID and asset.countOnProject > 0 %} &middot; {{ asset.countOnProject }} on this project{% endif %}
-                                                </li>
-                                            {% else %}
-                                                <li class="small" title="Number owned{{ asset.countBlocked > 0 ? ' - some are blocked by maintenance' }}"><span class="fa-li"><i class="fas fa-boxes"></i></span> {{asset.count}} owned{% if asset.countBlocked > 0 %} &middot; <span class="text-danger">{{ asset.countBlocked }} blocked</span>{% endif %}</li>
-                                            {% endif %}
-                                        {% endif %}
-                                        {% if asset.assetTypes_quantityBooking %}
-                                            <li class="small" title="Projects book a number of these - the assets are chosen when they are scanned"><span class="fa-li"><i class="fas fa-layer-group"></i></span> Booked by quantity</li>
-                                        {% endif %}
-                                        {% if searchResults.SEARCH.INSTANCE_ID != USERDATA.instance.instances_id %}
-                                            {% for instance in USERDATA.instances %}
-                                                {% if searchResults.SEARCH.INSTANCE_ID == instance.instances_id %}
-                                                    <li class="small"><span class="fa-li"><i class="fas fa-exclamation-triangle"></i></span> Business: {{instance.instances_name}}</li>
-                                                {% endif %}
-                                            {% endfor %}
-                                        {% endif %}
-
-                                    </ul>
+                            <div class="card assetPackage">
+                                <div class="card-body" style="max-width: 250px; min-width: 14rem;">
+                                    <h2 class="lead"><i class="fas fa-box-open text-muted mr-1"></i><b>{{ package.packages_name }}</b></h2>
+                                    <p class="text-muted text-sm mb-1">Package{% if package.packages_barcode %} &middot; {{ package.packages_barcode }}{% endif %}</p>
+                                    {% if package.packages_description %}<p class="text-muted text-sm">{{ package.packages_description|length > 60 ? package.packages_description|slice(0, 60) ~ '...' : package.packages_description }}</p>{% endif %}
+                                    <ul class="list-unstyled small text-muted mb-0">{% for item in package.contents %}<li>{{ item }}</li>{% endfor %}</ul>
                                 </div>
-                                <div class="card-footer">
-                                    {% if asset.assetTypes_quantityBooking and searchResults.PROJECT.ID and "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
-                                        {# Book by quantity - single assets can still be added from the details dialog #}
-                                        <div class="quantityBooking mb-2" data-assettypeid="{{ asset.assetTypes_id }}" style="max-width: 250px;">
-                                            <div class="small text-muted mb-1">
-                                                {{ asset.countOnProject }} booked{% if asset.countOnProject > 0 %} ({{ asset.countOnProject - asset.countUnboundOnProject }} picked){% endif %} &middot; {{ asset.countAvailable }} free
-                                            </div>
-                                            <div class="input-group input-group-sm">
-                                                <input type="number" class="form-control quantityBookingInput" min="1" max="1000" value="1" aria-label="Quantity">
-                                                <div class="input-group-append">
-                                                    <button type="button" class="btn btn-success quantityBookingAdd" title="Book this many" {% if asset.countAvailable < 1 %}disabled{% endif %}><i class="fas fa-plus"></i> Book</button>
-                                                    <button type="button" class="btn btn-warning quantityBookingRemove" title="Remove this many that haven't been picked yet" {% if asset.countUnboundOnProject < 1 %}disabled{% endif %}><i class="fas fa-minus"></i></button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    {% endif %}
-                                    <div class="text-right">
-                                        <div class="btn-group">
-                                            {% if searchResults.PROJECT.ID and "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
-                                                {% if asset.count == 1 %}
-                                                    {% if asset.tags[0].assets_endDate != null and asset.tags[0].assets_endDate < searchResults.PROJECT['DATEEND'] %}
-                                                        <button title="Asset to be archived" class="btn btn-sm btn-success" disabled><i class="fa fa-shopping-basket"></i></button>
-                                                    {% elseif asset.tags[0].flagsblocks.COUNT.BLOCK < 1 %}
-                                                        <button title="Remove from project" {% if (not asset.tags[0].assignment) or searchResults.PROJECT.ID != asset.tags[0].assignment[0].projects_id %}style="display:none;"{% endif %} class="btn btn-sm btn-warning removeFromBasketAssetButton" data-assetid="{{ asset.tags[0]['assets_id'] }}"><i class="fa fa-shopping-basket"></i></button>
-                                                    {% if asset.tags[0].assignment and searchResults.PROJECT.ID != asset.tags[0].assignment[0].projects_id %}
-                                                            <button title="Assigned to {{ asset.tags[0].assignment[0]['projects_name'] }}" class="btn btn-sm btn-success" disabled><i class="fa fa-shopping-basket"></i></button>
-                                                        {% endif %}
-                                                        <button title="Add to project" {% if asset.tags[0].assignment %} style="display:none;"{% endif %} class="btn btn-sm btn-success addToBasketAssetButton" data-assetid="{{ asset.tags[0]['assets_id'] }}"><i class="fa fa-shopping-basket"></i></button>
-                                                    {% else %}
-                                                        <button class="btn btn-sm btn-danger" title="Asset is blocked from being assigned by a maintenance job" disabled><i class="fas fa-ban"></i></button>
-                                                    {% endif %}
-                                                {% else %}
-                                                    <div class="modal fade" id="assetDetailsModal{{ asset.assetTypes_id }}">
-                                                        <div class="modal-dialog modal-xl">
-                                                            <div class="modal-content">
-                                                                <div class="modal-header">
-                                                                    <h4 class="modal-title">{{ asset.assetTypes_name }}</h4>
-                                                                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                                                                        <span aria-hidden="true">&times;</span>
-                                                                    </button>
-                                                                </div>
-                                                                <div class="modal-body" style="padding:0;text-align:left;overflow-x: auto;">
-                                                                    <table class="table table-striped">
-                                                                        <tr>
-                                                                            <th>ID</th>
-                                                                            {% for field in asset.fields %}
-                                                                                <th>{{ field }}</th>
-                                                                            {% endfor %}
-                                                                            <th>Storage Location</th>
-                                                                            <th>Cost/day</th>
-                                                                            {% if not searchResults.SEARCH.INSTANCE.instances_hideWeekRates %}<th>Cost/week</th>{% endif %}
-                                                                            <th style="width:1%" title="Maintenance: blocked or flagged"><i class="fas fa-tools"></i></th>
-                                                                            <th style="width:30px;">
-                                                                                <button class="btn btn-success addToBasketAssetTypeButton" {% if asset.countAvailable < 1 %} disabled {% endif %}" title "Add all of this asset type to the project" data-assetTypeId="{{ asset.assetTypes_id }}"><i class="fas fa-dolly"></i></button>
-                                                                            </th>
-                                                                        </tr>
-                                                                        {% for thisasset in asset.tags %}
-                                                                            <tr>
-                                                                                <td>{{ thisasset.assets_tag|aTag }}</td>
-                                                                                {% for field in asset.fields %}
-                                                                                    <td>{{ thisasset['asset_definableFields_' ~ loop.index] }}</td>
-                                                                                {% endfor %}
-                                                                                <td>{% if thisasset.storage_location is defined and thisasset.storage_location|length > 0 %}{{ thisasset.storage_location[0].locations_name }}{% else %}-{% endif %}</td>
-                                                                                <td>
-                                                                                    {{ (thisasset.assets_dayRate ?: asset.assetTypes_dayRate)|money(SEARCH.INSTANCE['instances_config_currency']) }}
-                                                                                </td>
-                                                                                {% if not searchResults.SEARCH.INSTANCE.instances_hideWeekRates %}
-                                                                                <td>
-                                                                                    {{ (thisasset.assets_weekRate ?: asset.assetTypes_weekRate)|money(SEARCH.INSTANCE['instances_config_currency']) }}
-                                                                                </td>
-                                                                                {% endif %}
-                                                                                <td>
-                                                                                    {% include 'maintenance/flagIcons.twig' with {flagsblocks: thisasset.flagsblocks} %}
-                                                                                </td>
-                                                                                <td>
-                                                                                    <div class="btn-group">
-                                                                                        {% if thisasset.assets_endDate != null and thisasset.assets_endDate < searchResults.PROJECT['DATEEND'] %}
-                                                                                            <button title="Asset to be removed" class="btn btn-sm btn-success" disabled><i class="fa fa-shopping-basket"></i></button>
-                                                                                        {% elseif thisasset.flagsblocks.COUNT.BLOCK < 1 %}
-                                                                                            <button title="Remove from project" {% if (not thisasset.assignment) or searchResults.PROJECT.ID != thisasset.assignment[0].projects_id %}style="display:none;"{% endif %} class="btn btn-sm btn-warning removeFromBasketAssetButton" data-assetid="{{ thisasset['assets_id'] }}" data-assetTypeId="{{ asset.assetTypes_id }}"><i class="fa fa-shopping-basket"></i></button>
-                                                                                            {%  if thisasset.assignment and searchResults.PROJECT.ID != thisasset.assignment[0].projects_id %}
-                                                                                                <button title="Assigned to {{ thisasset.assignment[0]['projects_name'] }}" class="btn btn-sm btn-success" disabled><i class="fa fa-shopping-basket"></i></button>
-                                                                                            {% endif %}
-                                                                                            <button title="Add to project" {% if thisasset.assignment %} style="display:none;"{% endif %} class="btn btn-sm btn-success addToBasketAssetButton" data-assetid="{{ thisasset['assets_id'] }}" data-assetTypeId="{{ asset.assetTypes_id }}"><i class="fa fa-shopping-basket"></i></button>
-                                                                                        {% else %}
-                                                                                            <button class="btn btn-sm btn-danger" title="Asset is blocked from being assigned by a maintenance job" disabled><i class="fas fa-ban"></i></button>
-                                                                                        {% endif %}
-                                                                                    </div>
-                                                                                </td>
-                                                                            </tr>
-                                                                        {% endfor %}
-                                                                    </table>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                    <button type="button" class="btn btn-sm {{ asset.countAvailable > 0 ? 'btn-success' : 'btn-warning' }}" data-toggle="modal" data-target="#assetDetailsModal{{ asset.assetTypes_id }}"><i class="fa fa-shopping-basket"></i></button>
-                                                {% endif %}
-                                            {% elseif searchResults.PROJECT.DATESTART and searchResults.PROJECT.DATEEND %}
-                                                {% if asset.count == 1 %}
-                                                    {% if asset.tags[0].assets_endDate != null and asset.tags[0].assets_endDate < searchResults.PROJECT['DATEEND'] %}
-                                                        <button title="Asset to be archived" class="btn btn-sm btn-danger" disabled><i class="fa fa-times"></i></button>
-                                                    {% elseif asset.tags[0].flagsblocks.COUNT.BLOCK < 1 %}
-                                                        {% if asset.tags[0].assignment %}
-                                                            <button title="Assigned to {{ asset.tags[0].assignment[0]['projects_name'] }}" class="btn btn-sm btn-danger" disabled><i class="fa fa-times"></i></button>
-                                                        {% else %}
-                                                            <button title="Available" class="btn btn-sm btn-success" disabled><i class="fa fa-check"></i></button>
-                                                        {% endif %}
-                                                    {% else %}
-                                                        <button class="btn btn-sm btn-danger" title="Asset is blocked from being assigned by a maintenance job" disabled><i class="fas fa-ban"></i></button>
-                                                    {% endif %}
-                                                {% else %}
-                                                    <div class="modal fade" id="assetDetailsModal{{ asset.assetTypes_id }}">
-                                                        <div class="modal-dialog modal-xl">
-                                                            <div class="modal-content">
-                                                                <div class="modal-header">
-                                                                    <h4 class="modal-title">{{ asset.assetTypes_name }}</h4>
-                                                                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                                                                        <span aria-hidden="true">&times;</span>
-                                                                    </button>
-                                                                </div>
-                                                                <div class="modal-body" style="padding:0;text-align:left;overflow-x: auto;">
-                                                                    <table class="table table-striped">
-                                                                        <tr>
-                                                                            <th style="width:70px;">ID</th>
-                                                                            {% for field in asset.fields %}
-                                                                                <th>{{ field }}</th>
-                                                                            {% endfor %}
-                                                                            <th>Storage Location</th>
-                                                                            <th>Cost/day</th>
-                                                                            {% if not searchResults.SEARCH.INSTANCE.instances_hideWeekRates %}<th>Cost/week</th>{% endif %}
-                                                                            <th style="width:1%" title="Maintenance: blocked or flagged"><i class="fas fa-tools"></i></th>
-                                                                            <th style="width:30px;"></th>
-                                                                        </tr>
-                                                                        {% for thisasset in asset.tags %}
-                                                                            <tr>
-                                                                                <td>{{ thisasset.assets_tag|aTag }}</td>
-                                                                                {% for field in asset.fields %}
-                                                                                    <td>{{ thisasset['asset_definableFields_' ~ loop.index] }}</td>
-                                                                                {% endfor %}
-                                                                                <td>{% if thisasset.storage_location is defined and thisasset.storage_location|length > 0 %}{{ thisasset.storage_location[0].locations_name }}{% else %}-{% endif %}</td>
-                                                                                <td>
-                                                                                    {{ (thisasset.assets_dayRate ?: asset.assetTypes_dayRate)|money(SEARCH.INSTANCE['instances_config_currency']) }}
-                                                                                </td>
-                                                                                {% if not searchResults.SEARCH.INSTANCE.instances_hideWeekRates %}
-                                                                                <td>
-                                                                                    {{ (thisasset.assets_weekRate ?: asset.assetTypes_weekRate)|money(SEARCH.INSTANCE['instances_config_currency']) }}
-                                                                                </td>
-                                                                                {% endif %}
-                                                                                <td>
-                                                                                    {% include 'maintenance/flagIcons.twig' with {flagsblocks: thisasset.flagsblocks} %}
-                                                                                </td>
-                                                                                <td>
-                                                                                    <div class="btn-group">
-                                                                                        {% if thisasset.assets_endDate != null and thisasset.assets_endDate < searchResults.PROJECT['DATEEND'] %}
-                                                                                            <button title="Asset to be removed" class="btn btn-sm btn-danger" disabled><i class="fa fa-times"></i></button>
-                                                                                        {% elseif thisasset.flagsblocks.COUNT.BLOCK < 1 %}
-                                                                                            {%  if thisasset.assignment %}
-                                                                                                <button title="Assigned to {{ thisasset.assignment[0]['projects_name'] }}" class="btn btn-sm btn-danger" disabled><i class="fa fa-times"></i></button>
-                                                                                            {% else %}
-                                                                                            <button title="Available" class="btn btn-sm btn-success" disabled><i class="fa fa-check"></i></button>
-                                                                                            {% endif %}
-                                                                                        {% else %}
-                                                                                            <button class="btn btn-sm btn-danger" title="Asset is blocked from being assigned by a maintenance job" disabled><i class="fas fa-ban"></i></button>
-                                                                                        {% endif %}
-                                                                                    </div>
-                                                                                </td>
-                                                                            </tr>
-                                                                        {% endfor %}
-                                                                    </table>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                    <button type="button" class="btn btn-sm {{ asset.countAvailable > 0 ? 'btn-success' : 'btn-warning' }}" data-toggle="modal" data-target="#assetDetailsModal{{ asset.assetTypes_id }}"><i class="fa fa-calendar"></i></button>
-                                            {% endif %}
-                                        {% endif %}
-                                            <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}{{ asset.count == 1 ? '&asset=' ~ asset.tags[0]['assets_id'] : '' }}{{ SEARCH["SETTINGS"]["SHOWARCHIVED"] ? '&showArchived' : ''}}&instance={{ searchResults.SEARCH.INSTANCE_ID }}" class="btn btn-sm btn-default" target="_blank">
-                                                <i class="fas fa-info-circle"></i>
-                                            </a>
-                                        </div>
-                                    </div>
+                                <div class="card-footer d-flex justify-content-end align-items-center">
+                                    {% if sr.BOOKABLE %}<button type="button" class="btn btn-sm btn-success assetPackageAdd mr-1" data-package="{{ package.packages_id }}"><i class="fas fa-plus"></i> Add</button>{% endif %}
+                                    <a href="{{ CONFIG.ROOTURL }}/packages.php" class="btn btn-sm btn-default" target="_blank" title="Packages"><i class="fas fa-info-circle"></i></a>
                                 </div>
                             </div>
                         </div>
-                        {% endif %}
+                    {% endfor %}
+                    {% for asset in sr.ASSETS %}
+                    {% set modal = 'assetModal' ~ asset.assetTypes_id %}
+                    {% set single = asset.count == 1 ? asset.assets[0] %}
+                    <div class="col-auto d-flex align-items-stretch" style="padding: 10px;">
+                        <div class="card">
+                            <div class="card-body" style="max-width: 250px;">
+                                <h2 class="lead"><b>{{ asset.assetTypes_name }}</b></h2>
+                                {% if asset.thumbnail %}
+                                    <div style="text-align:center;height:200px;">
+                                        <a href="{{ CONFIG.ROOTURL }}/asset.php?id={{ asset.assetTypes_id }}{{ single ? '&asset=' ~ single.assets_id }}&instance={{ sr.STOCK_INSTANCE }}" target="_blank"><img class="img-fluid" loading="lazy" style="max-height: 200px;" src="{{ asset.thumbnail|s3URL("medium") }}" alt="{{ asset.assetTypes_name }}"></a>
+                                    </div>
+                                {% endif %}
+                                <p class="text-muted text-sm">{{ asset.assetTypes_description|length > 60 ? asset.assetTypes_description|slice(0, 60) ~ '...' : asset.assetTypes_description }}</p>
+                                <ul class="ml-4 mb-0 fa-ul text-muted">
+                                    <li class="small"><span class="fa-li"><i class="{{ asset.assetCategories_fontAwesome }}"></i></span> {{ asset.assetCategoriesGroups_name }} - {{ asset.assetCategories_name }}</li>
+                                    {% if asset.manufacturers_id != 1 %}<li class="small"><span class="fa-li"><i class="fas fa-industry"></i></span> {{ asset.manufacturers_name }}</li>{% endif %}
+                                    {# A single asset may have its own mass, value and rates #}
+                                    {% set mass = single.assets_mass ?: asset.assetTypes_mass %}
+                                    {% if mass and mass != 0 %}<li class="small"><span class="fa-li"><i class="fas fa-weight"></i></span> {{ single and single.assets_mass ? single.assets_mass|number_format(2) : mass|mass }}</li>{% endif %}
+                                    <li class="small">
+                                        <span class="fa-li"><i class="fas fa-money-bill-wave"></i></span> {{ (single.assets_value ?: asset.assetTypes_value)|money(sr.INSTANCE.instances_config_currency) }}<br/>
+                                        {% if module('finance') %}{{ (single.assets_dayRate ?: asset.assetTypes_dayRate)|money(sr.INSTANCE.instances_config_currency) }}/day{% if not sr.INSTANCE.instances_hideWeekRates %}<br/>{{ (single.assets_weekRate ?: asset.assetTypes_weekRate)|money(sr.INSTANCE.instances_config_currency) }}/week{% endif %}{% endif %}
+                                    </li>
+                                    {% if asset.stock %}
+                                        {% set free = asset.stock.free %}
+                                        {% set others = [] %}
+                                        {% if asset.stock.heldBy %}{% set others = others|merge(['Held by ' ~ asset.stock.heldBy|join(', ')]) %}{% endif %}
+                                        {% if asset.stock.bookedBy %}{% set others = others|merge(['Booked on ' ~ asset.stock.bookedBy|join(', ')]) %}{% endif %}
+                                        <li class="small" title="Free for {{ sr.PROJECT ? "the job's" : 'these' }} dates, out of the number owned{{ others ? '. ' ~ others|join('. ') }}">
+                                            <span class="fa-li"><i class="fas fa-boxes"></i></span>
+                                            <b class="{{ free == 0 ? 'text-danger' : (free < asset.stock.owned ? 'text-warning' : 'text-success') }}">{{ free }}</b> of {{ asset.stock.owned }} free{% if asset.stock.held > 0 %} &middot; <span title="Held by {{ asset.stock.heldBy|join(', ') }}">{{ asset.stock.held }} reserved</span>{% endif %}{% if sr.PROJECT and asset.onProject > 0 %} &middot; {{ asset.onProject }} on this job{% endif %}
+                                        </li>
+                                    {% else %}
+                                        <li class="small"><span class="fa-li"><i class="fas fa-boxes"></i></span> {{ asset.count }} owned{% if asset.blocked > 0 and module('maintenance') %} &middot; <span class="text-danger">{{ asset.blocked }} blocked</span>{% endif %}</li>
+                                    {% endif %}
+                                    {% if sr.STOCK_INSTANCE != USERDATA.instance.instances_id %}
+                                        {% for instance in USERDATA.instances|filter(i => i.instances_id == sr.STOCK_INSTANCE) %}
+                                            <li class="small"><span class="fa-li"><i class="fas fa-exclamation-triangle"></i></span> Business: {{ instance.instances_name }}</li>
+                                        {% endfor %}
+                                    {% endif %}
+                                </ul>
+                            </div>
+                            <div class="card-footer">
+                                {% if sr.BOOKABLE and asset.count %}
+                                    <div class="mb-2" style="max-width: 250px;">{% include 'assets/quantity.twig' %}</div>
+                                {% endif %}
+                                <div class="text-right btn-group">
+                                    {% if not asset.count %}
+                                    {% elseif single %}
+                                        {% set unit = single %}
+                                        {% if sr.BOOKABLE or sr.DATES %}{% include 'assets/unitButton.twig' %}{% endif %}
+                                    {% else %}
+                                        <button type="button" class="btn btn-sm {{ (asset.stock and asset.stock.free > 0) ? 'btn-success' : 'btn-default' }}" title="{{ sr.BOOKABLE ? 'Add particular assets' : 'View the assets' }}" data-toggle="modal" data-target="#{{ modal }}"><i class="fa fa-list"></i></button>
+                                    {% endif %}
+                                    <a href="{{ CONFIG.ROOTURL ~ '/asset.php?id=' ~ asset.assetTypes_id ~ (single ? '&asset=' ~ single.assets_id) ~ (sr.SEARCH.SHOWARCHIVED ? '&showArchived') ~ '&instance=' ~ sr.STOCK_INSTANCE }}" class="btn btn-sm btn-default" target="_blank"><i class="fas fa-info-circle"></i></a>
+                                </div>
+                                {% if asset.count > 1 %}
+                                    <div class="modal fade" id="{{ modal }}">
+                                        <div class="modal-dialog modal-xl"><div class="modal-content">
+                                            <div class="modal-header">
+                                                <h4 class="modal-title">{{ asset.assetTypes_name }}</h4>
+                                                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                                            </div>
+                                            <div class="modal-body p-0" style="overflow-x: auto;">{% include 'assets/units.twig' %}</div>
+                                        </div></div>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
                     {% endfor %}
                 </div>
             </div>
-            <div class="card-footer">
-                <div class="card-tools float-right">
-                {% if searchResults.PAGINATION['TOTAL-PAGES'] > 1 %}
-                    <ul class="pagination pagination-sm m-0">
-                        {% if searchResults.PAGINATION.PAGE > 1 %}
-                            <li class="page-item"><a class="page-link" href="#" data-page="{{ (searchResults.PAGINATION.PAGE -1) }}">&laquo;</a></li>
-                        {% endif %}
-
-                        {% for i in range((searchResults.PAGINATION.PAGE > 3 ? searchResults.PAGINATION.PAGE-2 : 1), (searchResults.PAGINATION['TOTAL-PAGES'] > 5 and searchResults.PAGINATION.PAGE+2 < searchResults.PAGINATION['TOTAL-PAGES'] ? searchResults.PAGINATION.PAGE+2 : searchResults.PAGINATION['TOTAL-PAGES'])) %}
-                            <li class="page-item"><a class="page-link" href="#" data-page="{{ i }}">
-                                    {% if searchResults.PAGINATION.PAGE == i %}
-                                        <b>{{ i }}</b>
-                                    {% else %}
-                                        {{ i }}
-                                    {% endif %}
-                                </a></li>
-                        {% endfor %}
-                        {% if searchResults.PAGINATION.PAGE < searchResults.PAGINATION['TOTAL-PAGES'] %}
-                            <li class="page-item"><a class="page-link" href="#" data-page="{{searchResults.PAGINATION.PAGE+1}}">&raquo;</a></li>
-                        {% endif %}
-                    </ul>
-                {% endif %}
-                </div>
-            </div>
-        </div>
-        {% else %}
-        <div class="card card-solid">
-            <div class="card-header">
-                <h3 class="card-title" style="margin-top: 0.4rem;">
-                    No results found
-                </h3>
-            </div>
+            <div class="card-footer"><div class="card-tools float-right">{{ pager }}</div></div>
         </div>
         {% endif %}
         </div>
+        </div>
     </div>
 </div>
+<link rel="stylesheet" href="{{ CONFIG.ROOTURL }}/{{ 'static-assets/css/material.css'|withFileVersion }}">
+<style>
+    #assetSearchResults .assetList td { vertical-align: middle; }
+    #assetSearchResults .assetList .assetQuantity { width: 10rem; }
+    #assetSearchResults .assetList .assetListUnit td { background: var(--hb-surface-2); }
+    @media (max-width: 767.98px) {
+        #assetSearchResults .assetList thead { display: none; }
+        #assetSearchResults .assetList, #assetSearchResults .assetList tbody { display: block; }
+        #assetSearchResults .assetList tr { display: flex; flex-wrap: wrap; align-items: center; padding: .35rem .25rem; border-bottom: 1px solid var(--hb-border-strong); }
+        #assetSearchResults .assetList tr.d-none { display: none; }
+        #assetSearchResults .assetList td { display: block; border: 0; padding: .1rem .4rem; }
+        #assetSearchResults .assetList td:empty { display: none; }
+        #assetSearchResults .assetList .assetListName { order: -1; flex: 0 0 100%; }
+        #assetSearchResults .assetList .assetListActions { flex: 0 0 100%; }
+    }
+</style>
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/materialPick.js'|withFileVersion }}"></script>
 <script>
 $(document).ready(function () {
     var $form = $('#assetSearchForm');
@@ -610,8 +321,7 @@ $(document).ready(function () {
     var $results = $('#assetSearchResults');
     var $loading = $('#assetSearchLoading');
 
-    // Clear every Advanced filter (tag, manufacturer, group, category, show linked,
-    // show archived) - including any that arrived in the URL - so a filter in a
+    // Clear every Advanced filter (tag, manufacturer, category, show archived) - including any that arrived in the URL - so a filter in a
     // collapsed panel can never silently narrow the search. The keyword box and the
     // scope bar (business, project or dates, sort, per page, hide images) sit outside
     // the panel and are left alone.
@@ -661,11 +371,10 @@ $(document).ready(function () {
     // all combine into one query. keyword[] (the old multi-keyword box) is left out:
     // the server moves it into the keyword box when an old link is opened.
     var QUERY_ALLOW = {
-        'simple': 1, 'simple_keyword': 1, 'page': 1,
+        'simple_keyword': 1, 'page': 1,
         'project': 1, 'project_referer': 1, 'location': 1,
         'instance_id': 1, 'resultsperpage': 1, 'sort': 1,
-        'showlinked': 1, 'showarchived': 1, 'hideimages': 1, 'showgroups': 1,
-        'tags[]': 1, 'manufacturer[]': 1, 'group[]': 1, 'category[]': 1, 'dates': 1,
+        'showarchived': 1, 'hideimages': 1, 'tags[]': 1, 'manufacturer[]': 1, 'category[]': 1, 'dates': 1,
     };
 
     function buildQueryString(overridePage) {
@@ -686,7 +395,7 @@ $(document).ready(function () {
             }
             var val = el.value;
             if (val === '' || val == null) return;
-            params.append(name, val);
+            params.append(name, name === 'dates' ? Dates.rangeToServer(val) : val);
         });
         if (overridePage != null) {
             params.delete('page');
@@ -719,31 +428,18 @@ $(document).ready(function () {
             var doc = new DOMParser().parseFromString(html, 'text/html');
             var next = doc.getElementById('assetSearchResults');
             if (!next) throw new Error('No results block in response');
-            // An asset details dialog lives inside the results, so a swap removes it
-            // while its backdrop (on <body>) would stay behind; clear that up too.
-            var dialogOpen = $results.find('.modal.show').length > 0;
-            // Tear down the old carousels first: Slick's window handlers and autoplay
-            // timers outlive their removed elements otherwise.
-            $results.find('.slick.slick-initialized').slick('unslick');
+            // A list of assets lives inside the results: its backdrop would stay behind, so it is opened again once the results are swapped
+            var openDialog = $results.find('.modal.show').attr('id');
             // Preserve the overlay element by swapping only inner content.
+            const section = $('#assetSearchSections').val(), job = $('#assetSearchResultsProject').attr('data-project-id');
             $results.html(next.innerHTML);
-            if (dialogOpen) {
+            // The section chosen for this job stays chosen
+            if (section && $('#assetSearchResultsProject').attr('data-project-id') === job) $('#assetSearchSections option[value="' + section + '"]').prop('selected', true);
+            if (openDialog) {
                 $('.modal-backdrop').remove();
                 $('body').removeClass('modal-open').css('padding-right', '');
+                $('#' + openDialog).modal({backdrop: false}).modal('show');
             }
-            // Rebind carousels inside the new results.
-            $results.find('.slick').slick({
-                dots: false,
-                arrows: false,
-                focusOnSelect: true,
-                pauseOnHover: true,
-                draggable: false,
-                infinite: true,
-                slidesToShow: 1,
-                slidesToScroll: 1,
-                autoplay: true,
-                autoplaySpeed: 2000,
-            });
             // Update URL (without page reload) so bookmarks / refresh work.
             history.replaceState(null, '', window.location.pathname + '?' + qs);
         }).catch(function (err) {
@@ -796,307 +492,125 @@ $(document).ready(function () {
         runSearch($(this).data('page'));
     });
 
-    $form.find('input[name ="dates"]').daterangepicker({
-        timePicker: true,
-        timePickerIncrement: 15,
-        locale: {
-            format: 'DD MMM YYYY hh:mm A'
-        },
-        autoUpdateInput: false,
+    Pickers.dateTime($form.find('input[name="dates"]'), {
+        clearable: true,
+        onApply: function () { scheduleSearch(0); },
+        onClear: function () { scheduleSearch(0); }
     });
-    $('#assetSearchForm input[name ="dates"]').on('apply.daterangepicker', function(ev, picker) {
-        $(this).val(picker.startDate.format('DD MMM YYYY hh:mm A') + ' - ' + picker.endDate.format('DD MMM YYYY hh:mm A'));
-        scheduleSearch(0);
-    });
-    $('#assetSearchForm input[name ="dates"]').on('cancel.daterangepicker', function(ev, picker) {
-        $(this).val('');
-        scheduleSearch(0);
-    });
-    $('#assetSearchForm .select2').select2({
-        theme: "bootstrap4",
-        width: '100%'
-    });
-    $('#assetSearchForm select[name ="tags[]"]').select2({
-        tags: true,
+    Pickers.init($('#assetSearchForm select[name="tags[]"]'), {select2: {
+        tags: true, // Tags are typed, not searched
         tokenSeparators: [' ', ',',';'],
-        multiple: true,
-        theme: "bootstrap4",
         minimumInputLength: 1,
-        width: '100%',
-        placeholder: "A-1053, A-0056, T-2401, D-1402",
-    });
-    $('#assetSearchForm select[name ="manufacturer[]"]').select2({
-        tags: false,
-        multiple: true,
-        theme: "bootstrap4",
-        minimumInputLength: 0,
-        width: '100%',
-        minimumResultsForSearch: 1,
-        placeholder: "Enter some manufacturer names to search",
-        ajax: {
-            delay: 250,
-            url: "{{ CONFIG.ROOTURL }}/api/manufacturer/search.php",
-            dataType: "json",
-            type: "POST",
-            data: function (params) {
-                var queryParameters = {
-                    term: params.term,
-                    instance_id: $("#assetSearchForm select[name='instance_id']").val()
-                }
-                return queryParameters;
-            },
-            processResults: function (data) {
-                if (data && data.result && data.response) {
-                    return {
-                        results: $.map(data.response, function (item) {
-                            return {
-                                text: item.manufacturers_name,
-                                id: item.manufacturers_id
-                            }
-                        })
-                    };
-                } else return {
-                    results: []
-                };
-            }
-        }
-    });
-    $('#assetSearchForm select[name ="category[]"]').select2({
-        tags: false,
-        multiple: true,
-        theme: "bootstrap4",
-        minimumInputLength: 0,
-        width: '100%',
-        minimumResultsForSearch: 1,
-        placeholder: "Enter some category names to search",
-        ajax: {
-            delay: 250,
-            url: "{{ CONFIG.ROOTURL }}/api/categories/search.php",
-            dataType: "json",
-            type: "POST",
-            data: function (params) {
-                var queryParameters = {
-                    term: params.term,
-                    instance_id: $("#assetSearchForm select[name='instance_id']").val()
-                }
-                return queryParameters;
-            },
-            processResults: function (data) {
-                if (data && data.result && data.response) {
-                    return {
-                        results: $.map(data.response, function (item) {
-                            return {
-                                text: item.assetCategoriesGroups_name + " - " + item.assetCategories_name,
-                                id: item.assetCategories_id
-                            }
-                        })
-                    };
-                } else return {
-                    results: []
-                };
-            }
-        }
-    });
-    $('#assetSearchForm select[name ="group[]"]').select2({
-        tags: false,
-        multiple: true,
-        theme: "bootstrap4",
-        minimumInputLength: 1,
-        width: '100%',
-        minimumResultsForSearch: 1,
-        placeholder: "Enter some group names to search",
-        ajax: {
-            delay: 250,
-            url: "{{ CONFIG.ROOTURL }}/api/groups/search.php",
-            dataType: "json",
-            type: "POST",
-            data: function (params) {
-                var queryParameters = {
-                    term: params.term
-                }
-                return queryParameters;
-            },
-            processResults: function (data) {
-                if (data && data.result && data.response) {
-                    return {
-                        results: $.map(data.response, function (item) {
-                            return {
-                                text: item.assetGroups_name,
-                                id: item.assetGroups_id
-                            }
-                        })
-                    };
-                } else return {
-                    results: []
-                };
-            }
-        }
-    });
-    const Toast = Swal.mixin({
-        toast: true,
-        position: 'top-end',
-        showConfirmButton: false,
-        timer: 3000
-    });
-    $('.slick').slick({
-        dots: false,
-        arrows: false,
-        focusOnSelect: true,
-        pauseOnHover: true,
-        draggable: false,
-        infinite: true,
-        slidesToShow: 1,
-        slidesToScroll: 1,
-        autoplay: true,
-        autoplaySpeed: 2000,
-    });
-    {% if "PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"|instancePermissions %}
-    // The project the current results were rendered for, from a marker inside the
-    // results. Each button reads it once, when clicked, so it acts on the project it
-    // was drawn for even if an auto-search swaps in results for another project
-    // before the request returns. The name is HTML-escaped for the toast title.
+        placeholder: "A-1053, A-0056, T-2401, D-1402"
+    }});
+    const Toast = Swal.mixin({toast: true, position: 'top-end', showConfirmButton: false, timer: 3500});
+    function currentPage() { return new URLSearchParams(window.location.search).get('page') || 1; }
+    // What the results on screen were drawn for. Read when a button is pressed, so it acts on that job even if a search swaps the results meanwhile
     function resultsProject() {
         var $marker = $('#assetSearchResultsProject');
-        return {
-            id: $marker.attr('data-project-id') || '',
-            name: $('<div>').text($marker.attr('data-project-name') || '').html()
-        };
+        return {id: $marker.attr('data-project-id') || '', name: $('<div>').text($marker.attr('data-project-name') || '').html(), stock: $marker.attr('data-stock') || ''};
     }
-    // Whether the results on screen are still the ones drawn for this project, so a
-    // late response doesn't flip the buttons on results for a different project.
-    function stillShowing(project) {
-        return resultsProject().id === project.id;
+    const materialApi = "{{ CONFIG.ROOTURL }}/api/projects/material/";
+    // The error message comes from the server as safe text
+    function send(endpoint, data, project, done) {
+        const request = values => $.post(materialApi + endpoint + ".php", values, null, 'json');
+        return caseChoice.post(request, Object.assign({projects_id: project.id}, data)).done(function (result) {
+            if (!result.result && result.error && result.error.code === 'INCASE') return; // The question was closed unanswered
+            if (!result.result) return Toast.fire({type: 'error', title: (result.error && result.error.message) || 'This could not be saved'});
+            done(result.response);
+        }).fail(function () { Toast.fire({type: 'error', title: 'No connection to the server'}); });
     }
-    // "+ 1× Generic Power Brick" for the types booked along with what was added, and what wasn't free of them
-    function linkedBookedHtml(response) {
-        var lines = ((response && response.linked) || []).filter(function (item) { return item.assigned > 0; }).map(function (item) {
-            return "+ " + item.assigned + "× " + $('<div>').text(item.assetTypes_name).html();
-        });
-        ((response && response.failed) || []).forEach(function (item) {
-            if (item.assets_id === null) lines.push(item.assets_tag + " " + $('<div>').text(item.assetTypes_name).html() + " not free");
-        });
-        return lines.length ? '<br><small>' + lines.join('<br>') + '</small>' : '';
+    // Draws the results again so every number is current, unless they are another job's by now
+    function refresh(project) { if (resultsProject().id === project.id) runSearch(currentPage()); }
+    function change(endpoint, data, project, done) {
+        send(endpoint, data, project, function (response) { done(response); refresh(project); });
     }
-    // Delegated so that DOM swaps from auto-search don't detach these handlers.
-    $(document).on('click', '#assetSearchResults .addToBasketAssetButton', function () {
-        var assetId = $(this).data("assetid");
-        var project = resultsProject();
-        ajaxcall("projects/assets/assign.php", {"assets_id":assetId,"projects_id":project.id}, function (data) {
-            if (stillShowing(project)) {
-                $(".addToBasketAssetButton[data-assetid=" + assetId + "]").hide();
-                $(".removeFromBasketAssetButton[data-assetid=" + assetId + "]").show();
-            }
-            Toast.fire({
-                type: 'success',
-                title: 'Added to ' + project.name + linkedBookedHtml(data.response)
-            });
-        });
-    });
-    $(document).on('click', '#assetSearchResults .addToBasketAssetTypeButton', function () {
-        var assetTypeId = $(this).data("assettypeid");
-        var project = resultsProject();
-        // Only the assets of this type that the search found - not every asset of the type (#1074, #940)
-        // (the rows of this button's own table; a row whose add button is hidden is already on the project)
-        var assetIds = [];
-        $(this).closest("table").find(".addToBasketAssetButton[data-assettypeid=" + assetTypeId + "]").each(function() {
-            var assetId = $(this).data("assetid");
-            if (this.style.display !== "none" && assetIds.indexOf(assetId) === -1) assetIds.push(assetId);
-        });
-        if (assetIds.length === 0) return;
-        ajaxcall("projects/assets/assign.php", {"assets_id": assetIds, "projects_id": project.id}, function (data) {
-            if (stillShowing(project)) {
-                var failedIds = (data.response && data.response.failed ? data.response.failed : []).map(function(f) { return f.assets_id; });
-                $(".addToBasketAssetButton[data-assettypeid=" + assetTypeId + "]").each(function() {
-                    var assetId = $(this).data("assetid");
-                    if (failedIds.indexOf(assetId) === -1) {
-                        $(this).hide();
-                        $(".removeFromBasketAssetButton[data-assetid=" + assetId + "]").show();
-                    }
-                });
-                // By selector, not the clicked button: a refresh may have redrawn it
-                $(".addToBasketAssetTypeButton[data-assettypeid=" + assetTypeId + "]").prop('disabled', true);
-            }
-            Toast.fire({
-                type: 'success',
-                title: 'Added to ' + project.name + linkedBookedHtml(data.response)
-            });
-        });
-    });
-    // Book or reduce a type booked by quantity, then redraw the results so every count and button is current
-    $(document).on('click', '#assetSearchResults .quantityBookingAdd, #assetSearchResults .quantityBookingRemove', function () {
-        var $box = $(this).closest('.quantityBooking');
-        var adding = $(this).hasClass('quantityBookingAdd');
-        var quantity = parseInt($box.find('.quantityBookingInput').val(), 10);
-        if (!(quantity >= 1)) return;
-        var project = resultsProject();
-        $box.find('button').prop('disabled', true);
-        ajaxcall("projects/assets/" + (adding ? "assign.php" : "unassign.php"), {"assetTypes_id": $box.data("assettypeid"), "projects_id": project.id, "quantity": quantity}, function (data) {
-            var done = (adding ? data.response.assigned : data.response.removed);
-            Toast.fire({
-                type: (done < quantity ? 'warning' : 'success'),
-                title: (adding ? 'Booked ' : 'Removed ') + done + (done < quantity ? ' of ' + quantity : '') + (adding ? ' on ' : ' from ') + project.name
-                + (adding ? linkedBookedHtml(data.response) : '')
-                + ((data.response.rearranged || []).length ? '<br><small>Unpicked reservations of ' + $('<div>').text(data.response.rearranged.map(function (p) { return p.projects_name; }).join(', ')).html() + ' were re-arranged to make room</small>' : '')
-            });
-            if (stillShowing(project)) runSearch(new URLSearchParams(window.location.search).get('page') || 1);
-        });
-    });
-    $(document).on('click', '#assetSearchResults .addToBasketGroupButton', function () {
-        var groupId = $(this).data("assetgroupid");
-        var project = resultsProject();
-        ajaxcall("projects/assets/assign.php", {"assetGroups_id":groupId,"projects_id":project.id}, function (data) {
-            if (stillShowing(project)) {
-                var failedIds = (data.response && data.response.failed ? data.response.failed : []).map(function(f) { return f.assets_id; });
-                $(".addToBasketAssetButton[data-assetgroupid=" + groupId + "]").each(function() {
-                    var assetId = $(this).data("assetid");
-                    if (failedIds.indexOf(assetId) === -1) {
-                        // Sync every copy of this asset on the page (search cards, type modals and
-                        // other group cards), not just the button inside this group's modal.
-                        $(".addToBasketAssetButton[data-assetid=" + assetId + "]").hide();
-                        $(".removeFromBasketAssetButton[data-assetid=" + assetId + "]").show();
-                    }
-                });
-                // By selector, not the clicked button: a refresh may have redrawn it
-                $(".addToBasketGroupButton[data-assetgroupid=" + groupId + "]").prop('disabled', true);
-            }
-            Toast.fire({
-                type: 'success',
-                title: 'Added to ' + project.name + linkedBookedHtml(data.response)
-            });
-        });
-    });
-    $(document).on('click', '#assetSearchResults .removeFromBasketAssetButton', function () {
-        var assetId = $(this).data("assetid");
-        var project = resultsProject();
-        bootbox.confirm({
-            message: "Are you sure you wish to remove this asset from the project?",
-            buttons: {
-                confirm: {
-                    label: 'Yes',
-                    className: 'btn-danger'
+    // The same notes as on the job's Material tab, naming the job this was added to
+    function added(response, project, asset) {
+        const note = MaterialPick.assetNote(response, asset);
+        note.title = note.type === 'success' ? note.title.replace('Saved', 'Added to ' + project.name) : note.title;
+        Toast.fire(note);
+    }
+
+    // Types and packages open the job's own dialog for adding material, so both do the same
+    let opening = false, adding = false;
+    function openDialog(what, quantity) {
+        const project = resultsProject();
+        if (opening) return;
+        opening = true;
+        const stock = what.packages_id ? '' : project.stock;
+        if (stock) what.stockInstance = stock;
+        const $sections = $('#assetSearchSections');
+        const $business = $('#assetSearchInstance option:selected');
+        send('pick', what, project, function (data) {
+            MaterialPick.dialog(data, {
+                api: materialApi, project: project.id, stockInstance: stock, quantity: quantity,
+                $sections: $sections.children('option').length ? $sections : $(),
+                severalBusinesses: $('#assetSearchInstance option').length > 1,
+                otherBusiness: stock ? $.trim($business.text()) : '',
+                add: function (values, done) {
+                    if (adding) return;
+                    adding = true;
+                    send('add', values, project, done).always(function () { adding = false; });
                 },
-                cancel: {
-                    label: 'No',
-                    className: 'btn-success'
-                }
-            },
-            callback: function (result) {
-                if (result) {
-                    ajaxcall("projects/assets/unassign.php", {"assets_id":assetId,"projects_id":project.id}, function (data) {
-                        if (stillShowing(project)) {
-                            $(".addToBasketAssetButton[data-assetid=" + assetId + "]").show();
-                            $(".removeFromBasketAssetButton[data-assetid=" + assetId + "]").hide();
-                        }
-                        Toast.fire({
-                            type: 'success',
-                            title: 'Removed from ' + project.name
-                        });
-                    });
-                }
-            }
+                added: function (response) { added(response, project); refresh(project); },
+            });
+        }).always(function () { opening = false; });
+    }
+    $(document).on('click', '#assetSearchResults .assetQuantityAdd', function () {
+        const $box = $(this).closest('.assetQuantity'), quantity = parseInt($box.find('.assetQuantityInput').val(), 10);
+        if (quantity >= 1) openDialog({assetTypes_id: $box.data('type')}, quantity);
+    });
+    $(document).on('click', '#assetSearchResults .assetPackageAdd', function () { openDialog({packages_id: $(this).data('package')}, 1); });
+    // Takes the number off the job's own lines of this type, the first ones first. A line that reaches 0 is removed
+    $(document).on('click', '#assetSearchResults .assetQuantityTake', function () {
+        var $box = $(this).closest('.assetQuantity'), project = resultsProject();
+        var left = parseInt($box.find('.assetQuantityInput').val(), 10), taken = 0, changes = [], gone = [];
+        if (!(left >= 1)) return;
+        ($box.data('lines') || []).forEach(function (line) {
+            var take = Math.min(line[1], left);
+            if (take < 1) return;
+            left -= take;
+            taken += take;
+            if (take === line[1]) gone.push(line[0]); else changes.push({id: line[0], quantity: line[1] - take});
+        });
+        var removeGone = function () {
+            if (gone.length) change('remove', {projectsLines_id: gone}, project, function () { Toast.fire({type: 'success', title: 'Took ' + taken + ' off ' + project.name}); });
+            else { Toast.fire({type: 'success', title: 'Took ' + taken + ' off ' + project.name}); runSearch(currentPage()); }
+        };
+        if (changes.length) change('edit', {changes: JSON.stringify(changes)}, project, removeGone); else removeGone();
+    });
+    $(document).on('click', '#assetSearchResults .assetAdd', function () {
+        const project = resultsProject(), $button = $(this);
+        const data = {assets_id: [$button.data('asset')], projectsSections_id: $('#assetSearchSections').val() || ''};
+        const post = function (values, done) { send('add', values, project, done); };
+        MaterialPick.askCame({tag: $button.attr('data-tag'), name: $button.attr('data-name')}, data, post, function (inCase) {
+            post(inCase ? Object.assign({inCase: inCase}, data) : data, function (response) { added(response, project, true); refresh(project); });
         });
     });
-    {% endif %}
+    // A dialog over the list of a type's assets leaves that one scrollable
+    $(document).on('hidden.bs.modal', function () { if ($('.modal.show').length) $('body').addClass('modal-open'); });
+
+    // Cards or a table, remembered for the user
+    function showImagesChoice(view) { $('#assetSearchImages').toggleClass('d-none', view === 'list'); }
+    showImagesChoice($('#assetSearchResults .assetView.active').data('view'));
+    $(document).on('click', '#assetSearchResults .assetView', function () {
+        const view = $(this).data('view');
+        $.post("{{ CONFIG.ROOTURL }}/api/account/assetView.php", {view: view}, null, 'json').done(function (result) {
+            if (!result.result) return;
+            showImagesChoice(view);
+            runSearch(currentPage());
+        });
+    });
+    $(document).on('click', '#assetSearchResults .assetListToggle', function () {
+        const open = $(this).attr('aria-expanded') !== 'true';
+        $(this).attr('aria-expanded', open ? 'true' : 'false').find('i').toggleClass('fa-chevron-down', open).toggleClass('fa-chevron-right', !open);
+        $('#assetSearchResults .assetListUnit[data-of="' + $(this).data('type') + '"]').toggleClass('d-none', !open);
+    });
+    $(document).on('click', '#assetSearchResults .assetTake', function () {
+        var project = resultsProject();
+        change('removeUnits', {assets_id: [$(this).data('asset')]}, project, function () { Toast.fire({type: 'success', title: 'Taken off ' + project.name}); });
+    });
 });
 </script>
 {% endblock %}

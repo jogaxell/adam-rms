@@ -1,63 +1,88 @@
-# AdamRMS Open Source
+# AdamRMS – H&B Branch
 
-[![GitHub release (latest by date)](https://img.shields.io/github/v/release/adam-rms/adam-rms)](https://github.com/adam-rms/adam-rms/releases)
-[![GitHub](https://img.shields.io/github/license/adam-rms/adam-rms)](LICENSE)
-[![GitHub issues](https://img.shields.io/github/issues/adam-rms/adam-rms)](https://github.com/adam-rms/adam-rms/issues)
-[![GitHub stars](https://img.shields.io/github/stars/adam-rms/adam-rms)](https://github.com/adam-rms/adam-rms/stargazers)
-[![GitHub contributors](https://img.shields.io/github/contributors/adam-rms/adam-rms)](https://github.com/adam-rms/adam-rms/graphs/contributors)
+[![Release](https://img.shields.io/github/v/release/jogaxell/adam-rms)](https://github.com/jogaxell/adam-rms/releases)
+[![License](https://img.shields.io/github/license/jogaxell/adam-rms)](LICENSE)
 
-## Fork Improvements
+## What the H&B Branch adds
 
-This is a fork of [adam-rms/adam-rms](https://github.com/adam-rms/adam-rms). Everything below is added on top of upstream:
+A fork of [adam-rms/adam-rms](https://github.com/adam-rms/adam-rms) for hire businesses that plan, pack and invoice their jobs in one place.
 
-- **Login sessions that last** — sessions no longer die after 24 minutes of inactivity: the length is set server-wide in the config UI (7 days by default), the clock resets while you work, logins survive container restarts, and tying a session to one IP address is now an option you can switch off for users on mobile or dynamic connections.
-- **Instant asset search** — one keyword box searches asset name, description, tag, category, manufacturer and group as you type, the *Advanced filters* combine with it, and the project you're booking for stays in view. Find kit in seconds instead of building a query; results, pagination and the URL update without a page reload, and old search links keep their keywords.
-- **Asset Groups in search results** — matching Asset Groups appear as result cards with a preview table (switchable with *Show asset groups*). With a project selected, book a whole pre-defined kit set in one click, or pick single items out of it, without leaving the search.
-- **Location Dispatch** — a button on the project asset board bulk-assigns a location to selected project assets: the project's venue, each asset's own storage location, or any other location. Filterable by status, tabbed per sub-business, and skipped assets are reported back. Check a whole truckload in or out without scanning every barcode.
-- **Storage Location on every asset list** — replaces the Notes column on asset, project-asset and search-result tables, and is preferred over the last scan on the asset page. See where an item lives without opening it.
-- **Storage Location and quantity when adding assets** — the *Add Asset* page has a Storage Location picker (sub-locations indented), which stays selected for *Add Another*, and a Quantity field that adds up to 500 identical assets at once, each with its own tag and barcode, with a link to print their labels. A batch of new kit is filed where it lives straight away, without editing or adding each asset one by one.
-- **Barcode Dispatch sets location as well as status** — in a project's *Barcode Dispatch*, choose a location (any location, the project venue or each asset's own storage location), or just scan a location barcode, and every scanned asset gets the status *and* is recorded there. With no location chosen only the status changes, so dispatching no longer resets an asset's location to *Unknown*. Built for handheld scanners: fills a small screen, never pops up the keyboard, keeps the scan field focused after stray taps, queues fast scans instead of dropping them, and shows a compact result log instead of pop-ups.
-- **Booking by quantity** — an asset type can be set to *Book by quantity* (e.g. 100× XLR cables): projects book "25×" from the asset search instead of picking 25 tags, and whichever cables are scanned in Barcode Dispatch (or typed in Quick Dispatch / *Pick tag…*) become the project's, swapping places with other projects' unpicked reservations when needed — re-arranging them across a whole chain of back-to-back jobs, so a booking or a scanned cable isn't refused just because the reservations happened to sit on the wrong cables. Grab cables from the tray without hunting for specific tags, while every cable keeps its own barcode and history and the usual availability check still rules out overbooking. Linking a by-quantity asset to another links its *type* with a count ("this case comes with 2× XLR 5m"), so booking the case reserves two of any XLR 5m rather than two particular cables; existing links are converted. By-quantity types can come with each other too ("each Generic Display comes with 1× Generic Power Brick"): booking 3 displays — from the search, the scanner's *Add to project* or a cloned job — books 3 power bricks with them, removing a display takes its brick along, and the scanner log and booking toast show "+1× Generic Power Brick to pick". An asset's **Comes with** tab is one list with one search box for single assets and by-quantity types alike, instead of separate, differently working link forms; setting a link there no longer resets the asset's value and rate overrides (an upstream bug).
-- **Maintenance jobs that are easy to work with** — the jobs list names what each job is about ("Par Can 2× A-0001, A-0002"), who has it, when it's due (overdue in red), when its kit is next needed on a project, flags, blocks and messages, with quick filters (overdue, nobody assigned, mine, flagging/blocking kit) a search that also finds jobs by asset tag or name, an *All jobs* view, and a per-asset view (`?asset=ID`) reached from the asset's *In job list* button, and the whole row opens the job. The job page warns when an asset on it is booked on a project soon, and shows each asset's storage location and next booking. A job page has the status, priority and a *Close job* button up top; assignee, priority, due date (now removable), flag/block switches and watchers save in place without reloading; messages post instantly; and the activity log names assets ("A-0002 Par Can") and priorities instead of ids. Assets on a job can be marked **fixed** one by one or several at once: the job stops flagging or blocking them (so they can go back out) while it stays open for the rest, and when the last one is fixed it offers to close the job. Closing a job asks how it ended (one click: *Fixed*, *Beyond repair – retire it*, … or own words), for an optional note and which assets are fixed; skipping the reason gets one gentle reminder, the reason goes into the discussion, the emails and the activity log, and the outcome shows in the jobs list and the asset's history. Editing a job no longer resets its *Reported* date (an upstream bug; the migration restores the real dates from the activity log). *New job* takes a due date, assignee and flag/block straight away and can be opened pre-filled from an asset (`job.php?asset=ID`). On an asset's page, the *Maintenance* tab shows its open jobs at a glance (status, priority, who has it, due/overdue, messages) with closed jobs as a compact one-line-per-job history (10 at a time), a tab badge coloured by flag/block, a quick *Report a fault* form that can flag or block straight away (`#report-fault` opens it), and block/flag banners that say what they mean and link to the job. Elsewhere: projects show one card listing their blocked and flagged assets with links to the jobs (upstream's per-asset warnings never actually appeared), the asset search shows block/flag icons instead of a stray "1", the dashboard's *My maintenance jobs* lists assigned and watched jobs with their assets and due dates, the *Maintenance* tile counts overdue jobs, and notification emails name the job, its assets, status, priority and due date.
-- **Fuller barcode table** — *Generate Table of Barcodes* also lists each asset's category, manufacturer and full storage-location path (Warehouse › Shelf 3). The printed sheet is enough to find and label kit without looking each tag up.
-- **Barcode Lookup** — the *Barcode Scanner* page is now a read-only lookup: scan an asset to see blocks/flags, where it is and where it's stored, its current or last project and dispatch status, open maintenance jobs, notes and fields; scan a location to see what is there and which of the assets stored there are actually elsewhere right now. Looking something up never changes an asset's location.
-- **Dispatch scans labelled in history** — a location set by Location Dispatch or Barcode Dispatch is noted as *Dispatched from Project …* in the asset's scan log, so the audit trail shows where each location came from.
-- **Choosable project order** — in *Business Settings → Basic Settings*, admins choose how projects are sorted in the sidebar (delivery start date, event start date, name, newest or oldest first), so the projects that matter most are at the top for the whole team. The Projects page starts in the same order and has a sort menu to switch it.
-- **Sidebar keeps its scroll position** — opening a page from the sidebar no longer jumps the menu back to the top. Each browser window remembers where you were, so a long project list doesn't need scrolling again after every click.
-- **Projects page tidy-ups** — project and sub-project titles now link to the project, not just the `#id`, and the "Archived Projects" divider is readable in dark mode (it used to be white text on a white background).
-- **Document defaults** — in *Business Settings → Invoices*, choose which options (logo, equipment list, prices, footer…) are ticked by default when printing a project invoice, quote or delivery note, separately for each document. No more unticking the same boxes every time.
-- **Preview before you create** — *Create Invoice / Quote / Delivery Note* opens a preview of the finished document first, with its options and notes editable beside it. Nothing is stored until you press *Create*, so trial runs no longer pile up as numbered versions in the project's files and storage.
-- **Editable finance entries** — sales items, additional hires and staff costs on a project's *Finance* tab have an edit button, so a changed price, quantity or description is corrected in place instead of deleted and re-added, and a duplicate button copies a line to add a similar one in seconds. The supplier headings in those tables are now readable in dark mode.
-- **Duplicate a project** — *Duplicate Project…* in the project menu copies a repeat job to a new start date: every date moves along, crew roles (optionally with the same people), sales items, hires and staff costs come along, and the kit list is booked again, with anything not free on the new dates listed instead of double-booked.
-- **Warehouse locations** — mark a location as a storage location (its shelves count too): storage pickers then list only warehouses and shelves (with *show all*), venue pickers list venues first, the locations list shows *N stored · M out now*, and a warehouse page shows every shelf's kit and which project each missing item is on.
-- **Day rate multipliers** — *Business Settings → Pricing* charges a number of day rates per hire length (e.g. 3 day rates for 5–7 days) and can hide weekly rates; every project is repriced on save (port of upstream PR #1064).
-- **Free vs. owned in the asset search** — with a project or dates chosen, each type reads *3 of 8 free · 5 on this project*, so you see at a glance what you can still book.
-- **Client and venue on the New Project form** — pick them while creating a project, or type a new name to create the client or venue on the spot.
-- **Asset Types page** — lists your asset types with asset counts and an *Unused* filter, and deletes types nobody has assets of, so the *New Asset* picker stays tidy.
-- **Status filter on a project's asset list** — show only assets in chosen statuses (remembered per project), and *select all* only picks what's shown.
-- **Smaller fixes** — *Add all* books only the assets the search found; barcode labels print the asset's current tag after a tag change; cable lengths can have decimals (1,5 m); removing a crew member frees their vacancy place; permission ticks save without jumping to the top; the camera scanner says why it's unavailable (e.g. no HTTPS); PDFs download in Safari; crew roles show the parent project of sub-projects.
-- **API locked to your own site** — the wildcard CORS header is gone and cross-site browser calls to the API are refused, so other websites can't act with a logged-in user's session (allow extra origins with `CORS_ALLOWED_ORIGINS`; app logins via JWT keep working).
-- **Project asset totals** — the *Total* tab of a project's asset list is now an overview: assets, mass, replacement value, price and discounted price, a bar of how many assets are in each status, and a table by business and category (each category opens to its asset types) with a grand total. Each business's list shows sums on every category heading and a total row, and the last tab you used is reopened.
-- **Project overview at a glance** — when the job is out, how much kit (with its status bar), what's outstanding and how many crew roles are still to fill, each linking to its tab. The project's *Actions* menu (duplicate, rename, archive, delete…) is now at the top of the card instead of hidden behind a caret, the name renames on click, and *Add a description* appears when there's none.
-- **Light visual refresh** — softer cards, clearer headings and table headers, outlined row actions with tooltips and visible focus rings, in light and dark mode. Every list page has the same header: a *View* menu (archived, sort, filters), search, and a labelled *+ New …* button; empty lists say what to do next. The project list opens a project from anywhere on its row, shows dates in readable size and hides the Client column when no project has one; a location's name opens its edit form; the dashboard's number widgets are one row of compact tiles that link to their pages.
-- **Container starts reliably** — the Docker image waits for the database before migrating and exits on a failed migration instead of quietly serving an unmigrated schema after a host reboot, and shell scripts are pinned to LF so a Windows checkout no longer boot-loops the container.
+![Material list, scanner, dashboard, label designer and availability in the H&B Branch](docs/images/h-and-b-branch.png)
+
+**Planning**
+
+- **Booking by quantity:** "25× XLR cable" is one line. Which 25 go out is decided when they are scanned.
+- **Shortages you see early:** what is booked against what you own, on a timeline, with alternatives and sub-hire to fill the gap.
+- **Quotes that don't block stock:** each job status decides whether it reserves, books or gives back.
+- **Crew and vehicles:** roles with day rates, open places people can apply for, drivers and clashes on one timeline.
+- **Main jobs and sub-jobs:** shared periods, crew, documents and payments.
+- **Crewmail:** one PDF with schedule, contacts and notes, sent to the whole crew.
+
+**Warehouse**
+
+- **Scanner page:** check out and check in on a handheld, phone or tablet, with a packing list, sounds and undo.
+- **Asset Dispatch:** what is picked, out, back or missing, line by line, and where it is.
+- **Cases, packages and accessories:** book one thing and everything that belongs to it comes along.
+- **Label designer:** your own labels, with several codes per asset down to Micro QR.
+- **Inspections:** recurring checks such as DGUV V3, with records and due dates.
+- **Maintenance:** faults block a unit before it goes out again.
+
+**Money and documents**
+
+- **Margin of each job:** crew, transport and sub-hire costs next to the price.
+- **Documents with your own texts:** quotes, invoices, delivery notes and picking lists, with a live preview.
+- **Day rate multipliers:** longer hires cost less per day.
+
+**Running it**
+
+- **Several businesses on one server:** book from each other's stock.
+- **Only what you need:** switch off modules, and choose roles made for hire businesses.
+- **Backups and updates in the browser:** a backup is made before every update.
+- **Your look:** own logo, colours and login page, a dashboard you arrange yourself and a true black dark mode.
+- **Works without the internet:** every library and font comes from your own server.
+- **A guide for every page:** the *Help* link opens it.
+
+→ [Everything in detail](docs/fork-improvements.md) · [Guide with screenshots](docs/guide/README.md)
+
+> The H&B Branch is developed with the help of [Claude Code](https://claude.com/claude-code).
+
+## About AdamRMS
 
 AdamRMS Open Source is a free rental management system for theatre, AV and broadcast, which you run on your own server. It helps hire businesses track assets, manage projects, handle client relationships and bill for their work, all from one web-based platform.
 
 > **Looking for hosted AdamRMS?** Create an account at [adam-rms.com](https://adam-rms.com).
 
+## Self-hosting with Docker
+
+The [guide](docs/guide/README.md) has it step by step: [installation](docs/guide/install/docker.md), [address, https and Cloudflare](docs/guide/install/https.md), [updating](docs/guide/install/updating.md) and [backups](docs/guide/install/backups.md). In short:
+
+```sh
+cp .env.example .env                           # set DB_PASSWORD and DB_ROOT_PASSWORD, and CONFIG_ROOTURL if it isn't http://localhost:8080
+cp docker-compose.example.yml docker-compose.yml   # your own copy (git ignores it), to change as you like
+docker compose up -d                           # app on port 8080, MySQL 8, uploaded files on a volume
+```
+
+To keep files in an S3 bucket (MinIO, included: Pigsty's maintained `pgsty/silo` build, with bucket versioning) instead, also set the `MINIO_` passwords and run `docker compose -f docker-compose.yml -f docker-compose.s3.example.yml up -d`. If browsers aren't on the same machine, set `CONFIG_AWS_S3_BROWSER_ENDPOINT` to an address of port 9000 that they can reach (HTTPS if the app uses HTTPS).
+
+- The database is migrated on every start.
+- Sign in as `test@example.com` with the password `password!` and change both straight away.
+- [`.env.example`](.env.example) lists every setting, including email (SMTP and others). Set `CONFIG_AUTH_JWTKey` there (and `CONFIG_ROOTURL`) to skip the first-run setup form.
+- The image is built from this repository; `docker-compose.example.yml` shows how to use `ghcr.io/jogaxell/adam-rms:latest` instead.
+
+> **License note**: AdamRMS is licensed under AGPLv3, which means any changes you make to the source code must be kept open source.
+
 ## About this project
 
 From 2019 to 2026 this codebase ran two things: the hosted AdamRMS service, and the installations people hosted themselves. The hosted service now runs on a new version of AdamRMS at [adam-rms.com](https://adam-rms.com), which is a separate product built on different code. This repository carries on as AdamRMS Open Source.
 
-- **Self-hosted.** You install it on your own server from a pre-built Docker image. See the [self-hosting guide](https://open-source.adam-rms.com/self-hosting).
+- **Self-hosted.** You install it on your own server from a pre-built Docker image. See the [installation guide](docs/guide/install/docker.md).
 - **Maintained by its community.** Fixes, features and documentation come from the people who use it. See [Contributing](#contributing).
-- **Supported by its community.** Ask questions in [GitHub Discussions](https://github.com/adam-rms/adam-rms/discussions) and report bugs in [issues](https://github.com/adam-rms/adam-rms/issues). There is no email support.
+- **Questions and bugs.** Use the [issues of this repository](https://github.com/jogaxell/adam-rms/issues) for anything about the H&B Branch. The original project doesn't support it.
 - **Free and open source**, under the [AGPLv3](LICENSE).
 
 The `main` branch is AdamRMS Open Source. The [`dash.adam-rms.com`](https://github.com/adam-rms/adam-rms/tree/dash.adam-rms.com) branch is the version that ran the hosted service, kept while its customers move to the new version.
 
-🌐 **Website**: [open-source.adam-rms.com](https://open-source.adam-rms.com) · 📖 **Docs**: [User Guide](https://open-source.adam-rms.com/docs/v1) · 📊 **Usage Stats**: [Telemetry Dashboard](https://telemetry.bithell.studio/projects/adam-rms)
+🌐 **Website**: [open-source.adam-rms.com](https://open-source.adam-rms.com) · 📖 **Docs**: [Guide](docs/guide/README.md) · 📊 **Usage Stats**: [Telemetry Dashboard](https://telemetry.bithell.studio/projects/adam-rms)
 
 ## Key Features
 
@@ -69,7 +94,6 @@ The `main` branch is AdamRMS Open Source. The [`dash.adam-rms.com`](https://gith
 - **CMS** — Built-in content management for custom dashboard pages
 - **Search** — Global search across projects, clients, locations, users, and CMS pages
 - **File Storage** — documents and images kept on the server, or in S3-compatible cloud storage
-- **Billing Integration** — Stripe integration for subscription management
 - **Email Providers** — Pluggable email via SendGrid, Mailgun, Postmark, or SMTP
 - **API** — RESTful JSON API with [OpenAPI documentation](https://open-source.adam-rms.com/api)
 
@@ -78,7 +102,7 @@ The `main` branch is AdamRMS Open Source. The [`dash.adam-rms.com`](https://gith
 | Layer | Technology |
 |---|---|
 | **Backend** | PHP 8.3, Apache |
-| **Templating** | Twig v3.7 |
+| **Templating** | Twig v3.31 |
 | **Database** | MySQL 8.0 |
 | **File Storage** | Local folder, or AWS S3 (or S3-compatible) |
 | **Containerisation** | Docker (multi-arch: amd64, arm64) |
@@ -126,16 +150,6 @@ AdamRMS follows a server-rendered architecture with a JSON API layer:
 4. **Permissions**: Two-tier system — *server permissions* (global admin actions) and *instance permissions* (per-business actions)
 5. **Database**: All entities use soft deletes (`*_deleted` flags) rather than hard deletes
 
-## Self-Hosting with Docker
-
-A maintained Docker image is published to GitHub Packages as [`adam-rms/adam-rms`](https://github.com/orgs/adam-rms/packages?repo_name=adam-rms), supporting both `linux/amd64` and `linux/arm64` platforms.
-
-The container runs PHP 8.3 with Apache, exposes the application on port 80, and automatically runs database migrations on startup.
-
-For full self-hosting instructions, including required environment variables and database setup, see the [self-hosting guide](https://open-source.adam-rms.com/self-hosting).
-
-> **License note**: AdamRMS is licensed under AGPLv3, which means any changes you make to the source code must be kept open source.
-
 ## Contributing
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://github.com/codespaces/new?ref=main&repo=217888995)
@@ -164,3 +178,5 @@ The devcontainer will automatically install dependencies, run database migration
 ## License
 
 AdamRMS is licensed under the [GNU Affero General Public License v3.0](LICENSE).
+
+The H&B Branch, including the scan sounds made by [jogaxell](https://github.com/jogaxell) (`src/static-assets/sounds`), is under the same licence.

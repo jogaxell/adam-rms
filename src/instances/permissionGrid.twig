@@ -1,0 +1,174 @@
+{# Roles side by side, permissions in the familiar Category / Table / Type / Element layout. groups: PermissionGroups::build();
+   columns: [{id, name, actions: [keys], all}]; url: where a change is POSTed (position, addpermission[] / removepermission[]);
+   canEdit; tools: rename/move/delete buttons and the "All permissions" switch #}
+<div class="table-responsive permissionGrid" style="max-height: 80vh;" data-url="{{ url }}">
+	<table class="table table-sm table-head-fixed mb-0">
+		<thead>
+			<tr>
+				<th class="font-weight-normal" style="min-width: 16rem; width: 30%;">Code</th>
+				<th class="font-weight-normal">Category</th>
+				<th class="font-weight-normal">Table</th>
+				<th class="font-weight-normal">Type</th>
+				<th class="font-weight-normal">Element</th>
+				{% for column in columns %}
+				<th class="text-center align-bottom" style="min-width: 6rem; width: 1px;">
+					{{ column.name }}
+					{% if tools and canEdit %}
+					<div class="text-nowrap" data-id="{{ column.id }}" data-name="{{ column.name }}">
+						<button type="button" class="btn btn-tool roleMove" data-direction="up" title="Move left" {{ loop.first ? 'disabled' }}><i class="fas fa-arrow-left"></i></button>
+						<button type="button" class="btn btn-tool roleRename" title="Rename"><i class="fas fa-pen"></i></button>
+						<button type="button" class="btn btn-tool roleDelete" title="Delete"><i class="fas fa-trash"></i></button>
+						<button type="button" class="btn btn-tool roleMove" data-direction="down" title="Move right" {{ loop.last ? 'disabled' }}><i class="fas fa-arrow-right"></i></button>
+					</div>
+					{% endif %}
+				</th>
+				{% endfor %}
+			</tr>
+		</thead>
+		{% if tools %}
+		<tbody>
+			<tr>
+				<td colspan="5"><strong>All permissions</strong><span class="small text-muted ml-2">Every permission, including ones added later.</span></td>
+				{% for column in columns %}
+				<td class="text-center align-middle">
+					<div class="custom-control custom-switch">
+						<input type="checkbox" class="custom-control-input allSwitch" id="all{{ column.id }}" data-id="{{ column.id }}" {{ column.all ? 'checked' }} {{ canEdit ? '' : 'disabled' }}>
+						<label class="custom-control-label" for="all{{ column.id }}"><span class="sr-only">All permissions for {{ column.name }}</span></label>
+					</div>
+				</td>
+				{% endfor %}
+			</tr>
+		</tbody>
+		{% endif %}
+		{% for category in groups %}
+		<tbody class="permissionCategory">
+			{% for table in category.tables %}
+			{% set firstTable = loop.first %}
+			{% for type in table.types %}
+			{% set firstType = loop.first %}
+			{% for permission in type.permissions %}
+			<tr class="{{ firstTable and firstType and loop.first ? 'categoryStart' : (firstType and loop.first ? 'tableStart') }}{{ permission.off ? ' text-muted' }}">
+				<td class="text-wrap" style="max-width: 22rem;">
+					<code class="permissionKey text-break">{{ permission.key }}</code>
+					{% if permission.description %}<div class="small text-muted">{{ permission.description }}</div>{% endif %}
+					{% if permission.caution %}<span class="badge badge-danger text-wrap text-left">{{ permission.caution }}</span>{% endif %}
+					{% if permission.off %}<span class="badge badge-secondary">{{ permission.off }} switched off</span>{% endif %}
+				</td>
+				{% if firstTable and firstType and loop.first %}<td rowspan="{{ category.count }}" class="align-top"><strong>{{ category.name }}</strong></td>{% endif %}
+				{% if firstType and loop.first %}<td rowspan="{{ table.count }}" class="align-top">{{ table.name }}</td>{% endif %}
+				{% if loop.first %}<td rowspan="{{ type.count }}" class="align-top">{{ type.name }}</td>{% endif %}
+				<td>{{ permission.detail }}</td>
+				{% for column in columns %}
+				<td class="text-center align-middle text-nowrap">
+					<input type="checkbox" class="permission" aria-label="{{ permission.key }} for {{ column.name }}" data-permissionid="{{ permission.key }}" data-positionid="{{ column.id }}"
+						data-dependencies="{{ permission.dependencies|join(',') }}" data-cautiontext="{{ permission.caution }}"
+						{{ column.all or permission.key in column.actions ? 'checked' }} {{ canEdit and not column.all and not permission.off ? '' : 'disabled data-locked' }}>
+				</td>
+				{% endfor %}
+			</tr>
+			{% endfor %}
+			{% endfor %}
+			{% endfor %}
+		</tbody>
+		{% endfor %}
+	</table>
+</div>
+<style>
+	.permissionGrid table { font-size: .875rem; }
+	.permissionGrid td { padding-top: .2rem; padding-bottom: .2rem; }
+	.permissionGrid .permissionKey { font-size: .75rem; color: inherit; }
+	.permissionGrid .permissionKey + .small { line-height: 1.2; }
+	.permissionGrid tr.categoryStart > td { border-top: 2px solid var(--gray-dark, #343a40); }
+	.permissionGrid tr.tableStart > td { border-top: 2px dashed var(--gray, #6c757d); }
+	body.dark-mode .permissionGrid tr.categoryStart > td { border-top-color: #adb5bd; }
+	.permissionGrid td[rowspan] { background: rgba(0, 0, 0, .02); }
+	body.dark-mode .permissionGrid td[rowspan] { background: rgba(255, 255, 255, .03); }
+</style>
+<script>
+$(function () {
+	$(".permissionGrid").not("[data-ready]").attr("data-ready", "1").each(function () {
+		const grid = $(this);
+		const boxes = column => grid.find('.permission[data-positionid="' + column + '"]');
+		const dependencies = box => String(box.data("dependencies") || "").split(",").filter(Boolean);
+
+		// Marks the permissions that need another one, which is ticked with them
+		function refresh(column) {
+			const enabled = {};
+			boxes(column).filter(":checked").each(function () { enabled[$(this).data("permissionid")] = true; });
+			boxes(column).each(function () {
+				const box = $(this), cell = box.closest("td");
+				cell.find(".dependencyBadge").remove();
+				dependencies(box).reverse().forEach(function (dependency) {
+					if (!enabled[dependency]) cell.prepend($('<span class="badge badge-warning dependencyBadge">*</span>').attr("title", "Also selects " + dependency), " ");
+				});
+				// Can't be ticked while something it needs can't be
+				box.prop("disabled", box.is("[data-locked]") || (!box.is(":checked") && missing(column, box).is("[data-locked]")));
+			});
+		}
+		// What a permission needs that isn't ticked, and what that needs
+		function missing(column, box) {
+			const all = boxes(column), found = {};
+			(function look(one) {
+				dependencies(one).forEach(function (key) {
+					const needed = all.filter(function () { return $(this).data("permissionid") === key; });
+					if (found[key] || !needed.length || needed.is(":checked")) return;
+					found[key] = needed[0];
+					look(needed);
+				});
+			})(box);
+			return $(Object.values(found));
+		}
+
+		// Saves in the background and leaves the page where it is (#485); a failed save puts the ticks back
+		function save(column, changed, on) {
+			const data = {position: column};
+			data[on ? "addpermission" : "removepermission"] = changed.map(function () { return $(this).data("permissionid"); }).get();
+			changed.prop("checked", on);
+			const controls = boxes(column);
+			const wasDisabled = controls.filter(":disabled");
+			controls.prop("disabled", true);
+			function done(message) {
+				controls.not(wasDisabled).prop("disabled", false);
+				if (message !== null) {
+					changed.prop("checked", !on);
+					bootbox.alert(message ? $("<div>").text(message).html() : "Sorry, that could not be saved. Please try again.");
+				}
+				refresh(column);
+			}
+			$.ajax({url: grid.data("url"), method: "POST", data: data, cache: false,
+				success: function (result) {
+					let answer = String(result).trim();
+					let ok = answer === "1", message = answer.length > 3 ? answer : "";
+					if (answer.charAt(0) === "{") {
+						const json = JSON.parse(answer);
+						ok = json.result;
+						message = (json.error && json.error.message) || "";
+					}
+					done(ok ? null : message);
+				},
+				error: function () { done(""); }
+			});
+		}
+
+		function confirmCautions(changed, then, cancel) {
+			const cautions = changed.map(function () { return $(this).data("cautiontext") ? $("<li>").text($(this).data("permissionid") + ": " + $(this).data("cautiontext")).prop("outerHTML") : null; }).get();
+			if (!cautions.length) return then();
+			bootbox.confirm({
+				title: "Warning: this gives a lot of power",
+				message: "<ul>" + cautions.join("") + "</ul>This is normally only for administrators. Enable it?",
+				buttons: {confirm: {label: "Yes"}, cancel: {label: "No"}},
+				callback: function (result) { result ? then() : cancel(); }
+			});
+		}
+
+		grid.on("change", ".permission", function () {
+			const box = $(this), column = box.data("positionid"), on = box.is(":checked");
+			if (!on) return save(column, box, false);
+			const all = box.add(missing(column, box));
+			confirmCautions(all, function () { save(column, all, true); }, function () { box.prop("checked", false); refresh(column); });
+		});
+
+		grid.find(".permission").map(function () { return $(this).data("positionid"); }).get().filter((v, i, a) => a.indexOf(v) === i).forEach(refresh);
+	});
+});
+</script>

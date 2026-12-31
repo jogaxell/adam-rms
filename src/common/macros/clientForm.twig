@@ -1,0 +1,59 @@
+{#
+    The client form (v2), for creating and editing alike: put modal() on the page once, then open it with
+    ClientForm.open (static-assets/js/clientForm.js). The fields are those Clients::read takes.
+#}
+
+{% macro modal() %}
+<div class="modal fade" id="clientModal" tabindex="-1" role="dialog" aria-labelledby="clientModalTitle">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="clientModalTitle">New client</h4>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <form id="clientForm" novalidate>
+                    <input type="hidden" name="clients_id">
+                    <div class="form-group">
+                        <label for="clientName">Name *</label>
+                        <input type="text" class="form-control" id="clientName" name="clients_name" maxlength="500" required autocomplete="off">
+                        <div class="invalid-feedback">A client needs a name</div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-sm-6">
+                            <label for="clientEmail">Email</label>
+                            <input type="email" class="form-control" id="clientEmail" name="clients_email" maxlength="500" autocomplete="off">
+                        </div>
+                        <div class="form-group col-sm-6">
+                            <label for="clientPhone">Phone</label>
+                            <input type="tel" class="form-control" id="clientPhone" name="clients_phone" maxlength="500" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="clientAddress">Address</label>
+                        <textarea class="form-control" id="clientAddress" name="clients_address" rows="4" maxlength="500"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="clientWebsite">Website</label>
+                        <input type="text" class="form-control" id="clientWebsite" name="clients_website" maxlength="500" autocomplete="off">
+                    </div>
+                    <div class="form-group">
+                        <label for="clientNotes">Notes</label>
+                        <textarea class="form-control" id="clientNotes" name="clients_notes" rows="3" maxlength="16000"></textarea>
+                    </div>
+                    <div class="custom-control custom-checkbox">
+                        <input type="hidden" name="clients_supplier" value="0">
+                        <input type="checkbox" class="custom-control-input" id="clientSupplier" name="clients_supplier" value="1">
+                        <label class="custom-control-label" for="clientSupplier">Supplier: jobs can sub-hire material from them</label>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="submit" form="clientForm" class="btn btn-primary" id="clientSave">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="{{ CONFIG.ROOTURL }}/{{ 'static-assets/js/clientForm.js'|withFileVersion }}"></script>
+{% endmacro %}

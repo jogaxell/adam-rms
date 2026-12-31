@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../apiHeadSecure.php';
+require_once __DIR__ . '/../../common/libs/Booking/AssetBarcodes.php';
 
 if (!$AUTH->instancePermissionCheck("ASSETS:CREATE")) die("Sorry - you can't access this page");
 $array = [];
@@ -7,6 +8,7 @@ foreach ($_POST['formData'] as $item) {
     $array[$item['name']] = $item['value'];
 }
 if (strlen($array['assetTypes_id']) < 1) finish(false, ["code" => "PARAM-ERROR", "message" => "No data for action"]);
+if (!$bCMS->instanceHasAssetCapacity($AUTH->data['instance']['instances_id'])) finish(false, ["code" => "ASSET-LIMIT-REACHED", "message" => $bCMS->instanceLimitReachedMessage($AUTH->data['instance']['instances_id'], "asset")]);
 
 $array['instances_id'] = $AUTH->data['instance']['instances_id'];
 $array['assets_inserted'] = date('Y-m-d H:i:s');
@@ -23,6 +25,7 @@ if (isset($array['assets_quantity']) and $array['assets_quantity'] !== '') {
     $quantity = filter_var($array['assets_quantity'], FILTER_VALIDATE_INT, ["options" => ["min_range" => 1, "max_range" => 500]]);
     if ($quantity === false) finish(false, ["code" => "PARAM-ERROR", "message" => "Please enter a quantity between 1 and 500"]);
 }
+if ($quantity > 1 and !$bCMS->instanceHasAssetCapacity($AUTH->data['instance']['instances_id'], $quantity)) finish(false, ["code" => "ASSET-LIMIT-REACHED", "message" => $bCMS->instanceLimitReachedMessage($AUTH->data['instance']['instances_id'], "asset")]);
 if ($quantity > 1 and isset($array['assets_tag']) and $array['assets_tag'] != null) finish(false, ["code" => "PARAM-ERROR", "message" => "A custom tag can only be used when adding a single asset"]);
 
 if (isset($array['assets_tag']) and $array['assets_tag'] != null) {
@@ -31,7 +34,10 @@ if (isset($array['assets_tag']) and $array['assets_tag'] != null) {
     $DBLIB->where("assets.assets_deleted", 0); //Deleted assets can't be restored, so can be used
     $duplicateAssetTag = $DBLIB->getValue("assets", "count(*)");
     if ($duplicateAssetTag > 0) finish(false, ["code" => "INSERT-FAIL", "message" => "Sorry that tag you chose was a duplicate - please choose another one"]);
-} else $array['assets_tag'] = generateNewTag();
+} else {
+    $array['assets_tag'] = generateNewTag($AUTH->data['instance']['instances_id']);
+    if ($array['assets_tag'] === false) finish(false, ["code" => "TAG-GENERATION-FAIL", "message" => ASSET_TAG_GENERATION_FAILED_MESSAGE]);
+}
 
 if (isset($array['assets_storageLocation']) and $array['assets_storageLocation'] != null) {
     $array['assets_storageLocation'] = (int) $array['assets_storageLocation'];
@@ -42,33 +48,13 @@ if (isset($array['assets_storageLocation']) and $array['assets_storageLocation']
     if (!$DBLIB->getValue("locations", "count(*)")) finish(false, ["code" => "PARAM-ERROR", "message" => "Could not find that storage location"]);
 } else unset($array['assets_storageLocation']);
 
-// Only keep the IDs of groups the user can see in this business
-$groupIds = isset($array['assets_assetGroups']) ? array_values(array_filter(explode(",", (string) $array['assets_assetGroups']), 'ctype_digit')) : [];
-if (count($groupIds) > 0) {
-    $DBLIB->where("(users_userid IS NULL OR users_userid = '" . $AUTH->data['users_userid'] . "')");
-    $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
-    $DBLIB->where("assetGroups_deleted", 0);
-    $DBLIB->where("assetGroups_id", $groupIds, "IN");
-    $groupIds = array_column($DBLIB->get("assetGroups", null, ["assetGroups_id"]), "assetGroups_id");
-}
-$array['assets_assetGroups'] = count($groupIds) > 0 ? implode(",", $groupIds) : null;
-
-
-function checkDuplicate($value, $type)
-{
-    global $DBLIB;
-    $DBLIB->where("assetsBarcodes_value", $value);
-    $DBLIB->where("assetsBarcodes_type", $type);
-    $result = $DBLIB->getone("assetsBarcodes", ["assetsBarcodes_id"]);
-    if ($result) return true;
-    else return false;
-}
 
 $DBLIB->startTransaction(); //All or nothing - rolled back by MysqliDb's shutdown handler if anything below finishes early
 $created = [];
 for ($i = 0; $i < $quantity; $i++) {
-    if ($i > 0) $array['assets_tag'] = generateNewTag(); //Sees the tags inserted so far, as they're in the same transaction
-    $result = $DBLIB->insert("assets", array_intersect_key($array, array_flip(['assets_tag', 'assetTypes_id', 'assets_notes', 'assets_storageLocation', 'instances_id', 'asset_definableFields_1', 'asset_definableFields_2', 'asset_definableFields_3', 'asset_definableFields_4', 'asset_definableFields_5', 'asset_definableFields_6', 'asset_definableFields_7', 'asset_definableFields_8', 'asset_definableFields_9', 'asset_definableFields_10', 'assets_assetGroups'])));
+    if ($i > 0) $array['assets_tag'] = generateNewTag($AUTH->data['instance']['instances_id']); //Sees the tags inserted so far, as they're in the same transaction
+    if ($array['assets_tag'] === false) finish(false, ["code" => "TAG-GENERATION-FAIL", "message" => ASSET_TAG_GENERATION_FAILED_MESSAGE]);
+    $result = $DBLIB->insert("assets", array_intersect_key($array, array_flip(['assets_tag', 'assetTypes_id', 'assets_notes', 'assets_storageLocation', 'instances_id', 'asset_definableFields_1', 'asset_definableFields_2', 'asset_definableFields_3', 'asset_definableFields_4', 'asset_definableFields_5', 'asset_definableFields_6', 'asset_definableFields_7', 'asset_definableFields_8', 'asset_definableFields_9', 'asset_definableFields_10'])));
     if (!$result) finish(false, ["code" => "INSERT-FAIL", "message" => "Could not insert asset"]);
 
     //Generate asset barcode
@@ -77,9 +63,10 @@ for ($i = 0; $i < $quantity; $i++) {
         "assetsBarcodes_type" => "QR_CODE",
         "assets_id" => $result,
         "users_userid" => $AUTH->data['users_userid'],
-        "assetsBarcodes_added" => date("Y-m-d H:i:s")
+        "assetsBarcodes_added" => date("Y-m-d H:i:s"),
+        "assetsBarcodes_main" => 1,
     ];
-    while (checkDuplicate($assetBarcodeData["assetsBarcodes_value"], $assetBarcodeData["assetsBarcodes_type"])) {
+    while (AssetBarcodes::usedBy((string) $assetBarcodeData["assetsBarcodes_value"], (int) $AUTH->data['instance']['instances_id'], (int) $result)) {
         $assetBarcodeData["assetsBarcodes_value"] = mt_rand(1000, 999999); //Duplicate, so generate a hopefully random number as a replacement
     }
     $insert = $DBLIB->insert("assetsBarcodes", $assetBarcodeData);
@@ -182,10 +169,6 @@ Optional assets_quantity (1-500) in formData creates that many assets with gener
  *                 type="integer",
  *                 description="The ID of the location the asset is stored at (optional)",
  *             ),
- *             @OA\Property(
- *                 property="assets_assetGroups",
- *                 type="string", 
- *                 description="undefined",
  *             ),
  *             @OA\Property(
  *                 property="asset_definableFields_1", 

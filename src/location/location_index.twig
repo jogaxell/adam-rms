@@ -7,22 +7,15 @@
             <div class="card-header">
                 <h3 class="card-title">
                     {% if search|length > 0 %}
-                        Search results for locations matching <b>{{ search }}</b>. Archived locations not shown. 
-                    {% elseif showArchived %}
-                        Archived Locations
+                        Search results for locations matching <b>{{ search }}</b>
                     {% else %}
                         Locations
                     {% endif %}
                 </h3>
                 <div class="card-tools listTools">
-                    <div class="dropdown">
-                        <button type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><i class="fas fa-sliders-h mr-1"></i>View</button>
-                        <div class="dropdown-menu dropdown-menu-right">
-                            <a class="dropdown-item{{ not showArchived ? ' active' }}" href="?">Current locations</a>
-                            <a class="dropdown-item{{ showArchived ? ' active' }}" href="?archive">Archived locations</a>
-                        </div>
-                    </div>
+                    
                     <form class="input-group input-group-sm listSearch" method="GET">
+                        {{ keepGet(['archive', 'client']) }}
                         <input type="text" name="q" class="form-control" placeholder="Search locations" aria-label="Search locations" value="{{ search }}" />
                         <div class="input-group-append">
                             <button type="submit" class="btn btn-default" title="Search"><i class="fa fa-search"></i></button>
@@ -33,6 +26,8 @@
                     {% endif %}
                 </div>
             </div>
+            {% import 'common/macros/listFilter.twig' as listFilter %}
+            {{ listFilter.bar([{label: "Current", url: '?' ~ toggleGet('archive', false), active: not showArchived}, {label: "Archived", url: '?' ~ toggleGet('archive', true), active: showArchived}]) }}
             <div class="card-body table-responsive p-0">
                 <table class="table table-striped">
                     <thead>
@@ -212,33 +207,20 @@
                                 <div class="input-group-prepend">
                                     <span class="input-group-text">Client</span>
                                 </div>
-                                <select class="form-control" name="clients_id">
-                                    <option></option>
-                                    {% for client in clients %}
-                                        <option value="{{ client.clients_id }}" {%  if location.clients_id == client.clients_id %}selected{% endif %}>{{ client.clients_name }}</option>
-                                    {% endfor %}
-                                </select>
+                                {% import 'common/macros/pickers.twig' as picker %}
+                                {{ picker.client(clients, location.clients_id, {name: 'clients_id', empty: '', placeholder: 'No client', label: 'Client'}) }}
                             </div>
                             <div class="input-group" style="margin-bottom: 5px;">
                                 <div class="input-group-prepend">
                                     <span class="input-group-text">Sub Location of</span>
                                 </div>
-                                <select class="form-control" name="locations_subOf">
-                                    <option></option>
-                                    {% for sublocation in allLocations %}
-                                        {% if sublocation.locations_id != location.locations_id %}
-                                            <option value="{{ sublocation.locations_id }}" {%  if location.locations_subOf == sublocation.locations_id %}selected{% endif %}>{{ sublocation.locations_name }}</option>
-                                        {% endif %}
-                                    {% endfor %}
-                                </select>
+                                {{ picker.location(allLocations|filter(l => l.locations_id != location.locations_id), location.locations_subOf, {name: 'locations_subOf', empty: '', placeholder: 'Not inside another location', label: 'Sub Location of'}) }}
                             </div>
                             <div class="custom-control custom-switch mt-2">
                                 <input type="hidden" name="locations_isWarehouse" value="0">
                                 <input type="checkbox" class="custom-control-input" id="editLocationIsWarehouse{{ location.locations_id }}" name="locations_isWarehouse" value="1" {{ location.locations_isWarehouse ? 'checked' }}>
                                 <label class="custom-control-label" for="editLocationIsWarehouse{{ location.locations_id }}">Storage location (warehouse)</label>
-                                <small class="form-text text-muted mt-0">
-                                    {% if not location.locations_isWarehouse and location.locations_id in warehouseIds %}Already counts as storage, as it's inside a warehouse.{% else %}Where assets are kept. Its sub-locations (shelves, bays) count as storage too, and storage pickers show only these.{% endif %}
-                                </small>
+                                {% if not location.locations_isWarehouse and location.locations_id in warehouseIds %}<small class="form-text text-muted mt-0">Counts as storage already: it is inside a warehouse</small>{% endif %}
                             </div>
 
                     </div>

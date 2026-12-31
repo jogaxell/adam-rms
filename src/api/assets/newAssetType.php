@@ -14,14 +14,14 @@ if (mb_strlen($array['assetTypes_name']) > 500) finish(false, ["code" => "PARAM-
 if (mb_strlen($array['assetTypes_description'] ?? '') > 1000) finish(false, ["code" => "PARAM-ERROR", "message"=> "Description must be 1000 characters or fewer"]);
 if (mb_strlen($array['assetTypes_productLink'] ?? '') > 500) finish(false, ["code" => "PARAM-ERROR", "message"=> "Product link must be 500 characters or fewer"]);
 
-//Shared manufacturers and categories, or the business's own
-$DBLIB->where("(instances_id IS NULL OR instances_id = ?)", [$AUTH->data['instance']['instances_id']]);
-$DBLIB->where("manufacturers_id", $array['manufacturers_id']);
-if (!$DBLIB->getOne("manufacturers", ["manufacturers_id"])) finish(false, ["code" => "PARAM-ERROR", "message"=> "Manufacturer not found"]);
+//Shared manufacturers and categories the business sees, or its own
+$manufacturer = SharedLists::find("manufacturers", (int) $AUTH->data['instance']['instances_id'], $array['manufacturers_id']);
+if (!$manufacturer) finish(false, ["code" => "PARAM-ERROR", "message"=> "Manufacturer not found"]);
+$array['manufacturers_id'] = $manufacturer['manufacturers_id'];
 if (isset($array['assetCategories_id'])) {
-    $DBLIB->where("(instances_id IS NULL OR instances_id = ?)", [$AUTH->data['instance']['instances_id']]);
-    $DBLIB->where("assetCategories_id", $array['assetCategories_id']);
-    if (!$DBLIB->getOne("assetCategories", ["assetCategories_id"])) finish(false, ["code" => "PARAM-ERROR", "message"=> "Category not found"]);
+    $category = SharedLists::find("assetCategories", (int) $AUTH->data['instance']['instances_id'], $array['assetCategories_id']);
+    if (!$category) finish(false, ["code" => "PARAM-ERROR", "message"=> "Category not found"]);
+    $array['assetCategories_id'] = $category['assetCategories_id'];
 }
 $array['instances_id'] = $AUTH->data['instance']["instances_id"];
 $array['assetTypes_inserted'] = date('Y-m-d H:i:s');
@@ -46,17 +46,29 @@ $moneyParser = new DecimalMoneyParser($currencies);
 $array['assetTypes_value'] = $moneyParser->parse(($array['assetTypes_value'] ?? '0.00'), $AUTH->data['instance']['instances_config_currency'])->getAmount();
 $array['assetTypes_dayRate'] = $moneyParser->parse(($array['assetTypes_dayRate'] ?? '0.00'), $AUTH->data['instance']['instances_config_currency'])->getAmount();
 $array['assetTypes_weekRate'] = $moneyParser->parse(($array['assetTypes_weekRate'] ?? '0.00'), $AUTH->data['instance']['instances_config_currency'])->getAmount();
-$array['assetTypes_quantityBooking'] = (($array['assetTypes_quantityBooking'] ?? 0) == 1 ? 1 : 0);
+$array['assetTypes_bufferHours'] = filter_var($array['assetTypes_bufferHours'] ?? 0, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0, "max_range" => 8760]]);
+if ($array['assetTypes_bufferHours'] === false) finish(false, ["code" => "PARAM-ERROR", "message" => "Hours needed after a return must be a whole number from 0 to 8760"]);
 
-$result = $DBLIB->insert("assetTypes", array_intersect_key( $array, array_flip( ['assetTypes_name','assetTypes_productLink','assetCategories_id','manufacturers_id','assetTypes_description','assetTypes_definableFields','assetTypes_mass','assetTypes_inserted',"instances_id","assetTypes_dayRate","assetTypes_weekRate","assetTypes_value","assetTypes_quantityBooking"] ) ));
+$result = $DBLIB->insert("assetTypes", array_intersect_key( $array, array_flip( ['assetTypes_name','assetTypes_productLink','assetCategories_id','manufacturers_id','assetTypes_description','assetTypes_definableFields','assetTypes_mass','assetTypes_inserted',"instances_id","assetTypes_dayRate","assetTypes_weekRate","assetTypes_value","assetTypes_bufferHours"] ) ));
 if (!$result) finish(false, ["code" => "INSERT-FAIL", "message"=> "Could not insert asset type"]);
-else finish(true, null, ["assetTypes_id" => $result]);
+// The inspections it needs, ticked as inspectionTemplate_<id>
+$templates = [];
+foreach ($array as $name => $value) if (preg_match('/^inspectionTemplate_(\d+)$/', $name, $match) and $value) $templates[] = (int) $match[1];
+if ($templates) {
+    require_once __DIR__ . '/../../common/libs/Booking/Inspections.php';
+    try {
+        Inspections::setTypeTemplates((int) $result, $templates, (int) $AUTH->data['instance']['instances_id']);
+    } catch (BookingException $error) {
+        finish(false, ["code" => "PARAM-ERROR", "message" => "The type was created, but its inspections weren't saved: " . $error->getMessage()]);
+    }
+}
+finish(true, null, ["assetTypes_id" => $result]);
 
 /** @OA\Post(
  *     path="/assets/newAssetType.php", 
  *     summary="Create Asset Type", 
  *     description="Creates an asset type  
-formData may include assetTypes_quantityBooking (0/1) - book assets of the type by quantity.
+formData may include assetTypes_bufferHours (whole number of hours, empty is 0) - how long a unit should rest after a return. Only a hint when booking.
 Requires Instance Permission ASSETS:ASSET_TYPES:CREATE
 ", 
  *     operationId="createAssetType", 

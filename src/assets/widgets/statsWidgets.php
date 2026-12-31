@@ -179,7 +179,7 @@ class statsWidgets
         $DBLIB->where("maintenanceJobs.maintenanceJobs_deleted", 0);
         $DBLIB->join("maintenanceJobsStatuses", "maintenanceJobs.maintenanceJobsStatuses_id=maintenanceJobsStatuses.maintenanceJobsStatuses_id", "LEFT");
         $DBLIB->where("(maintenanceJobsStatuses.maintenanceJobsStatuses_showJobInMainList = 1 OR maintenanceJobs.maintenanceJobsStatuses_id IS NULL)");
-        $DBLIB->where("(maintenanceJobs.maintenanceJobs_user_assignedTo = ? OR FIND_IN_SET(?, maintenanceJobs.maintenanceJobs_user_tagged))", [$arguments['userid'], $arguments['userid']]);
+        if (empty($arguments['all'])) $DBLIB->where("(maintenanceJobs.maintenanceJobs_user_assignedTo = ? OR FIND_IN_SET(?, maintenanceJobs.maintenanceJobs_user_tagged))", [$arguments['userid'], $arguments['userid']]);
         $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_user_assignedTo = " . intval($arguments['userid']), "DESC"); // Assigned before watched
         $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_timestamp_due IS NULL", "ASC");
         $DBLIB->orderBy("maintenanceJobs.maintenanceJobs_timestamp_due", "ASC");

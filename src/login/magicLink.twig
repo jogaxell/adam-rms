@@ -1,42 +1,40 @@
 {% extends "login/login_template.twig" %}
 {% block content %}
+    <div id="errorMessageBox" class="alert alert-danger" role="alert"></div>
+    <div id="infoMessageBox" class="alert alert-info" role="status"></div>
     <form id="magicLink">
         <p>Enter your email address and we'll send you a link to log in to this app</p>
-		<input class="form-control form-control-lg" id="email" autocomplete="email" placeholder="Email" type="email" required style="margin-top: 10px; margin-bottom: 10px;" autofocus>
-		<div style="width: 100%; text-align:right;">
-            {% if signupEnabled %}
-            <a href="?signup" class="btn btn-secondary">Create account</a>
-            {% endif %}
-            <button class="btn btn-primary" type="submit" value="Submit">Generate Link</button>
-		</div>
+        <div class="form-group">
+            <label for="email">Email address</label>
+            <input class="form-control form-control-lg" id="email" autocomplete="email" type="email" required autofocus>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">Generate Link</button>
 	</form>
+    {% if signupEnabled %}
+        <div class="login-footnote">
+            <a href="?signup" class="btn btn-login-alt btn-block">Create new {{ CONFIG.PROJECT_NAME }} account</a>
+        </div>
+    {% endif %}
 	<script>
-    	$( document ).ready(function() {
-		    $("#magicLink").fadeIn();
-		});
-        $("#magicLink").submit(function(){
+        $("#magicLink").submit(function(event){
             event.preventDefault();
-            if ($("#email").val().length <= 0) {
-                toastr.warning("Please enter something into the email box");
-            } else {
-                $.ajax({
-                    url: "../api/login/magicLogin.php",
-                    type: "POST",
-                    dataType: 'json',
-                    data: {"formInput" : $("#email").val(),"redirect": "{{ MAGICLINKURL|escape("js") }}"},
-                    success: function(result) {
-                        if (result.result) {
-                            toastr.success("Email sent");
-                    	} else {
-                            toastr.error(result.error.message);
-                        }
-                    },
-                    error: function(){
-                        toastr.error("Please refresh the page and check your internet connection");
-                    }
-                });
-            }
-            return false;
+            var message = function (box, text) {
+                $("#errorMessageBox, #infoMessageBox").hide();
+                $(box).show().text(text);
+            };
+            $.ajax({
+                url: "../api/login/magicLogin.php",
+                type: "POST",
+                dataType: 'json',
+                data: {"formInput" : $("#email").val(),"redirect": "{{ MAGICLINKURL|escape("js") }}"},
+                success: function(result) {
+                    if (result.result) message("#infoMessageBox", "Email sent. Open the link in it on this device.");
+                    else message("#errorMessageBox", (result.error && result.error.message) || "We couldn't send a link to that address.");
+                },
+                error: function(){
+                    message("#errorMessageBox", "Please refresh the page and check your internet connection");
+                }
+            });
         });
 	</script>
 {% endblock %}

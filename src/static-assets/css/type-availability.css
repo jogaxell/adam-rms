@@ -1,0 +1,54 @@
+/* The availability of an asset type on its page (asset.php) */
+.typeStock { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.typeStockTile { flex: 1 1 6rem; display: flex; flex-direction: column; padding: .5rem .75rem; border: 1px solid var(--hb-border); border-radius: .35rem; background: var(--hb-surface-1, transparent); }
+.typeStockTile b { font-size: 1.5rem; line-height: 1.2; }
+.typeShortages ul li { margin-top: .15rem; }
+#availability { scroll-margin-top: 7.5rem; } /* Its tab stays in view */
+.typeRangeForm { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; margin-bottom: 1rem; }
+.typeRangeForm label { margin: 0; }
+.typeRangeForm input.form-control, .typeRangeForm select { width: 9.5rem; }
+.typeChartHead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; margin-bottom: .25rem; }
+.typeKey { display: inline-block; width: .75rem; height: .75rem; vertical-align: -1px; margin-right: .25rem; }
+.typeKeyBooked { background: #4c8dd6; }
+.typeKeyOver { background: #dc3545; }
+.typeKeyStock { height: 0; border-top: 2px dashed var(--hb-text-muted); vertical-align: 3px; }
+.typeChart { position: relative; height: 9rem; margin: .6rem 0 1.5rem 2rem; }
+.typeBars { position: absolute; inset: 0; display: flex; align-items: stretch; gap: 1px; }
+/* The scales: numbers at the left, dates below, and the same dates behind the jobs */
+.typeTickY { position: absolute; left: 0; right: 0; border-top: 1px solid var(--hb-border); }
+.typeTickX { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--hb-border); }
+.typeTickY small, .typeTickX small { position: absolute; font-size: .75rem; line-height: 1; white-space: nowrap; color: var(--hb-text-muted); }
+.typeTickY small { right: 100%; margin-right: .4rem; transform: translateY(-50%); }
+.typeTickX small { top: 100%; margin-top: .35rem; transform: translateX(-50%); }
+.typeTickX.is-first small { transform: none; }
+.typeTickX.is-last small { transform: translateX(-100%); }
+.typeToday { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--hb-accent, #f998b1); z-index: 2; }
+.typeBar { position: relative; flex: 1 1 0; min-width: 0; }
+.typeBar i { position: absolute; left: 0; right: 0; }
+.typeBarBooked { bottom: 0; background: #4c8dd6; }
+.typeBarOver { background: #dc3545; }
+.typeBarStock { border-top: 2px dashed var(--hb-text-muted); height: 0; z-index: 1; }
+.typeJob { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 2.4fr); gap: .25rem .75rem; align-items: center; padding: .5rem .25rem .5rem .5rem; border-top: 1px solid var(--hb-border); border-left: 3px solid transparent; }
+.typeJobHead { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 2.4fr); gap: .25rem .75rem; padding: 0 .25rem 0 calc(.5rem + 3px); }
+.typeJobDates { grid-column: 3; position: relative; height: 1.4rem; }
+.typeJobDates .typeTickX { top: 1rem; }
+.typeJobDates .typeTickX small { top: auto; bottom: 100%; margin: 0 0 .15rem; }
+.typeJobDates .typeToday { display: none; }
+.typeJob.is-short { border-left-color: #dc3545; background: rgba(220, 53, 69, .08); }
+.typeJob.is-focus { border-left-color: #4c8dd6; }
+.typeJob.is-short.is-focus { border-left-color: #dc3545; }
+.typeJob.is-done .typeJobTrack i { opacity: .4; }
+.typeJobName { overflow-wrap: anywhere; }
+.typeJobStatus { border: 1px solid var(--hb-border); font-weight: 500; }
+.typeJobQuantity > * { margin-right: .25rem; }
+.typeJobTrack { position: relative; height: 1rem; border-radius: .25rem; background: rgba(128, 128, 128, .15); }
+.typeJobTrack i { position: absolute; top: 0; bottom: 0; border-radius: .25rem; background: #4c8dd6; z-index: 1; }
+.typeJob.is-short .typeJobTrack i { background: #dc3545; }
+@media (max-width: 767.98px) {
+    .typeJob { grid-template-columns: minmax(0, 1fr); }
+    .typeJobHead { display: none; } /* The chart's dates stand right above */
+}
+@media (max-width: 575.98px) {
+    .typeStock { gap: .35rem; margin-bottom: .75rem; }
+    .typeStockTile { flex-basis: 4.5rem; padding: .35rem .5rem; }
+}

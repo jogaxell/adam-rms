@@ -9,20 +9,11 @@ $DBLIB->where("assetsAssignmentsStatus_id", $_POST['statusId']);
 $updateQuery = $DBLIB->update("assetsAssignmentsStatus", ["assetsAssignmentsStatus_deleted" => 1]);
 if (!$updateQuery) finish(false, ["code" => "REMOVE-STATUS-FAIL", "message"=> "Could not remove asset status from Business"]);
 
-// Re-sequence the remaining statuses to be contiguous from 0, so there's always an order-0 status to act as
-// the default for newly-assigned assets (which otherwise start with no status at all) as long as one remains
-$DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
-$DBLIB->where("assetsAssignmentsStatus_deleted", 0);
-$DBLIB->orderBy("assetsAssignmentsStatus_order", "ASC");
-$remainingStatuses = $DBLIB->get("assetsAssignmentsStatus", null, ["assetsAssignmentsStatus_id", "assetsAssignmentsStatus_order"]);
-foreach ($remainingStatuses as $index => $remainingStatus) {
-    if ((int)$remainingStatus['assetsAssignmentsStatus_order'] !== $index) {
-        $DBLIB->where("assetsAssignmentsStatus_id", $remainingStatus['assetsAssignmentsStatus_id']);
-        $DBLIB->where("instances_id", $AUTH->data['instance']['instances_id']);
-        $DBLIB->where("assetsAssignmentsStatus_deleted", 0);
-        if (!$DBLIB->update("assetsAssignmentsStatus", ["assetsAssignmentsStatus_order" => $index], 1)) finish(false, ["code" => "REMOVE-STATUS-FAIL", "message"=> "Could not resequence remaining asset statuses"]);
-    }
-}
+// Close the gap in the order, so there's always an order-0 status as the default for newly-assigned assets.
+// Units that still have the deleted status keep it (the job lists show its name), it just can't be picked any more.
+$DBLIB->rawQuery("SET @n = -1");
+$DBLIB->rawQuery("UPDATE assetsAssignmentsStatus SET assetsAssignmentsStatus_order = (@n := @n + 1) WHERE instances_id = ? AND assetsAssignmentsStatus_deleted = 0 ORDER BY assetsAssignmentsStatus_order, assetsAssignmentsStatus_id", [$AUTH->data['instance']['instances_id']]);
+if ($DBLIB->getLastErrno()) finish(false, ["code" => "REMOVE-STATUS-FAIL", "message" => "Could not resequence remaining asset statuses"]);
 
 finish(true);
 

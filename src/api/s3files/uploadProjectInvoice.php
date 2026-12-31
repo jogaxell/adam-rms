@@ -27,6 +27,18 @@ if (isset($_FILES['file'])) {
             $fileType = 22;
             $originalName = "delivery-note.pdf";
             break;
+        case 'pickingList':
+            $filenamePrefix = "picking-list";
+            $s3Path = "uploads/PROJECT_PICKING_LISTS";
+            $fileType = 23;
+            $originalName = "picking-list.pdf";
+            break;
+        case 'returnNote':
+            $filenamePrefix = "return-note";
+            $s3Path = "uploads/PROJECT_RETURN_NOTES";
+            $fileType = 24;
+            $originalName = "return-note.pdf";
+            break;
         default:
             break;
     }
@@ -89,7 +101,7 @@ Requires Instance Permission PROJECTS:VIEW
  *     @OA\Parameter(
  *         name="type",
  *         in="query",
- *         description="What type of file is this - invoice, quote or delivery note?",
+ *         description="What type of file is this - invoice, quote, deliveryNote, pickingList or returnNote?",
  *         required="true", 
  *         @OA\Schema(
  *             type="string"), 

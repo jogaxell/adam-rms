@@ -1,0 +1,52 @@
+{# The timeline's look (fork), shared by dashboardTimeline.twig and the job's Crewmail timeline #}
+<style>
+    /* The days scroll sideways under the names (timelinePan.js sizes them and adds dragging) */
+    .tl { --tl-label: 15rem; position: relative; font-size: .82rem; overflow-x: auto; overflow-y: hidden; cursor: grab; }
+    /* One finger scrolls, two zoom the timeline instead of the page */
+    .tl { touch-action: pan-x pan-y; }
+    .tl.is-narrow .tl-day { font-size: .7rem; }
+    .tl.is-dragging { cursor: grabbing; user-select: none; }
+    .tl.is-dragging a { cursor: grabbing; }
+    .tl-row { display: flex; border-top: 1px solid var(--hb-border, #dee2e6); min-height: 2.1rem; width: var(--tl-width, 100%); min-width: 100%; }
+    .tl-label { flex: 0 0 var(--tl-label); padding: .3rem .6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-right: 1px solid var(--hb-border, #dee2e6); position: sticky; left: 0; z-index: 6; background: var(--hb-surface-1, #fff); }
+    .tl-label small { display: block; opacity: .65; overflow: hidden; text-overflow: ellipsis; }
+    .tl-track { flex: 1 1 auto; position: relative; min-width: 0; }
+    .tl-head .tl-track, .tl-track.is-endless { display: flex; }
+    /* The endless timeline: the days drawn, at their place in the scroll area */
+    .tl-window { position: relative; flex: none; margin-left: var(--tl-from); width: var(--tl-span); }
+    .tl-head .tl-window { display: flex; }
+    .tl-row.is-away { display: none; }
+    .timelineCard .card-title { min-width: 11.5rem; }
+    .tl-day { flex: 1 1 0; text-align: center; padding: .3rem 0; border-left: 1px solid var(--hb-border, #dee2e6); font-size: .75rem; line-height: 1.2; }
+    .tl-day.is-weekend { background: rgba(127,127,127,.08); }
+    .tl-day.is-today { font-weight: 700; color: var(--hb-accent-text, #212529); }
+    /* A line for each day, the weekends shaded, a stronger line where a month starts */
+    .tl-grid { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(to right, rgba(127,127,127,.08) 0 calc(var(--tl-day) * 2), transparent calc(var(--tl-day) * 2) calc(var(--tl-day) * 7)) calc(var(--tl-saturday) - var(--tl-day) * 7) 0 / calc(var(--tl-day) * 7) 100%; }
+    .tl-grid::before { content: ""; position: absolute; inset: 0; opacity: .55; background: linear-gradient(to right, var(--hb-border, #dee2e6) 1px, transparent 1px) 0 0 / var(--tl-day) 100%; }
+    .tl-grid > i { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--hb-border, #dee2e6); }
+    .tl-day.is-month { box-shadow: inset 1px 0 0 var(--hb-border, #dee2e6); }
+    .tl-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--hb-accent, #f998b1); z-index: 3; pointer-events: none; }
+    .tl-lane { position: relative; height: 1.55rem; margin: .2rem 0; }
+    .tl-bar { position: absolute; top: 0; bottom: 0; border-radius: .3rem; padding: 0 .4rem; overflow: clip; white-space: nowrap; line-height: 1.55rem; font-size: .75rem; color: #fff; background-color: #5c636a; z-index: 2; text-decoration: none !important; min-width: 4px; }
+    /* A bar that starts off screen keeps its text in view */
+    .tl-text { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; position: sticky; left: calc(var(--tl-label) + .4rem); }
+    .tl-bar:hover { filter: brightness(1.12); color: #fff; }
+    .tl-beside { position: absolute; top: 0; bottom: 0; line-height: 1.55rem; font-size: .72rem; white-space: nowrap; max-width: 10rem; overflow: hidden; text-overflow: ellipsis; color: inherit; opacity: .85; z-index: 2; }
+    .tl-beside:hover { opacity: 1; color: inherit; text-decoration: underline; }
+    .tl-bar.is-slot { background: var(--hb-accent, #f998b1); color: var(--hb-accent-contrast, #000); }
+    .tl-bar.is-use { top: .25rem; bottom: .25rem; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); z-index: 1; }
+    a.tl-bar.is-period, a.tl-bar.is-period:hover { color: inherit; background: linear-gradient(rgba(127,127,127,.2), rgba(127,127,127,.2)) var(--hb-surface-1, #fff); box-shadow: inset 0 0 0 1px rgba(127,127,127,.6); }
+    .tl-bar.is-booked { box-shadow: none; outline: 1px dashed rgba(127,127,127,.9); outline-offset: -1px; }
+    .tl-bar.is-clipped-left { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+    .tl-bar.is-clipped-right { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .tl-bar.is-planned { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px); }
+    .tl-bar.is-clash { box-shadow: 0 0 0 2px #dc3545; }
+    .tl-mark { position: absolute; bottom: -.22rem; width: .65rem; height: .65rem; margin-left: -.325rem; transform: rotate(45deg); border-radius: 1px; background: var(--hb-muted, #6c757d); border: 1px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.65); z-index: 4; }
+    .tl-mark:hover { transform: rotate(45deg) scale(1.35); z-index: 5; }
+    .tl-empty { padding: 1rem; opacity: .7; position: sticky; left: 0; }
+    .tl-day { flex: 1 0 0; min-width: 0; overflow: hidden; }
+    .tl-day.is-tiny { overflow: visible; white-space: nowrap; text-align: left; padding-left: 1px; }
+    .tl-day.is-tiny:not(.is-month) { border-left-color: transparent; }
+    .tl-bar.is-short { padding: 0; }
+    @media (max-width: 575.98px) { .tl-label { padding-left: .4rem; padding-right: .4rem; } }
+</style>

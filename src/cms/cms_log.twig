@@ -26,7 +26,7 @@
                         <tbody>
                             {% for entry in VIEWERS %}
                                 <tr>
-                                    <td>{{ entry.cmsPagesViews_timestamp }}</td>
+                                    <td>{{ entry.cmsPagesViews_timestamp|userDateTime(false, true) }}</td>
                                     <td>
                                         {% if entry.users_userid != null %}
                                             {% if "BUSINESS:USERS:VIEW:INDIVIDUAL_USER"|instancePermissions %}
