@@ -8535,7 +8535,7 @@ paths:
         -
           name: crewRoles_id
           in: query
-          description: 'Crew role (crew types; required once the business has crew roles)'
+          description: 'Crew role (crew types)'
           required: 'false'
           schema:
             type: number
@@ -8556,7 +8556,7 @@ paths:
         -
           name: projectsResources_dayRate
           in: query
-          description: "Price per person per day (crew types); empty: the role's"
+          description: "Price per person per day (crew types), instead of the role's; empty: the role's, or no price without one; not sent: as booked"
           required: 'false'
           schema:
             type: string
