@@ -22,6 +22,88 @@ git pull
 docker compose up -d --build
 ```
 
+## Database and file storage
+
+*Update now* only updates AdamRMS. The database and MinIO are updated on the server. *Server settings → Updates* shows which versions run, and whether there are newer ones.
+
+![Updates](../images/updates.png)
+
+Nobody can use AdamRMS meanwhile, so choose a quiet moment. `db`, `minio` and `watchtower` are the names in the example compose file; `docker compose ps` shows yours.
+
+| Shown as | What to do |
+|---|---|
+| Up to date | Nothing |
+| Update available | Update it in the next weeks |
+| No more updates | It still works, but security holes stay open. Move to the version under *Newest* |
+| Unknown | The newest versions couldn't be looked up, or MinIO doesn't tell its version. See [below](#version-unknown) |
+
+### Before
+
+*Server settings → Backups → Back up now*, then copy that backup to another computer. A newer database can't be turned back into an older one, so the backup is the way back.
+
+### Database
+
+**Within the same version**, e.g. 8.0.40 to 8.0.46:
+
+```sh
+docker compose pull db
+docker compose up -d
+docker compose logs --tail 20 db
+```
+
+*ready for connections* means it is done.
+
+**From MySQL 8.0 to 8.4.** AdamRMS is tested with 8.0, so [try it with a copy](#3-try-it-with-a-copy) first.
+
+1. In `docker-compose.yml`, change the image of the database to `mysql:8.4`. This also replaces `mysql/mysql-server`, which isn't maintained any more.
+2. If its `command` has `--default-authentication-plugin=mysql_native_password`, write `--mysql-native-password=ON` instead. MySQL 8.4 doesn't start with the old one.
+3. Start it, and wait for *ready for connections*:
+
+   ```sh
+   docker compose up -d
+   docker compose logs -f db
+   ```
+
+4. Open AdamRMS and look at a job.
+
+Go from 8.0 to 8.4 first, not straight to 9.
+
+### MinIO
+
+MinIO's own images aren't published any more. **Silo** (`pgsty/silo`) is the maintained successor and uses the same data, settings and passwords. It was called `pgsty/minio` until August 2026; that image gets no updates any more, not even with `latest`.
+
+1. Copy the files first. This can take a while:
+
+   ```sh
+   docker compose stop minio
+   docker compose cp minio:/data ./minio-data
+   ```
+
+2. If the image in `docker-compose.yml` (or `MINIO_IMAGE` in `.env`) is `minio/minio` or `pgsty/minio`, change it to `pgsty/silo:latest`.
+3. Update:
+
+   ```sh
+   docker compose pull minio
+   docker compose up -d
+   ```
+
+4. Open an asset with a picture. If it shows, everything is right.
+
+### Watchtower
+
+It has no data, so this can be done any time:
+
+```sh
+docker compose pull watchtower
+docker compose up -d
+```
+
+### Version unknown
+
+- The server needs to reach `endoflife.date` and `api.github.com`. Without internet the running versions are still shown.
+- *Where updates come from* is empty: checking is switched off.
+- MinIO only tells its version to a user who may ask for it. With the example compose file `docker compose up -d` sets that up. Otherwise allow the user from the [file storage settings](../server/files.md) the action `admin:ServerInfo`.
+
 ## From an older AdamRMS
 
 You can go straight from any version 1, including the original AdamRMS from `adam-rms/adam-rms`. An older version can't use the database after the update, so the backup below is the only way back.

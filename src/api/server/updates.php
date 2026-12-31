@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../common/libs/Backup/Backups.php';
 /*
  * Updates (v2). Needs the server permission CONFIG:SET.
  *   action=check    This version and the newest release (from GitHub, checked at most every 15 minutes) with its notes
+ *   action=services The database and MinIO: the running and the newest version of each (ServiceVersions)
  *   action=update   Asks Watchtower (HTTP API mode) to pull the image and restart AdamRMS. The container then backs up
  *                   the database before migrating (migrate.sh). Only within the image tag in use (e.g. :2).
  */
@@ -58,6 +59,9 @@ switch ($_POST['action'] ?? '') {
             "canUpdate" => $watchtower !== "" && $token !== "",
             "lastBackup" => (function () { try { return Backups::list()[0] ?? null; } catch (\Throwable $e) { return null; } })(), // No or broken file storage: the update check still works
         ]);
+    case "services":
+        require_once __DIR__ . '/../../common/libs/ServiceVersions.php';
+        finish(true, null, ["services" => ServiceVersions::all($repository !== "", !empty($_POST['refresh']))]); // No repository: checking is off
     case "update":
         if ($watchtower === "" or $token === "") finish(false, ["code" => "NOT-SET-UP", "message" => "Updating from here needs Watchtower: set its address and token under Backups & updates"]);
         // Watchtower answers only once the update is done, which can take minutes, and restarts this container on the
@@ -82,10 +86,10 @@ switch ($_POST['action'] ?? '') {
 /** @OA\Post(
  *     path="/server/updates.php",
  *     summary="Check for and start updates",
- *     description="Requires Server Permission CONFIG:SET. action=check|update",
+ *     description="Requires Server Permission CONFIG:SET. action=check|services|update",
  *     operationId="serverUpdates",
  *     tags={"server"},
- *     @OA\Response(response="200", description="current, latest, available, newMajor, newer, canUpdate, lastBackup / started"),
+ *     @OA\Response(response="200", description="current, latest, available, newMajor, newer, canUpdate, lastBackup / services / started"),
  *     @OA\Parameter(name="action", in="query", required="true", @OA\Schema(type="string")),
  * )
  */

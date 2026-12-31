@@ -12,6 +12,15 @@
 		</div>
 	</div>
 	<div id="releases"></div>
+	<div class="card">
+		<div class="card-header"><h3 class="card-title">Database and file storage</h3></div>
+		<div class="table-responsive">
+			<table class="table mb-0" id="services" data-guide="{{ guide('install/updating.md') }}">
+				<thead><tr><th></th><th>Running</th><th>Newest</th></tr></thead>
+				<tbody><tr><td colspan="3" class="text-muted">Checking…</td></tr></tbody>
+			</table>
+		</div>
+	</div>
 	{% include 'server/settingsForm.twig' %}
 
 	<script>
@@ -91,8 +100,29 @@
 					icon.removeClass("fa-spin");
 				});
 			}
-			$("#checkAgain").on("click", function () { check(true); });
+			var states = {current: ["success", "Up to date"], update: ["warning", "Update available"], ended: ["danger", "No more updates"], unknown: ["secondary", "Unknown"]};
+			function services(refresh) {
+				var $body = $("#services tbody");
+				function message(text) { $body.html($("<tr>").append($("<td colspan='3' class='text-muted'>").text(text))); }
+				$.post(api, {action: "services", refresh: refresh ? 1 : ""}, null, "json").done(function (data) {
+					if (!data.result) return message("Could not check the versions.");
+					$body.empty();
+					data.response.services.forEach(function (service) {
+						var state = states[service.status];
+						function shown(version) { return $("<td class='text-nowrap'>").text(!version ? "–" : service.key === "storage" ? Dates.date(version) : version); }
+						$("<tr>").attr("data-service", service.key).append(
+							$("<th>").append(
+								$("<span class='mr-2'>").text(service.name),
+								$("<span>").addClass("badge text-wrap text-left badge-" + state[0]).text(state[1] + (service.ended ? " since " + Dates.date(service.ended) : "")),
+								$("<a class='d-block small' target='_blank' rel='noopener'>").attr("href", $("#services").data("guide") + "#" + service.guide).text("How to update")
+							), shown(service.version), shown(service.newest)
+						).appendTo($body);
+					});
+				}).fail(function () { message("Could not check the versions."); });
+			}
+			$("#checkAgain").on("click", function () { check(true); services(true); });
 			check(false);
+			services(false);
 
 			// Back once it has been away, or once it answers with another version (a restart can fall between two looks)
 			function wait(wasDown, since) {
