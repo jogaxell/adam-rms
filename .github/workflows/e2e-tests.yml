@@ -65,6 +65,10 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
+      # The upgrade tests make databases of their own beside "db"
+      - name: Allow the tests more databases
+        run: mysql -h 127.0.0.1 -uroot -ppass -e "GRANT ALL PRIVILEGES ON \`db\_%\`.* TO 'user'@'%'"
+
       - name: Run E2E tests
         run: npx playwright test --shard=${{ matrix.part }}/8 --pass-with-no-tests
         env:
