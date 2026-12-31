@@ -33,10 +33,10 @@ class JobTotals
         $totals['servicesTotal'] = new Money\Money(0, new Currency($currencyCode));
         $DBLIB->where("projectsResources.projects_id", $projectId);
         $DBLIB->where("projectsResources.projectsResources_deleted", 0);
-        $DBLIB->where("(projectsResources.crewRoles_id IS NOT NULL OR projectsResources.projectsResources_rate IS NOT NULL)");
+        $DBLIB->where("(projectsResources.projectsResources_dayRate IS NOT NULL OR projectsResources.projectsResources_rate IS NOT NULL)");
         $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
         foreach ($DBLIB->get("projectsResources", null, ["projectsResources.*", "resourceTypes.resourceTypes_kind"]) as $booking) {
-            $field = $booking['crewRoles_id'] ? "staffTotal" : (self::RESOURCE_FIELDS[$booking['resourceTypes_kind']] ?? "servicesTotal");
+            $field = $booking['projectsResources_dayRate'] !== null ? "staffTotal" : (self::RESOURCE_FIELDS[$booking['resourceTypes_kind']] ?? "servicesTotal");
             $totals[$field] = $totals[$field]->add(projectFinance::resourcePrice($booking, $currencyCode));
         }
 

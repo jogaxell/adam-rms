@@ -89,7 +89,7 @@
                                     <i class="{{ resource.resourceTypes_icon }} fa-fw mr-1" style="color: {{ resource.resourceTypes_colour }}"></i>
                                     <span class="resourceTitle">{{ resource.projectsResources_title ?: (resource.crewRoles_name ? resource.projectsResources_quantity ~ '× ' ~ resource.crewRoles_name : resource.resourceTypes_name) }}</span>
                                     {% if resource.projectsResources_title %}<span class="text-muted small d-block ml-4">{{ resource.crewRoles_name ? resource.projectsResources_quantity ~ '× ' ~ resource.crewRoles_name : resource.resourceTypes_name }}</span>{% endif %}
-                                    {% if resource.crewRoles_id and showPrices %}<span class="text-muted small d-block ml-4 resourcePrice">{{ resource.projectsResources_quantity }} &times; {{ resource.days }} day{{ resource.days == 1 ? '' : 's' }} &times; {{ resource.projectsResources_dayRate|money }} = {{ resource.price|money }}</span>{% endif %}
+                                    {% if resource.projectsResources_dayRate is not null and showPrices %}<span class="text-muted small d-block ml-4 resourcePrice">{{ resource.projectsResources_quantity }} &times; {{ resource.days }} day{{ resource.days == 1 ? '' : 's' }} &times; {{ resource.projectsResources_dayRate|money }} = {{ resource.price|money }}</span>{% endif %}
                                     {% set named = resource.slots|filter(s => s.name) %}
                                     {% if named %}<span class="text-muted small d-block ml-4 resourcePeriods"><i class="far fa-clock fa-fw"></i>{% for slot in named %}<span class="periodName" data-period="{{ slot.periodId }}">{{ slot.name }}</span>{{ not loop.last ? ', ' }}{% endfor %}</span>{% endif %}
                                     {% if resource.projectsResources_notes %}<span class="text-muted small d-block ml-4" style="white-space: pre-line">{{ resource.projectsResources_notes }}</span>{% endif %}
@@ -119,7 +119,7 @@
                                         {% if not resource.crewRoles_id and resource.projectsResources_rate is not null %}
                                             <span class="text-nowrap">{{ resource.price|money }}</span>
                                             <span class="small text-muted d-block">{% if resource.projectsResources_priceMethod == 'flat' %}flat{% elseif resource.projectsResources_priceMethod == 'km' %}{% if resource.projectsResources_km is null %}<span class="text-warning">km to enter</span>{% else %}{{ resource.units + 0 }} km &times; {{ resource.projectsResources_rate|money }}{% endif %}{% else %}{{ resource.units + 0 }} {{ resource.projectsResources_priceMethod == 'hour' ? 'h' : (resource.days == 1 ? 'day' : 'days') }} &times; {{ resource.projectsResources_rate|money }}{% endif %}</span>
-                                        {% elseif resource.crewRoles_id %}<span class="text-nowrap">{{ resource.price|money }}</span>{% endif %}
+                                        {% elseif resource.projectsResources_dayRate is not null %}<span class="text-nowrap">{{ resource.price|money }}</span>{% endif %}
                                         {% if showCosts and resource.projectsResources_cost is not null %}<span class="small text-muted d-block text-nowrap resourceCost" title="Internal: never on documents"><i class="fas fa-lock mr-1"></i>cost {{ resource.projectsResources_cost|money }}</span>{% endif %}
                                     </td>
                                 {% endif %}
@@ -170,7 +170,7 @@
                         <div class="form-row">
                             <div class="form-group {{ module('finance') ? 'col-sm-6' : 'col-sm-10' }}">
                                 <label for="resourceRole">Role</label>
-                                {% set roleItems = CREWROLES|length == 0 ? [{id: '', text: 'No crew roles set up yet'}] : [] %}
+                                {% set roleItems = [{id: '', text: 'No role', data: {rate: ''}}] %}
                                 {% for role in CREWROLES %}{% set roleItems = roleItems|merge([{id: role.crewRoles_id, text: role.crewRoles_name, data: {rate: role.crewRoles_dayRate|moneyDecimal}}]) %}{% endfor %}
                                 {{ picker.list('crewRole', roleItems, null, {name: 'crewRoles_id', id: 'resourceRole'}) }}
                                 {% if CREWROLES|length == 0 %}<small class="form-text text-muted">{% if "BUSINESS:CREW_ROLES:EDIT"|instancePermissions %}<a href="{{ CONFIG.ROOTURL }}/instances/crewRoles.php">Set up crew roles</a>{% else %}No crew roles set up{% endif %}</small>{% endif %}
@@ -179,7 +179,7 @@
                                 <label for="resourceQuantity">People</label>
                                 <input type="number" class="form-control" name="projectsResources_quantity" id="resourceQuantity" min="1" max="999" step="1" value="1">
                             </div>
-                            {# Without the Finance module there are no rates to see; the booking keeps the role's #}
+                            {# Without the Finance module there are no rates to see; the booking keeps its own, or gets the role's #}
                             {% if module('finance') %}
                             <div class="form-group col-6 col-sm-4">
                                 <label for="resourceDayRate">Day rate</label>
@@ -393,7 +393,7 @@
                 crewState();
             });
             $(document).on("hbPeriods", periodState);
-            // Crew (fork): the day rate follows the role until it's changed; no more people than the number
+            // Crew (fork): the day rate follows the role until one is typed, which then stays whatever the role; no more people than the number
             var currencyFormat = new Intl.NumberFormat("en-GB", {style: "currency", currency: "{{ USERDATA.instance.instances_config_currency|e('js') }}"});
             // The days charged: each calendar day it is there on, once
             function crewDays() {
@@ -413,9 +413,12 @@
                 $(".resourcePerson").each(function () { $(this).prop("disabled", !this.checked && $checked.length >= quantity); });
                 $("#resourcePeople").val($checked.map(function () { return this.value; }).get().join(","));
                 $("#resourcePeopleCount").text("(" + $checked.length + " of " + quantity + ")");
-                var rate = parseFloat(String($("#resourceDayRate").val()).replace(",", ".")), dates = crewDays(), days = dates.length;
+                // Empty: the role's
+                var roleRate = String($("#resourceRole option:selected").data("rate") || "");
+                $("#resourceDayRate").attr("placeholder", roleRate);
+                var rate = parseFloat(String($("#resourceDayRate").val() || roleRate).replace(",", ".")), dates = crewDays(), days = dates.length;
                 var counted = days + " day" + (days === 1 ? "" : "s") + (days && days <= 8 ? " (" + $.map(dates, function (d) { return Dates.dayMonth(d); }).join(", ") + ")" : "");
-                var priced = $("#resourceRole").val() && !isNaN(rate) && days;
+                var priced = !isNaN(rate) && days;
                 $("#resourceCrewPrice").text(priced ? quantity + " × " + counted + " × " + currencyFormat.format(rate) + " = " + currencyFormat.format(Math.round(quantity * days * rate * 100) / 100) : (days ? counted : ""));
             }
             // Price (v2), for anything but crew: a new booking starts with its type's
@@ -473,7 +476,9 @@
                 $("#resourceDriverHint").text(!$vehicle.val() ? "Choose a vehicle to book its driver with it." : (!role ? "This vehicle has no driver role - set one in its settings under Vehicles." : "A crew booking for one " + role + " at the same times, with nobody assigned yet - fill it on the Crew tab."));
             }
             $("#resourceVehicle, #resourceType").on("change", driverState);
-            $("#resourceRole").on("change", function () { $("#resourceDayRate").val($("#resourceRole option:selected").data("rate")); crewState(); });
+            var ownRate = false;
+            $("#resourceDayRate").on("input", function () { ownRate = this.value.trim() !== ""; });
+            $("#resourceRole").on("change", function () { if (!ownRate) $("#resourceDayRate").val($("#resourceRole option:selected").data("rate")); crewState(); });
             $("#resourceQuantity, #resourceDayRate, #resourceStart, #resourceEnd").on("input change", crewState);
             $(document).on("change", ".resourcePerson", crewState); // Delegated: people added on the Crew tab join the list
             // A new end follows the start by the type's default length until the user picks one themselves
@@ -496,9 +501,9 @@
                     else if (key !== "resourceTypes_id" && key !== "projectsResources_status") $form.find('[name="' + key + '"]').val("");
                 });
                 if (typeId) $("#resourceType").val(typeId);
-                if (!resource.crewRoles_id) $("#resourceRole").val($("#resourceRole option:first").val());
                 if (!resource.projectsResources_quantity) $("#resourceQuantity").val(1);
-                if (!resource.projectsResources_id && !resource.projectsResources_dayRate) $("#resourceDayRate").val($("#resourceRole option:selected").data("rate") || "");
+                // One it was booked at that isn't the role's (any more) is its own
+                ownRate = !!resource.projectsResources_dayRate && parseFloat(resource.projectsResources_dayRate) !== parseFloat($("#resourceRole option:selected").data("rate"));
                 if (!resource.projectsResources_start) $("#resourceStart").val(projectStart);
                 userChoseEnd = !!resource.projectsResources_end;
                 defaultEnd();

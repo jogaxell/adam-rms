@@ -31,7 +31,7 @@ const crewType = (t: Tenant) => dbQuery<{ id: number }>("SELECT resourceTypes_id
 const people = (id: number) => dbQuery<{ u: number }>("SELECT users_userid u FROM projectsResourcesPeople WHERE projectsResources_id = ? AND users_userid IS NOT NULL ORDER BY projectsResourcesPeople_id", [id]).map((r) => r.u);
 const externals = (id: number) => dbQuery<{ e: number }>("SELECT crewExternal_id e FROM projectsResourcesPeople WHERE projectsResources_id = ? AND crewExternal_id IS NOT NULL ORDER BY projectsResourcesPeople_id", [id]).map((r) => r.e);
 
-// The other resource tests book crew without a role, which a business with crew roles doesn't allow
+// So other tests see only their own roles
 test.afterEach(({ tenants: { a, b } }) => {
   dbQuery("UPDATE crewRoles SET crewRoles_deleted = 1 WHERE instances_id IN (?, ?)", [a.instanceId, b.instanceId]);
 });
@@ -84,8 +84,19 @@ test("crew booked in a role is priced at day rate x people x days in the staff t
   await expectFinances(asA, a, project, base);
   const booking = { projects_id: project, resourceTypes_id: crew, projectsResources_start: "2037-09-07 09:00", projectsResources_end: "2037-09-09 18:00" };
 
-  // A business with roles books crew in one
-  expect((await api("/api/projects/resources/save.php", booking)).json?.result).toBe(false);
+  // Without a role: its own day rate prices it, without one it costs nothing. 1 person x 3 days x 90.00
+  const free = (await ok(api("/api/projects/resources/save.php", { ...booking, projectsResources_title: `Helper <b>${run}</b>`, projectsResources_dayRate: "90" }), "no role")).response.projectsResources_id;
+  await expectFinances(asA, a, project, staffPlus(base, 27000));
+  expect((await documentSummary(asA, project, "invoice"))["Staffing"]).toBe(`£${((base.staff + 27000) / 100).toFixed(2)}`);
+  const listed = (await api("/api/projects/data.php", { id: project })).json.response.FINANCIALS.crew;
+  expect(listed.map((entry: any) => [entry.crewRoles_id, entry.crewRoles_name])).toEqual([[null, `Helper <b>${run}</b>`]]);
+  const crewTab = (await asA.page(`/project/?id=${project}`)).body;
+  expect(crewTab).toContain(`Helper &lt;b&gt;${run}&lt;/b&gt;`);
+  await ok(api("/api/projects/resources/save.php", { ...booking, projectsResources_id: free, projectsResources_title: "Helper" }), "keeping it");
+  await expectFinances(asA, a, project, staffPlus(base, 27000));
+  await ok(api("/api/projects/resources/save.php", { ...booking, projectsResources_id: free, projectsResources_dayRate: "" }), "without a rate");
+  await expectFinances(asA, a, project, base);
+  await ok(api("/api/projects/resources/delete.php", { projectsResources_id: free }), "removing");
 
   // 2 people x 3 days (Mon-Wed) x 200.00 = 1200.00
   const id = (await ok(api("/api/projects/resources/save.php", { ...booking, crewRoles_id: role, projectsResources_quantity: "2" }), "booking")).response.projectsResources_id;
@@ -191,6 +202,17 @@ test("in the browser, crew is booked on the Crew tab and people are assigned to 
   await page.locator('a.nav-link[href="#crew-view"]').click();
   await page.locator("#bookCrewButton").click();
   await expect(page.locator("#resourceModal")).toBeVisible();
+  // No role to start with. The rate follows the role until one is typed, which then wins
+  await expect(page.locator("#resourceRole")).toHaveValue("");
+  await expect(page.locator("#resourceDayRate")).toHaveValue("");
+  await page.locator("#resourceRole").selectOption({ label: `Camera op ${run}` });
+  await expect(page.locator("#resourceDayRate")).toHaveValue("320.00");
+  await page.locator("#resourceDayRate").fill("400");
+  await page.locator("#resourceRole").selectOption("");
+  await page.locator("#resourceRole").selectOption({ label: `Camera op ${run}` });
+  await expect(page.locator("#resourceDayRate")).toHaveValue("400");
+  await page.locator("#resourceDayRate").fill("");
+  await page.locator("#resourceRole").selectOption("");
   await page.locator("#resourceRole").selectOption({ label: `Camera op ${run}` });
   await expect(page.locator("#resourceDayRate")).toHaveValue("320.00");
   await page.locator("#resourceQuantity").fill("2");
@@ -221,6 +243,33 @@ test("in the browser, crew is booked on the Crew tab and people are assigned to 
   await Promise.all([page.waitForEvent("domcontentloaded"), page.locator("#crewPeopleSave").click()]);
   await expect.poll(() => people(id)).toEqual([a.users.full.id, a.users.limited.id]);
   expect(errors).toEqual([]);
+});
+
+test("a dearer role leaves a booking's price, until its day rate is emptied", async ({ page, asA, tenants: { a, password } }) => {
+  const api = call(asA, a);
+  const role = (await ok(api("/api/crewRoles/save.php", { crewRoles_name: `Dearer ${run}`, crewRoles_dayRate: "320" }), "role")).response.crewRoles_id;
+  const project = await newProject(asA, a, a.users.full.id, DATES);
+  const id = (await ok(api("/api/projects/resources/save.php", { projects_id: project, resourceTypes_id: crewType(a), crewRoles_id: role, projectsResources_start: "2037-09-07 09:00", projectsResources_end: "2037-09-07 18:00" }), "booking")).response.projectsResources_id;
+  await ok(api("/api/crewRoles/save.php", { crewRoles_id: role, crewRoles_name: `Dearer ${run}`, crewRoles_dayRate: "999" }), "new rate");
+  const booking = () => dbQuery<any>("SELECT projectsResources_title t, projectsResources_dayRate d FROM projectsResources WHERE projectsResources_id = ?", [id])[0];
+
+  await blockOtherSites(page.context());
+  await login(page, a.users.full.email, password);
+  await page.goto(`/project/?id=${project}#crew-view`);
+  const rate = page.locator("#resourceDayRate");
+  // Saving reloads the page
+  const save = () => Promise.all([page.waitForEvent("load"), page.locator("#resourceSave").click()]);
+  await page.locator(".crewEditButton").click();
+  await expect(rate).toHaveValue("320.00");
+  await page.locator("#resourceTitle").fill("Camera 1");
+  await save();
+  expect(booking()).toEqual({ t: "Camera 1", d: 32000 });
+
+  await page.locator(".crewEditButton").click();
+  await rate.fill("");
+  await expect(rate).toHaveAttribute("placeholder", "999.00");
+  await save();
+  expect(booking()).toEqual({ t: "Camera 1", d: 99900 });
 });
 
 test("people without an account are kept as external crew with their company, and fill crew bookings like users", async ({ asA, asLimitedA, tenants: { a, b } }) => {

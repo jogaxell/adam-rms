@@ -178,13 +178,12 @@ class projectFinance
   }
   /**
    * A crew resource's price (fork): its day rate x the number of people x the days it covers. Only a booking with a
-   * role and a day rate costs anything, and not when it's cancelled or deleted. The migration's rollback works
-   * this out the same way in SQL.
+   * day rate costs anything, whether it has a role or not, and not when it's cancelled or deleted.
    */
   public static function crewResourcePrice($resource, $currencyCode)
   {
     $zero = new Money(0, new Currency($currencyCode));
-    if (!$resource or empty($resource['crewRoles_id']) or $resource['projectsResources_dayRate'] === null) return $zero;
+    if (!$resource or ($resource['projectsResources_dayRate'] ?? null) === null) return $zero;
     if (($resource['projectsResources_status'] ?? '') === 'cancelled' or !empty($resource['projectsResources_deleted'])) return $zero;
     $units = max(1, (int) $resource['projectsResources_quantity']) * self::bookingDays($resource);
     return (new Money((int) $resource['projectsResources_dayRate'], new Currency($currencyCode)))->multiply($units);
@@ -197,7 +196,7 @@ class projectFinance
    */
   public static function resourcePrice($resource, $currencyCode)
   {
-    if (!empty($resource['crewRoles_id'])) return self::crewResourcePrice($resource, $currencyCode);
+    if (($resource['projectsResources_dayRate'] ?? null) !== null) return self::crewResourcePrice($resource, $currencyCode);
     $zero = new Money(0, new Currency($currencyCode));
     if (($resource['projectsResources_status'] ?? '') === 'cancelled' or !empty($resource['projectsResources_deleted'])) return $zero;
     $rate = $resource['projectsResources_rate'] ?? null;

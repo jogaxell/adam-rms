@@ -420,7 +420,7 @@
 									<td style="width: 10px;">{{ booking.projectsResources_quantity }}x</td>
 									<td>{{ booking.crewRoles_name|nbsp }}</td>
 									<td>
-										{{ booking.days }} day{{ booking.days == 1 ? '' : 's' }}, {{ dayRanges.user(booking.dayRanges) }}{% if booking.projectsResources_title %} &middot; {{ booking.projectsResources_title }}{% endif %}
+										{{ booking.days }} day{{ booking.days == 1 ? '' : 's' }}, {{ dayRanges.user(booking.dayRanges) }}{% if booking.projectsResources_title and booking.crewRoles_id %} &middot; {{ booking.projectsResources_title }}{% endif %}
 										{% if booking.projectsResources_status == 'cancelled' %}<span class="badge badge-secondary">Cancelled</span>{% endif %}
 										<div class="small text-muted">{% for person in booking.people %}{{ person.users_name1 }} {{ person.users_name2 }}{{ loop.last ? '' : ', ' }}{% else %}Nobody assigned yet{% endfor %}{% if booking.people|length > 0 and booking.people|length < booking.projectsResources_quantity %} ({{ booking.people|length }} of {{ booking.projectsResources_quantity }}){% endif %}</div>
 									</td>

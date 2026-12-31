@@ -120,24 +120,22 @@ if ($type['resourceTypes_kind'] === 'crew') {
     $quantity = (int) $quantity;
 
     // The role: one of this business's. A deleted role can stay on a booking that already has it
-    $roles = $bCMS->crewRoles($instanceId);
     if (isset($_POST['crewRoles_id']) and $_POST['crewRoles_id'] !== '') {
         $DBLIB->where("instances_id", $instanceId);
         $DBLIB->where("crewRoles_id", $_POST['crewRoles_id']);
         $role = $DBLIB->getOne("crewRoles", ["crewRoles_id", "crewRoles_dayRate", "crewRoles_deleted"]);
         if (!$role or ($role['crewRoles_deleted'] and (!$existing or $existing['crewRoles_id'] != $role['crewRoles_id']))) finish(false, ["code" => "PARAM-ERROR", "message" => "Please choose one of this business's crew roles"]);
         $roleId = (int) $role['crewRoles_id'];
-    } elseif (count($roles) > 0) finish(false, ["code" => "PARAM-ERROR", "message" => "Please choose a crew role"]);
-
-    if ($roleId) {
-        // The day rate: as given, else the one it was booked at when the role stays, else the role's
-        $rate = trim(str_replace(',', '.', (string) ($_POST['projectsResources_dayRate'] ?? '')));
-        if ($rate !== '') {
-            if (!preg_match('/^\d{1,9}(\.\d{1,2})?$/', $rate)) finish(false, ["code" => "PARAM-ERROR", "message" => "The day rate must be an amount, e.g. 250 or 249.50"]);
-            $dayRate = (int) (new DecimalMoneyParser(new ISOCurrencies()))->parse($rate, $currencyCode)->getAmount();
-        } elseif ($existing and $existing['crewRoles_id'] == $roleId and $existing['projectsResources_dayRate'] !== null) $dayRate = (int) $existing['projectsResources_dayRate'];
-        else $dayRate = (int) $role['crewRoles_dayRate'];
     }
+
+    // The day rate: as given, with or without a role. Empty: the role's. Not sent: the one it was booked at while the role stays or goes, else the role's.
+    // It stays on the booking, so a later change of the role's rate doesn't touch it
+    $rate = trim(str_replace(',', '.', (string) ($_POST['projectsResources_dayRate'] ?? '')));
+    if ($rate !== '') {
+        if (!preg_match('/^\d{1,9}(\.\d{1,2})?$/', $rate)) finish(false, ["code" => "PARAM-ERROR", "message" => "The day rate must be an amount, e.g. 250 or 249.50"]);
+        $dayRate = (int) (new DecimalMoneyParser(new ISOCurrencies()))->parse($rate, $currencyCode)->getAmount();
+    } elseif (!isset($_POST['projectsResources_dayRate']) and $existing and $existing['projectsResources_dayRate'] !== null and (!$roleId or $existing['crewRoles_id'] == $roleId)) $dayRate = (int) $existing['projectsResources_dayRate'];
+    elseif ($roleId) $dayRate = (int) $role['crewRoles_dayRate'];
 
     // people (a list, or ids separated by commas; empty clears), else users_userid (one person, as before), else
     // a booking keeps the people it has
@@ -320,10 +318,10 @@ Requires Instance Permission PROJECTS:RESOURCES:EDIT
  *     @OA\Parameter(name="projectsResources_title", in="query", description="Title", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="users_userid", in="query", description="One person (crew types); people[] takes several", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="people", in="query", description="The people filling a crew booking, up to its number: user ids (12 or u12) or external crew (e5)", required="false", @OA\Schema(type="array", @OA\Items(type="number"))),
- *     @OA\Parameter(name="crewRoles_id", in="query", description="Crew role (crew types; required once the business has crew roles)", required="false", @OA\Schema(type="number")),
+ *     @OA\Parameter(name="crewRoles_id", in="query", description="Crew role (crew types)", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="bookDriver", in="query", description="1: when booking a vehicle, also book a vacant driver in its driver role", required="false", @OA\Schema(type="number")),
  *     @OA\Parameter(name="projectsResources_quantity", in="query", description="Number of people (crew types)", required="false", @OA\Schema(type="number")),
- *     @OA\Parameter(name="projectsResources_dayRate", in="query", description="Price per person per day (crew types); empty: the role's", required="false", @OA\Schema(type="string")),
+ *     @OA\Parameter(name="projectsResources_dayRate", in="query", description="Price per person per day (crew types), instead of the role's; empty: the role's, or no price without one; not sent: as booked", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="projectsResources_priceMethod", in="query", description="Not for crew: none, flat, hour, day or km (vehicles); empty: as booked, else the type's", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="projectsResources_cost", in="query", description="What the whole booking costs the business; needs PROJECTS:PROJECT_COSTS:VIEW, empty for none", required="false", @OA\Schema(type="string")),
  *     @OA\Parameter(name="projectsResources_rate", in="query", description="Amount for the price method; empty: as booked, else the vehicle's per km price or the type's", required="false", @OA\Schema(type="string")),

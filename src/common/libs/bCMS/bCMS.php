@@ -730,7 +730,7 @@ class bCMS
   const RESOURCE_KINDS = ["crew" => "Crew (a person)", "vehicle" => "Vehicle", "appointment" => "Appointment", "delivery" => "Delivery / pick-up", "other" => "Other"];
   /** What each kind of resource is for (v2), as the Resources tab and the resource types explain it */
   const RESOURCE_KIND_HELP = [
-    "crew" => "A role and the people filling it, priced by the role's day rate. Handled on the job's Crew tab.",
+    "crew" => "People in a role or without one, priced by day rate. Handled on the job's Crew tab.",
     "vehicle" => "Which vehicle is needed when, e.g. the truck to the venue. A vehicle booked twice is flagged, and it can bring its driver.",
     "appointment" => "A time to be somewhere or talk to someone, e.g. a site visit, a planning meeting or a hand-over. Say where with Location, and keep the meeting link, contact name or phone number in Link or contact.",
     "delivery" => "When material is brought or fetched, e.g. a supplier's delivery slot or the client picking up. Say where with Location and who to call in Link or contact.",

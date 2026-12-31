@@ -47,7 +47,7 @@
                 {% if not canViewResources %}
                     <p class="text-muted p-3 mb-0">Crew is booked as resources, which your role can't see.</p>
                 {% elseif CREWBOOKINGS|length == 0 and not MAINBOOKINGS %}
-                    <p class="text-muted p-3 mb-0" id="crewEmpty">No crew booked yet.{% if canEditCrew and crewType %} Book a role and how many people, then assign who does it.{% endif %}</p>
+                    <p class="text-muted p-3 mb-0" id="crewEmpty">No crew booked yet.{% if canEditCrew and crewType %} Book how many people, then assign who does it.{% endif %}</p>
                 {% else %}
                     {% if canEditCrew %}
                         <div class="d-none align-items-center flex-wrap px-3 py-2 border-bottom" id="crewBulk" style="gap: .5rem">
@@ -78,9 +78,9 @@
                                 {% for booking in CREWBOOKINGS %}
                                     {% set open = booking.projectsResources_quantity - booking.people|length %}
                                     <tr data-resourceid="{{ booking.projectsResources_id }}" data-quantity="{{ booking.projectsResources_quantity }}" data-people="{{ booking.people|map(p => p.key)|json_encode }}" class="crewBookingRow{{ booking.projectsResources_status == 'cancelled' ? ' text-muted' }}">
-                                        {% if canEditCrew %}<td class="crewSelectCell"><input type="checkbox" class="crewSelect" value="{{ booking.projectsResources_id }}" aria-label="Select {{ booking.crewRoles_name ?: booking.resourceTypes_name }}"></td>{% endif %}
+                                        {% if canEditCrew %}<td class="crewSelectCell"><input type="checkbox" class="crewSelect" value="{{ booking.projectsResources_id }}" aria-label="Select {{ booking.crewRoles_name ?: booking.projectsResources_title ?: booking.resourceTypes_name }}"></td>{% endif %}
                                         <td class="crewRoleCell">
-                                            <b>{{ booking.projectsResources_quantity }}&times; {{ booking.crewRoles_name ?: booking.resourceTypes_name }}</b>
+                                            <b>{{ booking.projectsResources_quantity }}&times; {{ booking.crewRoles_name ?: booking.projectsResources_title ?: booking.resourceTypes_name }}</b>
                                             {% if booking.crewRoles_deleted %}<span class="badge badge-light border" title="This role has since been deleted">old role</span>{% endif %}
                                             {% set statusBadge = {"planned": "badge-light border", "confirmed": "badge-success", "cancelled": "badge-secondary"}[booking.projectsResources_status] %}
                                             {% if canEditCrew %}
@@ -95,10 +95,10 @@
                                             {% else %}
                                                 <span class="badge {{ statusBadge }} crewStatus">{{ booking.projectsResources_status|capitalize }}</span>
                                             {% endif %}
-                                            {% if booking.projectsResources_title %}<span class="d-block small text-muted">{{ booking.projectsResources_title }}</span>{% endif %}
+                                            {% if booking.projectsResources_title and booking.crewRoles_id %}<span class="d-block small text-muted">{{ booking.projectsResources_title }}</span>{% endif %}
                                             {% set named = booking.slots|filter(s => s.name) %}
                                             {% if named and booking.slots|length == 1 %}<span class="d-block small text-muted"><i class="far fa-clock fa-fw"></i>{% for slot in named %}<span class="periodName" data-period="{{ slot.periodId }}">{{ slot.name }}</span>{% endfor %}</span>{% endif %}
-                                            {% if not booking.crewRoles_id %}<span class="d-block small text-warning">No role - not priced</span>{% endif %}
+                                            {% if showCrewPrices and booking.projectsResources_dayRate is null %}<span class="d-block small text-warning">No day rate</span>{% endif %}
                                         </td>
                                         <td class="text-nowrap">
                                             {% if booking.slots|length > 1 %}
@@ -135,7 +135,7 @@
                                             <td class="text-right text-nowrap">
                                                 {{ booking.price|money }}
                                                 {% if booking.projectsResources_cost is not null and "PROJECTS:PROJECT_COSTS:VIEW"|instancePermissions %}<span class="d-block small text-muted text-nowrap" title="Internal: never on documents"><i class="fas fa-lock mr-1"></i>cost {{ booking.projectsResources_cost|money }}</span>{% endif %}
-                                                {% if booking.crewRoles_id %}<span class="d-block small text-muted">{{ booking.projectsResources_quantity }} &times; {{ booking.days }} &times; {{ booking.projectsResources_dayRate|money }}</span>{% endif %}
+                                                {% if booking.projectsResources_dayRate is not null %}<span class="d-block small text-muted">{{ booking.projectsResources_quantity }} &times; {{ booking.days }} &times; {{ booking.projectsResources_dayRate|money }}</span>{% endif %}
                                             </td>
                                         {% endif %}
                                         {% if canEditCrew %}
@@ -153,7 +153,7 @@
                                     <tr class="crewMainRow">
                                         {% if canEditCrew %}<td class="crewSelectCell"></td>{% endif %}
                                         <td>
-                                            <b>{{ booking.projectsResources_quantity }}&times; {{ booking.crewRoles_name ?: booking.resourceTypes_name }}</b>
+                                            <b>{{ booking.projectsResources_quantity }}&times; {{ booking.crewRoles_name ?: booking.projectsResources_title ?: booking.resourceTypes_name }}</b>
                                             <span class="badge {{ booking.projectsResources_status == 'confirmed' ? 'badge-success' : 'badge-light border' }}">{{ booking.projectsResources_status|capitalize }}</span>
                                             <a class="d-block small crewFromMain" href="{{ CONFIG.ROOTURL }}/project/?id={{ booking.mainId }}#crew-view"><i class="fas fa-level-up-alt fa-fw"></i> from main job {{ booking.main }}</a>
                                         </td>
