@@ -224,6 +224,88 @@ test("without a connection the page says so, takes no scans, and goes on by itse
   await expect(screen).toHaveCount(0);
 });
 
+test("free text lines are packed by quantity, on the scanner page and on Asset Dispatch", async ({ page, playwright, asA, tenants: { a, b, password } }) => {
+  const call = api(asA, a), out = statusOf(a, "out"), back = statusOf(a, "back");
+  const { type, project, line } = await job(asA, a, 1, 1);
+  const text = async (name: string, more = {}) => {
+    const added = await call("projects/material/addText", { projects_id: project, name, ...more });
+    expect(added.result, JSON.stringify(added)).toBe(true);
+    return dbQuery<{ id: number }>("SELECT projectsLines_id id FROM projectsLines WHERE projects_id = ? AND projectsLines_name = ? AND projectsLines_deleted = 0", [project, name])[0].id;
+  };
+  const tape = await text("Tape", { quantity: 4 }), hours = await text("Hours", { quantity: "1.5" }), fee = await text("Fee", { dispatch: 0 });
+  const steps = (id: number) => dbQuery<any>("SELECT projectsLines_prepared p, projectsLines_out o, projectsLines_back b FROM projectsLines WHERE projectsLines_id = ?", [id])[0];
+  const pen = (id: number, status: number, count: number) => call("warehouse/pen", { projects_id: project, projectsLines_id: id, status, subHires: { [-id]: count } });
+  const jobOf = async () => (await call("warehouse/job", { projects_id: project })).response;
+
+  // One asset, four tapes, and one of what has no whole number. The fee isn't packed
+  let state = await jobOf();
+  expect(state.job).toMatchObject({ total: 6, picked: 0 });
+  expect(state.sections.flatMap((section: any) => section.rows).find((row: any) => row.id === fee).total).toBe(0);
+  const listed = async (mode: string) => (await call("warehouse/jobs", { mode })).response.jobs.find((entry: any) => entry.id === project);
+  expect(await listed("checkout")).toMatchObject({ total: 6, picked: 0 });
+
+  expect((await pen(tape, out, 5)).error.message).toContain("Only 4");
+  expect((await pen(fee, out, 1)).result).toBe(false);
+  const done = await pen(tape, out, 3);
+  expect(done.response).toMatchObject({ count: 3, subHired: 0 });
+  expect(steps(tape)).toEqual({ p: 3, o: 3, b: 0 });
+  expect(await listed("checkin")).toMatchObject({ out: 3, back: 0 });
+  // Undo, and not twice
+  expect((await call("warehouse/penUndo", { undo: JSON.stringify(done.response.undo) })).result).toBe(true);
+  expect(steps(tape)).toEqual({ p: 0, o: 0, b: 0 });
+  expect((await call("warehouse/penUndo", { undo: JSON.stringify(done.response.undo) })).result).toBe(false);
+
+  // What is out can't be removed, made fewer or taken off dispatch
+  await pen(tape, out, 3);
+  expect((await call("projects/material/remove", { projects_id: project, "projectsLines_id[]": tape })).error.message).toContain("still out");
+  for (const change of [{ quantity: "2" }, { dispatch: 0 }]) expect((await call("projects/material/edit", { projects_id: project, changes: JSON.stringify([{ id: tape, ...change }]) })).result, JSON.stringify(change)).toBe(false);
+  expect((await call("projects/material/textSteps", { projects_id: project, projectsLines_id: tape, back: 5 })).result).toBe(false);
+
+  const asB = await newSession(await playwright.request.newContext({ baseURL: BASE_URL }), b.users.full.email, password);
+  expect((await asB.api("/api/projects/material/textSteps.php", { projects_id: project, projectsLines_id: tape, out: 1 })).json?.result ?? false).toBe(false);
+  expect(steps(tape)).toEqual({ p: 3, o: 3, b: 0 });
+
+  // On the scanner page: the line, its count in the dialog, fully packed when it is all there
+  await page.setViewportSize({ width: 320, height: 450 });
+  await open(page, a, password);
+  await page.locator("[data-mode=checkout]").click();
+  await page.locator("#checkOutStatus").selectOption(String(out));
+  await page.locator(`.pkJob[data-job="${project}"]`).click();
+  await page.locator("#packingPen").click();
+  const row = (id: number) => page.locator(`.pkLine[data-line="${id}"]`);
+  await expect(row(tape)).toContainText("3/4");
+  const pack = async (id: number) => {
+    await row(id).click();
+    await page.locator(".dPickCount button").last().click();
+    await page.locator(".dPickConfirm").click();
+    await expect(page.locator(".bootbox")).toHaveCount(0);
+  };
+  await pack(tape);
+  await expect(row(tape)).toHaveCount(0); // Nothing left of it
+  await pack(hours);
+  expect((await call("warehouse/pen", { projects_id: project, projectsLines_id: line, status: out, assets_id: [type.assets[0]] })).result).toBe(true);
+  await page.reload();
+  await expect(page.locator(".pkFull")).toBeVisible();
+
+  // Asset Dispatch: counted there too, and set together with the rest
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await page.goto(`/project/?id=${project}#assets-board`);
+  const line2 = page.locator(`.dLine[data-line="${tape}"]`);
+  await expect(line2.locator(".dStep[data-step=out]")).toContainText("4/4");
+  await line2.locator(".dShow").click();
+  await line2.locator(".dSubStep[data-step=back][data-change='1']").click();
+  await expect.poll(() => steps(tape)).toEqual({ p: 4, o: 4, b: 1 });
+  await expect(page.locator(`.dLine[data-line="${fee}"] .dStep`)).toHaveCount(0);
+
+  // All back: it can go. The copy of a job starts unpacked
+  for (const id of [tape, hours]) expect((await pen(id, back, id === tape ? 3 : 1)).result).toBe(true);
+  expect(steps(tape)).toEqual({ p: 4, o: 4, b: 4 });
+  const copy = await newProject(asA, a, a.users.full.id, { start: `${day(5)} 09:00:00`, end: `${day(6)} 18:00:00` });
+  expect((await call("projects/material/copy", { projects_id: copy, from: project })).result).toBe(true);
+  expect(dbQuery<any>("SELECT SUM(projectsLines_prepared + projectsLines_out + projectsLines_back) n, SUM(projectsLines_dispatch = 0) fee FROM projectsLines WHERE projects_id = ? AND projectsLines_kind = 'text'", [copy])[0]).toMatchObject({ n: "0", fee: "1" });
+  expect((await call("projects/material/remove", { projects_id: project, "projectsLines_id[]": tape })).result).toBe(true);
+});
+
 test("each sound has its own switch, kept on the device", async ({ page, asA, request, tenants: { a, password } }) => {
   await open(page, a, password);
   // Asset Dispatch and the inspections open the switches with their loudspeaker, the scanner page in its settings

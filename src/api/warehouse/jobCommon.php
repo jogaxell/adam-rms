@@ -40,9 +40,10 @@ function jobLine(): array
     if (!$status) jobFail("Status not found", "STATUSNOTFOUND");
     if (!in_array($status['assetsAssignmentsStatus_step'], ['prepared', 'out', 'back'], true)) jobFail("Choose a status whose step is prepared, out or back", "NOSTEP");
     $project = jobProject();
-    $line = is_numeric($_POST['projectsLines_id'] ?? null) ? $DBLIB->rawQueryOne("SELECT * FROM projectsLines WHERE projectsLines_id = ? AND projects_id = ? AND projectsLines_deleted = 0 AND projectsLines_kind = 'type'",
+    $line = is_numeric($_POST['projectsLines_id'] ?? null) ? $DBLIB->rawQueryOne("SELECT * FROM projectsLines WHERE projectsLines_id = ? AND projects_id = ? AND projectsLines_deleted = 0 AND projectsLines_kind IN ('type', 'text')",
         [(int) $_POST['projectsLines_id'], $project['projects_id']]) : null;
-    if (!$line) jobFail("Line not found", "NOTFOUND");
+    if (!$line or ($line['projectsLines_kind'] === 'text' and !DispatchList::textCount($line))) jobFail("Line not found", "NOTFOUND");
+    if ($line['projectsLines_kind'] === 'text') return [$project, $line, $status];
     $owner = (int) $line['projectsLines_stockInstance'];
     if (!Warehouse::mayHandle($owner, jobPermission($back))) jobFail(Warehouse::refusal($owner), "NOPERMISSION");
     if ($owner !== $instanceId) {
@@ -59,6 +60,7 @@ function jobLine(): array
 function penCandidates(array $project, array $line, array $status): array
 {
     global $DBLIB;
+    if ($line['projectsLines_kind'] === 'text') return [];
     $step = $status['assetsAssignmentsStatus_step'];
     // Chosen units beyond "to pick" that aren't there yet
     $units = $DBLIB->rawQuery("SELECT assets.assets_id, assets.assets_tag, locations.locations_name FROM assetsAssignments
@@ -89,6 +91,11 @@ function penSubHires(array $line, string $step): array
 {
     global $DBLIB;
     $list = [];
+    if ($line['projectsLines_kind'] === 'text') {
+        $counts = array_map('intval', ["prepared" => $line['projectsLines_prepared'], "out" => $line['projectsLines_out'], "back" => $line['projectsLines_back']]);
+        $left = ($step === 'back' ? $counts['out'] : DispatchList::textCount($line)) - $counts[$step];
+        return $left > 0 ? [-$line['projectsLines_id'] => ["id" => -$line['projectsLines_id'], "supplier" => null, "text" => true, "left" => $left] + $counts] : [];
+    }
     foreach ($DBLIB->rawQuery("SELECT projectsSubHires.*, clients_name FROM projectsSubHires LEFT JOIN clients ON clients.clients_id = projectsSubHires.clients_id
         WHERE projectsLines_id = ? AND projectsSubHires.projects_id = ? AND projectsSubHires_deleted = 0 ORDER BY projectsSubHires_id", [$line['projectsLines_id'], $line['projects_id']]) as $row) {
         $left = ($step === 'back' ? (int) $row['projectsSubHires_out'] : (int) $row['projectsSubHires_quantity']) - (int) $row['projectsSubHires_' . $step];
@@ -96,4 +103,35 @@ function penSubHires(array $line, string $step): array
             "prepared" => (int) $row['projectsSubHires_prepared'], "out" => (int) $row['projectsSubHires_out'], "back" => (int) $row['projectsSubHires_back']];
     }
     return $list;
+}
+
+/** What pen.php counts: a sub-hire, or a free text line by its id with a minus. Table and id */
+function penCounted(int $id): array
+{
+    return $id < 0 ? ["projectsLines", -$id] : ["projectsSubHires", $id];
+}
+
+/** How many of it there are on the job, or null if it isn't on it */
+function penQuantity(int $projectId, int $id): ?int
+{
+    global $DBLIB;
+    [$table, $key] = penCounted($id);
+    $row = $DBLIB->rawQueryOne("SELECT * FROM $table WHERE {$table}_id = ? AND projects_id = ? AND {$table}_deleted = 0", [$key, $projectId]);
+    return !$row ? null : ($id < 0 ? DispatchList::textCount($row) : (int) $row['projectsSubHires_quantity']);
+}
+
+/** Sets how many are prepared, out and back, only as they were read, so two people counting at once don't overwrite each other */
+function penCount(int $projectId, int $id, array $from, array $to): bool
+{
+    global $AUTH, $DBLIB, $bCMS;
+    [$table, $key] = penCounted($id);
+    $DBLIB->where($table . "_id", $key);
+    $DBLIB->where("projects_id", $projectId);
+    $DBLIB->where($table . "_deleted", 0);
+    foreach ($from as $field => $count) $DBLIB->where($table . "_" . $field, $count);
+    $values = [];
+    foreach ($to as $field => $count) $values[$table . "_" . $field] = $count;
+    if (!$DBLIB->update($table, $values, 1) or $DBLIB->count !== 1) return false;
+    $bCMS->auditLog($id < 0 ? "LINE-STEPS" : "SUB-HIRE-STEPS", $table, json_encode($values), $AUTH->data['users_userid'], null, $projectId, $key);
+    return true;
 }

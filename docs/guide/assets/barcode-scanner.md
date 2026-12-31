@@ -58,7 +58,7 @@ Shows what you scanned and changes nothing: where it is, where it belongs, which
 
 *Pen* is for things that can't be scanned. Tap the line, tick the assets you took and confirm. Assets already chosen for the job stand first. AdamRMS never chooses for you, so the job always says which ones are out.
 
-Things sub-hired from a supplier have no asset, so you enter how many.
+Things sub-hired from a supplier and free text lines have no asset, so you enter how many.
 
 *Undo* also takes the asset off the job again if it was only chosen by that scan or tick.
 

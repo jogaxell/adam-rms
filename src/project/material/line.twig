@@ -60,7 +60,8 @@
         {% else %}{{ line.projectsLines_comment }}{% endif %}
     </td>
     <td class="materialUnits text-nowrap">
-        {% if isText %}<span class="badge badge-light border" title="Not in stock: an item with its own quantity and price">Free text</span>
+        {% if isText %}<span class="badge badge-light border">Free text</span>
+            {% if can.text %}<button type="button" class="btn btn-xs btn-link materialDispatch {{ line.projectsLines_dispatch ? 'text-body' : 'text-muted' }}" aria-pressed="{{ line.projectsLines_dispatch ? 'true' : 'false' }}" title="{{ line.projectsLines_dispatch ? 'Dispatched' : 'Not dispatched' }}" aria-label="Dispatch {{ line.name }}"><i class="fas {{ line.projectsLines_dispatch ? 'fa-dolly' : 'fa-ban' }} fa-fw"></i></button>{% endif %}
         {% elseif isPackage %}<span class="badge badge-light border" title="The lines below are what it holds. They can be changed for this job">Package</span>
         {% else %}
             {% if line.units|length > 0 %}<button type="button" class="btn btn-xs btn-default materialToggle" aria-expanded="false" title="Show the chosen assets"><i class="fas fa-chevron-right fa-fw small"></i>{{ line.units|length }}{{ line.open > 0 ? ' of ' ~ (line.units|length + line.open) }}</button>{% endif %}

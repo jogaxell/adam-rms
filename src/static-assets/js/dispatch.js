@@ -21,7 +21,7 @@ $(function () {
     let filter = stored.filter || "";
     let changed = false; // The other tabs show figures that a change here made old
     const openLines = new Set();
-    const picked = new Set(), pickedSubs = new Set(); // Ticked units and sub-hires
+    const picked = new Set(), pickedSubs = new Set(); // Ticked units and sub-hires (free text lines among these, with negative ids)
 
     /* ---- What is shown and ticked ---- */
 
@@ -368,6 +368,7 @@ $(function () {
     }
 
     function subHireSteps(id, values) {
+        if (id < 0) return post("projects/material/textSteps.php", Object.assign({projects_id: project, projectsLines_id: -id}, values)); // A free text line (DispatchList)
         return post("projects/material/subHireSteps.php", Object.assign({projects_id: project, projectsSubHires_id: id}, values));
     }
     /* One of a sub-hire's three counts, by a button or typed into its box */

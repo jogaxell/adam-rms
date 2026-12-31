@@ -331,10 +331,11 @@ $(function () {
             + "<div class='form-row'><div class='form-group col'><label for='materialTextQuantity'>Quantity</label><input class='form-control' id='materialTextQuantity' name='quantity' inputmode='decimal' value='1'></div>"
             + (money ? "<div class='form-group col'><label for='materialTextPrice'>Price each</label><input class='form-control' id='materialTextPrice' name='customPrice' inputmode='decimal' placeholder='0.00'></div><div class='form-group col'><label for='materialTextDiscount'>Discount in %</label><input class='form-control' id='materialTextDiscount' name='discount' inputmode='decimal' placeholder='0'></div>" : "")
             + "<div class='form-group col'><label for='materialTextMass'>Mass each in kg</label><input class='form-control' id='materialTextMass' name='mass' inputmode='decimal'></div></div>"
-            + "<div class='form-group mb-0'><label for='materialTextComment'>Comment</label><input class='form-control' id='materialTextComment' name='comment' maxlength='500'></div></form>");
+            + "<div class='form-group mb-0'><label for='materialTextComment'>Comment</label><input class='form-control' id='materialTextComment' name='comment' maxlength='500'></div>"
+            + "<div class='custom-control custom-switch mt-3'><input type='checkbox' class='custom-control-input' id='materialTextDispatch' checked><label class='custom-control-label font-weight-normal' for='materialTextDispatch'>Dispatch</label></div></form>");
         const submit = function () {
             if (!$form[0].reportValidity()) return false;
-            const data = {projectsSections_id: section || ""};
+            const data = {projectsSections_id: section || "", dispatch: $form.find("#materialTextDispatch").prop("checked") ? 1 : 0};
             $form.serializeArray().forEach(field => { data[field.name] = field.value; });
             post("addText", data, response => { close(dialog); reload(shortNote(response)); });
             return false;
@@ -349,6 +350,9 @@ $(function () {
         });
         $form.on("submit", event => { event.preventDefault(); submit(); });
     }
+    $(document).on("click", ".materialDispatch", function () {
+        post("edit", {changes: JSON.stringify([{id: $(this).closest("tr").data("line"), dispatch: $(this).attr("aria-pressed") === "true" ? 0 : 1}])});
+    });
     $(document).on("click", "#materialAddText", () => addText($("#materialAddTo").val()));
     $(document).on("click", ".materialSectionText", function () { addText($(this).closest("tbody").data("section")); });
 

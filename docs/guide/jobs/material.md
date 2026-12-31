@@ -42,7 +42,7 @@ Reference items are added at 100 % discount, so they cost nothing unless you cha
 ## Order in the list
 
 - **Section** adds a heading such as *Light* or *Sound*. Lines are dragged between sections, sections move with their arrows. Quotes and invoices have the same order.
-- **Free text** adds a line without stock, with a price if you like.
+- **Free text** adds a line without stock, with a price if you like. It is packed like everything else; switch *Dispatch* off for what isn't, such as a flat rate. The trolley on the line changes it later.
 - Tick several lines to move them, or to change their comment, price, discount or status together.
 - The *?* shows the keyboard shortcuts.
 

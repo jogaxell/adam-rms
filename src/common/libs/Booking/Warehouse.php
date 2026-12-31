@@ -290,7 +290,7 @@ class Warehouse
         $name = trim($unit['assetTypes_name'] . " " . $unit['assets_tag']);
         $line = null;
         if ($charge) {
-            $line = JobMaterialEditor::run((int) $unit['projects_id'], fn($job) => $job->addText("Replacement: " . $name, 1, self::replacementValue($unit), 0, "Didn't come back"))['result'];
+            $line = JobMaterialEditor::run((int) $unit['projects_id'], fn($job) => $job->addText("Replacement: " . $name, 1, self::replacementValue($unit), 0, "Didn't come back", dispatch: false))['result'];
         }
         $DBLIB->where("assets_id", $unit['assets_id']);
         $DBLIB->where("(assets_endDate IS NULL OR assets_endDate > ?)", [date('Y-m-d H:i:s')]);

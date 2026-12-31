@@ -27,20 +27,16 @@ foreach (array_slice((array) ($undo['units'] ?? []), 0, 1000) as $unit) {
 $fields = ["prepared", "out", "back"];
 foreach (array_slice((array) ($undo['subHires'] ?? []), 0, 1000) as $subHire) {
     if (!is_array($subHire) or !is_numeric($subHire['projectsSubHires_id'] ?? null)) continue;
-    $row = $DBLIB->rawQueryOne("SELECT projectsSubHires_quantity FROM projectsSubHires WHERE projectsSubHires_id = ? AND projects_id = ? AND projectsSubHires_deleted = 0", [(int) $subHire['projectsSubHires_id'], $project['projects_id']]);
-    if (!$row) continue;
-    $values = [];
+    $max = penQuantity((int) $project['projects_id'], (int) $subHire['projectsSubHires_id']);
+    if ($max === null) continue;
+    $from = $to = [];
     foreach ($fields as $field) {
-        $from = $subHire['from'][$field] ?? null;
-        if (!is_int($from) or $from < 0 or $from > $row['projectsSubHires_quantity'] or !is_int($subHire['to'][$field] ?? null)) continue 2;
-        $values["projectsSubHires_" . $field] = $from;
+        $from[$field] = $subHire['from'][$field] ?? null;
+        $to[$field] = $subHire['to'][$field] ?? null;
+        if (!is_int($from[$field]) or $from[$field] < 0 or $from[$field] > $max or !is_int($to[$field])) continue 2;
     }
-    $DBLIB->where("projectsSubHires_id", (int) $subHire['projectsSubHires_id']);
-    foreach ($fields as $field) $DBLIB->where("projectsSubHires_" . $field, $subHire['to'][$field]);
-    if ($DBLIB->update("projectsSubHires", $values, 1) and $DBLIB->count === 1) {
-        $done++;
-        $bCMS->auditLog("SUB-HIRE-STEPS", "projectsSubHires", json_encode($values), $AUTH->data['users_userid'], null, $project['projects_id'], (int) $subHire['projectsSubHires_id']);
-    } else $failed++;
+    if (penCount((int) $project['projects_id'], (int) $subHire['projectsSubHires_id'], $to, $from)) $done++;
+    else $failed++;
 }
 if (!$done) jobFail("It was changed again since, so nothing was undone.", "CONFLICT");
 finish(true, null, ["failed" => $failed]);

@@ -1006,6 +1006,11 @@ class JobMaterialEditor
         self::checkQuantity($quantity, $line['projectsLines_kind'] !== 'text');
         $old = (float) $line['projectsLines_quantity'];
         if ($old === $quantity) return;
+        if (!$isType) {
+            require_once __DIR__ . '/DispatchList.php';
+            $packed = max((int) $line['projectsLines_prepared'], (int) $line['projectsLines_out'], (int) $line['projectsLines_back']);
+            if ($packed > 0 and DispatchList::textCount(["projectsLines_quantity" => $quantity] + $line) < $packed) throw new BookingException($packed . " of these are packed or out, so the quantity can't be lower than that");
+        }
         if ($isType) {
             $units = $this->unitsOf([$lineId]);
             $tooMany = count($units) - (int) $quantity;
@@ -1043,26 +1048,31 @@ class JobMaterialEditor
     }
 
     /** @return int The line */
-    public function addText(string $name, float $quantity, int $unitPrice, float $discount = 0, ?string $comment = null, ?float $mass = null, ?int $sectionId = null): int
+    public function addText(string $name, float $quantity, int $unitPrice, float $discount = 0, ?string $comment = null, ?float $mass = null, ?int $sectionId = null, bool $dispatch = true): int
     {
         global $DBLIB;
         $sectionId = $this->sectionFor($sectionId);
         self::checkQuantity($quantity, false);
-        $lineId = $DBLIB->insert("projectsLines", ["projects_id" => $this->id, "projectsLines_kind" => "text", "projectsLines_name" => $name, "projectsLines_quantity" => $quantity, "projectsLines_customPrice" => $unitPrice, "projectsLines_discount" => $discount,
+        $lineId = $DBLIB->insert("projectsLines", ["projects_id" => $this->id, "projectsLines_kind" => "text", "projectsLines_dispatch" => (int) $dispatch, "projectsLines_name" => $name, "projectsLines_quantity" => $quantity, "projectsLines_customPrice" => $unitPrice, "projectsLines_discount" => $discount,
             "projectsLines_comment" => $comment, "projectsLines_mass" => $mass, "projectsSections_id" => $sectionId, "projectsLines_rank" => $this->nextRank("projectsLines"), "projectsLines_added" => date('Y-m-d H:i:s')]);
         $this->save((bool) $lineId);
         $this->log("ADD-LINE", $name, $lineId);
         return $lineId;
     }
 
-    /** @param array $values Any of name, customPrice, discount, comment, mass and bufferHours, checked by the caller; null clears a value */
+    /** @param array $values Any of name, customPrice, discount, comment, mass, dispatch and bufferHours, checked by the caller; null clears a value */
     public function editLine(int $lineId, array $values): void
     {
         global $DBLIB;
         $line = $this->line($lineId);
         $isText = $line['projectsLines_kind'] === 'text';
         if ($line['projectsLines_perCase'] !== null and array_diff(array_keys($values), ['comment'])) throw new BookingException("Part of a case");
-        if (!$isText) unset($values['name'], $values['mass']);
+        if (!$isText) unset($values['name'], $values['mass'], $values['dispatch']);
+        // What was packed so far is forgotten with it
+        if (isset($values['dispatch']) and !$values['dispatch']) {
+            self::checkTextIn([$line]);
+            $values += ["prepared" => 0, "out" => 0, "back" => 0];
+        }
         if ($isText) unset($values['bufferHours']);
         if ($isText and array_key_exists('customPrice', $values)) $values['customPrice'] ??= 0; // Free text has no other price to fall back on
         if (!$values) return;
@@ -1122,12 +1132,19 @@ class JobMaterialEditor
         $this->log("MOVE-LINES", implode(", ", $lineIds) . " to section " . ($sectionId ?? "none"));
     }
 
+    /** Free text that is out has to come back first, like assets */
+    private static function checkTextIn(array $lines): void
+    {
+        foreach ($lines as $line) if ($line['projectsLines_kind'] === 'text' and $line['projectsLines_out'] > $line['projectsLines_back']) throw new BookingException($line['projectsLines_name'] . " is still out");
+    }
+
     /** Removes lines with their units and everything that comes with them */
     public function removeLines(array $lineIds, bool $contents = false): void
     {
         global $DBLIB;
         if (!$contents) $lineIds = $this->withoutContents($lineIds);
         $all = $this->withChildren(array_map(fn($id) => (int) $this->line($id)['projectsLines_id'], $lineIds));
+        self::checkTextIn(array_map(fn($id) => $this->line($id), $all));
         $units = $this->unitsOf($all);
         $this->removing += array_fill_keys($all, true);
         $this->releaseUnits(array_column($units, 'assetsAssignments_id'));
@@ -1299,7 +1316,8 @@ class JobMaterialEditor
         $rank = $this->nextRank("projectsLines");
         $copies = [];
         foreach ($lines as $line) {
-            $values = ["projects_id" => $this->id, "projectsSections_id" => $sections[$line['projectsSections_id']] ?? null, "projectsLines_parent" => null, "projectsLines_added" => date('Y-m-d H:i:s'), "projectsLines_rank" => $rank++] + $line;
+            $values = ["projects_id" => $this->id, "projectsSections_id" => $sections[$line['projectsSections_id']] ?? null, "projectsLines_parent" => null, "projectsLines_added" => date('Y-m-d H:i:s'), "projectsLines_rank" => $rank++,
+                "projectsLines_prepared" => 0, "projectsLines_out" => 0, "projectsLines_back" => 0] + $line;
             unset($values['projectsLines_id']);
             $copies[$line['projectsLines_id']] = $DBLIB->insert("projectsLines", $values);
             $this->save((bool) $copies[$line['projectsLines_id']]);

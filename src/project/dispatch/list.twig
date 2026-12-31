@@ -29,17 +29,17 @@
                 {% for row in section.rows %}
                     {% set shown = row.shown %}
                     {% set expandable = row.units or row.subHires %}
-                    <div class="dLine dLine-{{ row.kind }}" data-line="{{ row.id }}" data-ancestors="{{ row.ancestors|join(' ') }}" data-counts="{{ row.tree|json_encode }}" data-type="{{ row.typeId }}">
+                    <div class="dLine dLine-{{ row.isText ? 'counted' : row.kind }}" data-line="{{ row.id }}" data-ancestors="{{ row.ancestors|join(' ') }}" data-counts="{{ row.tree|json_encode }}" data-type="{{ row.typeId }}">
                         <div class="dRow" style="--depth: {{ row.depth }}">
                             {% if canStatus and row.tree.total %}<label class="dCheck"><input type="checkbox" class="dLineCheck" aria-label="Select {{ row.name }}"></label>{% else %}<span class="dCheck"></span>{% endif %}
                             {% if expandable %}
                                 <button type="button" class="dToggle" aria-expanded="false" aria-label="Units of {{ row.name }}"><i class="fas fa-fw fa-chevron-right"></i></button>
                             {% else %}<span class="dToggle"></span>{% endif %}
                             <div class="dName">
-                                <span class="dTitle">{% if row.kind != 'text' %}<span class="dQuantity">{{ row.quantity }}×</span> {% endif %}{{ row.name }}</span>
+                                <span class="dTitle">{% if row.kind != 'text' or row.isText %}<span class="dQuantity">{{ row.quantity + 0 }}×</span> {% endif %}{{ row.name }}</span>
                                 {% if row.ownerName and row.kind == 'type' and row.owner != project.instances_id %}<span class="badge badge-secondary">{{ row.ownerName }}</span>{% endif %}
                                 <span class="dBadges">
-                                    {% if row.subHires %}
+                                    {% if row.subHires and not row.isText %}
                                         {% set subHired = row.subHires|reduce((sum, subHire) => sum + subHire.quantity, 0) %}
                                         {% set own = row.own.total - subHired %}
                                         {% set split = [] %}{% for supplier, quantity in row.suppliers %}{% set split = split|merge([quantity ~ (supplier ? ' from ' ~ supplier : ' without a supplier')]) %}{% endfor %}
@@ -78,7 +78,7 @@
                                 {% if canPick %}<button type="button" class="btn btn-sm btn-default dPick"><i class="fas fa-list-ul fa-fw mr-1"></i>Pick units…</button>{% endif %}
                                 {% if canCheckOut %}<button type="button" class="btn btn-sm btn-default dCheckOut"><i class="fas fa-truck-loading fa-fw mr-1"></i>Check out…</button>{% endif %}
                                 {% if canCheckIn %}<button type="button" class="btn btn-sm btn-default dCheckIn"><i class="fas fa-undo-alt fa-fw mr-1"></i>Check in…</button>{% endif %}
-                                {% if expandable and not canPick and not canCheckOut and not canCheckIn %}<button type="button" class="btn btn-sm btn-default dShow"><i class="fas fa-eye fa-fw mr-1"></i>{{ row.units ? 'Show units' : 'Show sub-hire' }}</button>{% endif %}
+                                {% if expandable and not canPick and not canCheckOut and not canCheckIn %}<button type="button" class="btn btn-sm btn-default dShow"><i class="fas {{ row.isText ? 'fa-list-ol' : 'fa-eye' }} fa-fw mr-1"></i>{{ row.units ? 'Show units' : (row.isText ? 'Count…' : 'Show sub-hire') }}</button>{% endif %}
                             </div>
                         </div>
                         {% if expandable %}
@@ -102,9 +102,9 @@
                                 {% endfor %}
                                 {% for subHire in row.subHires %}
                                     <div class="dSubHire" data-subhire="{{ subHire.id }}" data-quantity="{{ subHire.quantity }}" data-prepared="{{ subHire.prepared }}" data-out="{{ subHire.out }}" data-back="{{ subHire.back }}" data-buckets="{{ subHire.buckets|join(' ') }}">
-                                        {% if canStatus %}<label class="dCheck"><input type="checkbox" class="dSubCheck" aria-label="Select the sub-hire{{ subHire.supplier ? ' from ' ~ subHire.supplier }}"></label>{% endif %}
+                                        {% if canStatus %}<label class="dCheck"><input type="checkbox" class="dSubCheck" aria-label="Select {{ row.isText ? row.name : 'the sub-hire' ~ (subHire.supplier ? ' from ' ~ subHire.supplier) }}"></label>{% endif %}
                                         <div class="dUnitName">
-                                            <i class="fas fa-truck-loading text-muted mr-1"></i><b>{{ subHire.quantity }}×</b> {{ subHire.supplier ? 'from ' ~ subHire.supplier : 'sub-hired' }}
+                                            {% if row.isText %}<b>{{ subHire.quantity }}×</b> {{ row.name }}{% else %}<i class="fas fa-truck-loading text-muted mr-1"></i><b>{{ subHire.quantity }}×</b> {{ subHire.supplier ? 'from ' ~ subHire.supplier : 'sub-hired' }}{% endif %}
                                             {% if subHire.reference %}<span class="dNote">Ref. {{ subHire.reference }}</span>{% endif %}
                                             {% if subHire.due %}<span class="dNote{{ subHire.overdue ? ' text-danger font-weight-bold' }}">due back {{ subHire.due|userDayMonthTime }}</span>{% endif %}
                                         </div>
@@ -115,7 +115,7 @@
                                                     <div class="dStepperRow">
                                                         {% if canStatus %}
                                                             <button type="button" class="btn btn-sm btn-default dSubStep" data-step="{{ step }}" data-change="-1" aria-label="One less {{ label|lower }}"><i class="fas fa-minus"></i></button>
-                                                            <label class="dSubBox"><input type="text" inputmode="numeric" class="dSubCount" data-step="{{ step }}" value="{{ attribute(subHire, step) }}" style="width: {{ (attribute(subHire, step) ~ '')|length }}ch" autocomplete="off" aria-label="{{ label }}{{ subHire.supplier ? ' from ' ~ subHire.supplier : ' of the sub-hire' }}">/{{ subHire.quantity }}</label>
+                                                            <label class="dSubBox"><input type="text" inputmode="numeric" class="dSubCount" data-step="{{ step }}" value="{{ attribute(subHire, step) }}" style="width: {{ (attribute(subHire, step) ~ '')|length }}ch" autocomplete="off" aria-label="{{ label }}{{ subHire.supplier ? ' from ' ~ subHire.supplier : (row.isText ? ' of ' ~ row.name : ' of the sub-hire') }}">/{{ subHire.quantity }}</label>
                                                             <button type="button" class="btn btn-sm btn-default dSubStep" data-step="{{ step }}" data-change="1" aria-label="One more {{ label|lower }}"><i class="fas fa-plus"></i></button>
                                                         {% else %}<b>{{ attribute(subHire, step) }}/{{ subHire.quantity }}</b>{% endif %}
                                                     </div>
@@ -124,7 +124,7 @@
                                         </div>
                                         <div class="dSubStatus"><span class="dChip">{{ subHire.returned ? 'Returned' : (subHire.back >= subHire.quantity ? 'Back' : (subHire.out >= subHire.quantity ? 'Out' : (subHire.out ? 'Partly out' : (subHire.prepared >= subHire.quantity ? 'Picked' : (subHire.prepared ? 'Partly picked' : 'To pick'))))) }}</span></div>
                                         <div class="dActions">
-                                            {% if canStatus %}
+                                            {% if canStatus and not row.isText %}
                                                 <button type="button" class="btn btn-sm dReturned {{ subHire.returned ? 'btn-success' : 'btn-default' }}" data-subhire="{{ subHire.id }}" data-returned="{{ subHire.returned ? 1 : 0 }}" title="{{ subHire.returned ? 'Undo' : '' }}"><i class="fas {{ subHire.returned ? 'fa-check' : 'fa-truck' }} fa-fw mr-1"></i>{{ subHire.returned ? 'Returned to supplier' : 'Return to supplier' }}</button>
                                             {% endif %}
                                         </div>

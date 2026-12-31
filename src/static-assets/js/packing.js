@@ -57,9 +57,9 @@ window.packing = (function () {
     /* ---- What the job needs ---- */
 
     function line(row, before) {
-        var now = progress(row), counted = row.kind === "type" && row.total > 0;
+        var now = progress(row), counted = row.kind !== "package" && row.total > 0;
         var usable = pen && counted && row.may && now.left > 0;
-        var $row = $(usable ? "<button type='button'>" : "<div>").addClass("pkLine pkLine-" + row.kind).attr("data-line", row.id).css("--depth", row.depth);
+        var $row = $(usable ? "<button type='button'>" : "<div>").addClass("pkLine pkLine-" + (row.kind === "text" && counted ? "counted" : row.kind)).attr("data-line", row.id).css("--depth", row.depth);
         if (counted && !now.left) $row.addClass("is-done");
         if (counted && before && before[row.id] !== undefined && now.done > before[row.id]) $row.addClass("is-hit");
         el("span", "pkQuantity", counted ? now.done : "").append(counted ? el("small", null, "/" + now.total) : "").appendTo($row);
@@ -97,7 +97,7 @@ window.packing = (function () {
             })).appendTo($list);
         data.sections.forEach(function (section) {
             var rows = section.rows.filter(function (row, index) {
-                if (row.kind === "text") return everything || !full;
+                if (row.kind === "text" && !row.total) return everything || !full;
                 if (mode === "checkin" && row.total && !row.out) return false;
                 if (row.total) return everything || progress(row).left > 0;
                 // A package, or a line of none: as long as something of what comes with it is shown
@@ -195,7 +195,7 @@ window.packing = (function () {
             var response = answer.response;
             var $line = checkInLine(response.warnings.length ? "problem" : "done");
             if (response.warnings.length) $line.removeClass("alert-danger").addClass("alert-warning");
-            var $row = scanRow($line, response.tags.length && response.tags.length <= 6 ? response.tags.map(aTag).join(", ") : response.count + "× " + name, response.assetsAssignmentsStatus_name, [name, response.subHired ? response.subHired + " sub-hired" : "", response.inside ? response.inside + " inside" : ""], null);
+            var $row = scanRow($line, response.tags.length && response.tags.length <= 6 ? response.tags.map(aTag).join(", ") : response.count + "× " + name, response.assetsAssignmentsStatus_name, [response.tags.length && response.tags.length <= 6 ? name : "", response.subHired ? response.subHired + " sub-hired" : "", response.inside ? response.inside + " inside" : ""], null);
             response.warnings.forEach(function (warning) { el("div", "scanOther", warning).appendTo($line); });
             $("<button type='button' class='btn btn-xs btn-light pk-undo'>").data({undo: response.undo, mode: forMode}).text("Undo").appendTo($row);
         }).fail(function () {
@@ -222,7 +222,7 @@ window.packing = (function () {
                         if (unit.warning) $text.append(el("small", "text-warning", unit.warning));
                     }};
                 }),
-                counts: response.subHires.map(function (subHire) { return {id: subHire.id, label: "Sub-hired" + (subHire.supplier ? " from " + subHire.supplier : ""), max: subHire.left}; }),
+                counts: response.subHires.map(function (subHire) { return {id: subHire.id, label: subHire.text ? "Quantity" : "Sub-hired" + (subHire.supplier ? " from " + subHire.supplier : ""), max: subHire.left}; }),
                 done: function (ids, counts) { set(lineId, name, {"assets_id": ids, subHires: counts}); }
             });
         }).fail(function () {

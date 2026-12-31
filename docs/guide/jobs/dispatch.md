@@ -19,7 +19,7 @@ Handheld scanners work without tapping anything: the field keeps the cursor, and
 
 - *Pick units…* and *Check in…* on a line open a list to tick.
 - Tick lines or units, then set a status or location for all of them at the bottom.
-- The counts of sub-hired material can be typed.
+- The counts of sub-hired material and free text lines can be typed.
 
 ## Filters
 

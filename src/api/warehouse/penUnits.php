@@ -5,7 +5,7 @@ require_once __DIR__ . '/jobCommon.php';
 /* The units of a line that can be set to a status by hand, for the user to tick */
 [$project, $line, $status] = jobLine();
 $step = $status['assetsAssignmentsStatus_step'];
-$mayChoose = ($step !== 'back' and $line['projectsLines_perCase'] === null and $AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"));
+$mayChoose = ($line['projectsLines_kind'] === 'type' and $step !== 'back' and $line['projectsLines_perCase'] === null and $AUTH->instancePermissionCheck("PROJECTS:PROJECT_ASSETS:CREATE:ASSIGN_AND_UNASSIGN"));
 finish(true, null, ["open" => $mayChoose ? pickOpen($line) : 0, "units" => penCandidates($project, $line, $status), "subHires" => array_values(penSubHires($line, $step))]);
 
 /** @OA\Post(

@@ -4,7 +4,7 @@ require_once __DIR__ . '/Warehouse.php';
 
 /**
  * A job's material as the warehouse works through it (Asset Dispatch): every line with how many of its units are picked,
- * out and back. Sub-hired units are counted on their line too, by quantity. Every unit is in exactly one of pick,
+ * out and back. Sub-hired units are counted on their line too, by quantity, and so are free text lines. Every unit is in exactly one of pick,
  * checkout, out, checkin and done, unless it is missing; problem and return overlap with those.
  */
 class DispatchList
@@ -46,6 +46,24 @@ class DispatchList
         return ["sections" => $sections, "counts" => $counts, "owners" => $owners, "statuses" => $statuses];
     }
 
+    /**
+     * How many of a free text line the warehouse packs: its quantity, or one where that is no whole number (1.5 hours).
+     * None of a line that isn't dispatched
+     */
+    public static function textCount(array $line): int
+    {
+        $quantity = (float) $line['projectsLines_quantity'];
+        if ($line['projectsLines_kind'] !== 'text' or !$line['projectsLines_dispatch'] or $quantity <= 0) return 0;
+        return floor($quantity) === $quantity ? (int) $quantity : 1;
+    }
+
+    /** A free text line in the form of a sub-hire: counted by hand the same way. Its id is negative, so the two never meet */
+    private static function textAsSubHire(array $line): array
+    {
+        return ["projectsSubHires_id" => -$line['id'], "projectsSubHires_quantity" => self::textCount($line), "projectsSubHires_prepared" => $line['projectsLines_prepared'], "projectsSubHires_out" => $line['projectsLines_out'],
+            "projectsSubHires_back" => $line['projectsLines_back'], "projectsSubHires_return" => null, "projectsSubHires_returned" => null, "projectsSubHires_reference" => null, "clients_name" => null];
+    }
+
     private static function empty(): array
     {
         return ["total" => 0, "picked" => 0, "gone" => 0, "back" => 0] + array_fill_keys(self::FILTERS, 0);
@@ -77,7 +95,8 @@ class DispatchList
 
         $subHires = [];
         $suppliers = [];
-        foreach ($line['subHires'] as $subHire) {
+        $isText = self::textCount($line) > 0;
+        foreach ($isText ? [self::textAsSubHire($line)] : $line['subHires'] as $subHire) {
             $quantity = (int) $subHire['projectsSubHires_quantity'];
             $back = (int) $subHire['projectsSubHires_back'];
             $out = max((int) $subHire['projectsSubHires_out'], $back);
@@ -85,14 +104,14 @@ class DispatchList
             $due = $subHire['projectsSubHires_return'] ? strtotime($subHire['projectsSubHires_return']) : null; // Only warns when one was entered
             $returned = $subHire['projectsSubHires_returned'] !== null;
             $dueNow = ($due !== null and $due <= strtotime("tomorrow") - 1);
-            $toReturn = (!$returned and ($back >= $quantity or $dueNow));
+            $toReturn = (!$isText and !$returned and ($back >= $quantity or $dueNow));
             $overdue = (!$returned and $due !== null and $due < time());
             $buckets = ["pick" => $quantity - $prepared, "checkout" => $prepared - $out, ($context['due'] ? "checkin" : "out") => $out - $back, "done" => $back,
                 "return" => $toReturn ? $quantity : 0, "problem" => $overdue ? $quantity : 0];
             $own = self::sum($own, ["total" => $quantity, "picked" => $prepared, "gone" => $out] + $buckets);
             $own['back'] += $back;
             $supplier = (string) $subHire['clients_name']; // Empty: none was entered
-            $suppliers[$supplier] = ($suppliers[$supplier] ?? 0) + $quantity;
+            if (!$isText) $suppliers[$supplier] = ($suppliers[$supplier] ?? 0) + $quantity;
             $subHires[] = ["id" => (int) $subHire['projectsSubHires_id'], "quantity" => $quantity, "supplier" => $supplier, "reference" => $subHire['projectsSubHires_reference'],
                 "prepared" => $prepared, "out" => $out, "back" => $back, "returned" => $returned, "due" => $due ? date("Y-m-d H:i:s", $due) : null, "overdue" => $overdue,
                 "toReturn" => $toReturn, "buckets" => array_keys(array_filter($buckets))];
@@ -131,7 +150,7 @@ class DispatchList
             "typeId" => $line['assetTypes_id'], "owner" => (int) $line['projectsLines_stockInstance'], "ownerName" => $line['owner_name'],
             "may" => $line['projectsLines_kind'] !== 'type' || Warehouse::mayHandle((int) $line['projectsLines_stockInstance']),
             "pickable" => ($open > 0 and $line['projectsLines_perCase'] === null) || in_array("pick", array_column($units, 'bucket')),
-            "depth" => count($ancestors), "ancestors" => $ancestors, "units" => $units, "subHires" => $subHires, "suppliers" => $suppliers, "return" => $return,
+            "depth" => count($ancestors), "ancestors" => $ancestors, "units" => $units, "subHires" => $subHires, "isText" => $isText, "suppliers" => $suppliers, "return" => $return,
             "ownCount" => $line['units'] ? count($line['units']) : 0, "open" => $open, "short" => $short, "status" => $status,
             "own" => $own, "tree" => $tree, "shown" => $shown,
         ];

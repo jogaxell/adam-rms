@@ -103,6 +103,7 @@ function materialValue(string $field, mixed $value): mixed
         if (mb_strlen($text) > 500) materialFail("A comment is longer than 500 characters");
         return $text === '' ? null : $text;
     }
+    if ($field === "dispatch") return $text === "1" ? 1 : 0;
     if ($text === '') return $field === "discount" ? 0.0 : null;
     $number = str_replace(',', '.', $text);
     $formats = ["quantity" => '/^\d{1,5}(\.\d{1,2})?$/', "customPrice" => '/^-?\d{1,9}(\.\d{1,4})?$/', "discount" => '/^\d{1,3}(\.\d{1,2})?$/', "mass" => '/^\d{1,6}(\.\d{1,5})?$/', "bufferHours" => '/^\d{1,4}$/'];

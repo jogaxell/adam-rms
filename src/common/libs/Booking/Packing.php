@@ -23,9 +23,10 @@ class Packing
         $now = time();
         $where = $back ? "projects.projects_id IN (SELECT projects_id FROM assetsAssignments INNER JOIN assetsAssignmentsStatus AS outNow ON outNow.assetsAssignmentsStatus_id = assetsAssignments.assetsAssignmentsStatus_id
                     WHERE assetsAssignments_deleted = 0 AND projectsLines_id IS NOT NULL AND outNow.assetsAssignmentsStatus_step = 'out' AND assetsAssignments_missing IS NULL
-                UNION SELECT projects_id FROM projectsSubHires WHERE projectsSubHires_deleted = 0 AND projectsSubHires_out > projectsSubHires_back)"
+                UNION SELECT projects_id FROM projectsSubHires WHERE projectsSubHires_deleted = 0 AND projectsSubHires_out > projectsSubHires_back
+                UNION SELECT projects_id FROM projectsLines WHERE projectsLines_deleted = 0 AND projectsLines_dispatch = 1 AND projectsLines_kind = 'text' AND projectsLines_out > projectsLines_back)"
             : "projectsStatuses_stockEffect != 'release' AND (projects_dates_deliver_end IS NULL OR projects_dates_deliver_end >= ?)
-                AND EXISTS (SELECT 1 FROM projectsLines WHERE projectsLines.projects_id = projects.projects_id AND projectsLines_deleted = 0 AND projectsLines_kind = 'type')";
+                AND EXISTS (SELECT 1 FROM projectsLines WHERE projectsLines.projects_id = projects.projects_id AND projectsLines_deleted = 0 AND (projectsLines_kind = 'type' OR (projectsLines_kind = 'text' AND projectsLines_dispatch = 1 AND projectsLines_quantity > 0)))";
         $order = $back ? "projects_dates_deliver_end IS NULL, projects_dates_deliver_end" : "projects_dates_deliver_start IS NULL, projects_dates_deliver_start";
         $jobs = $DBLIB->rawQuery("SELECT projects.projects_id, projects_name, projects_number, projects_dates_deliver_start, projects_dates_deliver_end, clients_name
             FROM projects INNER JOIN projectsTypes ON projectsTypes.projectsTypes_id = projects.projectsTypes_id
@@ -57,15 +58,16 @@ class Packing
         return $list;
     }
 
-    /** How far each job's material is, sub-hired units included, by the numbers DispatchList has. One query for all of them */
+    /** How far each job's material is, sub-hired units and free text lines (as DispatchList::textCount) included, by the numbers DispatchList has. One query for all of them */
     private static function counts(array $projectIds): array
     {
         global $DBLIB;
         $in = implode(",", $projectIds);
         $rows = $DBLIB->rawQuery("SELECT projectsLines.projects_id,
-                SUM(GREATEST(projectsLines_quantity, COALESCE(units.number, 0) + COALESCE(hired.number, 0))) AS total,
-                SUM(COALESCE(units.picked, 0) + COALESCE(hired.picked, 0)) AS picked, SUM(COALESCE(units.gone, 0) + COALESCE(hired.gone, 0)) AS gone,
-                SUM(COALESCE(units.back, 0) + COALESCE(hired.back, 0)) AS back, SUM(COALESCE(units.missing, 0)) AS missing
+                SUM(IF(projectsLines_kind = 'text', IF(projectsLines_quantity = FLOOR(projectsLines_quantity), projectsLines_quantity, 1), GREATEST(projectsLines_quantity, COALESCE(units.number, 0) + COALESCE(hired.number, 0)))) AS total,
+                SUM(IF(projectsLines_kind = 'text', GREATEST(projectsLines_prepared, projectsLines_out, projectsLines_back), COALESCE(units.picked, 0) + COALESCE(hired.picked, 0))) AS picked,
+                SUM(IF(projectsLines_kind = 'text', GREATEST(projectsLines_out, projectsLines_back), COALESCE(units.gone, 0) + COALESCE(hired.gone, 0))) AS gone,
+                SUM(IF(projectsLines_kind = 'text', projectsLines_back, COALESCE(units.back, 0) + COALESCE(hired.back, 0))) AS back, SUM(COALESCE(units.missing, 0)) AS missing
             FROM projectsLines
             LEFT JOIN (SELECT projectsLines_id, COUNT(*) AS number, SUM(assetsAssignmentsStatus_step IN ('prepared', 'out', 'back')) AS picked, SUM(assetsAssignmentsStatus_step IN ('out', 'back')) AS gone,
                     SUM(assetsAssignmentsStatus_step = 'back' AND assetsAssignments_missing IS NULL) AS back, SUM(assetsAssignments_missing IS NOT NULL) AS missing
@@ -75,7 +77,7 @@ class Packing
             LEFT JOIN (SELECT projectsLines_id, SUM(projectsSubHires_quantity) AS number, SUM(GREATEST(projectsSubHires_prepared, projectsSubHires_out, projectsSubHires_back)) AS picked,
                     SUM(GREATEST(projectsSubHires_out, projectsSubHires_back)) AS gone, SUM(projectsSubHires_back) AS back
                 FROM projectsSubHires WHERE projects_id IN ($in) AND projectsSubHires_deleted = 0 GROUP BY projectsLines_id) AS hired ON hired.projectsLines_id = projectsLines.projectsLines_id
-            WHERE projectsLines.projects_id IN ($in) AND projectsLines_deleted = 0 AND projectsLines_kind = 'type' GROUP BY projectsLines.projects_id");
+            WHERE projectsLines.projects_id IN ($in) AND projectsLines_deleted = 0 AND (projectsLines_kind = 'type' OR (projectsLines_kind = 'text' AND projectsLines_dispatch = 1 AND projectsLines_quantity > 0)) GROUP BY projectsLines.projects_id");
         $counts = [];
         foreach ($rows as $row) $counts[$row['projects_id']] = ["total" => (int) $row['total'], "picked" => (int) $row['picked'], "out" => (int) $row['gone'], "back" => (int) $row['back'], "missing" => (int) $row['missing']];
         return $counts;
@@ -105,7 +107,7 @@ class Packing
                 $own = ["total" => (int) $row['own']['total'], "picked" => (int) $row['own']['picked'], "out" => (int) $row['own']['gone'], "back" => (int) $row['own']['back'], "missing" => $missing];
                 foreach ($own as $key => $value) $sums[$key] += $value;
                 $rows[] = ["id" => (int) $row['id'], "kind" => $row['kind'], "name" => $row['name'], "quantity" => $row['quantity'], "comment" => $row['comment'], "depth" => $row['depth'],
-                    "may" => $row['may'], "short" => $row['short'], "subHired" => (int) array_sum(array_column($row['subHires'], 'quantity')),
+                    "may" => $row['may'], "short" => $row['short'], "subHired" => (int) array_sum($row['suppliers']),
                     "suppliers" => array_map(fn($name, $quantity) => ["name" => (string) $name, "quantity" => $quantity], array_keys($row['suppliers']), array_values($row['suppliers'])),
                     "owner" => ($row['kind'] === 'type' and $row['owner'] !== (int) $project['instances_id']) ? $row['ownerName'] : null, "problems" => $problems,
                     "units" => array_map(fn($unit) => ["tag" => $unit['tag'], "rank" => $unit['rank'], "missing" => $unit['missing']], $row['units'])] + $own;
