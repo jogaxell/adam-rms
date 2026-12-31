@@ -142,7 +142,7 @@ class dashboardTimeline
             $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
             $DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
             $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
-            $bookings = $DBLIB->get("projectsResources", 500, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_quantity", "projects.projects_id", "projects.projects_number", "projects.projects_name", "COALESCE(crewRoles.crewRoles_name, resourceTypes.resourceTypes_name) AS roleName"]);
+            $bookings = $DBLIB->get("projectsResources", 500, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_quantity", "projects.projects_id", "projects.projects_number", "projects.projects_name", "COALESCE(crewRoles.crewRoles_name, NULLIF(projectsResources.projectsResources_title, ''), resourceTypes.resourceTypes_name) AS roleName"]);
             $filled = $bCMS->resourcePeople(array_column($bookings, 'projectsResources_id'));
             $byProject = array_flip(array_column($crew, 'projects_id'));
             foreach ($bookings as $booking) {

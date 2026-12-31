@@ -94,16 +94,17 @@ function projectFinancials($project, JobMaterial $material) {
     $return['mass'] = $material->totals['mass'];
     $return['value'] = $material->totals['value'];
 
-    // Crew (fork): bookings of a crew role, priced at day rate x people x days, count towards the staff total
+    // Crew (fork): bookings with a role or a day rate, priced at day rate x people x days, count towards the staff total
     $return['crew'] = [];
     $return['payments']['staff']['crewTotal'] = new Money(null, new Currency($AUTH->data['instance']['instances_config_currency']));
     $DBLIB->where("projectsResources.projects_id", $project['projects_id']);
     $DBLIB->where("projectsResources.projectsResources_deleted", 0);
-    $DBLIB->where("projectsResources.crewRoles_id IS NOT NULL");
+    $DBLIB->where("(projectsResources.crewRoles_id IS NOT NULL OR projectsResources.projectsResources_dayRate IS NOT NULL)");
+    $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");
     $DBLIB->join("crewRoles", "projectsResources.crewRoles_id=crewRoles.crewRoles_id", "LEFT");
     $DBLIB->orderBy("projectsResources.projectsResources_start", "ASC");
     $DBLIB->orderBy("projectsResources.projectsResources_id", "ASC");
-    $crewBookings = $DBLIB->get("projectsResources", null, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_title", "projectsResources.projectsResources_start", "projectsResources.projectsResources_end", "projectsResources.projectsResources_status", "projectsResources.projectsResources_deleted", "projectsResources.projectsResources_quantity", "projectsResources.projectsResources_dayRate", "projectsResources.crewRoles_id", "crewRoles.crewRoles_name"]);
+    $crewBookings = $DBLIB->get("projectsResources", null, ["projectsResources.projectsResources_id", "projectsResources.projectsResources_title", "projectsResources.projectsResources_start", "projectsResources.projectsResources_end", "projectsResources.projectsResources_status", "projectsResources.projectsResources_deleted", "projectsResources.projectsResources_quantity", "projectsResources.projectsResources_dayRate", "projectsResources.crewRoles_id", "COALESCE(crewRoles.crewRoles_name, NULLIF(projectsResources.projectsResources_title, ''), resourceTypes.resourceTypes_name) AS crewRoles_name"]);
     $crewPeople = $bCMS->resourcePeople(array_column($crewBookings, 'projectsResources_id'));
     require_once __DIR__ . '/../../common/libs/Booking/ResourcePeriods.php';
     $crewSlots = ResourcePeriods::slots(array_column($crewBookings, 'projectsResources_id'));
@@ -127,7 +128,7 @@ function projectFinancials($project, JobMaterial $material) {
     $return['payments']['services'] = ["ledger" => [], "total" => new Money(0, $currency)];
     $DBLIB->where("projectsResources.projects_id", $project['projects_id']);
     $DBLIB->where("projectsResources.projectsResources_deleted", 0);
-    $DBLIB->where("projectsResources.crewRoles_id IS NULL");
+    $DBLIB->where("projectsResources.projectsResources_dayRate IS NULL");
     $DBLIB->where("projectsResources.projectsResources_rate IS NOT NULL");
     $DBLIB->where("projectsResources.projectsResources_priceMethod", ["flat", "hour", "day", "km"], "IN");
     $DBLIB->join("resourceTypes", "projectsResources.resourceTypes_id=resourceTypes.resourceTypes_id", "LEFT");

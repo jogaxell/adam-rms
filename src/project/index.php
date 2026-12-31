@@ -87,7 +87,7 @@ if ($AUTH->instancePermissionCheck("PROJECTS:RESOURCES:VIEW")) {
         $PAGEDATA['RESOURCES'][$index]['slots'] = $resource['slots'] = $resourceSlots[$resource['projectsResources_id']] ?? [];
         $PAGEDATA['RESOURCES'][$index]['coveredDays'] = projectFinance::coveredDays(ResourcePeriods::times($resource));
         $PAGEDATA['RESOURCES'][$index]['days'] = count($PAGEDATA['RESOURCES'][$index]['coveredDays']);
-        $PAGEDATA['RESOURCES'][$index]['units'] = $resource['crewRoles_id'] ? null : projectFinance::resourceUnits($resource);
+        $PAGEDATA['RESOURCES'][$index]['units'] = $resource['projectsResources_dayRate'] !== null ? null : projectFinance::resourceUnits($resource);
         $PAGEDATA['RESOURCES'][$index]['price'] = projectFinance::resourcePrice($resource, $AUTH->data['instance']['instances_config_currency']);
         $PAGEDATA['RESOURCES'][$index]['conflicts'] = $resource['projectsResources_status'] === 'cancelled' ? [] : $bCMS->resourceConflicts($AUTH->data['instance']['instances_id'], array_column($people, 'key'), $resource['vehicles_id'], ResourcePeriods::times($resource), $resource['projectsResources_id']);
     }
